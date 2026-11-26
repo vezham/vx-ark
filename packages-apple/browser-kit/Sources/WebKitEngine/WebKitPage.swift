@@ -7,6 +7,20 @@ import Security
 import BrowserEngine
 import BrowserCore
 
+struct FrameHandoffGesture {
+    let time: TimeInterval
+    let origin: String
+    let mainFrame: Bool
+
+    static func take(_ gesture: inout FrameHandoffGesture?, from origin: String?, now: TimeInterval) -> Bool {
+        guard let current = gesture, let origin, !origin.isEmpty else { return false }
+        let age = now - current.time
+        guard age >= 0, age <= 5, current.mainFrame || current.origin == origin else { return false }
+        gesture = nil
+        return true
+    }
+}
+
 /// One WKWebView, behind the engine-neutral `EnginePage`.
 @MainActor
 public final class WebKitPage: NSObject, EnginePage {
@@ -119,6 +133,12 @@ public final class WebKitPage: NSObject, EnginePage {
     /// What each frame last said about sound and typing, by the frame's own token.
     private var frameActivity: [String: PageActivity.Report] = [:]
     private var frameInfos: [String: WKFrameInfo] = [:]
+    private var handoffGesture: FrameHandoffGesture?
+
+    private func frameOrigin(_ frame: WKFrameInfo) -> String {
+        let origin = frame.securityOrigin
+        return "\(origin.protocol.lowercased())://\(origin.host.lowercased()):\(origin.port)"
+    }
 
     /// Tokens for live main and subframes registered by Ark's isolated page-activity script.
     public var registeredFrameIDs: [String] { Array(frameInfos.keys) }
@@ -135,6 +155,12 @@ public final class WebKitPage: NSObject, EnginePage {
 
     /// A frame's activity script reported in.
     func activityChanged(_ report: PageActivity.Report, in frameInfo: WKFrameInfo) {
+        if report.interaction {
+            guard !frameInfo.securityOrigin.host.isEmpty else { return }
+            handoffGesture = FrameHandoffGesture(time: ProcessInfo.processInfo.systemUptime,
+                                                origin: frameOrigin(frameInfo), mainFrame: frameInfo.isMainFrame)
+            return
+        }
         if report.unregistered {
             frameInfos.removeValue(forKey: report.frame)
             frameActivity.removeValue(forKey: report.frame)
@@ -342,6 +368,7 @@ extension WebKitPage: WKNavigationDelegate {
         // User scripts register each new document at document start, before didCommit arrives.
         frameInfos.removeAll(keepingCapacity: true)
         frameActivity = [:]
+        handoffGesture = nil
         delegate?.pageDidStartNavigation(self)
     }
 
@@ -370,6 +397,13 @@ extension WebKitPage: WKNavigationDelegate {
         case .reload: .reload
         default: .other
         }
+        let scheme = url.scheme?.lowercased() ?? ""
+        var permitsFrameHandoff = false
+        if !navigationAction.sourceFrame.isMainFrame,
+           !["http", "https", "about", "blob", "data", "file", "javascript", "webkit-extension"].contains(scheme) {
+            let source = navigationAction.sourceFrame.securityOrigin.host.isEmpty ? nil : frameOrigin(navigationAction.sourceFrame)
+            permitsFrameHandoff = FrameHandoffGesture.take(&handoffGesture, from: source, now: ProcessInfo.processInfo.systemUptime)
+        }
         let flags = navigationAction.modifierFlags
         var newTab = kind == .link && (flags.contains(.command) || navigationAction.buttonNumber == 2)
         // An extension's page (its own web view setup) leaving for the web, e.g. 1Password's Sign In: the
@@ -381,6 +415,8 @@ extension WebKitPage: WKNavigationDelegate {
                                         isMainFrame: navigationAction.targetFrame?.isMainFrame ?? true,
                                         method: navigationAction.request.httpMethod ?? "GET",
                                         hasBody: navigationAction.request.httpBody != nil || navigationAction.request.httpBodyStream != nil,
+                                        permitsFrameHandoff: permitsFrameHandoff,
+                                        sourceIsMainFrame: navigationAction.sourceFrame.isMainFrame,
                                         wantsNewTab: newTab, wantsForeground: newTab && (flags.contains(.shift) || fromExtension),
                                         hasModifiers: !flags.intersection([.shift, .command, .option, .control]).isEmpty)
         guard let delegate else { return (.allow, preferences) }

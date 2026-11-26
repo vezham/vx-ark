@@ -15,6 +15,7 @@ enum PageActivity {
         let typed: Bool
         let registered: Bool
         let unregistered: Bool
+        let interaction: Bool
     }
 
     @MainActor static var script: WKUserScript {
@@ -33,7 +34,8 @@ enum PageActivity {
                   frame.count <= 32, let webView = message.webView else { return }
             let report = Report(frame: frame, audible: body["audible"] as? Bool ?? false,
                                 typed: body["typed"] as? Bool ?? false, registered: body["registered"] as? Bool ?? false,
-                                unregistered: body["unregistered"] as? Bool ?? false)
+                                unregistered: body["unregistered"] as? Bool ?? false,
+                                interaction: body["interaction"] as? Bool ?? false)
             let frameInfo = message.frameInfo
             MainActor.assumeIsolated { onReport(webView, frameInfo, report) }
         }
@@ -73,6 +75,12 @@ enum PageActivity {
       function unregisterFrame() {
         try { webkit.messageHandlers.\(messageName).postMessage({ frame: frame, audible: false, typed: false, registered: false, unregistered: true }); } catch (e) {}
       }
+      function recordInteraction(event) {
+        if (!event.isTrusted) return;
+        try { webkit.messageHandlers.\(messageName).postMessage({ frame: frame, interaction: true }); } catch (e) {}
+      }
+      addEventListener('pointerdown', recordInteraction, true);
+      addEventListener('keydown', recordInteraction, true);
       function report() {
         var a = audible(), t = typed(), now = (a ? 'a' : '') + (t ? 't' : '');
         if (t && !recheck) recheck = setInterval(report, 10000);

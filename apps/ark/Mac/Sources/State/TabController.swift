@@ -399,12 +399,12 @@ final class TabController: EnginePageDelegate {
 
     /// Hands a link to the app that opens it, asking first, as Safari and Chrome do: a page could
     /// otherwise launch Zoom, FaceTime or the App Store by itself. Always Open and Don't Open are
-    /// kept per site and link scheme. A frame inside the page (an ad, an embed) only gets to ask
-    /// when it was a click on a link. Email links open straight away.
+    /// kept per site and link scheme. A frame inside the page may ask after a link click or a
+    /// recent trusted interaction authorized by the engine. Email links open straight away.
     private func openInApp(_ request: NavigationRequest) async {
         let url = request.url
         let scheme = url.scheme?.lowercased() ?? ""
-        guard request.isMainFrame || request.kind == .link else { return }
+        guard request.sourceIsMainFrame || request.kind == .link || request.permitsFrameHandoff else { return }
         guard let appURL = NSWorkspace.shared.urlForApplication(toOpen: url) else {
             window?.showToast("No app on this Mac opens \(scheme): links")
             return

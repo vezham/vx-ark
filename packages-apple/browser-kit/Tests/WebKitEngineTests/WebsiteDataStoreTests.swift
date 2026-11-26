@@ -7,6 +7,16 @@ import WebKit
 
 @Suite(.serialized)
 struct WebsiteDataStoreTests {
+    @Test func frameHandoffRequiresRecentMatchingInteractionAndConsumesItOnce() {
+        var gesture: FrameHandoffGesture? = .init(time: 10, origin: "https://a.example:443", mainFrame: false)
+        #expect(!FrameHandoffGesture.take(&gesture, from: "https://b.example:443", now: 11))
+        #expect(!FrameHandoffGesture.take(&gesture, from: nil, now: 11))
+        #expect(FrameHandoffGesture.take(&gesture, from: "https://a.example:443", now: 11))
+        #expect(!FrameHandoffGesture.take(&gesture, from: "https://a.example:443", now: 11))
+        gesture = .init(time: 10, origin: "https://a.example:443", mainFrame: true)
+        #expect(!FrameHandoffGesture.take(&gesture, from: "https://b.example:443", now: 16))
+        #expect(FrameHandoffGesture.take(&gesture, from: "https://b.example:443", now: 14))
+    }
     @Test func extensionPreparationAddsStorageGuardOnlyToIsolatedScripts() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "ark-ext-\(UUID().uuidString)", directoryHint: .isDirectory)
         let source = root.appending(path: "source", directoryHint: .isDirectory)

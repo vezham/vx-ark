@@ -534,6 +534,9 @@ public struct NavigationRequest: Sendable {
     public let method: String
     /// A GET can still carry a body and must not be replayed automatically.
     public let hasBody: Bool
+    /// A recent trusted interaction permits this frame to request an app handoff.
+    public let permitsFrameHandoff: Bool
+    public let sourceIsMainFrame: Bool
     /// Cmd-click or a middle click on a link: the user wants it in a new tab.
     public let wantsNewTab: Bool
     /// Shift was held too, so the new tab should come to the front.
@@ -543,13 +546,17 @@ public struct NavigationRequest: Sendable {
     /// The configured modified click on a link: the user wants a quick look (Glance) without leaving the page.
     public let wantsGlance: Bool
 
-    public init(url: URL, kind: Kind, isMainFrame: Bool, method: String, hasBody: Bool = false, wantsNewTab: Bool = false, wantsForeground: Bool = false,
+    public init(url: URL, kind: Kind, isMainFrame: Bool, method: String, hasBody: Bool = false, permitsFrameHandoff: Bool = false,
+                sourceIsMainFrame: Bool = true,
+                wantsNewTab: Bool = false, wantsForeground: Bool = false,
                 wantsGlance: Bool = false, hasModifiers: Bool = false) {
         self.url = url
         self.kind = kind
         self.isMainFrame = isMainFrame
         self.method = method
         self.hasBody = hasBody
+        self.permitsFrameHandoff = permitsFrameHandoff
+        self.sourceIsMainFrame = sourceIsMainFrame
         self.wantsNewTab = wantsNewTab
         self.wantsForeground = wantsForeground
         self.wantsGlance = wantsGlance
