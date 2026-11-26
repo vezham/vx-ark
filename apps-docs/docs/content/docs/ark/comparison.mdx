@@ -3,7 +3,7 @@ title: Arc vs. Ark
 description: A local feature matrix for comparing Arc with the current Vezham Ark implementation.
 ---
 
-The Arc column uses the [byearc feature matrix](https://byearc.com/compare/) as its reference, with date-sensitive changes from Arc's help center called out where relevant. The Ark columns reflect workspace code and documented checks as of November 25, 2026. iPhone, iPad, and iPhone Duo share the iOS app. Duo has its own column because its cover and inner displays use different layouts.
+The Arc column uses the [byearc feature matrix](https://byearc.com/compare/) as its reference, with date-sensitive changes from Arc's help center called out where relevant. The Ark columns reflect workspace code and documented checks through November 27, 2026. iPhone, iPad, and iPhone Duo share the iOS app. Duo has its own column because its cover and inner displays use different layouts.
 
 **Yes** means the feature is implemented. **Partial** means its scope or compatibility is limited. **No** means that platform lacks the feature. **Unverified** means the available evidence did not establish support. **—** means the feature does not apply.
 
@@ -37,6 +37,10 @@ reproducing product paths, so they do not change a feature rating.
 
 | Incoming batch | Affected rows | Current evidence |
 | --- | --- | --- |
+| Embedded-frame app handoff (Search `98288d8`) | No direct Arc row | A recent trusted interaction can authorize one frame handoff through Ark's existing app permission flow. Mac build and decision-logic checks passed; real WebKit interaction and the Office prompt remain unverified. |
+| DNS lookup retry (Search `8dfbc0f`) | No direct Arc row | Eligible Mac requests retry up to three times. Isolated checks covered injected-failure recovery, exhaustion, form/body safeguards, cancellation and unload; network changes, engine replacement and private/profile isolation remain unverified. |
+| Download folder recovery (Search `67ce0e8`) | No direct Arc row | Mac offers another folder for eligible zero-byte permission failures, retries once and remembers the choice. The Mac build and error-classification checks passed; the real picker and recovery flow remain unverified. |
+| Editable new-tab site tiles (Search `7a2e4d8`) | No direct Arc row | Search has a separately editable, per-profile collection. Ark's existing Favorites strip is not that collection; the feature remains unimplemented. |
 | Drag finished downloads (Search `80f8f136`) | No direct Arc row | Completed downloads whose files still exist now drag as local files with an icon preview. Mac build passed; Finder and webpage upload drops remain runtime-unverified. |
 | Unchanged tab rename (Search `a3ad9c1`) | Pinned tabs / Sidebar | Ark now remembers the label at the start of editing and leaves an unchanged name alone, including when the page title changes meanwhile. Mac build passed; focused UI verification remains pending. |
 | Chrome extension origins and native hosts (Browsa `05163ec`) | Chrome extensions | Reviewed; not ported yet. Native messaging launches local programs and changing extension origins can invalidate existing storage/sign-ins. Requires a permission, process-safety, and identity-migration plan; row remains Partial. |
