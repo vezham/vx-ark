@@ -7,6 +7,16 @@ import WebKit
 
 @Suite(.serialized)
 struct WebsiteDataStoreTests {
+    @Test func downloadDestinationsAvoidReservedNamesAndDirectories() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "ark-download-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = DownloadBridge.uniqueDestination(for: "report.pdf", in: directory)
+        let second = DownloadBridge.uniqueDestination(for: "report.pdf", in: directory, reserved: [first.standardizedFileURL.path])
+        #expect(second.lastPathComponent == "report 2.pdf")
+        let escaped = DownloadBridge.uniqueDestination(for: "../report.pdf", in: directory)
+        #expect(escaped.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL)
+    }
     @Test @MainActor func configuredPreviewModifierMatchesOnlyItsExactCombination() {
         let engine = WebKitEngine()
         engine.linkPreviewModifier = .option

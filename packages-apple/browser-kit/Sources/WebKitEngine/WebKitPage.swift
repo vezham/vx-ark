@@ -753,7 +753,8 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
         // "folder/name.png" from an extension: just the name; folders inside Downloads aren't made.
         let asked = requestedNames.removeValue(forKey: ObjectIdentifier(download))
             .map { ($0 as NSString).lastPathComponent }.flatMap { $0.isEmpty ? nil : $0 }
-        let dest = Self.uniqueDestination(for: asked ?? suggestedFilename, in: dir)
+        let reserved = Set(items.values.compactMap { $0.fileURL?.standardizedFileURL.path })
+        let dest = Self.uniqueDestination(for: asked ?? suggestedFilename, in: dir, reserved: reserved)
         if let item = items[ObjectIdentifier(download)] {
             item.filename = dest.lastPathComponent
             item.fileURL = dest
@@ -809,13 +810,15 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
     }
 
     /// "report.pdf" becomes "report 2.pdf" if taken.
-    nonisolated static func uniqueDestination(for filename: String, in dir: URL) -> URL {
+    nonisolated static func uniqueDestination(for filename: String, in dir: URL, reserved: Set<String> = []) -> URL {
         let fm = FileManager.default
-        let base = (filename as NSString).deletingPathExtension
-        let ext = (filename as NSString).pathExtension
-        var candidate = dir.appending(path: filename)
+        let name = (filename as NSString).lastPathComponent
+        let safeName = name.isEmpty || name == "." || name == ".." ? "Download" : name
+        let base = (safeName as NSString).deletingPathExtension
+        let ext = (safeName as NSString).pathExtension
+        var candidate = dir.appending(path: safeName)
         var n = 2
-        while fm.fileExists(atPath: candidate.path) {
+        while fm.fileExists(atPath: candidate.path) || reserved.contains(candidate.standardizedFileURL.path) {
             candidate = dir.appending(path: ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
             n += 1
         }
