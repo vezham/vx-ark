@@ -126,6 +126,7 @@ extension Library {
     /// An unpacked extension folder the user picked, e.g. one they're building.
     func previewExtension(folder: URL) throws -> ExtensionPreview {
         let manifest = try ExtensionManifest(data: Data(contentsOf: folder.appending(path: "manifest.json")))
+        guard !manifest.isChromeTheme else { throw ExtensionInstaller.Failure.unsupportedTheme }
         let item = InstalledExtension(source: .folder(path: folder.path(percentEncoded: false)), name: manifest.localizedName(in: folder),
                                       version: manifest.version, folderPath: nil,
                                       folderBookmark: try? folder.bookmarkData(options: .withSecurityScope),

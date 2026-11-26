@@ -18,7 +18,7 @@ For each incoming change: inspect the diff, compare Ark behavior, adapt applicab
 
 This inventory records the pulled heads on November 25, 2026. Pending means the diff has not yet been fully assessed for Ark; it does not mean the feature is absent. The recorded last-synced baselines are not advanced by this inventory.
 
-**Review progress:** Earlier summaries report 308 of 332 inventory entries assessed, but the 24 remaining entries are not individually identified in this ledger. Treat that count as provisional until the original inventory is reconciled. Grouped architecture and file-scope assessments do not mean every line of each upstream diff was independently audited. Source review is separate from implementation and runtime verification.
+**Review progress:** The old 308/332 count cannot identify 24 outstanding commits and is retired. A November 27 SHA-prefix cross-check found all 232 Search commits in `6f2b186..66c4358` and all 175 Browsa commits in `19eef79..a39e03e` referenced in this ledger, the intake, or the sync log. This is reference coverage, not proof that every diff was fully assessed or adopted. A further 37 fetched Search commits through `c92ea7c` are individually listed as pending in the [intake](ark-upstream-intake-2026-11-26.md); source review, implementation and runtime verification are separate.
 
 On November 27, a local `git log` SHA cross-check found every Search commit from `6f2b186` through `66c4358` and every Browsa commit from `19eef79` through `a39e03e` represented in this ledger or the November 26 intake. This establishes listing coverage, not full-diff review, adoption, or runtime parity; the historical 308/332 denominator remains unreconciled.
 

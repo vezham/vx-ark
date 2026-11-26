@@ -4,6 +4,8 @@ import Foundation
 /// what to call it, what it may touch, where its side panel lives, and its Ark block.
 public struct ExtensionManifest: Sendable, Equatable {
     public let raw: JSONValue
+    /// Chrome themes are not web extensions and Ark does not apply their window styling.
+    public var isChromeTheme: Bool { raw["theme"] != nil }
     public let name: String
     public let version: String
     public let manifestVersion: Int

@@ -1544,6 +1544,12 @@ Sync privacy follow-up: a pin with a safe current URL could previously project a
 
 Rechecked Browsa `a55c720` against Ark's current extension lifecycle. The reference checks allowed destination IDs in `sendMessage`, while its `connect` forwards without that explicit check; whether WebKit rejects an unlisted destination is not yet verified. Ark shares an extension controller across regular and ephemeral pages but keeps per-extension private-access permissions. Before enabling this missing compatibility feature, verify per-destination access for both methods, private-page behavior, changes to private access, unload and already-open pages. No bridge or parity claim was added.
 
+### Search fetched batch — November 27, 2026
+
+The fetched Search `origin/main` contains 37 commits beyond the checkout `66c4358`, through `c92ea7c`; all are listed individually in the intake. Two have been adapted so far. `3ce84bc` prevents a site from closing an ordinary user-opened Mac tab while allowing page-opened popups to close. The Mac build passed and an isolated WebKit callback/popup fixture passed; a real sign-in and popup restoration remain unverified. `c92ea7c` rejects Chrome themes for store downloads, updates and unpacked-folder preview with an explanation, since Ark does not apply their styling. The Mac build and existing BrowserKit suite passed, including manifest recognition; actual store and error UI remain unverified. The other 35 changes remain pending detailed comparison; no upstream baseline was advanced. Page-close report: `/private/tmp/ark-page-close-20261127/report.txt`.
+
+The separate favorite-preview hover retry moved the system pointer successfully but reported no additional window. It did not capture a preview and does not establish whether hover tracking fired; report: `/private/tmp/ark-favorite-pointer-20261127/report.txt`.
+
 ### Video keyboard controls check — November 27, 2026
 
 An isolated Mac Debug fixture loaded the local 36-second video and dispatched synthetic arrow-key events. The first moved the video from 10 to 15 seconds, but after disabling the setting a second moved it from 15 to 20 seconds; the diagnostic saw the isolated listener flag as undefined. This cannot yet distinguish Ark's listener from WebKit's own media controls, so neither live-disable behavior nor a defect is established. The Mac build passed. Check trusted physical key events, listener injection and editable/page-handled exclusions before marking Search `9a54ad2` verified. Report: `/private/tmp/ark-video-keys-retry-20261127/report.txt`.

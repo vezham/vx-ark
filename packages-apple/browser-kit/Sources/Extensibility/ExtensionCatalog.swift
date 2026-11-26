@@ -105,6 +105,7 @@ public final class ExtensionInstaller {
         case invalidUpdateRequest
         case hashMismatch
         case noManifest
+        case unsupportedTheme
 
         public var errorDescription: String? {
             switch self {
@@ -113,6 +114,7 @@ public final class ExtensionInstaller {
             case .invalidUpdateRequest: "The store update request could not be created."
             case .hashMismatch: "The download didn't match what the store said it would be."
             case .noManifest: "The package has no manifest.json."
+            case .unsupportedTheme: "Chrome themes aren't supported. Use a Space's theme settings to change its appearance."
             }
         }
     }
@@ -148,6 +150,7 @@ public final class ExtensionInstaller {
         let release = try await latestRelease(source)
         let folder = try await unpack(release, source: source)
         let manifest = try ExtensionManifest(data: Data(contentsOf: folder.appending(path: "manifest.json")))
+        guard !manifest.isChromeTheme else { throw Failure.unsupportedTheme }
         let item = InstalledExtension(source: source, name: manifest.localizedName(in: folder), version: manifest.version,
                                       folderPath: folder.path(percentEncoded: false), permissions: manifest.allPermissions)
         return (item, manifest)
@@ -170,6 +173,7 @@ public final class ExtensionInstaller {
         }
         let folder = try await unpack(release, source: item.source)
         let manifest = try ExtensionManifest(data: Data(contentsOf: folder.appending(path: "manifest.json")))
+        guard !manifest.isChromeTheme else { throw Failure.unsupportedTheme }
         let added = manifest.allPermissions.subtracting(item.permissions)
         if !added.isEmpty {
             item.pendingUpdate = .init(version: manifest.version, folderPath: folder.path(percentEncoded: false), newPermissions: added)

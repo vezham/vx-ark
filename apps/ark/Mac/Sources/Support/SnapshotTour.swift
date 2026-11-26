@@ -206,6 +206,29 @@ struct SnapshotTour {
         guard let window = browser.nsWindow else { note("missing window"); return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["ARK_PAGE_CLOSE_CHECK_ONLY"] == "1" {
+            let tab = browser.newTab(url: URL(string: "about:blank"))
+            guard let controller = browser.library.existingController(for: tab),
+                  let view = controller.page.view as? WKWebView else { note("Page close: page unavailable"); return }
+            let oldSetting = view.configuration.preferences.javaScriptCanOpenWindowsAutomatically
+            defer { view.configuration.preferences.javaScriptCanOpenWindowsAutomatically = oldSetting; browser.close(tab) }
+            view.configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+            view.loadHTMLString("<!doctype html><title>Opener</title>", baseURL: nil)
+            await pause(0.5)
+            view.uiDelegate?.webViewDidClose?(view)
+            note("Page close preserves a user-opened tab: \(browser.library.space(containing: tab) != nil)")
+            let before = Set(browser.currentSpace.today.map(\.id))
+            _ = try? await view.evaluateJavaScript("window.open('about:blank', '_blank');")
+            await pause(0.5)
+            if let popup = browser.currentSpace.today.first(where: { !before.contains($0.id) }),
+               let child = browser.library.existingController(for: popup)?.page.view as? WKWebView {
+                _ = try? await child.evaluateJavaScript("window.close();")
+                await pause(0.5)
+                note("Page close removes page-opened popup and preserves opener: \(browser.library.space(containing: popup) == nil && browser.library.space(containing: tab) != nil)")
+                if browser.library.space(containing: popup) != nil { browser.close(popup) }
+            } else { note("Page close: popup was not created") }
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_FAVORITE_HOVER_CHECK_ONLY"] == "1" {
             let url = URL(string: "https://preview-fixture.example/")!
             let pageURL = URL(string: "https://preview-fixture.example/recent")!
@@ -219,13 +242,16 @@ struct SnapshotTour {
             let before = Set(NSApp.windows.map(\.windowNumber))
             let oldMouse = window.acceptsMouseMovedEvents
             window.acceptsMouseMovedEvents = true
-            if let move = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
-                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
-                NSApp.postEvent(move, atStart: false)
+            if let screen = NSScreen.screens.first, let oldPosition = CGEvent(source: nil)?.location {
+                let screenPoint = window.convertPoint(toScreen: point)
+                let target = CGPoint(x: screenPoint.x, y: screen.frame.maxY - screenPoint.y)
+                let moved = CGWarpMouseCursorPosition(target) == .success
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)?.post(tap: .cghidEventTap)
                 await pause(1.5)
                 let popovers = NSApp.windows.filter { $0.isVisible && !before.contains($0.windowNumber) }
-                note("Favorite preview hover opened additional windows: \(popovers.count), classes: \(popovers.map(\.className))")
+                note("Favorite preview pointer moved: \(moved), hover opened additional windows: \(popovers.count), classes: \(popovers.map(\.className))")
                 if let popover = popovers.first { saveVisible("favorite-preview", in: popover) }
+                CGWarpMouseCursorPosition(oldPosition)
             }
             window.acceptsMouseMovedEvents = oldMouse
             browser.removeFavorite(favorite)

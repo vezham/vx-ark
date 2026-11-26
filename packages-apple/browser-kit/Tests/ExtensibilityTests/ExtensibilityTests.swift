@@ -41,6 +41,12 @@ import Testing
 }
 
 @Suite struct PackageTests {
+    @Test func identifiesChromeThemes() throws {
+        let theme = try ExtensionManifest(data: Data(#"{"name":"Theme","theme":{}}"#.utf8))
+        let extensionManifest = try ExtensionManifest(data: Data(#"{"name":"Extension","manifest_version":3}"#.utf8))
+        #expect(theme.isChromeTheme)
+        #expect(!extensionManifest.isChromeTheme)
+    }
     @Test func readsTheUpdateManifest() {
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>

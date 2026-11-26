@@ -15,6 +15,8 @@ final class TabController: EnginePageDelegate {
     private(set) var page: (any EnginePage)!
     private weak var library: Library?
     weak var linkPreview: LinkPreviewWindow?
+    /// Only pages created by a website may close their own ordinary tab.
+    var isPageOpenedPopup = false
     /// The window showing this tab, if any.
     private var window: Browser? { library?.window(showing: tab) }
     /// How the next finished load should count in history.
@@ -505,7 +507,9 @@ final class TabController: EnginePageDelegate {
     }
 
     func pageDidRequestClose(_ page: any EnginePage) {
-        if let linkPreview { linkPreview.close() } else { library?.close(tab) }
+        guard page === self.page else { return }
+        if let linkPreview { linkPreview.close() }
+        else if isPageOpenedPopup { library?.close(tab) }
     }
 
     func pageWillReturnFromPictureInPicture(_ page: any EnginePage) {

@@ -793,6 +793,7 @@ final class Library {
         tab.windowKey = window?.windowKey
         space.today.insert(tab, at: after)
         let c = TabController(tab: tab, library: self) { _ in page }
+        c.isPageOpenedPopup = true
         adopt(c)
         window?.select(tab)
         scheduleSave()
