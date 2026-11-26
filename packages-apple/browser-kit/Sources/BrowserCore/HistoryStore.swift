@@ -26,7 +26,13 @@ public actor HistoryStore: HistoryIndex {
         self.fileURL = fileURL
         if let fileURL, let data = try? Data(contentsOf: fileURL),
            let decoded = try? JSONDecoder().decode([String: Record].self, from: data) {
-            records = decoded
+            // Older history keys intentionally merged hosts and ports. Re-key the surviving
+            // records by their saved URLs so future visits remain distinct.
+            for record in decoded.values {
+                let key = Self.historyKey(for: record.url)
+                if let existing = records[key], existing.lastUpdate >= record.lastUpdate { continue }
+                records[key] = record
+            }
         }
     }
 
@@ -38,9 +44,17 @@ public actor HistoryStore: HistoryIndex {
 
     // MARK: Writing
 
+    private nonisolated static func historyKey(for url: URL) -> String {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+        parts.scheme = parts.scheme?.lowercased()
+        parts.host = parts.host?.lowercased()
+        parts.fragment = nil
+        return parts.string ?? url.absoluteString
+    }
+
     public func recordVisit(url: URL, title: String, source: Frecency.VisitSource, at now: Date = .now) {
         guard let scheme = url.scheme, scheme == "http" || scheme == "https" else { return }
-        let key = URLNormalizer.key(for: url)
+        let key = Self.historyKey(for: url)
         var r = records[key] ?? Record(url: url, title: title, frecency: 0, lastUpdate: now,
                                        visitCount: 0, isBookmark: false)
         r.frecency = frecency.adding(source, to: r.frecency, lastUpdate: r.lastUpdate, now: now)
@@ -53,14 +67,14 @@ public actor HistoryStore: HistoryIndex {
     }
 
     public func updateTitle(url: URL, title: String) {
-        let key = URLNormalizer.key(for: url)
+        let key = Self.historyKey(for: url)
         guard !title.isEmpty, records[key] != nil else { return }
         records[key]?.title = title
         scheduleSave()
     }
 
     public func setBookmarked(_ url: URL, _ value: Bool) {
-        let key = URLNormalizer.key(for: url)
+        let key = Self.historyKey(for: url)
         if records[key] == nil {
             records[key] = Record(url: url, title: "", frecency: 0, lastUpdate: .now, visitCount: 0, isBookmark: value)
         } else {
@@ -93,7 +107,7 @@ public actor HistoryStore: HistoryIndex {
         var added = 0
         for item in items {
             guard let scheme = item.url.scheme, scheme == "http" || scheme == "https" else { continue }
-            let key = URLNormalizer.key(for: item.url)
+            let key = Self.historyKey(for: item.url)
             let score = (item.isBookmark ? 1.6 : 0) + min(Double(item.visitCount), 30) * 0.6
             if var r = records[key] {
                 r.frecency += frecency.decayed(score, from: item.lastVisit, to: r.lastUpdate)

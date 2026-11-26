@@ -7,12 +7,36 @@ import Suggest
     let history = HistoryStore(fileURL: nil)
     let root = URL(string: "https://example.com/home")!
     let subdomain = URL(string: "https://work.example.com/doc")!
+    let www = URL(string: "https://www.example.com/home")!
+    let port = URL(string: "https://example.com:8443/home")!
     await history.recordVisit(url: root, title: "Home", source: .typed)
     await history.recordVisit(url: subdomain, title: "Work", source: .typed)
+    await history.recordVisit(url: www, title: "Web", source: .typed)
+    await history.recordVisit(url: port, title: "Port", source: .typed)
     let exact = await history.recentVisits(forHost: "example.com", includingSubdomains: false)
     let all = await history.recentVisits(forHost: "example.com", includingSubdomains: true)
-    #expect(exact.map(\.url) == [root])
-    #expect(Set(all.map(\.url)) == Set([root, subdomain]))
+    #expect(Set(exact.map(\.url)) == Set([root, port]))
+    #expect(Set(all.map(\.url)) == Set([root, subdomain, www, port]))
+}
+
+@Test func legacyHistoryRekeysSavedRecordsWithoutLosingVisits() async throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "ark-history-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let old = URL(string: "https://www.example.com/home")!
+    let record = HistoryStore.Record(url: old, title: "Old visit", frecency: 3, lastUpdate: .now,
+                                     visitCount: 1, isBookmark: false)
+    try JSONEncoder().encode(["example.com/home": record]).write(to: file)
+    let history = HistoryStore(fileURL: file)
+    let other = URL(string: "https://example.com/home")!
+    await history.recordVisit(url: other, title: "New visit", source: .typed)
+    let exactOld = await history.recentVisits(forHost: "www.example.com", includingSubdomains: false)
+    let exactNew = await history.recentVisits(forHost: "example.com", includingSubdomains: false)
+    #expect(exactOld.map(\.url) == [old])
+    #expect(exactNew.map(\.url) == [other])
+    await history.saveNow()
+    let reopened = HistoryStore(fileURL: file)
+    let restored = await reopened.recentVisits(forHost: "example.com", includingSubdomains: true)
+    #expect(Set(restored.map(\.url)) == Set([old, other]))
 }
 
 @Test @MainActor func recentTabsPreferTheSelectionAndLimitResults() {
