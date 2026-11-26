@@ -109,7 +109,7 @@ The local fetched `origin/main` advanced from `66c4358` to `c92ea7c`. The Search
 | Commit | Change | Status |
 | --- | --- | --- |
 | `a9cc8cc0baebe453b77c59fd9163b532afd037f6` | Extensions: a script defining a property on localStorage no longer crashes the page, Fabric's reload loop (idea 1199) | Pending detailed comparison. |
-| `ebfd6165207a128f819cd86164bd754b235c58a6` | Site shortcuts: an address typed without https:// is taken as https, and the example is whole (#1654) | Pending detailed comparison. |
+| `ebfd6165207a128f819cd86164bd754b235c58a6` | Site shortcuts: an address typed without https:// is taken as https, and the example is whole (#1654) | Reviewed product diff: Search custom keyword-search template setting has no equivalent Ark settings path; no isolated parsing fix to port. |
 | `cf0e47b0251e6254b522c8210c3fb8d66fe424f8` | Settings keeps the words in Find a setting across a tab switch (#1655) | Pending detailed comparison. |
 | `cab2d2bfd74e5d3399a114fc74d89631d33daa17` | Google Meet's own mini window, with camera, microphone and blur | Pending detailed comparison. |
 | `0c0bcb09804d95f783f06de37bcb66b8b58c24d9` | Tabs out of sight load a few at a time (#1529, idea 1057) | Pending detailed comparison. |
@@ -118,17 +118,17 @@ The local fetched `origin/main` advanced from `66c4358` to `c92ea7c`. The Search
 | `35b4b9e6f9fa32f8323f6bd25765fe3ed37a03c6` | Column: a sideways wheel goes the way a swipe does (#1646) | Pending detailed comparison. |
 | `c38782adca2214f81ba34a7280f61ca42b1eaa70` | Spaces: the last space's rows no longer flash back as the New space card comes (#1622) | Pending detailed comparison. |
 | `d092eb7b17f3ba7653bd28ef9f352d40e6822745` | Spaces: with one space, a long stroke past it brings the New space card (#1620) | Pending detailed comparison. |
-| `9ed7c162068845cdf493c71de1ed7200c3ad1f59` | Address field: two fingers move along a long address being edited, not on to the next space (#1642) | Pending detailed comparison. |
-| `56e4a8c81f33b100dcb86d7092e52768e5e8ec29` | Past searches: a site whose search words sit in the path keeps a search with a slash in it, such as AC/DC on Spotify (#1637) | Pending detailed comparison. |
+| `9ed7c162068845cdf493c71de1ed7200c3ad1f59` | Address field: two fingers move along a long address being edited, not on to the next space (#1642) | Adapted: sidebar swipe monitoring yields to a focused NSTextField under the pointer. Mac build passed; real trackpad interaction remains unverified. |
+| `56e4a8c81f33b100dcb86d7092e52768e5e8ec29` | Past searches: a site whose search words sit in the path keeps a search with a slash in it, such as AC/DC on Spotify (#1637) | Reviewed product diff: Search stores past searches from custom site-search templates; Ark has no equivalent site-search history parser. |
 | `7782f2064fccfdf3fb50f4e4427fc480d9370fe8` | YouTube: letting go of the hold for 2x plays normal speed a hair off 1, so it does not stall (#1638) | Pending detailed comparison. |
 | `25e597e03dc77aee8c4da5d821d59b08968cf562` | Keep the active tab when putting away background pins (#1624) | Pending detailed comparison. |
 | `a3bcf2a3c7a05e41801de3b829e7c707930c7dca` | Settings: Find a setting takes the keys as Settings opens (#1618) | Pending detailed comparison. |
 | `ae0226ea55e6dd42acd018ed0fa56dba8dbfca1e` | The Saved line comes into focus and goes out of it (#1617) | Pending detailed comparison. |
-| `d94d936a6af0831e1113d2544d47bf08a940a25b` | Split View from a pin: the page you were on goes into the pair instead of loading again (#1645) | Pending detailed comparison. |
+| `d94d936a6af0831e1113d2544d47bf08a940a25b` | Split View from a pin: the page you were on goes into the pair instead of loading again (#1645) | Reviewed product diff: Search replaces a pin with a new sleeping pin because its split implementation copies pins. Ark’s split retains the existing pinned tab and live page; verify its runtime preservation separately. |
 | `d3e085c3828de4260776c76fac6ab1e6bb7f0231` | Keep the bookmarks bar on new tabs with the sidebar folded, when it is asked for on new tabs only (#1626) | Pending detailed comparison. |
 | `0a5a44c4b45025b6bf02f09c7b0a88ad16a9ac40` | ⌘W on a new tab no longer goes back to a pin put down (#1656) | Pending detailed comparison. |
 | `eeaa0c5a39d29cbf2025ef17f2e97a3ad99c156f` | Tabs: ⌘W on an empty tab over an open pin goes back to the pin (#1577) | Pending detailed comparison. |
-| `443d973c5cd92d5dc622777f2ea1a33dd8619e8e` | FullScreenTitleTests: wait for the window server to take the name | Pending detailed comparison. |
+| `443d973c5cd92d5dc622777f2ea1a33dd8619e8e` | FullScreenTitleTests: wait for the window server to take the name | Reviewed: Search test-only timing change; no product source. |
 | `7a2e4d8360cff61c60cde8cc0a612eaacaffe55a` | Site tiles on a new tab, editable there (idea 1285) | Pending detailed comparison. |
 | `98550e0464117d305d63f82c0a701aa0f0f9d2ac` | The loading line shows with the tabs in sight too, for everyone (#1650, idea 1281) | Pending detailed comparison. |
 | `fed9c96489d71c5341867f67af12ec4f8736b954` | Back, forward and reload: dimmed, not gone, on the lights' line (#1633, idea 1276) | Pending detailed comparison. |
@@ -139,7 +139,7 @@ The local fetched `origin/main` advanced from `66c4358` to `c92ea7c`. The Search
 | `5ce3ba4afc531a08c5de6c4f73543200b6f9ed88` | Hidden sidebar: a drag in the page that reaches the edge doesn't bring it out (idea 1308) | Adapted: the hidden sidebar edge ignores hover entry while the primary mouse button is down. Mac build passed; live drag and release behavior remains unverified. |
 | `7c1028f4bc9e8a54a8128dcb7ef52436c3814563` | Icons only: the close cross waits a dwell in the tile's corner; every tile's tooltip says its host (idea 1312) | Pending detailed comparison. |
 | `3c45683c8109649d1fb5e8ef4e79e14be3a54e28` | Darken pages: the colours no longer twin their own sheets, frames keep their scheme (idea 1313) | Pending detailed comparison. |
-| `649d7dff7274abec8e11c857bddc68b32745991e` | Extensions: drop what an app says on a port that has gone (idea 797) | Pending detailed comparison. |
+| `649d7dff7274abec8e11c857bddc68b32745991e` | Extensions: drop what an app says on a port that has gone (idea 797) | Reviewed product diff: Search external native-host process/port implementation is absent in Ark; Ark’s in-process bridges are different. No matching port path changed. |
 | `98288d848e2391b796e66638b0c14359ae7576aa` | OneDrive's Open in desktop reaches Word and Excel (idea 1315) | Pending detailed comparison. |
 | `67ce0e819ce286632ee4c394cf1dd0ebf954ebed` | A download the Downloads folder refuses asks where to save it, once, and keeps the folder (idea 1324) | Pending detailed comparison. |
 | `16d1206662e162702c30570eb4d2819e6c4087ff` | On glass, ⌘S hides the column with its glass until it has gone (idea 1317) | Pending detailed comparison. |

@@ -46,6 +46,13 @@ struct SpaceSwipeArea: NSViewRepresentable {
             // sidebar check, so after a space switch `fired` stayed set until the next gesture over the
             // sidebar, and every page scroll's momentum in the meantime was swallowed: sticky scrolling.
             if event.phase == .began { dx = 0; dy = 0; fired = false }
+            // Horizontal scrolling inside a focused sidebar text field belongs to its editor.
+            if let window, let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
+               let field = editor.delegate as? NSTextField, field.window === window,
+               field.convert(field.bounds, to: nil).contains(event.locationInWindow) {
+                dx = 0; dy = 0; fired = false
+                return false
+            }
             // The glide after the fingers lift: never a new switch. Swallowed if this gesture switched,
             // so the list doesn't scroll sideways with it.
             if !event.momentumPhase.isEmpty { return fired }
