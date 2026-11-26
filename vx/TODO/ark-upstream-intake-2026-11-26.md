@@ -136,7 +136,7 @@ The local fetched `origin/main` advanced from `66c4358` to `c92ea7c`. The Search
 | `18fa58b42a85dc8bf5fd210f8fb6bff29b7d3834` | Settings: the site tiles' line fits the index's 90 characters (idea 1285) | Pending detailed comparison. |
 | `731dc9570859c250b6de5edc098d8bb3ba868af3` | Hidden sidebar: comes out at the screen's edge with Search in front (#1663) | Pending detailed comparison. |
 | `dff81afb4a65dcb7bda6ad7106bd5775d07b4546` | New Tab chips: a lighter, whiter fill (rest 3.5%, Add 2%, hover 7%) | Pending detailed comparison. |
-| `5ce3ba4afc531a08c5de6c4f73543200b6f9ed88` | Hidden sidebar: a drag in the page that reaches the edge doesn't bring it out (idea 1308) | Pending detailed comparison. |
+| `5ce3ba4afc531a08c5de6c4f73543200b6f9ed88` | Hidden sidebar: a drag in the page that reaches the edge doesn't bring it out (idea 1308) | Adapted: the hidden sidebar edge ignores hover entry while the primary mouse button is down. Mac build passed; live drag and release behavior remains unverified. |
 | `7c1028f4bc9e8a54a8128dcb7ef52436c3814563` | Icons only: the close cross waits a dwell in the tile's corner; every tile's tooltip says its host (idea 1312) | Pending detailed comparison. |
 | `3c45683c8109649d1fb5e8ef4e79e14be3a54e28` | Darken pages: the colours no longer twin their own sheets, frames keep their scheme (idea 1313) | Pending detailed comparison. |
 | `649d7dff7274abec8e11c857bddc68b32745991e` | Extensions: drop what an app says on a port that has gone (idea 797) | Pending detailed comparison. |

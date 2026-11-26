@@ -179,7 +179,7 @@ private struct SidebarPeekOverlay: View {
                 .frame(width: 28)
                 .contentShape(.rect)
                 .onHover { inside in
-                    guard inside else { return }
+                    guard inside, NSEvent.pressedMouseButtons & 1 == 0 else { return }
                     peekHide?.cancel()
                     if !browser.isSidebarPeeking { withAnimation(Motion.peek) { browser.isSidebarPeeking = true } }
                 }

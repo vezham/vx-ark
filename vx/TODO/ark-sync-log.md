@@ -1550,6 +1550,8 @@ The fetched Search `origin/main` contains 37 commits beyond the checkout `66c435
 
 The separate favorite-preview hover retry moved the system pointer successfully but reported no additional window. It did not capture a preview and does not establish whether hover tracking fired; report: `/private/tmp/ark-favorite-pointer-20261127/report.txt`.
 
+Search `5ce3ba4` sidebar follow-up: Ark's hidden-sidebar edge ignores hover entry while the primary mouse button is down, preventing it from intentionally opening over a page drag or text selection. The Mac build passed. Real drag, release and re-entry behavior remain unverified; 34 commits in the fetched batch remain pending detailed comparison.
+
 ### Video keyboard controls check — November 27, 2026
 
 An isolated Mac Debug fixture loaded the local 36-second video and dispatched synthetic arrow-key events. The first moved the video from 10 to 15 seconds, but after disabling the setting a second moved it from 15 to 20 seconds; the diagnostic saw the isolated listener flag as undefined. This cannot yet distinguish Ark's listener from WebKit's own media controls, so neither live-disable behavior nor a defect is established. The Mac build passed. Check trusted physical key events, listener injection and editable/page-handled exclusions before marking Search `9a54ad2` verified. Report: `/private/tmp/ark-video-keys-retry-20261127/report.txt`.
