@@ -7,6 +7,7 @@ import CryptoKit
 /// extension HTML pages. The source extension remains unchanged.
 enum ExtensionCompat {
     static let compatFile = "_ark_compat.js"
+    static let storageGuardFile = "_ark_storage_guard.js"
     static let entryFile = "_ark_background.js"
     static let diagnosticsFile = "_ark_diagnostics.js"
     static let keepAlivePage = "_ark_keepalive.html"
@@ -25,6 +26,17 @@ enum ExtensionCompat {
         }
         guard let compat = Bundle.module.url(forResource: "extension-compat", withExtension: "js") else { return target }
         try fm.copyItem(at: compat, to: target.appending(path: compatFile))
+        if let guardFile = Bundle.module.url(forResource: "extension-storage-guard", withExtension: "js") {
+            try fm.copyItem(at: guardFile, to: target.appending(path: storageGuardFile))
+            if var scripts = manifest["content_scripts"] as? [[String: Any]] {
+                for index in scripts.indices where (scripts[index]["world"] as? String ?? "ISOLATED").uppercased() != "MAIN" {
+                    if let files = scripts[index]["js"] as? [String], !files.isEmpty {
+                        scripts[index]["js"] = [storageGuardFile] + files
+                    }
+                }
+                manifest["content_scripts"] = scripts
+            }
+        }
         var preludes = [compatFile]
         #if DEBUG
         if ProcessInfo.processInfo.environment["ARK_EXT_DIAGNOSTICS"] != nil,

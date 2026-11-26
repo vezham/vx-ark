@@ -7,6 +7,20 @@ import WebKit
 
 @Suite(.serialized)
 struct WebsiteDataStoreTests {
+    @Test func extensionPreparationAddsStorageGuardOnlyToIsolatedScripts() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "ark-ext-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let source = root.appending(path: "source", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = #"{"manifest_version":3,"name":"Fixture","version":"1","content_scripts":[{"matches":["https://example.com/*"],"js":["isolated.js"]},{"matches":["https://example.com/*"],"world":"MAIN","js":["main.js"]}]}"#
+        try Data(manifest.utf8).write(to: source.appending(path: "manifest.json"))
+        let prepared = try ExtensionCompat.prepare(source, id: "fixture", in: root.appending(path: "prepared"))
+        let json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: prepared.appending(path: "manifest.json"))) as? [String: Any])
+        let scripts = try #require(json["content_scripts"] as? [[String: Any]])
+        #expect(scripts[0]["js"] as? [String] == [ExtensionCompat.storageGuardFile, "isolated.js"])
+        #expect(scripts[1]["js"] as? [String] == ["main.js"])
+        #expect(FileManager.default.fileExists(atPath: prepared.appending(path: ExtensionCompat.storageGuardFile).path))
+    }
     @Test func downloadDestinationsAvoidReservedNamesAndDirectories() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "ark-download-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

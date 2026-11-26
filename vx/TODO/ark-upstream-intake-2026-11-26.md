@@ -108,7 +108,7 @@ The local fetched `origin/main` advanced from `66c4358` to `c92ea7c`. The Search
 
 | Commit | Change | Status |
 | --- | --- | --- |
-| `a9cc8cc0baebe453b77c59fd9163b532afd037f6` | Extensions: a script defining a property on localStorage no longer crashes the page, Fabric's reload loop (idea 1199) | Pending detailed comparison. |
+| `a9cc8cc0baebe453b77c59fd9163b532afd037f6` | Extensions: a script defining a property on localStorage no longer crashes the page, Fabric's reload loop (idea 1199) | Partially adapted: isolated manifest scripts and file-based dynamic injections receive a Storage descriptor guard; main-world and function injections are unchanged. Mac build, BrowserKit suite and basic JavaScript descriptor checks passed; live extension behavior and dynamic injection compatibility remain unverified. |
 | `ebfd6165207a128f819cd86164bd754b235c58a6` | Site shortcuts: an address typed without https:// is taken as https, and the example is whole (#1654) | Reviewed product diff: Search custom keyword-search template setting has no equivalent Ark settings path; no isolated parsing fix to port. |
 | `cf0e47b0251e6254b522c8210c3fb8d66fe424f8` | Settings keeps the words in Find a setting across a tab switch (#1655) | Reviewed: Search persists a per-tab Settings search query. Ark uses a separate Settings window and has no equivalent global Find a setting field; not adapted. |
 | `cab2d2bfd74e5d3399a114fc74d89631d33daa17` | Google Meet's own mini window, with camera, microphone and blur | Pending detailed comparison. |

@@ -243,6 +243,27 @@
   };
   const missing = [];
   for (const root of roots) {
+    // Dynamic files run in an isolated content world without the manifest prelude.
+    const scripting = root.scripting;
+    if (scripting && typeof scripting.executeScript === 'function' && !scripting.__arkStorageGuardWrapped) {
+      const original = scripting.executeScript.bind(scripting);
+      const strip = (results) => Array.isArray(results)
+        ? results.filter((entry) => !(entry && entry.result === '__ark-storage-guard__')) : results;
+      const wrapped = (details, callback) => {
+        if (!details || !Array.isArray(details.files) || !details.files.length
+            || String(details.world || 'ISOLATED').toUpperCase() === 'MAIN'
+            || details.files.some((file) => String(file).replace(/^\/+/, '') === '_ark_storage_guard.js')) {
+          return callback ? original(details, callback) : original(details);
+        }
+        const guarded = { ...details, files: ['_ark_storage_guard.js', ...details.files] };
+        return callback ? original(guarded, (results) => callback(strip(results)))
+          : Promise.resolve(original(guarded)).then(strip);
+      };
+      try {
+        Object.defineProperty(scripting, 'executeScript', { value: wrapped, configurable: true, writable: true });
+        Object.defineProperty(scripting, '__arkStorageGuardWrapped', { value: true });
+      } catch (_) {}
+    }
     for (const [name, make] of Object.entries(namespaces)) {
       if (name === 'management') {
         const previous = root[name] || {};
