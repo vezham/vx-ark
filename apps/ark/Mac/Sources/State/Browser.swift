@@ -499,6 +499,12 @@ final class Browser {
             setSelection(partner, in: space)
             return
         }
+        if closing, tab.url == nil, library.existingController(for: tab) == nil,
+           let previous = lastUsedTab, previous.isPinned,
+           library.existingController(for: previous) != nil {
+            select(previous)
+            return
+        }
         if closing, Preferences.closeTabGoesBack, let previous = lastUsedTab {
             select(previous)
             return

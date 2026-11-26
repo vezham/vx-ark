@@ -831,6 +831,11 @@ struct SnapshotTour {
             browser.close(another)
             let blank = browser.currentTab
             note("closing last ordinary tab opens a blank tab when enabled: \(blank != nil && blank !== original && blank?.url == nil && blank?.isPinned == false)")
+            browser.select(original)
+            _ = browser.library.controller(for: original)
+            let openedBlank = browser.newTab(url: nil)
+            browser.close(openedBlank)
+            note("closing blank tab returns to previously viewed live pin: \(browser.currentTab === original)")
             defaults.set(false, forKey: Preferences.newTabAfterLastKey)
             if let blank { browser.close(blank) }
             defaults.set(true, forKey: Preferences.newTabAfterLastKey)

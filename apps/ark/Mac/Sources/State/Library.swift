@@ -821,6 +821,8 @@ final class Library {
             Preferences.newTabAfterLast && !Preferences.closeTabGoesBack && !tab.isPrivate && !tab.isPinned
                 && window.currentTab === tab && window.today(in: space).count == 1 && !space.pinned.isEmpty
                 && window.activeSplit?.contains(tab.id) != true
+                && !(tab.url == nil && self.existingController(for: tab) == nil
+                     && window.lastUsedTab.map { $0.isPinned && self.existingController(for: $0) != nil } == true)
         }
         // Windows showing it move on first, while it's still in the list to measure from.
         for w in windows { w.moveOff(tab, in: space, closing: true) }
