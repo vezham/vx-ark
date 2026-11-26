@@ -729,12 +729,30 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
     private var origins: [ObjectIdentifier: URL] = [:]
     /// Names asked for up front (an extension's chrome.downloads.download({ filename })).
     private var requestedNames: [ObjectIdentifier: String] = [:]
+    private var destinationFolders: [ObjectIdentifier: URL] = [:]
+    private final class SourcePage {
+        weak var page: WebKitPage?
+        init(_ page: WebKitPage) { self.page = page }
+    }
+    private var pages: [ObjectIdentifier: SourcePage] = [:]
+    private var retried: Set<ObjectIdentifier> = []
+    private struct RefusedDownload {
+        let item: EngineDownload
+        let page: SourcePage
+        let request: URLRequest
+        let origin: URL?
+        let filename: String
+        let folder: URL
+    }
+    private var refused: [RefusedDownload] = []
+    private var choosingFolder = false
 
     func adopt(_ download: WKDownload, from page: WebKitPage, filename: String? = nil) {
         download.delegate = self
         if let filename, !filename.isEmpty { requestedNames[ObjectIdentifier(download)] = filename }
         let source = download.originalRequest?.url
         origins[ObjectIdentifier(download)] = page.webView.url
+        pages[ObjectIdentifier(download)] = SourcePage(page)
         let item = EngineDownload(filename: source?.lastPathComponent ?? "Download", sourceURL: source)
         item.cancelHandler = { [weak download] in download?.cancel { _ in } }
         let key = ObjectIdentifier(download)
@@ -748,7 +766,7 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String) async -> URL? {
-        let dir = engine?.downloadsDirectory ?? URL.downloadsDirectory
+        let dir = destinationFolders[ObjectIdentifier(download)] ?? engine?.downloadsDirectory ?? URL.downloadsDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // "folder/name.png" from an extension: just the name; folders inside Downloads aren't made.
         let asked = requestedNames.removeValue(forKey: ObjectIdentifier(download))
@@ -778,8 +796,95 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
 
     func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
         let key = ObjectIdentifier(download)
+        if let item = items[key], item.status == .running, download.progress.completedUnitCount == 0,
+           !retried.contains(key), Self.folderRefused(error), let source = pages[key], source.page != nil,
+           let request = download.originalRequest, (request.httpMethod ?? "GET").uppercased() == "GET",
+           request.httpBody == nil, request.httpBodyStream == nil,
+           let scheme = request.url?.scheme?.lowercased(), ["http", "https"].contains(scheme),
+           let folder = item.fileURL?.deletingLastPathComponent() {
+            let entry = RefusedDownload(item: item, page: source, request: request, origin: origins[key],
+                                        filename: item.filename, folder: folder)
+            finish(key)
+            if let engine, engine.downloadsDirectory.standardizedFileURL != folder.standardizedFileURL {
+                retry(entry, in: engine.downloadsDirectory)
+                return
+            }
+            refused.append(entry)
+            chooseDownloadFolder()
+            return
+        }
         if items[key]?.status == .running { items[key]?.status = .failed(error.localizedDescription) }
         finish(key)
+    }
+
+    private func chooseDownloadFolder() {
+        guard !choosingFolder, !refused.isEmpty else { return }
+        choosingFolder = true
+        let panel = NSOpenPanel()
+        panel.message = "Choose a folder for downloads."
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.begin { [weak self] result in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let pending = self.refused
+                self.refused.removeAll()
+                self.choosingFolder = false
+                guard result == .OK, let folder = panel.url else {
+                    for entry in pending where entry.item.status == .running {
+                        entry.item.status = .failed("The downloads folder refused access.")
+                    }
+                    return
+                }
+                if let engine = self.engine, pending.contains(where: {
+                    $0.folder.standardizedFileURL == engine.downloadsDirectory.standardizedFileURL
+                }) { engine.rememberDownloadsDirectory(folder) }
+                for entry in pending { self.retry(entry, in: folder) }
+            }
+        }
+    }
+
+    private func retry(_ entry: RefusedDownload, in folder: URL) {
+        guard entry.item.status == .running else { return }
+        guard let page = entry.page.page else {
+            entry.item.status = .failed("The page that started the download was closed.")
+            return
+        }
+        page.webView.startDownload(using: entry.request) { [weak self] download in
+            guard let self else { return }
+            guard entry.item.status == .running else { download.cancel { _ in }; return }
+            let key = ObjectIdentifier(download)
+            self.items[key] = entry.item
+            self.pages[key] = entry.page
+            self.origins[key] = entry.origin
+            self.requestedNames[key] = entry.filename
+            self.destinationFolders[key] = folder
+            self.retried.insert(key)
+            entry.item.fileURL = nil
+            entry.item.cancelHandler = { [weak download] in download?.cancel { _ in } }
+            let item = entry.item
+            self.progress[key] = download.progress.observe(\.fractionCompleted) { progress, _ in
+                let fraction = progress.fractionCompleted
+                Task { @MainActor in item.progress = fraction }
+            }
+            download.delegate = self
+        }
+    }
+
+    nonisolated static func folderRefused(_ error: Error) -> Bool {
+        var current: NSError? = error as NSError
+        var seen = Set<ObjectIdentifier>()
+        while let found = current, seen.insert(ObjectIdentifier(found)).inserted {
+            switch found.domain {
+            case NSURLErrorDomain where [NSURLErrorCannotCreateFile, NSURLErrorCannotOpenFile, NSURLErrorNoPermissionsToReadFile].contains(found.code): return true
+            case NSCocoaErrorDomain where [NSFileWriteNoPermissionError, NSFileWriteVolumeReadOnlyError].contains(found.code): return true
+            case NSPOSIXErrorDomain where [Int(EPERM), Int(EACCES), Int(EROFS)].contains(found.code): return true
+            default: current = found.userInfo[NSUnderlyingErrorKey] as? NSError
+            }
+        }
+        return false
     }
 
     private func finish(_ key: ObjectIdentifier) {
@@ -787,6 +892,9 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
         items[key] = nil
         origins[key] = nil
         requestedNames[key] = nil
+        destinationFolders[key] = nil
+        pages[key] = nil
+        retried.remove(key)
     }
 
     /// Marks a finished download as coming from the internet, so Gatekeeper checks an app or

@@ -13,6 +13,7 @@ let engineLog = Logger(subsystem: "app.vezham.ark", category: "webkit")
 /// exactly like the iOS app.
 @MainActor
 public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
+    private static let downloadsFolderKey = "ark.downloads.folder"
     public let info: EngineInfo
     public var downloadsDirectory: URL
     public var linkPreviewModifier: LinkPreviewModifier = .option
@@ -105,7 +106,12 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
     #endif
 
     public init(downloadsDirectory: URL = URL.downloadsDirectory) {
-        self.downloadsDirectory = downloadsDirectory
+        if downloadsDirectory.standardizedFileURL == URL.downloadsDirectory.standardizedFileURL,
+           let path = UserDefaults.standard.string(forKey: Self.downloadsFolderKey), !path.isEmpty {
+            self.downloadsDirectory = URL(fileURLWithPath: path, isDirectory: true)
+        } else {
+            self.downloadsDirectory = downloadsDirectory
+        }
         let os = ProcessInfo.processInfo.operatingSystemVersion
         var caps: EngineCapabilities = [.contentBlocking, .isolatedScripts, .sessionRestore, .pageZoom, .findInPage, .developerTools]
         // WebKit only runs passkeys for apps Apple has granted the web browser entitlement.
@@ -126,6 +132,11 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
         staticConfiguration = Self.makeConfiguration(store: .nonPersistent())
         staticConfiguration.defaultWebpagePreferences.allowsContentJavaScript = false
         downloads.engine = self
+    }
+
+    func rememberDownloadsDirectory(_ folder: URL) {
+        downloadsDirectory = folder
+        UserDefaults.standard.set(folder.path, forKey: Self.downloadsFolderKey)
     }
 
     static func makeConfiguration(store: WKWebsiteDataStore) -> WKWebViewConfiguration {

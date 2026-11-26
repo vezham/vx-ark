@@ -31,6 +31,13 @@ struct WebsiteDataStoreTests {
         let escaped = DownloadBridge.uniqueDestination(for: "../report.pdf", in: directory)
         #expect(escaped.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL)
     }
+    @Test func detectsDownloadFolderRefusalsWithoutTreatingNetworkErrorsAsPermissionFailures() {
+        let denied = NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))
+        let wrapped = NSError(domain: "WebKit", code: 1, userInfo: [NSUnderlyingErrorKey: denied])
+        #expect(DownloadBridge.folderRefused(wrapped))
+        #expect(DownloadBridge.folderRefused(NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotCreateFile)))
+        #expect(!DownloadBridge.folderRefused(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)))
+    }
     @Test @MainActor func configuredPreviewModifierMatchesOnlyItsExactCombination() {
         let engine = WebKitEngine()
         engine.linkPreviewModifier = .option
