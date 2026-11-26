@@ -14,14 +14,15 @@ extension Browser {
 
     /// A picked suggestion, favourite or Return in the command bar.
     func perform(_ action: SuggestionAction, mode: CommandBarMode, source: Frecency.VisitSource = .typed,
-                 rememberTypedAddress: Bool = false) {
+                 rememberTypedAddress: Bool = false, guessedAddress: Bool = false) {
         commandBar = nil
         switch action {
         case .switchToTab(let id, _):
             if let tab = spaces.flatMap(\.allTabs).first(where: { $0.id == id }) { select(tab) }
             else if let tab = archive.first(where: { $0.id == id }) { restoreFromArchive(tab) }
         case .open(let url):
-            navigate(to: url, replacing: mode == .editCurrent, source: source, rememberTypedAddress: rememberTypedAddress)
+            navigate(to: url, replacing: mode == .editCurrent, source: source, rememberTypedAddress: rememberTypedAddress,
+                     guessedAddress: guessedAddress)
         case .search(let q):
             // "!yt cats" goes straight to YouTube, even when it arrives as a plain search.
             let url = Bangs.resolve(q)?.url ?? settings.searchEngine.searchURL(for: q)
@@ -52,15 +53,16 @@ extension Browser {
     }
 
     @discardableResult
-    func navigate(to url: URL, replacing: Bool, source: Frecency.VisitSource, rememberTypedAddress: Bool = false) -> BrowserTab? {
+    func navigate(to url: URL, replacing: Bool, source: Frecency.VisitSource, rememberTypedAddress: Bool = false,
+                  guessedAddress: Bool = false) -> BrowserTab? {
         if LibraryPage.isLibrary(url) { openLibrary(LibraryPage.target(url)); return nil }
         if replacing, let tab = currentTab {
             if isReaderShowing { closeReader() }
-            controller(for: tab).load(url, source: source, rememberTypedAddress: rememberTypedAddress)
+            controller(for: tab).load(url, source: source, rememberTypedAddress: rememberTypedAddress, guessedAddress: guessedAddress)
             return tab
         } else {
             let tab = newTab(url: url, source: source)
-            if rememberTypedAddress { controller(for: tab).rememberTypedAddress(url) }
+            if rememberTypedAddress { controller(for: tab).rememberTypedAddress(url, guessed: guessedAddress) }
             return tab
         }
     }

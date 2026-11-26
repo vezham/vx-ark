@@ -628,7 +628,8 @@ final class Library {
     }
 
     /// Moves a tab's page to the engine `url` belongs on, and loads `url` there. The old page goes.
-    func swapEngine(of tab: BrowserTab, to url: URL, source: Frecency.VisitSource = .link, rememberTypedAddress: Bool = false) {
+    func swapEngine(of tab: BrowserTab, to url: URL, source: Frecency.VisitSource = .link, rememberTypedAddress: Bool = false,
+                    guessedAddress: Bool = false) {
         guard let original = controllers[tab.id] else { return }
         let generation = original.navigationGeneration
         let target = engine(for: tab, url: url)
@@ -637,14 +638,16 @@ final class Library {
             self.videoMiniPlayer.beforeTabUnload(tab.id) {
                 guard self.space(containing: tab) != nil, self.controllers[tab.id] === original,
                       original.navigationGeneration == generation else { return }
-                self.finishEngineSwap(of: tab, to: url, using: target, source: source, rememberTypedAddress: rememberTypedAddress)
+                self.finishEngineSwap(of: tab, to: url, using: target, source: source, rememberTypedAddress: rememberTypedAddress,
+                                      guessedAddress: guessedAddress)
             }
         }
     }
 
     private func finishEngineSwap(of tab: BrowserTab, to url: URL, using target: any BrowserEngine,
-                                  source: Frecency.VisitSource, rememberTypedAddress: Bool) {
+                                  source: Frecency.VisitSource, rememberTypedAddress: Bool, guessedAddress: Bool) {
         if let old = controllers[tab.id] {
+            old.cancelPendingDNSRetry()
             old.page.close()
             controllers[tab.id] = nil
             tab.call = nil
@@ -655,7 +658,7 @@ final class Library {
         }
         controllers[tab.id] = c
         touch(tab.id)
-        c.load(url, source: source, rememberTypedAddress: rememberTypedAddress)
+        c.load(url, source: source, rememberTypedAddress: rememberTypedAddress, guessedAddress: guessedAddress)
         pageSwaps += 1
     }
 
@@ -704,6 +707,7 @@ final class Library {
 #endif
 
     private func unload(_ id: UUID, then completion: @escaping @MainActor () -> Void) {
+        controllers[id]?.cancelPendingDNSRetry()
         if unloadCompletions[id] != nil {
             unloadCompletions[id, default: []].append(completion)
             return

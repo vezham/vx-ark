@@ -1,9 +1,43 @@
 import AppKit
 import Observation
+import Network
 import BrowserCore
 import BrowserEngine
 import Suggest
 import WebKit
+
+@MainActor
+private final class DNSNetworkMonitor {
+    static let shared = DNSNetworkMonitor()
+    private final class WeakController {
+        weak var value: TabController?
+        init(_ value: TabController) { self.value = value }
+    }
+    private let monitor = NWPathMonitor()
+    private var controllers: [WeakController] = []
+    private var lastPath: String?
+
+    private init() {
+        monitor.pathUpdateHandler = { path in
+            let satisfied = path.status == .satisfied
+            let shape = "\(satisfied)|" + path.availableInterfaces.map(\.name).joined(separator: ",")
+            Task { @MainActor in DNSNetworkMonitor.shared.pathChanged(shape, satisfied: satisfied) }
+        }
+        monitor.start(queue: .global(qos: .utility))
+    }
+
+    func watch(_ controller: TabController) {
+        controllers.removeAll { $0.value == nil }
+        if !controllers.contains(where: { $0.value === controller }) { controllers.append(WeakController(controller)) }
+    }
+
+    private func pathChanged(_ shape: String, satisfied: Bool) {
+        defer { lastPath = shape }
+        guard let lastPath, lastPath != shape, satisfied else { return }
+        controllers.removeAll { $0.value == nil }
+        for controller in controllers { controller.value?.dnsNetworkChanged() }
+    }
+}
 
 /// Ties one tab to its live page: mirrors the page's state onto the tab, and answers the page's
 /// questions for the browser.
@@ -22,6 +56,14 @@ final class TabController: EnginePageDelegate {
     /// How the next finished load should count in history.
     private var pendingSource: Frecency.VisitSource?
     private var typedRedirectSource: (url: URL, at: Date, started: Bool)?
+    private var guessedAddressHost: String?
+    private var dnsRequest: (url: URL, method: String, form: Bool, hasBody: Bool)?
+    private var dnsRetryURL: URL?
+    private var dnsRetryCount = 0
+    private var dnsRetryTask: Task<Void, Never>?
+    private var dnsLastError: NSError?
+    private var dnsRetryStarting = false
+    private var dnsScheduledGeneration: UInt?
     private(set) var navigationGeneration: UInt = 0
     /// The largest inner scrolling surface captured when the WebView was unloaded.
     private var pendingInnerScrollRestore: String?
@@ -70,11 +112,13 @@ final class TabController: EnginePageDelegate {
         if tab.call != call { tab.call = call }
     }
 
-    func load(_ url: URL, source: Frecency.VisitSource, rememberTypedAddress: Bool = false) {
+    func load(_ url: URL, source: Frecency.VisitSource, rememberTypedAddress: Bool = false, guessedAddress: Bool = false) {
+        clearDNSRetry()
+        dnsRequest = nil
         navigationGeneration &+= 1
         typedRedirectSource = nil
         if linkPreview == nil, let library, library.needsEngineSwap(self, to: url) {
-            library.swapEngine(of: tab, to: url, source: source, rememberTypedAddress: rememberTypedAddress)
+            library.swapEngine(of: tab, to: url, source: source, rememberTypedAddress: rememberTypedAddress, guessedAddress: guessedAddress)
             return
         }
         pendingInnerScrollRestore = nil
@@ -82,19 +126,27 @@ final class TabController: EnginePageDelegate {
         pendingSource = source
         tab.loadError = nil
         page.load(url)
-        if rememberTypedAddress { self.rememberTypedAddress(url) }
+        guessedAddressHost = nil
+        if rememberTypedAddress { self.rememberTypedAddress(url, guessed: guessedAddress) }
     }
 
-    func rememberTypedAddress(_ url: URL) {
+    func rememberTypedAddress(_ url: URL, guessed: Bool = false) {
+        guessedAddressHost = guessed ? url.host()?.lowercased() : nil
         guard !tab.isPrivate, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               url.host() != nil, url.user == nil, url.password == nil else { return }
         typedRedirectSource = (library?.cleanedNavigationURL(url) ?? url, .now, false)
     }
 
     func stopLoading() {
+        clearDNSRetry()
         navigationGeneration &+= 1
         typedRedirectSource = nil
         page.stopLoading()
+    }
+
+    /// A closed or replaced page must not retain a pending retry or its status message.
+    func cancelPendingDNSRetry() {
+        clearDNSRetry()
     }
 
     func registerPromotedPage(url: URL, source: Frecency.VisitSource) {
@@ -236,6 +288,10 @@ final class TabController: EnginePageDelegate {
 
     func pageDidStartNavigation(_ page: any EnginePage) {
         navigationGeneration &+= 1
+        if dnsRetryStarting {
+            dnsRetryStarting = false
+            tab.loadError = nil
+        }
         guard let typed = typedRedirectSource else { return }
         typedRedirectSource = typed.started ? nil : (typed.url, typed.at, true)
     }
@@ -254,6 +310,21 @@ final class TabController: EnginePageDelegate {
             }
             library.openInNewTab(request.url, from: tab, foreground: request.wantsForeground)
             return .cancel
+        }
+        if request.isMainFrame {
+            let form: Bool
+            switch request.kind {
+            case .formSubmit:
+                clearDNSRetry()
+                form = true
+            case .link, .backForward, .reload:
+                clearDNSRetry()
+                guessedAddressHost = nil
+                form = false
+            case .other:
+                form = dnsRequest?.form ?? false
+            }
+            dnsRequest = (request.url, request.method.uppercased(), form, request.hasBody)
         }
         // A new user-initiated navigation supersedes a pending typed address. Redirects arrive
         // as `.other`, so retain the source for that navigation chain.
@@ -423,6 +494,8 @@ final class TabController: EnginePageDelegate {
     }
 
     func page(_ page: any EnginePage, didCommit url: URL?) {
+        clearDNSRetry()
+        guessedAddressHost = nil
         tab.loadError = nil
         library?.windows.forEach { $0.cancelPrompts(for: tab.id) }
         if let position = pendingInnerScrollRestore {
@@ -464,6 +537,80 @@ final class TabController: EnginePageDelegate {
         typedRedirectSource = nil
         let failed = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? page.state.url
         tab.loadError = LoadError(url: failed, error: error)
+        scheduleDNSRetry(error, failedURL: failed)
+    }
+
+    private func clearDNSRetry() {
+        dnsRetryTask?.cancel()
+        if let error = dnsLastError, let url = dnsRetryURL, tab.loadError?.url == url,
+           tab.loadError?.detail == "Couldn't find this site. Trying again…" {
+            tab.loadError = LoadError(url: url, error: error)
+        }
+        dnsRetryTask = nil
+        dnsRetryURL = nil
+        dnsRetryCount = 0
+        dnsLastError = nil
+        dnsRetryStarting = false
+        dnsScheduledGeneration = nil
+    }
+
+    /// Retry only lookup failures for a plain web GET, never a submitted form.
+    private func scheduleDNSRetry(_ error: NSError, failedURL: URL?, immediate: Bool = false) {
+        guard error.domain == NSURLErrorDomain,
+              [NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed].contains(error.code),
+              let url = failedURL, let host = url.host()?.lowercased(),
+              host.split(separator: ".", omittingEmptySubsequences: false).filter({ !$0.isEmpty }).count >= 2,
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let request = dnsRequest, request.url == url, request.method == "GET", !request.form, !request.hasBody else {
+            clearDNSRetry()
+            return
+        }
+        if dnsRetryURL != url { clearDNSRetry(); dnsRetryURL = url }
+        let delays: [UInt64] = [1, 3, 8]
+        guard dnsRetryCount < delays.count else { clearDNSRetry(); return }
+        let delay: UInt64 = immediate ? 0 : delays[dnsRetryCount]
+        let generation = navigationGeneration
+        dnsScheduledGeneration = generation
+        let guessed = guessedAddressHost == host
+        dnsLastError = error
+        DNSNetworkMonitor.shared.watch(self)
+        dnsRetryTask?.cancel()
+        dnsRetryTask = Task { @MainActor [weak self] in
+            guard let self, let library = self.library else { return }
+            if guessed {
+                guard !self.tab.isPrivate else { self.clearDNSRetry(); return }
+                let profileID = (self.page.view as? WKWebView)?.configuration.websiteDataStore.identifier
+                let history = library.profileHistory.store(for: profileID)
+                let visits = await history.recentVisits(forHost: host, limit: 1, includingSubdomains: false)
+                guard !Task.isCancelled, self.navigationGeneration == generation else { return }
+                guard !visits.isEmpty else { self.clearDNSRetry(); return }
+            }
+            guard !Task.isCancelled, self.navigationGeneration == generation, self.tab.loadError?.url == url else { return }
+            self.tab.loadError = LoadError(url: url, error: error, retrying: true)
+            try? await Task.sleep(for: .seconds(delay))
+            while !Task.isCancelled, self.navigationGeneration == generation,
+                  library.existingController(for: self.tab) === self, !self.dnsIsVisible {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            guard !Task.isCancelled, self.navigationGeneration == generation,
+                  library.existingController(for: self.tab) === self, self.dnsIsVisible,
+                  self.tab.loadError?.url == url else { return }
+            self.dnsRetryCount += 1
+            self.dnsRetryTask = nil
+            self.dnsRetryStarting = true
+            self.page.load(url)
+        }
+    }
+
+    private var dnsIsVisible: Bool {
+        guard let window = window?.nsWindow else { return false }
+        return window.isVisible && !window.isMiniaturized
+    }
+
+    fileprivate func dnsNetworkChanged() {
+        guard dnsRetryTask != nil, dnsScheduledGeneration == navigationGeneration, dnsIsVisible,
+              let error = dnsLastError, let url = dnsRetryURL, tab.loadError?.url == url else { return }
+        scheduleDNSRetry(error, failedURL: url, immediate: true)
     }
 
     func page(_ page: any EnginePage, trusts certificate: ServerCertificate) -> Bool {

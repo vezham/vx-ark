@@ -481,7 +481,7 @@ public struct LoadError: Equatable, Sendable {
     public var canRetry: Bool { kind != .insecure }
     public var canVisitAnyway: Bool { kind == .insecure && certificateFingerprint != nil }
 
-    public init(url: URL?, error: NSError) {
+    public init(url: URL?, error: NSError, retrying: Bool = false) {
         self.url = url
         certificateFingerprint = error.userInfo["ArkCertificateFingerprint"] as? String
         switch (error.domain, error.code) {
@@ -501,7 +501,7 @@ public struct LoadError: Equatable, Sendable {
         default:
             kind = .other
         }
-        detail = error.localizedDescription
+        detail = retrying ? "Couldn't find this site. Trying again…" : error.localizedDescription
     }
 
     /// Cancellations and "frame load interrupted" (a download took over) aren't failures.

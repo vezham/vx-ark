@@ -368,7 +368,8 @@ struct CommandBar: View {
             if case .open = action {
                 typedAddress = mode != .commands && model?.highlighted == nil && model?.toolHighlighted == nil
             } else { typedAddress = false }
-            browser.perform(action, mode: mode, rememberTypedAddress: typedAddress)
+            let guessedAddress = typedAddress && !text.contains("://")
+            browser.perform(action, mode: mode, rememberTypedAddress: typedAddress, guessedAddress: guessedAddress)
         } else if text.isEmpty, mode == .newTab {
             // Return on an empty field opens a blank tab, like Arc.
             browser.commandBar = nil

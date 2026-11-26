@@ -380,6 +380,7 @@ extension WebKitPage: WKNavigationDelegate {
         let request = NavigationRequest(url: url, kind: kind,
                                         isMainFrame: navigationAction.targetFrame?.isMainFrame ?? true,
                                         method: navigationAction.request.httpMethod ?? "GET",
+                                        hasBody: navigationAction.request.httpBody != nil || navigationAction.request.httpBodyStream != nil,
                                         wantsNewTab: newTab, wantsForeground: newTab && (flags.contains(.shift) || fromExtension),
                                         hasModifiers: !flags.intersection([.shift, .command, .option, .control]).isEmpty)
         guard let delegate else { return (.allow, preferences) }

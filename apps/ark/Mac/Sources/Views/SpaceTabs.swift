@@ -804,9 +804,7 @@ struct DownloadsPanel: View {
     }
 
     private func openFolder() {
-        if let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
-            NSWorkspace.shared.open(dir)
-        }
+        NSWorkspace.shared.open(browser.library.engine.downloadsDirectory)
     }
 
     @ViewBuilder private func menu(for item: EngineDownload) -> some View {
