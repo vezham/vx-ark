@@ -1606,3 +1606,8 @@ The existing live-extension runner installed uBlock Origin Lite `2026.1124.1811`
 ### Extension Storage descriptor guard — November 27, 2026
 
 Adapted Search `a9cc8cc0baebe453b77c59fd9163b532afd037f6` for Ark's isolated extension content scripts. Manifest scripts receive the guard before their own files, and the compatibility layer attempts to add it to file-based dynamic injections. Main-world and function-based injections are unchanged. The Mac Nx build and all 93 existing BrowserKit tests passed; basic JavaScript descriptor checks also passed. A real affected extension and the dynamic injection wrapper still need live WebKit verification, so the upstream change is only partially validated and the comparison rating is unchanged. No simulator or new test file was added.
+### Fetched Search batch comparison — November 27, 2026
+
+Compared the remaining 14 fetched Search commits against Ark and recorded each outcome in the intake. Their review is complete, but the batch is not fully implemented or verified: Meet document PiP, background load scheduling, DNS retry, scripted frame app handoff, download-folder refusal recovery and automatic page darkening remain gaps or investigation items. Search-specific visual interactions are deferred to the UI/UX pass. The fetched Search baseline remains unchanged.
+
+Adapted `35b4b9e6f9fa32f8323f6bd25765fe3ed37a03c6`: discrete horizontal mouse-wheel events over the sidebar now switch Spaces with a short throttle, while vertical scrolling and the focused field editor retain their events. The Nx Mac build passed. Physical wheel direction, rapid input and editor interaction are not yet verified. No new test file or simulator was used; no comparison rating changed.
