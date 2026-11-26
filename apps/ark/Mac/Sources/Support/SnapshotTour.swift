@@ -206,6 +206,31 @@ struct SnapshotTour {
         guard let window = browser.nsWindow else { note("missing window"); return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["ARK_FAVORITE_HOVER_CHECK_ONLY"] == "1" {
+            let url = URL(string: "https://preview-fixture.example/")!
+            let pageURL = URL(string: "https://preview-fixture.example/recent")!
+            browser.addFavorite(url: url, title: "Fixture Favorite")
+            await browser.library.profileHistory.store(for: browser.currentSpace.websiteProfileID).recordVisit(url: pageURL, title: "Fixture Recent Page", source: .typed)
+            guard let favorite = browser.favorites.first(where: { $0.url == url }) else { note("Favorite preview: favorite missing"); return }
+            for _ in 0..<30 where browser.sidebarDragging?.tileFrames[favorite.id] == nil { await pause(0.1) }
+            guard let dragging = browser.sidebarDragging, let frame = dragging.tileFrames[favorite.id] else { note("Favorite preview: tile frame missing"); return }
+            let point = NSPoint(x: frame.midX + dragging.originInWindow.x,
+                                y: (window.contentView?.bounds.height ?? window.frame.height) - frame.midY - dragging.originInWindow.y)
+            let before = Set(NSApp.windows.map(\.windowNumber))
+            let oldMouse = window.acceptsMouseMovedEvents
+            window.acceptsMouseMovedEvents = true
+            if let move = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
+                NSApp.postEvent(move, atStart: false)
+                await pause(1.5)
+                let popovers = NSApp.windows.filter { $0.isVisible && !before.contains($0.windowNumber) }
+                note("Favorite preview hover opened additional windows: \(popovers.count), classes: \(popovers.map(\.className))")
+                if let popover = popovers.first { saveVisible("favorite-preview", in: popover) }
+            }
+            window.acceptsMouseMovedEvents = oldMouse
+            browser.removeFavorite(favorite)
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_VIDEO_KEYS_CHECK_ONLY"] == "1" {
             guard let engine = browser.engine as? WebKitEngine else { note("Video keys: engine unavailable"); return }
             let previous = engine.videoKeyControls
