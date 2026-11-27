@@ -16,10 +16,11 @@ public struct SearchShortcut: Codable, Hashable, Sendable, Identifiable {
     public var isValid: Bool {
         let marker = "ARKSEARCHPLACEHOLDER"
         guard !keyword.isEmpty, !keyword.contains(where: \.isWhitespace),
+              !template.localizedCaseInsensitiveContains(marker),
               template.components(separatedBy: "%s").count == 2,
               let components = URLComponents(string: template.replacingOccurrences(of: "%s", with: marker)),
               ["http", "https"].contains(components.scheme?.lowercased() ?? ""),
-              let host = components.host, !host.isEmpty, !host.contains(marker), components.user == nil, components.password == nil,
+              let host = components.host, !host.isEmpty, !host.localizedCaseInsensitiveContains(marker), components.user == nil, components.password == nil,
               [components.percentEncodedPath, components.percentEncodedQuery, components.percentEncodedFragment]
                 .contains(where: { $0?.contains(marker) == true }) else { return false }
         return true
