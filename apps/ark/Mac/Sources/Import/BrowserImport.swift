@@ -170,6 +170,14 @@ enum BrowserImport {
     private static var support: URL { FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support") }
     static var safariFolder: URL { FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Safari") }
 
+    private static func validProfileFolder(_ name: String, in dir: URL) -> Bool {
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\"),
+              !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return false }
+        let root = dir.resolvingSymlinksInPath().standardizedFileURL
+        let folder = dir.appending(path: name).resolvingSymlinksInPath().standardizedFileURL
+        return folder.deletingLastPathComponent() == root
+    }
+
     // MARK: Finding browsers
 
     /// The browsers on this Mac with something to import, Arc and Chrome first.
@@ -224,12 +232,7 @@ enum BrowserImport {
             .filter { p in
                 // Profile names come from another application's files and must remain
                 // a single folder beneath its data directory.
-                guard !p.folder.isEmpty, p.folder != ".", p.folder != "..",
-                      !p.folder.contains("/"), !p.folder.contains("\\"),
-                      !p.folder.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return false }
-                let root = dir.resolvingSymlinksInPath().standardizedFileURL
-                let folder = dir.appending(path: p.folder).resolvingSymlinksInPath().standardizedFileURL
-                guard folder.deletingLastPathComponent() == root else { return false }
+                guard validProfileFolder(p.folder, in: dir) else { return false }
                 return includeSessionOnlyProfiles || ["Bookmarks", "History"].contains {
                     fm.fileExists(atPath: dir.appending(path: p.folder).appending(path: $0).path)
                 }
@@ -259,6 +262,9 @@ enum BrowserImport {
             switch source.kind {
             case .chromium(let dir):
                 let folder = options.profile ?? source.profiles.first?.folder ?? "Default"
+                guard validProfileFolder(folder, in: dir), source.profiles.contains(where: { $0.folder == folder }) else {
+                    throw ImportError.unreadable("browser profile")
+                }
                 let profile = dir.appending(path: folder, directoryHint: .isDirectory)
                 if options.bookmarks != .skip {
                     (out.bookmarks, out.bar) = chromiumBookmarks(profile.appending(path: "Bookmarks"))
