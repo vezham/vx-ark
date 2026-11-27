@@ -165,7 +165,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         let panelURL = activePanelPath.flatMap { Self.extensionPage($0, relativeTo: context.baseURL) }
         return EngineExtension(id: id, name: ext.displayName ?? id, version: ext.version ?? "",
                                icon: icon, hasAction: context.action(for: nil) != nil, panelURL: panelURL,
-                               optionsURL: context.optionsPageURL)
+                               optionsURL: context.optionsPageURL, newTabURL: context.overrideNewTabPageURL)
     }
 
     #if DEBUG

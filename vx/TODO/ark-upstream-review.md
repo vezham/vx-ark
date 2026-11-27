@@ -2,15 +2,15 @@
 
 ## Goal and acceptance
 
-Preserve the full 42-row feature audit and all four platform columns. Complete Mac implementation and verification first, then return to iPhone, iPad, and Duo, one simulator at a time. Arc is the reference for the entire sidebar: layout, spacing, typography, colors, menus, animation, and drag behavior. Browsa and Search are implementation references.
+Preserve the full 42-row feature audit and all four platform columns. Prioritize Mac feature implementation and verification, then return to iPhone, iPad, and Duo, one simulator at a time. Arc is the UI/UX reference; visual refinement follows the feature implementation pass. Browsa and Search are implementation references.
 
-For each incoming change: inspect the diff, compare Ark behavior, adapt applicable code, verify the changed path, and record the resulting Ark commit and evidence. A source review or successful build alone does not establish runtime parity. Keep local milestone commits; do not push. Do not add new test files.
+Batch the remaining incoming changes: inspect the diffs, compare Ark behavior, and adapt compatible feature implementations together before a consolidated Mac verification pass. Run targeted checks earlier where needed to protect existing behavior or diagnose integration issues. Record each disposition, resulting Ark commit, and verification evidence. A source review or successful build alone does not establish runtime parity. Keep local milestone commits; do not push. Do not add new test files.
 
 ## Work order
 
-1. Work through the 42 comparison rows, prioritizing Mac behavior and the Arc-style sidebar while the Debug app launch issue is unresolved.
-2. For each row, compare Ark with the pinned Search and Browsa references, adapt only compatible improvements, and keep non-applicable or risky changes documented.
-3. Verify each change with the existing app build and appropriate existing checks; no new test files. Builds do not count as runtime parity.
+1. Gather the remaining applicable changes across the 42 comparison rows and the pinned Search and Browsa references; distinguish missing implementations from pending runtime checks.
+2. Implement compatible Mac features as a batch, preserving Ark behavior and documenting incompatible changes and concrete blockers. Defer visual polish to the later Arc-led UI/UX pass.
+3. Run a consolidated Mac build and runtime verification pass, using targeted checks during integration where needed; no new test files. Builds do not count as runtime parity.
 4. Keep the four platform columns current. Once Mac coverage is closed or has a concrete blocker, finish iPhone, iPad, and Duo runtime checks, one simulator at a time.
 5. Measure performance only when a repeatable before/after path is available. Retain incomplete Easels, service-specific preview actions, and externally blocked DRM/passkeys as explicit gaps until resolved.
 

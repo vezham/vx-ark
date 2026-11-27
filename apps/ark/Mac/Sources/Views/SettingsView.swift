@@ -178,6 +178,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.closeTabGoesBackKey) private var closeTabGoesBack = false
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
+    @AppStorage("ark.newTabExtension") private var newTabExtension = ""
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
     @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.option.rawValue
     @AppStorage(ArkVideoFloat.flicksKey) private var miniPlayerFlicks = false
@@ -210,6 +211,19 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast)
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
+                if !newTabExtension.isEmpty || browser.extensions.contains(where: { $0.newTabURL != nil }) {
+                    Picker("New Tab page", selection: $newTabExtension) {
+                        Text("Ark").tag("")
+                        if !newTabExtension.isEmpty && !browser.extensions.contains(where: { $0.id == newTabExtension && $0.newTabURL != nil }) {
+                            Text("Unavailable extension").tag(newTabExtension)
+                        }
+                        ForEach(browser.extensions.filter { $0.newTabURL != nil }) { item in
+                            Text(item.name).tag(item.id)
+                        }
+                    }
+                    Text("Choose an extension to show its page when opening a new tab. Private Spaces use Ark.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle("Ctrl-Tab switches to recently used tabs", isOn: $controlTabRecentOrder)
                 Text("Turn it off to move through tabs in sidebar order instead.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -482,6 +496,15 @@ private struct SpaceEditor: View {
                 creatingProfile = true
             }
             if let selected {
+                let profileIndex = browser.settings.websiteProfiles.firstIndex { $0.id == selected.id }
+                Button("Move \(selected.name) Up") {
+                    browser.moveWebsiteProfile(selected.id, by: -1)
+                }
+                .disabled(profileIndex == nil || profileIndex == 0)
+                Button("Move \(selected.name) Down") {
+                    browser.moveWebsiteProfile(selected.id, by: 1)
+                }
+                .disabled(profileIndex == nil || profileIndex == browser.settings.websiteProfiles.count - 1)
                 Button("Rename \(selected.name)…") {
                     profileName = selected.name
                     renamingProfileID = selected.id

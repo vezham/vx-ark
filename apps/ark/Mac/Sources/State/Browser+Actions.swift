@@ -8,6 +8,15 @@ extension Browser {
     // MARK: Command bar
 
     func showCommandBar(_ mode: CommandBarMode) {
+        if mode == .newTab, !currentSpace.isPrivate {
+            let selected = UserDefaults.standard.string(forKey: "ark.newTabExtension") ?? ""
+            if !selected.isEmpty,
+               let extensionPage = library.extensions.first(where: { $0.id == selected })?.newTabURL {
+                newTab(url: extensionPage)
+                commandBar = .editCurrent
+                return
+            }
+        }
         // Editing needs a page; with none it's just a new tab.
         commandBar = mode == .editCurrent && currentTab == nil ? .newTab : mode
     }

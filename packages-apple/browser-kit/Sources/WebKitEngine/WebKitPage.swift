@@ -234,6 +234,7 @@ public final class WebKitPage: NSObject, EnginePage {
     private var frameActivity: [String: PageActivity.Report] = [:]
     private var frameInfos: [String: WKFrameInfo] = [:]
     private var handoffGesture: FrameHandoffGesture?
+    private var popupGesture: (time: TimeInterval, origin: String)?
 
     private func frameOrigin(_ frame: WKFrameInfo) -> String {
         let origin = frame.securityOrigin
@@ -257,6 +258,9 @@ public final class WebKitPage: NSObject, EnginePage {
     func activityChanged(_ report: PageActivity.Report, in frameInfo: WKFrameInfo) {
         if report.interaction {
             guard !frameInfo.securityOrigin.host.isEmpty else { return }
+            if frameInfo.isMainFrame {
+                popupGesture = (ProcessInfo.processInfo.systemUptime, frameOrigin(frameInfo))
+            }
             handoffGesture = FrameHandoffGesture(time: ProcessInfo.processInfo.systemUptime,
                                                 origin: frameOrigin(frameInfo), mainFrame: frameInfo.isMainFrame)
             return
@@ -477,6 +481,7 @@ extension WebKitPage: WKNavigationDelegate {
         frameInfos.removeAll(keepingCapacity: true)
         frameActivity = [:]
         handoffGesture = nil
+        popupGesture = nil
         delegate?.pageDidStartNavigation(self)
     }
 
@@ -664,7 +669,17 @@ extension WebKitPage: WKUIDelegate {
         guard let engine, let delegate else { return nil }
         let popup = engine.makePopup(configuration: configuration, opener: self)
         if #available(macOS 15.4, *) { ExtensionAuth.registerPopup(from: self, popup: popup) }
-        guard let popupDelegate = delegate.page(self, openedPopup: popup, url: navigationAction.request.url) else {
+        let frame = navigationAction.sourceFrame
+        let origin = frame.securityOrigin.host.isEmpty ? nil : frameOrigin(frame)
+        let gesture = popupGesture
+        popupGesture = nil
+        let age = gesture.map { ProcessInfo.processInfo.systemUptime - $0.time }
+        let trusted = frame.isMainFrame && origin != nil && gesture?.origin == origin
+            && age.map { $0 >= 0 && $0 <= 2 } == true
+        let request = PopupRequest(url: navigationAction.request.url, sourceIsMainFrame: frame.isMainFrame,
+                                   width: windowFeatures.width?.doubleValue, height: windowFeatures.height?.doubleValue,
+                                   sourceOrigin: origin, hasRecentMainFrameInteraction: trusted)
+        guard let popupDelegate = delegate.page(self, openedPopup: popup, request: request) else {
             popup.close()
             return nil
         }

@@ -193,6 +193,7 @@ public final class SiteStyles {
         let file = try JSONDecoder().decode(SharedSiteStyle.self, from: data)
         guard file.arkBoost == 1,
               let host = Self.host(of: URL(string: "https://" + file.host)), host == file.host,
+              file.accent.map({ Self.normalizedAccent($0) != nil }) ?? true,
               file.hiddenElements.allSatisfy({ element in
                   guard let shape = element.shape else { return true }
                   return shape.valid && !element.selector.isEmpty && element.fingerprint?.isEmpty == false

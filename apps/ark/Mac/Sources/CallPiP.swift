@@ -2,6 +2,64 @@ import AppKit
 import SwiftUI
 import Observation
 import BrowserCore
+import BrowserEngine
+
+/// Hosts a document-PiP popup created from WebKit's opener configuration.
+/// The owner retains this object until its panel or page closes.
+@MainActor
+final class CallDocumentPanel: NSObject, EnginePageDelegate, NSWindowDelegate {
+    private var page: (any EnginePage)?
+    private let panel: NSPanel
+    private var closing = false
+    var onClose: (() -> Void)?
+
+    init(page: any EnginePage, width: Double?, height: Double?) {
+        self.page = page
+        let safeWidth = width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 400
+        let safeHeight = height.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 300
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1024, height: 768)
+        let maxWidth = max(1, min(800, screen.width / 2))
+        let maxHeight = max(1, min(800, screen.height * 0.7))
+        let minWidth = min(240, maxWidth)
+        let minHeight = min(180, maxHeight)
+        let size = NSSize(width: min(maxWidth, max(minWidth, safeWidth)), height: min(maxHeight, max(minHeight, safeHeight)))
+        let inset = min(20, max(0, (screen.width - size.width) / 2), max(0, (screen.height - size.height) / 2))
+        let rect = NSRect(x: screen.maxX - size.width - inset, y: screen.minY + inset, width: size.width, height: size.height)
+        panel = NSPanel(contentRect: rect, styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init()
+        panel.isReleasedWhenClosed = false
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.minSize = NSSize(width: minWidth, height: minHeight)
+        panel.maxSize = NSSize(width: maxWidth, height: maxHeight)
+        panel.delegate = self
+        panel.contentView = page.view
+    }
+
+    func show() { panel.orderFrontRegardless() }
+
+    func close() {
+        guard !closing else { return }
+        closing = true
+        panel.delegate = nil
+        panel.orderOut(nil)
+        panel.contentView = nil
+        page?.close()
+        page = nil
+        onClose?()
+        onClose = nil
+    }
+
+    func windowWillClose(_ notification: Notification) { close() }
+    func pageDidRequestClose(_ page: any EnginePage) { close() }
+    func page(_ page: any EnginePage, decide request: NavigationRequest) async -> NavigationDecision {
+        guard request.isMainFrame else { return .allow }
+        return request.url.absoluteString == "about:blank" ? .allow : .cancel
+    }
+    // EnginePageDelegate defaults deny permission, nested popups and file selection.
+}
 
 /// Picture in picture for calls. WebKit has no Document Picture-in-Picture (what Meet's own PiP button uses in
 /// Chrome), so Ark does it itself: when you leave a call's tab, the call's live page moves into a small floating

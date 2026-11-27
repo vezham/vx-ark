@@ -242,7 +242,8 @@ struct CommandBar: View {
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(.secondary)
                 CommandField(
-                    initialText: mode == .editCurrent ? (browser.currentAddress?.absoluteString ?? "") : "",
+                    initialText: mode == .editCurrent && browser.currentAddress?.scheme != "webkit-extension"
+                        ? (browser.currentAddress?.absoluteString ?? "") : "",
                     placeholder: placeholder,
                     inline: model?.inline,
                     focusRequest: fieldFocusRequest,
@@ -785,13 +786,13 @@ struct CommandField: NSViewRepresentable {
         field.delegate = context.coordinator
         field.pasteAndGo = onPasteAndGo
         context.coordinator.parent = self
-        field.pasteAndGo = onPasteAndGo
         context.coordinator.typed = initialText
         return field
     }
 
     func updateNSView(_ field: FocusingField, context: Context) {
         context.coordinator.parent = self
+        field.pasteAndGo = onPasteAndGo
         context.coordinator.applyInline(inline, to: field)
         if context.coordinator.lastFocusRequest != focusRequest {
             context.coordinator.lastFocusRequest = focusRequest

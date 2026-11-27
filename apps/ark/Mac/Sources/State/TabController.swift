@@ -46,6 +46,8 @@ final class TabController: EnginePageDelegate {
     let tab: BrowserTab
     /// The engine the page runs on (`EngineInfo.id`): WebKit, or Chromium for a call tab.
     let engineID: String
+    /// This page was created with an extension's WebKit configuration, including before it commits.
+    let usesExtensionConfiguration: Bool
     private(set) var page: (any EnginePage)!
     private weak var library: Library?
     weak var linkPreview: LinkPreviewWindow?
@@ -74,9 +76,11 @@ final class TabController: EnginePageDelegate {
     private var askingApps: Set<String> = []
     private var declinedApps: Set<String> = []
 
-    init(tab: BrowserTab, library: Library, engineID: String? = nil, makePage: (TabController) -> any EnginePage) {
+    init(tab: BrowserTab, library: Library, engineID: String? = nil, usesExtensionConfiguration: Bool = false,
+         makePage: (TabController) -> any EnginePage) {
         self.tab = tab
         self.engineID = engineID ?? library.engine.info.id
+        self.usesExtensionConfiguration = usesExtensionConfiguration
         self.library = library
         page = makePage(self)
         page.delegate = self

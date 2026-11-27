@@ -592,6 +592,16 @@ final class Library {
         scheduleSave()
     }
 
+    /// Reorder named profiles without changing their Space assignments or storage.
+    func moveWebsiteProfile(_ id: UUID, by offset: Int) {
+        guard offset == -1 || offset == 1,
+              let index = settings.websiteProfiles.firstIndex(where: { $0.id == id }) else { return }
+        let destination = index + offset
+        guard settings.websiteProfiles.indices.contains(destination) else { return }
+        settings.websiteProfiles.swapAt(index, destination)
+        scheduleSave()
+    }
+
     func deleteWebsiteProfile(_ id: UUID) async {
         guard settings.websiteProfiles.contains(where: { $0.id == id }) else { return }
         let affectedSpaces = regularSpaces.filter { $0.websiteProfileID == id }
@@ -643,7 +653,8 @@ final class Library {
         if tab.websiteSessionProfileID != space(containing: tab)?.websiteProfileID {
             tab.interactionState = nil
         }
-        let c = TabController(tab: tab, library: self, engineID: pageEngine.info.id) { delegate in
+        let c = TabController(tab: tab, library: self, engineID: pageEngine.info.id,
+                              usesExtensionConfiguration: tab.url?.scheme == "webkit-extension") { delegate in
             pageEngine.makePage(options: PageOptions(profile: browsingProfile(for: tab),
                                                  // The welcome tab is native; its page starts blank.
                                                  url: Welcome.isWelcome(tab.url) || LibraryPage.isLibrary(tab.url) ? nil : tab.url,
@@ -674,7 +685,11 @@ final class Library {
 
     /// Whether going to `url` means the tab's page has to move to another engine.
     func needsEngineSwap(_ controller: TabController, to url: URL) -> Bool {
-        engine(for: controller.tab, url: url).info.id != controller.engineID
+        // Extension pages use their extension's WebKit configuration. A typed web address
+        // must replace that page with the normal profile configuration in the same tab.
+        if (controller.usesExtensionConfiguration || controller.page.state.url?.scheme == "webkit-extension"),
+           ["http", "https"].contains(url.scheme?.lowercased() ?? "") { return true }
+        return engine(for: controller.tab, url: url).info.id != controller.engineID
     }
 
     /// Moves a tab's page to the engine `url` belongs on, and loads `url` there. The old page goes.

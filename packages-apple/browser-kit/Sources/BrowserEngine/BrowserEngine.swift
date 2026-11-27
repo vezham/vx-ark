@@ -137,10 +137,13 @@ public struct EngineExtension: Identifiable {
     public let panelURL: URL?
     /// Its settings page (`options_ui` or `options_page`), if it has one.
     public let optionsURL: URL?
+    /// A new-tab replacement advertised by the extension, if any.
+    public let newTabURL: URL?
 
     public init(id: String, name: String, version: String, icon: CGImage?, hasAction: Bool, panelURL: URL? = nil,
-                optionsURL: URL? = nil) {
+                optionsURL: URL? = nil, newTabURL: URL? = nil) {
         self.optionsURL = optionsURL
+        self.newTabURL = newTabURL
         self.id = id
         self.name = name
         self.version = version
@@ -472,6 +475,9 @@ public protocol EnginePageDelegate: AnyObject {
     /// The page opened a window (target=_blank, window.open). Return a delegate to keep the new
     /// page, which keeps `window.opener` working, or nil to block it. The host must hold on to `popup`.
     func page(_ page: any EnginePage, openedPopup popup: any EnginePage, url: URL?) -> (any EnginePageDelegate)?
+    /// Popup metadata is provided to hosts that need a specialized window. The default keeps
+    /// existing popup delegates working unchanged.
+    func page(_ page: any EnginePage, openedPopup popup: any EnginePage, request: PopupRequest) -> (any EnginePageDelegate)?
     /// The page called window.close().
     func pageDidRequestClose(_ page: any EnginePage)
     /// The system PiP close control is returning this page to inline playback.
@@ -514,6 +520,9 @@ public extension EnginePageDelegate {
     func page(_ page: any EnginePage, didFailWith error: NSError) {}
     func pageContentProcessDidTerminate(_ page: any EnginePage) { page.reload() }
     func page(_ page: any EnginePage, openedPopup popup: any EnginePage, url: URL?) -> (any EnginePageDelegate)? { nil }
+    func page(_ page: any EnginePage, openedPopup popup: any EnginePage, request: PopupRequest) -> (any EnginePageDelegate)? {
+        self.page(page, openedPopup: popup, url: request.url)
+    }
     func pageDidRequestClose(_ page: any EnginePage) {}
     func pageWillReturnFromPictureInPicture(_ page: any EnginePage) {}
     func page(_ page: any EnginePage, show dialog: EngineDialog) async -> EngineDialogResponse { .cancel }
@@ -522,6 +531,27 @@ public extension EnginePageDelegate {
     func page(_ page: any EnginePage, chooseFiles request: FileChooserRequest) async -> [URL]? { nil }
     func page(_ page: any EnginePage, didStartDownload download: EngineDownload) {}
     func pageDidDeclineCookieBanner(_ page: any EnginePage) {}
+}
+
+public struct PopupRequest: Sendable {
+    public let url: URL?
+    public let sourceIsMainFrame: Bool
+    /// The initiating frame's serialized security origin, if WebKit provides one.
+    public let sourceOrigin: String?
+    /// A recent trusted main-frame interaction from the same origin, consumed once.
+    public let hasRecentMainFrameInteraction: Bool
+    public let width: Double?
+    public let height: Double?
+
+    public init(url: URL?, sourceIsMainFrame: Bool, width: Double?, height: Double?,
+                sourceOrigin: String? = nil, hasRecentMainFrameInteraction: Bool = false) {
+        self.url = url
+        self.sourceIsMainFrame = sourceIsMainFrame
+        self.sourceOrigin = sourceOrigin
+        self.hasRecentMainFrameInteraction = hasRecentMainFrameInteraction
+        self.width = width
+        self.height = height
+    }
 }
 
 public struct NavigationRequest: Sendable {
