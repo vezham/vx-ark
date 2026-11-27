@@ -75,9 +75,12 @@ final class TabController: EnginePageDelegate {
     private var lastTermination: Date?
     private var askingApps: Set<String> = []
     private var declinedApps: Set<String> = []
-    private var approvedDocumentPiP: (width: Double, height: Double)?
+    private var approvedDocumentPiP: (width: Double, height: Double, automatic: Bool)?
     private var rejectDocumentPiPPopup = false
     private var documentPiPPanel: CallDocumentPanel?
+    private var documentPiPAutoGrant: TimeInterval?
+    private var documentPiPPanelAutomatic = false
+    var hasAutomaticDocumentPiP: Bool { documentPiPAutoGrant != nil || (documentPiPPanel != nil && documentPiPPanelAutomatic) }
 
     init(tab: BrowserTab, library: Library, engineID: String? = nil, usesExtensionConfiguration: Bool = false,
          makePage: (TabController) -> any EnginePage) {
@@ -661,20 +664,51 @@ final class TabController: EnginePageDelegate {
         return library.openPopup(from: tab, page: popup, url: url)
     }
 
+    func beginAutomaticDocumentPiP() {
+        guard UserDefaults.standard.bool(forKey: "ark.meetDocumentPiP"), documentPiPPanel == nil,
+              documentPiPAutoGrant == nil, tab.call != nil, let library,
+              library.window(showing: tab) == nil, let page, let url = page.state.url,
+              url.scheme?.lowercased() == "https", url.host()?.lowercased() == "meet.google.com" else { return }
+        let grant = ProcessInfo.processInfo.systemUptime
+        documentPiPAutoGrant = grant
+        CallPiP.refresh()
+        Task { [weak self, weak page] in
+            guard let page else { return }
+            _ = try? await page.evaluate("window.dispatchEvent(new CustomEvent('__arkDocumentPiPEnter'));", inWorld: "page")
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, self.documentPiPAutoGrant == grant else { return }
+            self.documentPiPAutoGrant = nil
+            CallPiP.refresh()
+        }
+    }
+
+    func returnFromAutomaticDocumentPiP() {
+        guard hasAutomaticDocumentPiP else { return }
+        documentPiPAutoGrant = nil
+        if documentPiPPanelAutomatic { documentPiPPanel?.close() }
+        CallPiP.refresh()
+    }
+
     func page(_ page: any EnginePage, isolatePopup request: PopupRequest) -> Bool {
         approvedDocumentPiP = nil
         rejectDocumentPiPPopup = false
         guard request.url?.absoluteString == "about:blank#ark-document-pip" else { return false }
+        let grant = documentPiPAutoGrant
+        documentPiPAutoGrant = nil
+        defer { if grant != nil && approvedDocumentPiP == nil { CallPiP.refresh() } }
         // A marked request must never fall through to an ordinary tab if validation fails.
         rejectDocumentPiPPopup = true
         guard UserDefaults.standard.bool(forKey: "ark.meetDocumentPiP"), page === self.page, linkPreview == nil,
               request.sourceIsMainFrame,
               let url = page.state.url, url.scheme?.lowercased() == "https", url.host()?.lowercased() == "meet.google.com",
               let origin = request.sourceOrigin.flatMap(URL.init(string:)), origin.scheme?.lowercased() == "https",
-              origin.host()?.lowercased() == "meet.google.com", origin.port == 443 || origin.port == 0 || origin.port == nil,
-              request.hasRecentMainFrameInteraction else { return false }
+              origin.host()?.lowercased() == "meet.google.com", origin.port == 443 || origin.port == 0 || origin.port == nil else { return false }
+        let now = ProcessInfo.processInfo.systemUptime
+        let automatic = grant.map { now >= $0 && now - $0 < 2 } == true && tab.call != nil
+            && library?.window(showing: tab) == nil
+        guard request.hasRecentMainFrameInteraction || automatic else { return false }
         rejectDocumentPiPPopup = false
-        approvedDocumentPiP = (request.width ?? 400, request.height ?? 300)
+        approvedDocumentPiP = (request.width ?? 400, request.height ?? 300, automatic)
         return true
     }
 
@@ -689,18 +723,25 @@ final class TabController: EnginePageDelegate {
         documentPiPPanel?.close()
         let panel = CallDocumentPanel(page: popup, width: request.width ?? approved.width, height: request.height ?? approved.height)
         documentPiPPanel = panel
+        documentPiPPanelAutomatic = approved.automatic
         panel.onClose = { [weak self, weak panel] in
             guard let self, self.documentPiPPanel === panel else { return }
             self.documentPiPPanel = nil
+            self.documentPiPPanelAutomatic = false
+            CallPiP.refresh()
         }
         panel.show()
         return panel
     }
 
     func closeDocumentPiP() {
+        let hadAutomatic = hasAutomaticDocumentPiP
+        documentPiPAutoGrant = nil
+        documentPiPPanelAutomatic = false
         approvedDocumentPiP = nil
         documentPiPPanel?.close()
         documentPiPPanel = nil
+        if hadAutomatic { CallPiP.refresh() }
     }
 
     func pageDidRequestClose(_ page: any EnginePage) {

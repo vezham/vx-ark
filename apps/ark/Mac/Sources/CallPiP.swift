@@ -82,6 +82,11 @@ final class CallPiP {
         pip.track()
     }
 
+    static func refresh() {
+        guard let shared else { return }
+        shared.update(to: shared.target())
+    }
+
     /// The page is laid out at this multiple of the window's size, then scaled down to fit.
     private static let scale = 0.5
     private static let defaultSize = NSSize(width: 360, height: 255)
@@ -107,7 +112,8 @@ final class CallPiP {
             return (live ? 1 : 0, tab.lastActive)
         }
         return library.allTabs
-            .filter { $0.call != nil && !library.pipClosedFor.contains($0.id) && library.window(showing: $0) == nil }
+            .filter { $0.call != nil && !library.pipClosedFor.contains($0.id) && library.window(showing: $0) == nil
+                && library.existingController(for: $0)?.hasAutomaticDocumentPiP != true }
             .max { rank($0) < rank($1) }
     }
 

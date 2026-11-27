@@ -41,8 +41,28 @@ enum PageActivity {
             if (onenter) pip.addEventListener('enter', onenter);
           }});
           Object.defineProperty(window, 'documentPictureInPicture', { value: pip, configurable: true });
+          let enterHandler = null;
+          const media = window.MediaSession && MediaSession.prototype;
+          const originalSetActionHandler = media && media.setActionHandler;
+          let wrappedSetActionHandler = null;
+          if (originalSetActionHandler) {
+            wrappedSetActionHandler = function(action, handler) {
+              if (action === 'enterpictureinpicture') {
+                enterHandler = typeof handler === 'function' ? handler : null;
+                return;
+              }
+              return originalSetActionHandler.call(this, action, handler);
+            };
+            try { media.setActionHandler = wrappedSetActionHandler; } catch (_) {}
+          }
+          window.addEventListener('__arkDocumentPiPEnter', () => {
+            if (disabled || !enterHandler || (current && !current.closed)) return;
+            try { Promise.resolve(enterHandler({action: 'enterpictureinpicture', enterPictureInPictureReason: 'useraction'})).catch(() => {}); } catch (_) {}
+          });
           window.addEventListener('__arkDocumentPiPDisable', () => {
             disabled = true;
+            enterHandler = null;
+            if (media && media.setActionHandler === wrappedSetActionHandler) media.setActionHandler = originalSetActionHandler;
             if (current && !current.closed) current.close();
             if (window.documentPictureInPicture === pip) delete window.documentPictureInPicture;
           }, { once: true });

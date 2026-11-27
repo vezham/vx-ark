@@ -397,6 +397,7 @@ final class Browser {
 
     /// Shows a tab. If another window already shows it, that window comes forward instead, like Arc.
     func select(_ tab: BrowserTab) {
+        let previouslyVisible = currentTab
         selectedSidebarPinIDs.removeAll()
         sidebarPinSelectionAnchor = nil
         if let other = library.window(showing: tab), other !== self {
@@ -414,6 +415,7 @@ final class Browser {
         if !tab.isPinned, tab.favoriteID == nil, tab.windowKey != windowKey { tab.windowKey = windowKey }
         if space.id != selectedSpaceID { selectSpace(space, resolving: false) }
         setSelection(tab, in: space)
+        documentPiPSwitched(from: previouslyVisible)
         tab.lastActive = .now
         dismissFind()
         reader = nil
@@ -425,6 +427,7 @@ final class Browser {
 
     private func selectSpace(_ space: Space, resolving: Bool) {
         guard space.id != selectedSpaceID else { return }
+        let previouslyVisible = currentTab
         selectedSidebarPinIDs.removeAll()
         sidebarPinSelectionAnchor = nil
         if library.browsingProfile(in: currentSpace) != library.browsingProfile(in: space) {
@@ -438,10 +441,18 @@ final class Browser {
         }
         selectedSpaceID = space.id
         if resolving { resolveSelection(in: space) }
+        if resolving { documentPiPSwitched(from: previouslyVisible) }
         dismissFind()
         reader = nil
         toast = nil
         scheduleSave()
+    }
+
+    private func documentPiPSwitched(from previous: BrowserTab?) {
+        let selected = currentTab
+        guard previous?.id != selected?.id else { return }
+        if let selected { library.existingController(for: selected)?.returnFromAutomaticDocumentPiP() }
+        if let previous { library.existingController(for: previous)?.beginAutomaticDocumentPiP() }
     }
 
     /// First visit to a space in this window: show the tab the space last had, unless another window has it.
