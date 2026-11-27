@@ -243,10 +243,34 @@ public final class WebKitPage: NSObject, EnginePage {
     private var frameInfos: [String: WKFrameInfo] = [:]
     private var darkPageFrames: [WKFrameInfo] = []
     private var darkPageShown = false
+    private var darkPageChoiceApplied = false
+
+    var darkPageHost: String? {
+        guard let url = webView.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    /// Private choices affect this page only and never enter the persistent site settings.
+    public func setDarkPageChoice(_ choice: Bool?) {
+        guard engine?.darkPagesEnabled == true, let host = darkPageHost else { return }
+        if profile == .ephemeral { applyDarkPageChoice(choice) }
+        else { engine?.setDarkPageChoice(choice, host: host) }
+    }
+
+    func applyDarkPageChoice(_ choice: Bool?) {
+        guard engine?.darkPagesEnabled == true else { return }
+        darkPageChoiceApplied = true
+        let value = choice.map { $0 ? "true" : "false" } ?? "null"
+        webView.evaluateJavaScript("window.__officeDusk && window.__officeDusk.force(\(value))", in: nil,
+                                   in: PageActivity.world) { _ in }
+    }
 
     func darkPageMessage(frame: WKFrameInfo, body: [String: Any]) {
         guard engine?.darkPagesEnabled == true else { return }
         if frame.isMainFrame {
+            if !darkPageChoiceApplied, profile != .ephemeral, let host = darkPageHost,
+               let choice = engine?.darkPageChoice(for: host) { applyDarkPageChoice(choice) }
             darkPageShown = body["on"] as? Bool ?? false
             for child in darkPageFrames { tellDarkFrame(child, on: darkPageShown) }
         } else if body["frame"] as? Bool == true, darkPageFrames.count < 128 {
@@ -268,6 +292,9 @@ public final class WebKitPage: NSObject, EnginePage {
         webView.evaluateJavaScript(script, in: nil, in: PageActivity.world) { _ in }
         for frame in frameInfos.values where !frame.isMainFrame {
             webView.evaluateJavaScript(script, in: frame, in: PageActivity.world) { _ in }
+        }
+        if enabled, profile != .ephemeral, let host = darkPageHost, let choice = engine?.darkPageChoice(for: host) {
+            applyDarkPageChoice(choice)
         }
         if !enabled { darkPageShown = false }
     }
@@ -519,6 +546,7 @@ extension WebKitPage: WKNavigationDelegate {
         frameInfos.removeAll(keepingCapacity: true)
         darkPageFrames.removeAll(keepingCapacity: true)
         darkPageShown = false
+        darkPageChoiceApplied = false
         frameActivity = [:]
         handoffGesture = nil
         popupGesture = nil
@@ -614,6 +642,8 @@ extension WebKitPage: WKNavigationDelegate {
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let url = webView.url else { return }
+        if !darkPageChoiceApplied, profile != .ephemeral, let host = darkPageHost,
+           let choice = engine?.darkPageChoice(for: host) { applyDarkPageChoice(choice) }
         delegate?.page(self, didFinish: url, title: webView.title ?? "")
         engine?.extensionPageChanged(self)
     }

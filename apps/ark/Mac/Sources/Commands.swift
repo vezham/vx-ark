@@ -1,5 +1,6 @@
 import SwiftUI
 import BrowserCore
+import WebKitEngine
 
 /// The menu bar. Keys come from `Shortcuts` (Settings › Shortcuts): Arc's by default, or Chrome's
 /// or Safari's, plus your own changes. Menus act on the key window's browser; with no window
@@ -108,6 +109,12 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(before: .toolbar) {
+            Menu("Dark Page for This Site") {
+                Button("Automatic") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(nil) }
+                Button("Always Darken") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(true) }
+                Button("Keep Site Appearance") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(false) }
+            }
+            .disabled((browser?.engine as? WebKitEngine)?.darkPagesEnabled != true || browser?.currentTab?.url == nil)
             Button("Edit Boosts…") { browser?.editSiteStyle() }
                 .disabled(browser?.editableSiteStyleHost == nil)
             Button("Hide Page Element…") { browser?.selectSiteElementToHide() }

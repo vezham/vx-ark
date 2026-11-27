@@ -82,6 +82,20 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
             for page in livePages.values.compactMap(\.page) { page.updateDarkPages(enabled: darkPagesEnabled) }
         }
     }
+    private let darkPageChoicesKey = "ark.darkPages.siteChoices"
+
+    func darkPageChoice(for host: String) -> Bool? {
+        UserDefaults.standard.dictionary(forKey: darkPageChoicesKey)?[host] as? Bool
+    }
+
+    func setDarkPageChoice(_ choice: Bool?, host: String) {
+        var choices = UserDefaults.standard.dictionary(forKey: darkPageChoicesKey) ?? [:]
+        choices[host] = choice
+        UserDefaults.standard.set(choices, forKey: darkPageChoicesKey)
+        for page in livePages.values.compactMap(\.page) where page.profile != .ephemeral && page.darkPageHost == host {
+            page.applyDarkPageChoice(choice)
+        }
+    }
     public var meetDocumentPiPEnabled = UserDefaults.standard.bool(forKey: "ark.meetDocumentPiP") {
         didSet {
             guard meetDocumentPiPEnabled != oldValue else { return }
