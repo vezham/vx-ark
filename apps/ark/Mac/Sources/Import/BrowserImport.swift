@@ -177,6 +177,7 @@ enum BrowserImport {
         let fm = FileManager.default
         let chromium: [(id: String, name: String, path: String)] = [
             ("arc", "Arc", "Arc/User Data"),
+            ("dia", "Dia", "Dia/User Data"),
             ("chrome", "Chrome", "Google/Chrome"),
             ("edge", "Edge", "Microsoft Edge"),
             ("brave", "Brave", "BraveSoftware/Brave-Browser"),
