@@ -14,6 +14,22 @@ enum PageActivity {
         (() => {
           if (location.protocol !== 'https:' || location.hostname !== 'meet.google.com' || window.top !== window || 'documentPictureInPicture' in window) return;
           let current = null, disabled = false;
+          function watchClose(child) {
+            let pageHidden = false;
+            child.addEventListener('pagehide', () => {
+              pageHidden = true;
+              if (current === child) current = null;
+            }, {once: true});
+            const closeWatch = setInterval(() => {
+              if (!child.closed) return;
+              clearInterval(closeWatch);
+              if (current === child) current = null;
+              if (!pageHidden) {
+                pageHidden = true;
+                try { child.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false})); } catch (_) {}
+              }
+            }, 250);
+          }
           class ArkDocumentPiPEvent extends Event {
             constructor(type, init = {}) {
               super(type, init);
@@ -33,6 +49,7 @@ enum PageActivity {
               const child = window.open('about:blank#ark-document-pip', '_blank', `popup,width=${width},height=${height}`);
               if (!child) throw new DOMException('User activation required', 'NotAllowedError');
               current = child;
+              watchClose(child);
               this.dispatchEvent(new ArkDocumentPiPEvent('enter', {window: child}));
               return child;
             }
