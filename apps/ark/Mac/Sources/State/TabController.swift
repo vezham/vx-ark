@@ -20,7 +20,10 @@ private final class DNSNetworkMonitor {
     private init() {
         monitor.pathUpdateHandler = { path in
             let satisfied = path.status == .satisfied
-            let shape = "\(satisfied)|" + path.availableInterfaces.map(\.name).joined(separator: ",")
+            // Available interfaces may not change when the active route switches.
+            let active = path.availableInterfaces.filter { path.usesInterfaceType($0.type) }
+                .map(\.name).sorted().joined(separator: ",")
+            let shape = "\(satisfied)|\(active)|\(path.isExpensive)|\(path.isConstrained)"
             Task { @MainActor in DNSNetworkMonitor.shared.pathChanged(shape, satisfied: satisfied) }
         }
         monitor.start(queue: .global(qos: .utility))
