@@ -20,6 +20,7 @@ public struct SearchShortcut: Codable, Hashable, Sendable, Identifiable {
               template.components(separatedBy: "%s").count == 2,
               let components = URLComponents(string: template.replacingOccurrences(of: "%s", with: marker)),
               ["http", "https"].contains(components.scheme?.lowercased() ?? ""),
+              components.port.map({ (1...65535).contains($0) }) ?? true,
               let host = components.host, !host.isEmpty, !host.localizedCaseInsensitiveContains(marker), components.user == nil, components.password == nil,
               [components.percentEncodedPath, components.percentEncodedQuery, components.percentEncodedFragment]
                 .contains(where: { $0?.contains(marker) == true }) else { return false }
