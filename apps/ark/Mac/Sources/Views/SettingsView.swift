@@ -244,6 +244,9 @@ private struct GeneralSettings: View {
                 Toggle("Allow Google Meet document picture-in-picture", isOn: $meetDocumentPiP)
                     .onChange(of: meetDocumentPiP) { _, enabled in
                         (browser.engine as? WebKitEngine)?.meetDocumentPiPEnabled = enabled
+                        if !enabled {
+                            for controller in browser.controllers.values { controller.closeDocumentPiP() }
+                        }
                     }
                 Text("Experimental. Reload Google Meet after changing this setting.")
                     .font(.caption).foregroundStyle(.secondary)

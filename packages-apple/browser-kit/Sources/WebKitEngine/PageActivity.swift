@@ -14,10 +14,11 @@ enum PageActivity {
         WKUserScript(source: #"""
         (() => {
           if (location.protocol !== 'https:' || location.hostname !== 'meet.google.com' || window.top !== window || 'documentPictureInPicture' in window) return;
-          let current = null;
+          let current = null, disabled = false;
           class ArkDocumentPiP extends EventTarget {
             get window() { return current && !current.closed ? current : null; }
             async requestWindow(options = {}) {
+              if (disabled) throw new DOMException('Document picture-in-picture is disabled', 'NotAllowedError');
               const hasWidth = options.width !== undefined && options.width !== 0;
               const hasHeight = options.height !== undefined && options.height !== 0;
               if (hasWidth !== hasHeight) throw new RangeError('width and height must be supplied together');
@@ -42,6 +43,11 @@ enum PageActivity {
             if (onenter) pip.addEventListener('enter', onenter);
           }});
           Object.defineProperty(window, 'documentPictureInPicture', { value: pip, configurable: true });
+          window.addEventListener('__arkDocumentPiPDisable', () => {
+            disabled = true;
+            if (current && !current.closed) current.close();
+            if (window.documentPictureInPicture === pip) delete window.documentPictureInPicture;
+          }, { once: true });
           window.addEventListener('pagehide', () => { if (current && !current.closed) current.close(); });
         })();
         """#, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)

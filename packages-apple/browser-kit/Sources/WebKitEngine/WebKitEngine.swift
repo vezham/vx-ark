@@ -79,6 +79,15 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
             guard meetDocumentPiPEnabled != oldValue else { return }
             UserDefaults.standard.set(meetDocumentPiPEnabled, forKey: "ark.meetDocumentPiP")
             for controller in allContentControllers { install(on: controller, rules: false) }
+            if !meetDocumentPiPEnabled {
+                for page in livePages.values.compactMap(\.page) {
+                    guard let url = page.state.url, url.scheme?.lowercased() == "https",
+                          url.host()?.lowercased() == "meet.google.com" else { continue }
+                    Task { [weak page] in
+                        _ = try? await page?.evaluate("if (location.protocol === 'https:' && location.hostname === 'meet.google.com') window.dispatchEvent(new CustomEvent('__arkDocumentPiPDisable'));", inWorld: "page")
+                    }
+                }
+            }
         }
     }
     private static let callAudioScript: WKUserScript? = {
