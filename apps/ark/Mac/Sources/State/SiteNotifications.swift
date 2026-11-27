@@ -72,6 +72,7 @@ final class SiteNotifications: NSObject, UNUserNotificationCenterDelegate {
         guard let library, let tab = library.tab(id: id), !tab.isPrivate,
               let page = library.existingController(for: tab)?.page, page.id == pageID,
               page.state.url?.host()?.lowercased() == host.lowercased(),
+              library.sitePermissions(for: host, isPrivate: false)[EnginePermission.notifications.rawValue] == true,
               let window = library.window(showing: tab) ?? library.activeWindow else { return }
         window.select(tab)
         NSApp.activate(ignoringOtherApps: true)
