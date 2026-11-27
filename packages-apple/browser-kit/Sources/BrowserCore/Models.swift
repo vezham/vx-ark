@@ -385,6 +385,8 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
     public var reloadWithoutCacheHosts: Set<String> = []
     /// Hosts where the Mac developer controls are visible.
     public var developerModeHosts: Set<String> = []
+    public var developerModeDisabledHosts: Set<String> = []
+    public var developerModeLocalSites = true
     /// Click "Reject" on cookie banners automatically (DuckDuckGo's autoconsent).
     public var declineCookieBanners = true
     /// Strip tracking parameters (utm_*, fbclid…) from links before they load.
@@ -423,6 +425,8 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
         sitePermissions = try c.decodeIfPresent([String: [String: Bool]].self, forKey: .sitePermissions) ?? [:]
         reloadWithoutCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .reloadWithoutCacheHosts) ?? []
         developerModeHosts = try c.decodeIfPresent(Set<String>.self, forKey: .developerModeHosts) ?? []
+        developerModeDisabledHosts = try c.decodeIfPresent(Set<String>.self, forKey: .developerModeDisabledHosts) ?? []
+        developerModeLocalSites = try c.decodeIfPresent(Bool.self, forKey: .developerModeLocalSites) ?? true
         declineCookieBanners = try c.decodeIfPresent(Bool.self, forKey: .declineCookieBanners) ?? true
         cleanLinks = try c.decodeIfPresent(Bool.self, forKey: .cleanLinks) ?? true
         filterGroups = try c.decodeIfPresent(Set<FilterGroup>.self, forKey: .filterGroups) ?? Set(FilterGroup.allCases)

@@ -862,6 +862,9 @@ private struct EngineSettings: View {
             if info.capabilities.contains(.developerTools) {
                 Section {
                     Toggle("Show Inspect Element", isOn: Bindable(browser).developerTools)
+                    Toggle("Show developer controls on local sites", isOn: Binding(
+                        get: { browser.settings.developerModeLocalSites },
+                        set: { browser.settings.developerModeLocalSites = $0 }))
                 } footer: {
                     Text("Adds Inspect Element to the right-click menu on pages, for web developers.")
                         .font(.caption).foregroundStyle(.secondary)

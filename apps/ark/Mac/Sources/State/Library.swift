@@ -52,7 +52,7 @@ final class Library {
         set { settings.reloadWithoutCacheHosts = newValue }
     }
     var privateReloadWithoutCacheSites: Set<String> = []
-    var privateDeveloperModeSites: Set<String> = []
+    var privateDeveloperModeSites: [String: Bool] = [:]
     /// Saved sites scoped to each website profile, like Search's bookmark stores.
     var favoritesByProfile: [String: [Favorite]]
     var newTabTilesByProfile: [String: [NewTabTile]] = [:]
@@ -926,7 +926,7 @@ final class Library {
             privateSiteShapes[tab.id] = nil
             let prefix = "\(tab.id.uuidString):"
             privateReloadWithoutCacheSites = privateReloadWithoutCacheSites.filter { !$0.hasPrefix(prefix) }
-            privateDeveloperModeSites = privateDeveloperModeSites.filter { !$0.hasPrefix(prefix) }
+            privateDeveloperModeSites = privateDeveloperModeSites.filter { !$0.key.hasPrefix(prefix) }
         }
         let index = space.today.firstIndex { $0.id == tab.id }
         let blankWindows = windows.filter { window in

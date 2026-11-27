@@ -343,16 +343,34 @@ extension Browser {
 
     var developerModeForCurrentSite: Bool {
         guard let tab = currentTab, let host = currentReloadHost else { return false }
-        return tab.isPrivate ? library.privateDeveloperModeSites.contains("\(tab.id.uuidString):\(host)") : library.settings.developerModeHosts.contains(host)
+        if tab.isPrivate, let choice = library.privateDeveloperModeSites["\(tab.id.uuidString):\(host)"] { return choice }
+        if library.settings.developerModeDisabledHosts.contains(host) { return false }
+        return library.settings.developerModeHosts.contains(host) || (library.settings.developerModeLocalSites && Self.isLocalDeveloperHost(host))
+    }
+
+    static func isLocalDeveloperHost(_ host: String) -> Bool {
+        var value = host.lowercased()
+        if value.hasPrefix("["), value.hasSuffix("]") { value = String(value.dropFirst().dropLast()) }
+        if value.hasSuffix(".") { value.removeLast() }
+        if ["localhost", "::1", "0.0.0.0"].contains(value) || value.hasSuffix(".localhost") || value.hasSuffix(".test") { return true }
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 4 && parts[0] == "127" && parts.allSatisfy { !$0.isEmpty && $0.count <= 3 && $0.allSatisfy(\.isASCII) && UInt8($0) != nil }
     }
 
     func toggleDeveloperModeForCurrentSite() {
         guard let tab = currentTab, let host = currentReloadHost else { return }
+        let enabled = !developerModeForCurrentSite
         if tab.isPrivate {
             let key = "\(tab.id.uuidString):\(host)"
-            if !library.privateDeveloperModeSites.insert(key).inserted { library.privateDeveloperModeSites.remove(key) }
+            library.privateDeveloperModeSites[key] = enabled
         } else {
-            if !library.settings.developerModeHosts.insert(host).inserted { library.settings.developerModeHosts.remove(host) }
+            if enabled {
+                library.settings.developerModeDisabledHosts.remove(host)
+                library.settings.developerModeHosts.insert(host)
+            } else {
+                library.settings.developerModeHosts.remove(host)
+                library.settings.developerModeDisabledHosts.insert(host)
+            }
         }
     }
 
