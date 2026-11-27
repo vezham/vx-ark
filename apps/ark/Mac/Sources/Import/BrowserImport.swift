@@ -116,6 +116,7 @@ struct ImportedData: Sendable {
         var pinned: [Pin]
         var folders: [Folder]
         var open: [(title: String, url: URL)]
+        var favorites: [(title: String, url: URL)] = []
 
         /// Imported open tabs belong to the importing window when there is one.  Without that
         /// ownership, a newly-created Space can look empty until Ark is restarted because the
@@ -722,6 +723,10 @@ extension Library {
             let space = addSpace()
             space.name = name
             imported.populate(space, windowKey: activeWindow?.windowKey)
+            for favorite in imported.favorites where !isFavorite(favorite.url, profileID: space.websiteProfileID) {
+                addFavorite(url: favorite.url, title: favorite.title, profileID: space.websiteProfileID)
+                result.favourites += 1
+            }
             result.spaces += 1
             result.tabs += imported.pinned.count + imported.open.count
         }

@@ -408,7 +408,7 @@ struct ImportSheet: View {
                                 }
                             }
                         } footer: {
-                            Text(model.choice?.id == "dia" ? "Dia Spaces and pinned tabs are read after you start importing. macOS may ask for Keychain access." : "Each space comes over with its pinned tabs pinned and its open tabs as Today. Tabs load when you open them.")
+                            Text(model.choice?.id == "dia" ? "Dia Spaces, favorites and pinned tabs are read after you start importing. macOS may ask for Keychain access." : "Each space comes over with its pinned tabs pinned and its open tabs as Today. Tabs load when you open them.")
                                 .font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                     }

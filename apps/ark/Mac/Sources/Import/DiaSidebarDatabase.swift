@@ -198,9 +198,10 @@ enum DiaSidebarDatabase {
             guard let spaceID = space["id"], !spaceID.isEmpty else { return nil }
             var pins: [ImportedData.Space.Pin] = []
             var folders: [ImportedData.Space.Folder] = []
+            var favorites: [(title: String, url: URL)] = []
             var visited = Set<String>()
-            func walk(_ node: [String: String], parent: String?, depth: Int) {
-                guard depth < 64, pins.count < 5000, let nodeID = node["id"], visited.insert(nodeID).inserted else { return }
+            func walk(_ node: [String: String], parent: String?, depth: Int, favorite: Bool) {
+                guard depth < 64, pins.count + favorites.count < 5000, let nodeID = node["id"], visited.insert(nodeID).inserted else { return }
                 let entityID = node["entity_id"] ?? ""
                 switch node["kind"] {
                 case "content_pane":
@@ -208,20 +209,23 @@ enum DiaSidebarDatabase {
                           ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty == false,
                           url.user == nil, url.password == nil else { return }
                     let title = [pane["custom"], pane["title"]].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? url.host() ?? raw
-                    pins.append(.init(title: title, url: url, folderID: parent))
+                    if favorite { favorites.append((title, url)) }
+                    else { pins.append(.init(title: title, url: url, folderID: parent)) }
                 case "group":
                     let folderID = "dia-node-\(nodeID)"
-                    folders.append(.init(sourceID: folderID, name: groupsByID[entityID] ?? "Folder", parentID: parent, isExpanded: nil))
-                    for child in children[nodeID] ?? [] { walk(child, parent: folderID, depth: depth + 1) }
+                    if !favorite { folders.append(.init(sourceID: folderID, name: groupsByID[entityID] ?? "Folder", parentID: parent, isExpanded: nil)) }
+                    for child in children[nodeID] ?? [] { walk(child, parent: favorite ? nil : folderID, depth: depth + 1, favorite: favorite) }
                 case "tab":
-                    for child in children[nodeID] ?? [] { walk(child, parent: parent, depth: depth + 1) }
+                    for child in children[nodeID] ?? [] { walk(child, parent: parent, depth: depth + 1, favorite: favorite) }
                 default: break
                 }
             }
             for container in nodes where container["space_id"] == spaceID && ["favorites", "pinned_container"].contains(container["kind"] ?? "") {
-                for child in children[container["id"] ?? ""] ?? [] { walk(child, parent: nil, depth: 0) }
+                for child in children[container["id"] ?? ""] ?? [] {
+                    walk(child, parent: nil, depth: 0, favorite: container["kind"] == "favorites")
+                }
             }
-            return ImportedData.Space(sourceID: "dia:\(profile):\(spaceID)", name: space["title"] ?? "Space", pinned: pins, folders: folders, open: [])
+            return ImportedData.Space(sourceID: "dia:\(profile):\(spaceID)", name: space["title"] ?? "Space", pinned: pins, folders: folders, open: [], favorites: favorites)
         }
     }
 }
