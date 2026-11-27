@@ -21,6 +21,7 @@ enum WebNotifications {
     static let eventFunction = "__arkSiteNotificationEvent"
 
     /// The page-world script asks native for each site's saved answer at startup.
+    @MainActor
     static func script(saved: [String: Bool]) -> WKUserScript {
         let json = (try? JSONSerialization.data(withJSONObject: saved)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         let source = "{\n" + PageBridge.pageHelper + "\n" + shim.replacingOccurrences(of: "__SAVED__", with: json) + "\n}"
