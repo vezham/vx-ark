@@ -666,6 +666,9 @@ struct TabMenu: View {
                 withAnimation(Motion.snappy) { browser.addFavorite(url: url, title: tab.displayTitle) }
             }
             .disabled(browser.isFavorite(url))
+            if !tab.isPrivate, browser.space(containing: tab)?.isPrivate == false {
+                Button("Add to New Tab Sites", systemImage: "plus.square") { browser.addPageToNewTabTiles(tab) }
+            }
             Button("Copy Link", systemImage: "link") {
                 browser.copyLink(url)
             }

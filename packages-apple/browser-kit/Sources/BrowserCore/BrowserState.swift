@@ -11,6 +11,7 @@ public final class BrowserState {
     public var spaces: [Space]
     public var selectedSpaceID: UUID
     private var profileFavorites: [String: [Favorite]]
+    private var profileNewTabTiles: [String: [NewTabTile]] = [:]
     public var favorites: [Favorite] {
         get { profileFavorites[FavoriteProfileKey.key(for: currentSpace.websiteProfileID)] ?? [] }
         set { profileFavorites[FavoriteProfileKey.key(for: currentSpace.websiteProfileID)] = newValue }
@@ -18,6 +19,7 @@ public final class BrowserState {
 
     func removeWebsiteProfileReferences(_ profileID: UUID) {
         profileFavorites.removeValue(forKey: FavoriteProfileKey.key(for: profileID))
+        profileNewTabTiles.removeValue(forKey: FavoriteProfileKey.key(for: profileID))
         archive.removeAll { $0.websiteSessionProfileID == profileID }
         recentlyClosed.removeAll { $0.websiteSessionProfileID == profileID }
     }
@@ -123,6 +125,7 @@ public final class BrowserState {
             spaces = snap.spaces.map(Space.init)
             selectedSpaceID = snap.selectedSpaceID ?? snap.spaces[0].id
             profileFavorites = snap.profileFavorites ?? [FavoriteProfileKey.default: snap.favorites]
+            profileNewTabTiles = snap.profileNewTabTiles ?? [:]
             archive = snap.archive.map(BrowserTab.init)
             saved = snap.saved ?? []
             if let s = snap.settings { settings = s }
@@ -459,7 +462,7 @@ public final class BrowserState {
         let selected = currentSpace.isPrivate ? (spaceBeforePrivate ?? regularSpaces.first?.id) : selectedSpaceID
         let snap = BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
                                    favorites: profileFavorites[FavoriteProfileKey.default] ?? [], archive: archive.map(\.record), settings: settings,
-                                   saved: saved, profileFavorites: profileFavorites)
+                                   saved: saved, profileFavorites: profileFavorites, profileNewTabTiles: profileNewTabTiles)
         guard let data = try? JSONEncoder().encode(snap) else { return }
         try? FileManager.default.createDirectory(at: snapshotURL.deletingLastPathComponent(),
                                                  withIntermediateDirectories: true)
@@ -484,7 +487,7 @@ public final class BrowserState {
         return BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
                                favorites: profileFavorites[FavoriteProfileKey.default] ?? [],
                                archive: archive.map(\.record), settings: settings, saved: saved,
-                               profileFavorites: profileFavorites)
+                               profileFavorites: profileFavorites, profileNewTabTiles: profileNewTabTiles)
     }
 
     private func applySyncedSnapshot(_ snapshot: BrowserSnapshot) {
@@ -569,6 +572,7 @@ public final class BrowserState {
             selectedSpaceID = updatedSpaces.first?.id ?? selectedSpaceID
         }
         profileFavorites = snapshot.profileFavorites ?? [FavoriteProfileKey.default: snapshot.favorites]
+        profileNewTabTiles = snapshot.profileNewTabTiles ?? [:]
         archive = snapshot.archive.map(BrowserTab.init)
         saved = snapshot.saved ?? []
         if let syncedSettings = snapshot.settings { settings = syncedSettings }

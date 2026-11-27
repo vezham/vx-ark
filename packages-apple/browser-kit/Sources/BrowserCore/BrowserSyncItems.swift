@@ -116,6 +116,14 @@ public enum BrowserSyncItems {
             }
         }
 
+        for (profile, tiles) in snapshot.profileNewTabTiles ?? [:] where !localOnlyProfileIDs.contains(where: {
+            $0.uuidString.caseInsensitiveCompare(profile) == .orderedSame
+        }) && isValidProfileKey(profile) {
+            let safe = tiles.filter { isShareable($0.url) }
+            values["newTabTiles:order:\(profile)"] = BrowserSyncMerge.text(safe.map { $0.id.uuidString })
+            for tile in safe { values["newTabTile:\(profile):\(tile.id.uuidString)"] = BrowserSyncMerge.text(tile) }
+        }
+
         if let settings = snapshot.settings {
             encode(settings.searchEngine, key: "setting:searchEngine", into: &values)
             encode(settings.remoteSuggestions, key: "setting:remoteSuggestions", into: &values)
@@ -310,13 +318,30 @@ public enum BrowserSyncItems {
             if favorites[profile] == nil, isValidProfileKey(profile) { favorites[profile] = [] }
         }
 
+        var newTabTiles = snapshot.profileNewTabTiles ?? [:]
+        let localTileProfiles = Set(snapshot.spaces.filter(\.isSyncLocalOnly).compactMap(\.websiteProfileID)
+                                    + localOnlySpaces.compactMap(\.websiteProfileID))
+        for orderKey in values.keys where orderKey.hasPrefix("newTabTiles:order:") {
+            let profile = String(orderKey.dropFirst("newTabTiles:order:".count))
+            guard isValidProfileKey(profile), !localTileProfiles.contains(where: { $0.uuidString.caseInsensitiveCompare(profile) == .orderedSame }) else { continue }
+            let byID = decodeItems(NewTabTile.self, values: values, prefix: "newTabTile:\(profile):")
+                .filter { $0.key == $0.value.id && isShareable($0.value.url) }
+            let order = (decodeStrings(values[orderKey]) ?? []).compactMap(UUID.init(uuidString:))
+            newTabTiles[profile] = ordered(Set(byID.keys), by: order, fallback: newTabTiles[profile, default: []].map(\.id))
+                .compactMap { id in
+                    guard var tile = byID[id] else { return nil }
+                    tile.title = NewTabTile.cleanTitle(tile.title, url: tile.url)
+                    return tile
+                }
+        }
+
         let retainedProfiles = Set(localOnlySpaces.compactMap(\.websiteProfileID))
         let settings = applyingSettings(values, to: snapshot.settings, retainingProfiles: retainedProfiles)
         let selectedSpace = snapshot.selectedSpaceID.flatMap { id in spaces.contains(where: { $0.id == id }) ? id : nil }
         let legacyFavorites = favorites[FavoriteProfileKey.default] ?? []
         return BrowserSnapshot(spaces: spaces, selectedSpaceID: selectedSpace, favorites: legacyFavorites,
                                archive: snapshot.archive, settings: settings, saved: snapshot.saved,
-                               profileFavorites: favorites)
+                               profileFavorites: favorites, profileNewTabTiles: newTabTiles)
     }
 
     /// True only for known keys with a decodable payload. Merge code uses this
@@ -324,10 +349,14 @@ public enum BrowserSyncItems {
     /// local deletions.
     public static func understands(key: String, value: String) -> Bool {
         if key == "spaces:order" || key.hasPrefix("pins:order:") || key.hasPrefix("folders:order:")
-            || key.hasPrefix("favorites:order:") || key == "websiteProfiles:order" {
+            || key.hasPrefix("favorites:order:") || key.hasPrefix("newTabTiles:order:") || key == "websiteProfiles:order" {
             return decodeStrings(value) != nil
         }
         if key.hasPrefix("space:") { return BrowserSyncMerge.value(SyncedSpace.self, from: value) != nil }
+        if key.hasPrefix("newTabTile:") {
+            guard let tile = BrowserSyncMerge.value(NewTabTile.self, from: value) else { return false }
+            return isShareable(tile.url)
+        }
         if key.hasPrefix("pin:") {
             guard let pin = BrowserSyncMerge.value(SyncedPin.self, from: value) else { return false }
             return isShareable(pin.url)

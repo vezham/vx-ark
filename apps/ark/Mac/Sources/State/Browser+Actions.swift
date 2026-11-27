@@ -470,6 +470,20 @@ extension Browser {
         }
     }
 
+    func addPageToNewTabTiles(_ tab: BrowserTab) {
+        guard !tab.isPrivate, let space = library.space(containing: tab), !space.isPrivate, let url = tab.url else { return }
+        let key = FavoriteProfileKey.key(for: space.websiteProfileID)
+        if (library.newTabTilesByProfile[key] ?? []).contains(where: { URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: url) }) {
+            showToast("Already in New Tab sites")
+            return
+        }
+        if library.saveNewTabTile(id: nil, name: tab.displayTitle, address: url.absoluteString, profileID: space.websiteProfileID) {
+            showToast(UserDefaults.standard.bool(forKey: "ark.newTabTiles.enabled") ? "Added to New Tab sites" : "Added to New Tab sites. Enable site tiles in Settings.")
+        } else {
+            showToast("Couldn't add this page to New Tab sites")
+        }
+    }
+
     // MARK: Find
 
     func showFind() {

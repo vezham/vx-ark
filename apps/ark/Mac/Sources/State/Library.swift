@@ -21,6 +21,54 @@ final class Library {
     var privateReloadWithoutCacheSites: Set<String> = []
     /// Saved sites scoped to each website profile, like Search's bookmark stores.
     var favoritesByProfile: [String: [Favorite]]
+    var newTabTilesByProfile: [String: [NewTabTile]] = [:]
+
+    func saveNewTabTile(id: UUID?, name: String, address: String, profileID: UUID?) -> Bool {
+        guard let url = URLNormalizer.urlIfNavigable(address),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              url.host != nil, url.user == nil, url.password == nil else { return false }
+        let key = FavoriteProfileKey.key(for: profileID)
+        var tiles = newTabTilesByProfile[key] ?? []
+        let title = NewTabTile.cleanTitle(name, url: url)
+        if let id {
+            guard let index = tiles.firstIndex(where: { $0.id == id }) else { return false }
+            tiles[index].title = title
+            tiles[index].url = url
+        } else {
+            guard tiles.count < 12 else { return false }
+            tiles.append(NewTabTile(url: url, title: title))
+        }
+        newTabTilesByProfile[key] = tiles
+        scheduleSave()
+        return true
+    }
+
+    func removeNewTabTile(_ id: UUID, profileID: UUID?) {
+        let key = FavoriteProfileKey.key(for: profileID)
+        newTabTilesByProfile[key]?.removeAll { $0.id == id }
+        scheduleSave()
+    }
+
+    func moveNewTabTile(_ id: UUID, by offset: Int, profileID: UUID?) {
+        let key = FavoriteProfileKey.key(for: profileID)
+        guard var tiles = newTabTilesByProfile[key], let index = tiles.firstIndex(where: { $0.id == id }),
+              tiles.indices.contains(index + offset) else { return }
+        tiles.swapAt(index, index + offset)
+        newTabTilesByProfile[key] = tiles
+        scheduleSave()
+    }
+
+    func moveNewTabTile(_ id: UUID, before target: UUID?, profileID: UUID?) {
+        let key = FavoriteProfileKey.key(for: profileID)
+        guard var tiles = newTabTilesByProfile[key], id != target,
+              let source = tiles.firstIndex(where: { $0.id == id }) else { return }
+        if let target, !tiles.contains(where: { $0.id == target }) { return }
+        let moved = tiles.remove(at: source)
+        let destination = target.flatMap { target in tiles.firstIndex(where: { $0.id == target }) } ?? tiles.endIndex
+        tiles.insert(moved, at: destination)
+        newTabTilesByProfile[key] = tiles
+        scheduleSave()
+    }
     var archive: [BrowserTab] = []
     var settings = BrowserSettings() {
         didSet {
@@ -151,6 +199,7 @@ final class Library {
             spaces = snap.spaces.map(Space.init)
             launchSpaceID = snap.selectedSpaceID ?? snap.spaces[0].id
             favoritesByProfile = snap.profileFavorites ?? [FavoriteProfileKey.default: snap.favorites]
+            newTabTilesByProfile = snap.profileNewTabTiles ?? [:]
             archive = snap.archive.map(BrowserTab.init)
             savedSites = snap.saved ?? []
             if let s = snap.settings { settings = s }
@@ -558,6 +607,7 @@ final class Library {
         archive.removeAll { $0.websiteSessionProfileID == id }
         recentlyClosed.removeAll { $0.websiteSessionProfileID == id }
         favoritesByProfile.removeValue(forKey: FavoriteProfileKey.key(for: id))
+        newTabTilesByProfile.removeValue(forKey: FavoriteProfileKey.key(for: id))
         settings.websiteProfiles.removeAll { $0.id == id }
         await engine.deleteWebsiteDataStore(for: .named(id))
         await profileHistory.deleteProfile(id)
@@ -1222,7 +1272,7 @@ final class Library {
         launchSpaceID = selected
         let snap = BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
                                    favorites: favorites(for: nil), archive: archive.map(\.record), settings: settings,
-                                   saved: savedSites, profileFavorites: favoritesByProfile)
+                                   saved: savedSites, profileFavorites: favoritesByProfile, profileNewTabTiles: newTabTilesByProfile)
         guard let data = try? JSONEncoder().encode(snap) else { return }
         try? FileManager.default.createDirectory(at: snapshotURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: snapshotURL, options: .atomic)
@@ -1244,7 +1294,7 @@ final class Library {
         let selected = shown.flatMap { $0.isPrivate ? nil : $0.id } ?? launchSpaceID
         return BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
                                favorites: favorites(for: nil), archive: archive.map(\.record), settings: settings,
-                               saved: savedSites, profileFavorites: favoritesByProfile)
+                               saved: savedSites, profileFavorites: favoritesByProfile, profileNewTabTiles: newTabTilesByProfile)
     }
 
     private func applySyncedSnapshot(_ snapshot: BrowserSnapshot) {
@@ -1320,6 +1370,7 @@ final class Library {
         launchSpaceID = snapshot.selectedSpaceID.flatMap { id in restored.first { $0.id == id }?.id }
             ?? restored.first?.id ?? launchSpaceID
         favoritesByProfile = snapshot.profileFavorites ?? [FavoriteProfileKey.default: snapshot.favorites]
+        newTabTilesByProfile = snapshot.profileNewTabTiles ?? [:]
         if let settings = snapshot.settings { self.settings = settings }
         saveNow(sync: false)
     }

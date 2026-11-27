@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Observation
+import UniformTypeIdentifiers
 import BrowserCore
 import Suggest
 
@@ -190,6 +191,9 @@ struct CommandBar: View {
     let mode: CommandBarMode
     @State private var model: CommandBarModel?
     @State private var fieldText = ""
+    @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
+    @State private var tileFocusRequest = 0
+    @State private var fieldFocusRequest = 0
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -241,6 +245,7 @@ struct CommandBar: View {
                     initialText: mode == .editCurrent ? (browser.currentAddress?.absoluteString ?? "") : "",
                     placeholder: placeholder,
                     inline: model?.inline,
+                    focusRequest: fieldFocusRequest,
                     onChange: { text, inserted in
                         if mode != .commands, text == ">" { browser.commandBar = .commands; return }
                         fieldText = text
@@ -248,6 +253,12 @@ struct CommandBar: View {
                     },
                     onMove: { model?.moveHighlight($0) },
                     onHorizontal: { model?.moveToolHighlight($0) ?? false },
+                    onTabToTiles: {
+                        guard mode == .newTab, newTabTilesEnabled, model?.isTyping != true,
+                              !(browser.library.newTabTilesByProfile[FavoriteProfileKey.key(for: browser.currentSpace.websiteProfileID)] ?? []).isEmpty else { return false }
+                        tileFocusRequest += 1
+                        return true
+                    },
                     onSubmit: { text in submit(text) },
                     onPasteAndGo: mode == .commands ? nil : { url in
                         browser.perform(.open(url), mode: mode, rememberTypedAddress: true)
@@ -277,6 +288,11 @@ struct CommandBar: View {
                         model?.toolCount = browser.favorites.count
                         model?.favouritesInRow = true
                     }
+            }
+
+            if mode == .newTab, model?.isTyping != true, newTabTilesEnabled {
+                Divider().opacity(0.6)
+                NewTabTilesStrip(focusRequest: tileFocusRequest, returnToField: { fieldFocusRequest += 1 }) { close() }
             }
 
             if let model { suggestionList(for: model) }
@@ -523,6 +539,176 @@ private struct ToolStrip: View {
     }
 }
 
+/// Separately editable sites for New Tab. Private Spaces can open but not edit them.
+private struct NewTabTilesStrip: View {
+    private static let dragType = UTType(exportedAs: "app.vezham.ark.new-tab-tile")
+    @Environment(Browser.self) private var browser
+    @State private var editing = false
+    @State private var editedID: UUID?
+    @State private var editedProfile: UUID?
+    @State private var name = ""
+    @State private var address = ""
+    @State private var invalid = false
+    @State private var dragging: (id: UUID, profile: UUID?)?
+    @FocusState private var focusedTile: UUID?
+    let focusRequest: Int
+    let returnToField: () -> Void
+    let done: () -> Void
+
+    private var tiles: [NewTabTile] {
+        browser.library.newTabTilesByProfile[FavoriteProfileKey.key(for: browser.currentSpace.websiteProfileID)] ?? []
+    }
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(tiles) { tile in
+                    Button {
+                        done()
+                        browser.newTab(url: tile.url, in: browser.currentSpace, source: .bookmark)
+                    } label: {
+                        VStack(spacing: 6) {
+                            Group {
+                                if browser.currentSpace.isPrivate {
+                                    Text(tile.title.prefix(1).uppercased()).font(.headline)
+                                } else {
+                                    FaviconView(url: tile.url, size: 22, chip: true, letter: tile.title)
+                                }
+                            }
+                                .frame(width: 40, height: 40)
+                                .background(.primary.opacity(0.06), in: .rect(cornerRadius: 10))
+                            Text(tile.title).font(.caption).lineLimit(1)
+                        }.frame(width: 72).padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
+                    .focusable()
+                    .focused($focusedTile, equals: tile.id)
+                    .onKeyPress(.leftArrow, phases: [.down, .repeat]) { press in
+                        moveFocus(from: tile.id, by: -1, reorder: press.modifiers.contains(.command))
+                    }
+                    .onKeyPress(.rightArrow, phases: [.down, .repeat]) { press in
+                        moveFocus(from: tile.id, by: 1, reorder: press.modifiers.contains(.command))
+                    }
+                    .onKeyPress(.escape) {
+                        focusedTile = nil
+                        returnToField()
+                        return .handled
+                    }
+                    .onKeyPress(characters: CharacterSet(charactersIn: "\u{7f}\u{8}")) { _ in
+                        guard !browser.currentSpace.isPrivate else { return .handled }
+                        let index = tiles.firstIndex(where: { $0.id == tile.id }) ?? 0
+                        browser.library.removeNewTabTile(tile.id, profileID: browser.currentSpace.websiteProfileID)
+                        let remaining = tiles
+                        if remaining.isEmpty { focusedTile = nil; returnToField() }
+                        else { focusedTile = remaining[min(index, remaining.count - 1)].id }
+                        return .handled
+                    }
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.contains(.option), !browser.currentSpace.isPrivate else { return .ignored }
+                        beginEditing(tile)
+                        return .handled
+                    }
+                    .help(tile.url.absoluteString)
+                    .onDrag {
+                        guard !browser.currentSpace.isPrivate else { return NSItemProvider() }
+                        dragging = (tile.id, browser.currentSpace.websiteProfileID)
+                        let provider = NSItemProvider()
+                        let data = Data(tile.id.uuidString.utf8)
+                        provider.registerDataRepresentation(forTypeIdentifier: Self.dragType.identifier, visibility: .ownProcess) { done in
+                            done(data, nil)
+                            return nil
+                        }
+                        return provider
+                    }
+                    .onDrop(of: [Self.dragType], isTargeted: nil) { _ in
+                        guard !browser.currentSpace.isPrivate, let drag = dragging,
+                              drag.profile == browser.currentSpace.websiteProfileID else { dragging = nil; return false }
+                        browser.library.moveNewTabTile(drag.id, before: tile.id, profileID: drag.profile)
+                        dragging = nil
+                        return true
+                    }
+                    .accessibilityAction(named: "Edit") {
+                        if !browser.currentSpace.isPrivate { beginEditing(tile) }
+                    }
+                    .accessibilityAction(named: "Move Left") {
+                        if !browser.currentSpace.isPrivate {
+                            browser.library.moveNewTabTile(tile.id, by: -1, profileID: browser.currentSpace.websiteProfileID)
+                        }
+                    }
+                    .accessibilityAction(named: "Move Right") {
+                        if !browser.currentSpace.isPrivate {
+                            browser.library.moveNewTabTile(tile.id, by: 1, profileID: browser.currentSpace.websiteProfileID)
+                        }
+                    }
+                    .contextMenu {
+                        if !browser.currentSpace.isPrivate {
+                            Button("Edit") { beginEditing(tile) }
+                            Button("Move Left") { browser.library.moveNewTabTile(tile.id, by: -1, profileID: browser.currentSpace.websiteProfileID) }
+                            Button("Move Right") { browser.library.moveNewTabTile(tile.id, by: 1, profileID: browser.currentSpace.websiteProfileID) }
+                            Divider()
+                            Button("Remove", role: .destructive) { browser.library.removeNewTabTile(tile.id, profileID: browser.currentSpace.websiteProfileID) }
+                        }
+                    }
+                }
+                if dragging != nil, !browser.currentSpace.isPrivate {
+                    Color.clear.frame(width: 24, height: 60)
+                        .contentShape(.rect)
+                        .onDrop(of: [Self.dragType], isTargeted: nil) { _ in
+                            guard let drag = dragging, !browser.currentSpace.isPrivate,
+                                  drag.profile == browser.currentSpace.websiteProfileID else { dragging = nil; return false }
+                            browser.library.moveNewTabTile(drag.id, before: nil, profileID: drag.profile)
+                            dragging = nil
+                            return true
+                        }
+                }
+                if !browser.currentSpace.isPrivate, tiles.count < 12 {
+                    Button { beginEditing(nil) } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "plus").frame(width: 40, height: 40)
+                                .background(.primary.opacity(0.06), in: .rect(cornerRadius: 10))
+                            Text("Add Site").font(.caption)
+                        }.frame(width: 72).padding(.vertical, 4)
+                    }.buttonStyle(.plain)
+                }
+            }.padding(10)
+        }
+        .scrollIndicators(.never)
+        .onChange(of: focusRequest) { _, _ in focusedTile = tiles.first?.id }
+        .alert(editedID == nil ? "Add Site" : "Edit Site", isPresented: $editing) {
+            TextField("Name", text: $name)
+            TextField("Address", text: $address)
+            Button("Cancel", role: .cancel) { }
+            Button("Save") {
+                guard !browser.currentSpace.isPrivate, browser.currentSpace.websiteProfileID == editedProfile else { return }
+                invalid = !browser.library.saveNewTabTile(id: editedID, name: name, address: address, profileID: editedProfile)
+            }
+        } message: { Text("Enter a web address and an optional name.") }
+        .alert("Couldn't save site", isPresented: $invalid) {
+            Button("OK") { }
+        } message: { Text("Enter a valid web address without a username or password.") }
+    }
+
+    private func beginEditing(_ tile: NewTabTile?) {
+        guard !browser.currentSpace.isPrivate else { return }
+        editedID = tile?.id
+        editedProfile = browser.currentSpace.websiteProfileID
+        name = tile?.title ?? ""
+        address = tile?.url.absoluteString ?? ""
+        editing = true
+    }
+
+    private func moveFocus(from id: UUID, by offset: Int, reorder: Bool) -> KeyPress.Result {
+        guard let index = tiles.firstIndex(where: { $0.id == id }), tiles.indices.contains(index + offset) else { return .handled }
+        if reorder, !browser.currentSpace.isPrivate {
+            browser.library.moveNewTabTile(id, by: offset, profileID: browser.currentSpace.websiteProfileID)
+            focusedTile = id
+        } else {
+            focusedTile = tiles[index + offset].id
+        }
+        return .handled
+    }
+}
+
 /// ⌘T's top row: your favourites, one click (or arrows and Return) to open one.
 private struct FavouritesStrip: View {
     @Environment(Browser.self) private var browser
@@ -573,10 +759,12 @@ struct CommandField: NSViewRepresentable {
     let initialText: String
     let placeholder: String
     let inline: InlineCompletion?
+    var focusRequest = 0
     let onChange: (String, Bool) -> Void
     let onMove: (Int) -> Void
     /// ← and →: true when handled (⌘K's tool row), false to leave them to the field.
     var onHorizontal: (Int) -> Bool = { _ in false }
+    var onTabToTiles: () -> Bool = { false }
     let onSubmit: (String) -> Void
     let onPasteAndGo: ((URL) -> Void)?
     let onPreview: (String) -> Bool
@@ -605,6 +793,13 @@ struct CommandField: NSViewRepresentable {
     func updateNSView(_ field: FocusingField, context: Context) {
         context.coordinator.parent = self
         context.coordinator.applyInline(inline, to: field)
+        if context.coordinator.lastFocusRequest != focusRequest {
+            context.coordinator.lastFocusRequest = focusRequest
+            DispatchQueue.main.async { [weak field] in
+                guard let field else { return }
+                field.window?.makeFirstResponder(field)
+            }
+        }
     }
 
     final class FocusingField: NSTextField {
@@ -680,6 +875,7 @@ struct CommandField: NSViewRepresentable {
         /// What the user typed, without the completion.
         var typed = ""
         private var lastInline: InlineCompletion?
+        var lastFocusRequest = 0
 
         func controlTextDidChange(_ obj: Notification) {
             guard let field = obj.object as? NSTextField else { return }
@@ -715,6 +911,8 @@ struct CommandField: NSViewRepresentable {
                     textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
                     typed = textView.string
                     parent?.onChange(typed, true)
+                } else if parent?.onTabToTiles() == true {
+                    return true
                 }
                 return true
             default: return false

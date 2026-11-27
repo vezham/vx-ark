@@ -208,6 +208,10 @@ struct BrowserCommands: Commands {
             }
             .keyboardShortcut(keys.shortcut(.favourite))
             .disabled(!hasPage)
+            Button("Add Page to New Tab Sites") {
+                if let browser, let tab { browser.addPageToNewTabTiles(tab) }
+            }
+            .disabled(!hasPage || tab?.isPrivate != false)
             Button("Close Other Tabs") { if let browser, let tab { browser.closeOtherTabs(than: tab) } }
                 .keyboardShortcut(keys.shortcut(.closeOthers))
                 .disabled((browser.map { b in b.today(in: b.currentSpace).count } ?? 0) < 2)

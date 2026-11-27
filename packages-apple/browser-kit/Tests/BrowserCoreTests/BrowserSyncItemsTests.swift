@@ -3,6 +3,60 @@ import Suggest
 import Testing
 @testable import BrowserCore
 
+@Test func newTabTilesSyncByProfileWithoutLeakingCredentials() throws {
+    let spaceID = UUID(), profileID = UUID()
+    let tile = NewTabTile(url: URL(string: "https://example.com/")!, title: "Example")
+    let credentialed = NewTabTile(url: URL(string: "https://user:secret@example.com/")!, title: "Private")
+    let source = BrowserSnapshot(spaces: [spaceRecord(id: spaceID, pinned: [], today: [])], selectedSpaceID: spaceID,
+                                 favorites: [], archive: [], settings: BrowserSettings(), saved: nil,
+                                 profileNewTabTiles: [profileID.uuidString: [tile, credentialed]])
+    let projected = BrowserSyncItems.values(from: source)
+    #expect(!projected.values.contains { $0.contains("user:secret") })
+    let local = BrowserSnapshot(spaces: source.spaces, selectedSpaceID: spaceID, favorites: [], archive: [],
+                                settings: BrowserSettings(), saved: nil)
+    let restored = BrowserSyncItems.applying(projected, to: local)
+    #expect(restored.profileNewTabTiles?[profileID.uuidString] == [tile])
+    let encoded = try JSONEncoder().encode(restored)
+    #expect(try JSONDecoder().decode(BrowserSnapshot.self, from: encoded).profileNewTabTiles?[profileID.uuidString] == [tile])
+    var untrusted = projected
+    let tileKey = "newTabTile:\(profileID.uuidString):\(tile.id.uuidString)"
+    var altered = tile
+    altered.title = "Safe\u{202E}name\n"
+    untrusted[tileKey] = String(decoding: try JSONEncoder().encode(altered), as: UTF8.self)
+    #expect(BrowserSyncItems.applying(untrusted, to: local).profileNewTabTiles?[profileID.uuidString]?.first?.title == "Safename")
+    altered.id = UUID()
+    untrusted[tileKey] = String(decoding: try JSONEncoder().encode(altered), as: UTF8.self)
+    #expect(BrowserSyncItems.applying(untrusted, to: local).profileNewTabTiles?[profileID.uuidString]?.isEmpty == true)
+}
+
+@Test func newTabTileSyncRetainsLocalOnlyProfileCollection() {
+    let sharedID = UUID(), privateSpaceID = UUID(), profileID = UUID()
+    let key = profileID.uuidString
+    var localOnlySpace = spaceRecord(id: privateSpaceID, pinned: [], today: [])
+    localOnlySpace.isSyncLocalOnly = true
+    localOnlySpace.websiteProfileID = profileID
+    let localTile = NewTabTile(url: URL(string: "https://local.example/")!, title: "Local")
+    let remoteTile = NewTabTile(url: URL(string: "https://remote.example/")!, title: "Remote")
+    let shared = spaceRecord(id: sharedID, pinned: [], today: [])
+    let local = BrowserSnapshot(spaces: [shared, localOnlySpace], selectedSpaceID: sharedID,
+                                favorites: [], archive: [], settings: BrowserSettings(), saved: nil,
+                                profileNewTabTiles: [key: [localTile]])
+    let remote = BrowserSnapshot(spaces: [shared], selectedSpaceID: sharedID,
+                                 favorites: [], archive: [], settings: BrowserSettings(), saved: nil,
+                                 profileNewTabTiles: [key: [remoteTile]])
+    let localProjection = BrowserSyncItems.values(from: local)
+    #expect(!localProjection.keys.contains { $0.contains(key) && $0.hasPrefix("newTabTile") })
+    let restored = BrowserSyncItems.applying(BrowserSyncItems.values(from: remote), to: local)
+    #expect(restored.profileNewTabTiles?[key] == [localTile])
+    var newlyRemoved = localOnlySpace
+    newlyRemoved.isSyncLocalOnly = false
+    newlyRemoved.today = [tab(id: UUID(), url: URL(string: "https://local.example/"), title: "Local", isPinned: false)]
+    var withRemovedSpace = local
+    withRemovedSpace.spaces = [shared, newlyRemoved]
+    let afterRemoval = BrowserSyncItems.applying(BrowserSyncItems.values(from: remote), to: withRemovedSpace)
+    #expect(afterRemoval.profileNewTabTiles?[key] == [localTile])
+}
+
 @Test func syncProjectionSharesPinnedStateButLeavesTransientAndSensitiveStateLocal() {
     let spaceID = UUID()
     let pinID = UUID()

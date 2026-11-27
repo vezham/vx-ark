@@ -607,6 +607,28 @@ public struct SpaceRecord: Codable, Sendable {
     }
 }
 
+/// A site chosen for the new-tab surface, independent of Favorites.
+public struct NewTabTile: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var url: URL
+    public var title: String
+
+    public init(id: UUID = UUID(), url: URL, title: String) {
+        self.id = id
+        self.url = url
+        self.title = title
+    }
+
+    public static func cleanTitle(_ title: String, url: URL) -> String {
+        let cleaned = String(title.unicodeScalars.filter {
+            !CharacterSet.controlCharacters.contains($0) && !CharacterSet.illegalCharacters.contains($0)
+                && ![0x061C, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E,
+                     0x2066, 0x2067, 0x2068, 0x2069].contains($0.value)
+        }).trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? (url.host ?? url.absoluteString) : String(cleaned.prefix(128))
+    }
+}
+
 public struct BrowserSnapshot: Codable, Sendable {
     public var spaces: [SpaceRecord]
     public var selectedSpaceID: UUID?
@@ -614,17 +636,21 @@ public struct BrowserSnapshot: Codable, Sendable {
     /// Profile-scoped favorites. Missing in older snapshots; their global favorites
     /// are migrated into the Default profile when loaded.
     public var profileFavorites: [String: [Favorite]]?
+    /// Missing in snapshots saved before new-tab tiles existed.
+    public var profileNewTabTiles: [String: [NewTabTile]]?
     public var archive: [TabRecord]
     public var settings: BrowserSettings?
     /// Missing in state saved before Saved Sites existed.
     public var saved: [SavedSite]?
 
     public init(spaces: [SpaceRecord], selectedSpaceID: UUID?, favorites: [Favorite], archive: [TabRecord],
-                settings: BrowserSettings?, saved: [SavedSite]?, profileFavorites: [String: [Favorite]]? = nil) {
+                settings: BrowserSettings?, saved: [SavedSite]?, profileFavorites: [String: [Favorite]]? = nil,
+                profileNewTabTiles: [String: [NewTabTile]]? = nil) {
         self.spaces = spaces
         self.selectedSpaceID = selectedSpaceID
         self.favorites = favorites
         self.profileFavorites = profileFavorites
+        self.profileNewTabTiles = profileNewTabTiles
         self.archive = archive
         self.settings = settings
         self.saved = saved
