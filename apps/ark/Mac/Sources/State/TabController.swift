@@ -771,6 +771,9 @@ final class TabController: EnginePageDelegate {
 
     func page(_ page: any EnginePage, requestPermission permission: EnginePermission, host: String) async -> Bool {
         guard let library else { return false }
+        // Web Notifications are never available in Private. Check before consulting saved
+        // decisions so a regular-tab grant cannot leak into a private page via this delegate.
+        if permission == .notifications, tab.isPrivate { return false }
         // Screen sharing is asked every time, like other browsers do.
         let remembers = permission != .screen
         if remembers, let saved = library.sitePermissions(for: host, isPrivate: tab.isPrivate)[permission.rawValue] { return saved }
