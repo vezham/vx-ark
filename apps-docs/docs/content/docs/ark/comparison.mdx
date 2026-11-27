@@ -37,6 +37,7 @@ reproducing product paths, so they do not change a feature rating.
 
 | Incoming batch | Affected rows | Current evidence |
 | --- | --- | --- |
+| Background page loading (Search `0c0bcb0`) | Bloat / responsiveness | Mac limits concurrent app-initiated background HTTP(S) loads. Isolated checks covered selected-tab promotion, cancellation, replacement, a sleeping-page restore and local popup/extension fixtures. In two alternating synthetic eight-page comparisons, main-actor wake-up p95 was 22.2–38.7 ms before and 3.6–4.9 ms with the queue. Relaunch restore, broader compatibility and representative browsing measurements remain open; Ark remains unscored. |
 | Embedded-frame app handoff (Search `98288d8`) | No direct Arc row | A recent trusted interaction can authorize one frame handoff through Ark's existing app permission flow. Mac build and decision-logic checks passed; real WebKit interaction and the Office prompt remain unverified. |
 | DNS lookup retry (Search `8dfbc0f`) | No direct Arc row | Eligible Mac requests retry up to three times. Isolated checks covered injected-failure recovery, exhaustion, form/body safeguards, cancellation and unload; network changes, engine replacement and private/profile isolation remain unverified. |
 | Download folder recovery (Search `67ce0e8`) | No direct Arc row | Mac offers another folder for eligible zero-byte permission failures, retries once and remembers the choice. The Mac build and error-classification checks passed; the real picker and recovery flow remain unverified. |

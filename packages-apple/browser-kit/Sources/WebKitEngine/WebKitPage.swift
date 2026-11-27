@@ -21,6 +21,102 @@ struct FrameHandoffGesture {
     }
 }
 
+/// Limits app-initiated loads whose views are not yet visible. A visible view bypasses the queue.
+@MainActor
+private final class BackgroundLoadTurns {
+    static let shared = BackgroundLoadTurns()
+    private final class Waiting {
+        weak var page: WebKitPage?
+        let url: URL
+        init(_ page: WebKitPage, _ url: URL) { self.page = page; self.url = url }
+    }
+    private final class Turn {
+        let token = UUID()
+        weak var page: WebKitPage?
+        var observation: NSKeyValueObservation?
+        var started = false
+        var timers: [DispatchWorkItem] = []
+        init(_ page: WebKitPage) { self.page = page }
+    }
+    private var waiting: [Waiting] = []
+    private var active: [ObjectIdentifier: Turn] = [:]
+    private var limit: Int { min(8, max(2, ProcessInfo.processInfo.activeProcessorCount / 2)) }
+
+    func start(_ page: WebKitPage, url: URL) {
+        cancel(page, drain: false)
+        if visible(page) { page.webView.load(URLRequest(url: url)) }
+        else if active.count < limit { run(page, url: url) }
+        else { waiting.append(Waiting(page, url)) }
+        drain()
+    }
+
+    func shown(_ page: WebKitPage) {
+        guard visible(page) else { return }
+        finish(ObjectIdentifier(page), drain: false)
+        if let index = waiting.firstIndex(where: { $0.page === page }) {
+            let item = waiting.remove(at: index)
+            page.webView.load(URLRequest(url: item.url))
+        }
+        drain()
+    }
+
+    func cancel(_ page: WebKitPage, drain shouldDrain: Bool = true) {
+        waiting.removeAll { $0.page == nil || $0.page === page }
+        finish(ObjectIdentifier(page), drain: false)
+        if shouldDrain { drain() }
+    }
+
+    private func visible(_ page: WebKitPage) -> Bool {
+        guard let window = page.webView.window else { return false }
+        return !window.isMiniaturized && !page.webView.isHiddenOrHasHiddenAncestor
+            && NSScreen.screens.contains { $0.frame.intersects(window.frame) }
+    }
+
+    private func run(_ page: WebKitPage, url: URL) {
+        let id = ObjectIdentifier(page)
+        let turn = Turn(page)
+        let token = turn.token
+        active[id] = turn
+        turn.observation = page.webView.observe(\.isLoading, options: [.new]) { [weak self] view, _ in
+            MainActor.assumeIsolated {
+                guard let self, let turn = self.active[id], turn.token == token else { return }
+                if view.isLoading { turn.started = true }
+                else if turn.started { self.finish(id) }
+            }
+        }
+        for (delay, onlyIfNotStarted) in [(2.0, true), (20.0, false)] {
+            let timer = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, let turn = self.active[id], turn.token == token,
+                          !(onlyIfNotStarted && turn.started) else { return }
+                    self.finish(id)
+                }
+            }
+            turn.timers.append(timer)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: timer)
+        }
+        page.webView.load(URLRequest(url: url))
+        if page.webView.isLoading { turn.started = true }
+    }
+
+    private func finish(_ id: ObjectIdentifier, drain shouldDrain: Bool = true) {
+        guard let turn = active.removeValue(forKey: id) else { return }
+        turn.observation?.invalidate()
+        turn.timers.forEach { $0.cancel() }
+        if shouldDrain { drain() }
+    }
+
+    private func drain() {
+        for (id, turn) in active where turn.page == nil { finish(id, drain: false) }
+        while active.count < limit, !waiting.isEmpty {
+            let item = waiting.removeFirst()
+            guard let page = item.page else { continue }
+            if visible(page) { page.webView.load(URLRequest(url: item.url)) }
+            else { run(page, url: item.url) }
+        }
+    }
+}
+
 /// One WKWebView, behind the engine-neutral `EnginePage`.
 @MainActor
 public final class WebKitPage: NSObject, EnginePage {
@@ -49,6 +145,10 @@ public final class WebKitPage: NSObject, EnginePage {
         self.profile = profile
         webView = ArkWebView(frame: .zero, configuration: configuration)
         super.init()
+        webView.onVisibilityChanged = { [weak self] in
+            guard let self else { return }
+            BackgroundLoadTurns.shared.shown(self)
+        }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -189,12 +289,18 @@ public final class WebKitPage: NSObject, EnginePage {
 
     public func load(_ url: URL) {
         awaitingRestore = false
-        webView.load(URLRequest(url: url))
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+            BackgroundLoadTurns.shared.cancel(self)
+            webView.load(URLRequest(url: url))
+            return
+        }
+        BackgroundLoadTurns.shared.start(self, url: url)
     }
 
-    public func loadHTML(_ html: String, baseURL: URL?) { webView.loadHTMLString(html, baseURL: baseURL) }
+    public func loadHTML(_ html: String, baseURL: URL?) { BackgroundLoadTurns.shared.cancel(self); webView.loadHTMLString(html, baseURL: baseURL) }
 
     public func reload() {
+        BackgroundLoadTurns.shared.cancel(self)
         if awaitingRestore, let url = webView.url ?? state.url {
             // The restored entry never loaded: start over with a plain request instead.
             awaitingRestore = false
@@ -204,10 +310,10 @@ public final class WebKitPage: NSObject, EnginePage {
         else if let url = state.url { load(url) }
     }
 
-    public func reloadFromOrigin() { webView.reloadFromOrigin() }
-    public func stopLoading() { webView.stopLoading() }
-    public func goBack() { webView.goBack() }
-    public func goForward() { webView.goForward() }
+    public func reloadFromOrigin() { BackgroundLoadTurns.shared.cancel(self); webView.reloadFromOrigin() }
+    public func stopLoading() { BackgroundLoadTurns.shared.cancel(self); webView.stopLoading() }
+    public func goBack() { BackgroundLoadTurns.shared.cancel(self); webView.goBack() }
+    public func goForward() { BackgroundLoadTurns.shared.cancel(self); webView.goForward() }
 
     public var zoom: Double {
         get { webView.pageZoom }
@@ -314,6 +420,7 @@ public final class WebKitPage: NSObject, EnginePage {
     /// Restoring saved state can come to nothing, or hang on the restored entry, so if no page has
     /// been committed shortly after, load the address afresh.
     func restore(_ data: Data, fallback: URL?) {
+        BackgroundLoadTurns.shared.cancel(self)
         state.url = fallback
         awaitingRestore = true
         webView.interactionState = data
@@ -346,6 +453,7 @@ public final class WebKitPage: NSObject, EnginePage {
     }
 
     public func close() {
+        BackgroundLoadTurns.shared.cancel(self)
         finishDisplayCapture(0)
         webView.stopLoading()
         observations = []
@@ -689,6 +797,24 @@ public enum PageMenuItems {
 
 /// WKWebView with Ark's link menu wording: windows are tabs here.
 final class ArkWebView: WKWebView {
+    var onVisibilityChanged: (() -> Void)?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didDeminiaturizeNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        if let window {
+            NotificationCenter.default.addObserver(self, selector: #selector(windowVisibilityChanged),
+                                                   name: NSWindow.didDeminiaturizeNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(windowVisibilityChanged),
+                                                   name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        }
+        onVisibilityChanged?()
+    }
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        onVisibilityChanged?()
+    }
+    @objc private func windowVisibilityChanged() { onVisibilityChanged?() }
     private weak var linkCopyTarget: AnyObject?
     private var linkCopyAction: Selector?
 
