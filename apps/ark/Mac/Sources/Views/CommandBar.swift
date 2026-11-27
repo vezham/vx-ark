@@ -382,9 +382,10 @@ struct CommandBar: View {
         }
         // A typed site shortcut takes precedence over inline completion and
         // default suggestions; explicitly highlighted rows keep their action.
+        let shortcutText = model?.inline?.fullText == text ? (model?.typed ?? text) : text
         if mode != .commands, model?.highlighted == nil,
-           browser.settings.searchShortcuts.contains(where: { $0.resolve(text) != nil }) {
-            browser.perform(.search(text), mode: mode)
+           browser.settings.searchShortcuts.contains(where: { $0.resolve(shortcutText) != nil }) {
+            browser.perform(.search(shortcutText), mode: mode)
             return
         }
         if let action = model?.submitAction(fieldText: text) {

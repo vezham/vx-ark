@@ -1860,3 +1860,7 @@ Site shortcut field check: an isolated Mac app inserted `find cats & dogs` into 
 Site shortcuts on the shared iOS app: added Settings controls and shortcut resolution in the new-tab search action, including precedence over inline completion when no suggestion is selected. The iOS build passed without launching a simulator. iPhone, iPad and Duo Settings and navigation behavior remain unverified.
 
 Shared shortcut regression check: the existing BrowserKit Swift suite passed through Nx (95 tests across 14 suites). These existing tests do not specifically exercise the new iOS shortcut interface or physical devices.
+
+Shortcut inline-completion follow-up: Mac and iOS now use the actual typed text when a search shortcut is submitted with an inline completion visible, rather than including the suggested tail. Sequential Mac and iOS Nx builds passed without launching a simulator. The inline-completion interaction remains unverified at runtime.
+
+Inline-completion source review: the current shared autocomplete explicitly suppresses completion when the typed text contains a space. Thus the usual `keyword words` shortcut cannot currently produce an inline tail; the submitted-text guard also covers other whitespace and future completion changes. No runtime case with an inline shortcut completion has been demonstrated.

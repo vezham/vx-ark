@@ -109,8 +109,9 @@ struct NewTabSheet: View {
                              model.textChanged(text, lastEditWasInsertion: inserted)
                          },
                          onSubmit: { text in
-                             if model.highlighted == nil, browser.settings.searchShortcuts.contains(where: { $0.resolve(text) != nil }) {
-                                 browser.perform(.search(text))
+                             let shortcutText = model.inline?.fullText == text ? model.typed : text
+                             if model.highlighted == nil, browser.settings.searchShortcuts.contains(where: { $0.resolve(shortcutText) != nil }) {
+                                 browser.perform(.search(shortcutText))
                              } else if let action = model.submitAction(fieldText: text) { browser.perform(action) }
                          },
                          onMoveHighlight: { model.moveHighlight($0) },
