@@ -1895,4 +1895,4 @@ Easel image cleanup now uses the same standardized directory boundary as image r
 
 Easel cleanup store audit: an isolated Mac run loaded a persisted board with a normal image and a `../` image name. Removing both cards deleted the normal image and preserved the outside sentinel. Symlink behavior remains untested. The broader audit's synthetic drag did not reach even a plain SwiftUI control, so its failed drawing gesture is inconclusive; physical pointer verification remains open. Report: `/private/tmp/ark-easel-cleanup-audit/report.txt`.
 
-Easel cleanup also retains an image while another card in any board references its filename, deleting it only after its final reference is removed. The Mac build passed; shared-reference card removal has not yet been runtime verified.
+Easel cleanup also retains an image while another card in any board references its filename, deleting it only after its final reference is removed. The Mac build passed. An isolated store audit with two boards verified that the file remained after the first card was removed and disappeared after the second; report: `/private/tmp/ark-shared-easel-audit/report.txt`.
