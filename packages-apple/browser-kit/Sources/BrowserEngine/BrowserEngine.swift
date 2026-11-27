@@ -494,6 +494,35 @@ public protocol EnginePageDelegate: AnyObject {
     func page(_ page: any EnginePage, didStartDownload download: EngineDownload)
     /// The cookie-banner script declined a banner on this page.
     func pageDidDeclineCookieBanner(_ page: any EnginePage)
+    /// Deliver a notification from a page that has been granted permission.
+    func page(_ page: any EnginePage, showNotification notification: WebNotification) async -> Bool
+    /// Remove a notification previously delivered by the page.
+    func page(_ page: any EnginePage, closeNotification id: String, tag: String?)
+}
+
+/// A notification from a web page. The host is derived from the page's security origin.
+public struct WebNotification: Sendable, Equatable {
+    public let id: String
+    public let title: String
+    public let body: String
+    public let host: String
+    public let tag: String?
+    public let silent: Bool
+
+    public init(id: String, title: String, body: String, host: String, tag: String?, silent: Bool) {
+        self.id = id
+        self.title = title
+        self.body = body
+        self.host = host
+        self.tag = tag
+        self.silent = silent
+    }
+}
+
+/// Optional engine support for site-notification permission state and click events.
+@MainActor public protocol WebNotificationsConfigurable: AnyObject {
+    var notificationPermissions: [String: Bool] { get set }
+    func notificationClicked(_ id: String, on page: any EnginePage)
 }
 
 /// Find on page progress: the current match (1-based, 0 if unknown) and how many there are.
@@ -534,6 +563,8 @@ public extension EnginePageDelegate {
     func page(_ page: any EnginePage, chooseFiles request: FileChooserRequest) async -> [URL]? { nil }
     func page(_ page: any EnginePage, didStartDownload download: EngineDownload) {}
     func pageDidDeclineCookieBanner(_ page: any EnginePage) {}
+    func page(_ page: any EnginePage, showNotification notification: WebNotification) async -> Bool { false }
+    func page(_ page: any EnginePage, closeNotification id: String, tag: String?) {}
 }
 
 public struct PopupRequest: Sendable {

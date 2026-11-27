@@ -208,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ArkAppearance.apply()
+        SiteNotifications.shared.start(library: library)
         Task { await library.syncNow() }
         // tools/audio-bench opens its page at launch (test builds only; see AudioBench).
         if let url = AudioBench.launchURL { openAudioBenchPage(url, attempt: 0) }

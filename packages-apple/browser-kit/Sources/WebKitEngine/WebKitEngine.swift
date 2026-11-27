@@ -12,9 +12,17 @@ let engineLog = Logger(subsystem: "app.vezham.ark", category: "webkit")
 /// Blocking uses BrowserCore's AdGuard-derived content rule lists and DuckDuckGo's autoconsent,
 /// exactly like the iOS app.
 @MainActor
-public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
+public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotificationsConfigurable {
     private static let downloadsFolderKey = "ark.downloads.folder"
     public let info: EngineInfo
+    public var notificationPermissions: [String: Bool] = [:]
+    private let notificationControllers = NSHashTable<WKUserContentController>.weakObjects()
+
+    public func notificationClicked(_ id: String, on page: any EnginePage) {
+        guard let page = page as? WebKitPage, !page.isClosed,
+              WebNotifications.Handler.cleanID(id) != nil else { return }
+        page.webView.evaluateJavaScript("window.\(WebNotifications.eventFunction)?.('\(id)', 'click')", in: nil, in: .page) { _ in }
+    }
     public var downloadsDirectory: URL
     public var linkPreviewModifier: LinkPreviewModifier = .option
     public var developerToolsEnabled = false {
@@ -416,6 +424,15 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
         controller.removeScriptMessageHandler(forName: CallAudioHandler.name, contentWorld: .page)
         controller.removeScriptMessageHandler(forName: CallAudioHandler.name, contentWorld: PageBridge.world)
         controller.addUserScript(PageBridge.relay)
+        // Start with no cached grants, including in private configurations; the
+        // handler returns the authoritative state for each live page.
+        controller.addUserScript(WebNotifications.script(saved: [:]))
+        if !notificationControllers.contains(controller) {
+            controller.addScriptMessageHandler(WebNotifications.Handler(page: { [weak self] in self?.page(for: $0) },
+                                                                           saved: { [weak self] in self?.notificationPermissions ?? [:] }),
+                                               contentWorld: PageBridge.world, name: WebNotifications.messageName)
+            notificationControllers.add(controller)
+        }
         if callAudioProcessing, let script = Self.callAudioScript {
             controller.addUserScript(script)
             controller.addScriptMessageHandler(CallAudioHandler(tuning: { [weak self] in self?.callAudio ?? CallAudioTuning() },

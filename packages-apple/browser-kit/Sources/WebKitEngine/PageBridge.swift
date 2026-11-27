@@ -13,8 +13,8 @@ enum PageBridge {
       window.addEventListener('message', (event) => {
         const data = event.data;
         if (event.source !== window || !data || typeof data !== 'object' ||
-            data.__arkBridge !== 'arkCallAudio' || typeof data.id !== 'string') return;
-        const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.arkCallAudio;
+            !['arkCallAudio', 'arkSiteNotifications'].includes(data.__arkBridge) || typeof data.id !== 'string') return;
+        const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers[data.__arkBridge];
         const reply = (ok, value) => window.postMessage({ __arkBridgeReply: data.id, ok, value }, '*');
         if (!handler) return reply(false, 'unavailable');
         Promise.resolve().then(() => handler.postMessage(data.body)).then(

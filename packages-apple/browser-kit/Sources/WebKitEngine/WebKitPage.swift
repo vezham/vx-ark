@@ -305,6 +305,7 @@ public final class WebKitPage: NSObject, EnginePage {
     }
     private var handoffGesture: FrameHandoffGesture?
     private var popupGesture: (time: TimeInterval, origin: String)?
+    private var notificationGesture: (time: TimeInterval, origin: String)?
 
     private func frameOrigin(_ frame: WKFrameInfo) -> String {
         let origin = frame.securityOrigin
@@ -330,6 +331,7 @@ public final class WebKitPage: NSObject, EnginePage {
             guard !frameInfo.securityOrigin.host.isEmpty else { return }
             if frameInfo.isMainFrame {
                 popupGesture = (ProcessInfo.processInfo.systemUptime, frameOrigin(frameInfo))
+                notificationGesture = (ProcessInfo.processInfo.systemUptime, frameOrigin(frameInfo))
             }
             handoffGesture = FrameHandoffGesture(time: ProcessInfo.processInfo.systemUptime,
                                                 origin: frameOrigin(frameInfo), mainFrame: frameInfo.isMainFrame)
@@ -351,6 +353,14 @@ public final class WebKitPage: NSObject, EnginePage {
         frameInfos[report.frame] = frameInfo
         frameActivity[report.frame] = report
         updateActivity()
+    }
+
+    /// Consume a recent trusted interaction from this exact main-frame origin.
+    func takeNotificationGesture(from frame: WKFrameInfo) -> Bool {
+        guard frame.isMainFrame, let gesture = notificationGesture else { return false }
+        notificationGesture = nil
+        let age = ProcessInfo.processInfo.systemUptime - gesture.time
+        return age >= 0 && age <= 2 && gesture.origin == frameOrigin(frame)
     }
 
     private func updateActivity() {
@@ -558,6 +568,7 @@ extension WebKitPage: WKNavigationDelegate {
         frameActivity = [:]
         handoffGesture = nil
         popupGesture = nil
+        notificationGesture = nil
         delegate?.pageDidStartNavigation(self)
     }
 

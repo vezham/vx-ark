@@ -112,6 +112,7 @@ final class Library {
                 || settings.blockingDisabledHosts != oldValue.blockingDisabledHosts {
                 applyBlocking()
             }
+            if settings.sitePermissions != oldValue.sitePermissions { shareNotificationPermissions() }
             if !isApplyingSync { scheduleSave() }
         }
     }
@@ -244,6 +245,7 @@ final class Library {
             favoritesByProfile = [FavoriteProfileKey.default: Self.starterFavorites]
         }
         engine.developerToolsEnabled = developerTools
+        shareNotificationPermissions()
         if let calls = engine as? CallAudioConfigurable {
             calls.callAudio = callAudio
             calls.onCallAudioStats = { [weak self] in self?.callAudioStats = $0 }
@@ -1070,6 +1072,10 @@ final class Library {
     }
 
     // MARK: Favourites
+
+    private func shareNotificationPermissions() {
+        (engine as? WebNotificationsConfigurable)?.notificationPermissions = settings.sitePermissions.compactMapValues { $0[EnginePermission.notifications.rawValue] }
+    }
 
     func favorites(for profileID: UUID?) -> [Favorite] {
         favoritesByProfile[FavoriteProfileKey.key(for: profileID)] ?? []

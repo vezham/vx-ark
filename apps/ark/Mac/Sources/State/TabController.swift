@@ -776,12 +776,27 @@ final class TabController: EnginePageDelegate {
         if remembers, let saved = library.sitePermissions(for: host, isPrivate: tab.isPrivate)[permission.rawValue] { return saved }
         guard let window else { return false }
         let answer = await window.ask(.permission(permission, host: host), from: tab)
+        if permission == .notifications {
+            guard !tab.isPrivate, library.existingController(for: tab)?.page.id == page.id,
+                  page.state.url?.host()?.lowercased() == host.lowercased() else { return false }
+        }
         // Cancelled because the tab went away: don't remember a "no" the user never gave.
         guard answer != .cancel || window.currentTab?.id == tab.id else { return false }
         let granted = answer == .ok
         // A private tab's answer lasts until the private space closes, and isn't saved.
         if remembers { library.setSitePermission(permission.rawValue, granted, for: host, isPrivate: tab.isPrivate) }
         return granted
+    }
+
+    func page(_ page: any EnginePage, showNotification notification: WebNotification) async -> Bool {
+        guard !tab.isPrivate, let library, library.existingController(for: tab)?.page.id == page.id,
+              library.sitePermissions(for: notification.host, isPrivate: false)[EnginePermission.notifications.rawValue] == true else { return false }
+        return await SiteNotifications.shared.show(notification, from: tab, page: page)
+    }
+
+    func page(_ page: any EnginePage, closeNotification id: String, tag: String?) {
+        guard !tab.isPrivate else { return }
+        SiteNotifications.shared.close(tab: tab.id, id: id, tag: tag)
     }
 
     func page(_ page: any EnginePage, chooseFiles request: FileChooserRequest) async -> [URL]? {
