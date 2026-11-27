@@ -150,7 +150,7 @@ final class EaselStore {
         guard let b = boards.firstIndex(where: { $0.id == boardID }),
               let c = boards[b].cards.firstIndex(where: { $0.id == cardID }) else { return }
         let card = boards[b].cards.remove(at: c)
-        if let name = card.imageName { try? FileManager.default.removeItem(at: imageDirectory.appending(path: name)) }
+        if let url = imageURL(named: card.imageName) { try? FileManager.default.removeItem(at: url) }
         save()
     }
 
