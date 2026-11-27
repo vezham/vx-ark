@@ -205,7 +205,8 @@ enum BrowserImport {
                 ? fm.fileExists(atPath: sessionRoot.appending(path: "session.json").path)
                 : b.id == "yab" && (fm.fileExists(atPath: sessionRoot.appending(path: "spaces.json").path)
                     || fm.fileExists(atPath: sessionRoot.appending(path: "session.json").path))
-            let profiles = chromiumProfiles(in: dir, includeSessionOnlyProfiles: hasSeparateSession)
+            let profiles = chromiumProfiles(in: dir, includeSessionOnlyProfiles: hasSeparateSession,
+                                            includeDiaSidebar: b.id == "dia")
             guard !profiles.isEmpty else { return nil }
             return ImportSource(id: b.id, name: b.name, kind: .chromium(dataDir: dir), profiles: profiles)
         }
@@ -215,8 +216,9 @@ enum BrowserImport {
         return found
     }
 
-    /// Profiles from Chromium's Local State, falling back to the folders that hold bookmarks or history.
-    private static func chromiumProfiles(in dir: URL, includeSessionOnlyProfiles: Bool = false) -> [ImportSource.Profile] {
+    /// Profile names from Local State, plus actual profile folders that contain importable data.
+    private static func chromiumProfiles(in dir: URL, includeSessionOnlyProfiles: Bool = false,
+                                         includeDiaSidebar: Bool = false) -> [ImportSource.Profile] {
         let fm = FileManager.default
         var profiles: [ImportSource.Profile] = []
         if let data = try? Data(contentsOf: dir.appending(path: "Local State")),
@@ -227,6 +229,17 @@ enum BrowserImport {
                 return ImportSource.Profile(folder: folder, name: name)
             }
         }
+        // Local State can be absent or stale; Search also discovers profiles from their files.
+        // A folder alone is not enough: Chromium roots contain many unrelated directories.
+        let files = includeDiaSidebar ? ["Bookmarks", "History", "tabs.db"] : ["Bookmarks", "History"]
+        let known = Set(profiles.map(\.folder))
+        if let entries = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+            for entry in entries where !known.contains(entry.lastPathComponent) && validProfileFolder(entry.lastPathComponent, in: dir) {
+                if files.contains(where: { fm.fileExists(atPath: entry.appending(path: $0).path) }) {
+                    profiles.append(.init(folder: entry.lastPathComponent, name: entry.lastPathComponent))
+                }
+            }
+        }
         if profiles.isEmpty, (fm.fileExists(atPath: dir.appending(path: "Default").path) || includeSessionOnlyProfiles) {
             profiles = [.init(folder: "Default", name: "Default")]
         }
@@ -235,7 +248,7 @@ enum BrowserImport {
                 // Profile names come from another application's files and must remain
                 // a single folder beneath its data directory.
                 guard validProfileFolder(p.folder, in: dir) else { return false }
-                return includeSessionOnlyProfiles || ["Bookmarks", "History"].contains {
+                return includeSessionOnlyProfiles || files.contains {
                     fm.fileExists(atPath: dir.appending(path: p.folder).appending(path: $0).path)
                 }
             }
