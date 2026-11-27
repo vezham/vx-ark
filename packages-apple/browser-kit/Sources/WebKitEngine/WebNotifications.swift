@@ -207,7 +207,9 @@ enum WebNotifications {
         Object.defineProperty(ServiceWorkerRegistration.prototype, 'showNotification', {
           value: function (title, options) {
             if (permission !== 'granted') return Promise.reject(new TypeError('No notification permission has been granted for this origin.'));
-            return post(payload(uid(), title, options || {})).then(function () {});
+            return post(payload(uid(), title, options || {})).then(function (ok) {
+              if (!ok) throw new TypeError('Notification delivery failed.');
+            });
           },
           writable: true, configurable: true
         });
