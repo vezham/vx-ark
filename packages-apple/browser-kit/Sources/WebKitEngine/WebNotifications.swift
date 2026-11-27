@@ -84,7 +84,7 @@ enum WebNotifications {
                 }
             case "close":
                 if let id = (body["id"] as? String).flatMap(Self.cleanID) {
-                    page.delegate?.page(page, closeNotification: id, tag: (body["tag"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+                    page.delegate?.page(page, closeNotification: id, tag: (body["tag"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(200)) })
                 }
                 replyHandler(nil, nil)
             default:
