@@ -42,14 +42,17 @@ enum WebNotifications {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                    replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
             let body = message.body as? [String: Any] ?? [:]
+            // Delivery replies are booleans; returning a truthy permission string here
+            // would make a rejected show request look successful to the page shim.
+            let denied: Any = (body["type"] as? String) == "show" ? false : "denied"
             guard message.frameInfo.isMainFrame, let webView = message.webView, let page = page(webView) else {
-                return replyHandler("denied", nil)
+                return replyHandler(denied, nil)
             }
             let origin = message.frameInfo.securityOrigin
             let host = origin.host.lowercased()
             let scheme = origin.protocol.lowercased()
             guard !host.isEmpty, (scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host))),
-                  webView.url?.host()?.lowercased() == host, !page.isClosed else { return replyHandler("denied", nil) }
+                  webView.url?.host()?.lowercased() == host, !page.isClosed else { return replyHandler(denied, nil) }
             let isPrivate = page.profile == .ephemeral
             func state() -> String {
                 if isPrivate { return "denied" }
