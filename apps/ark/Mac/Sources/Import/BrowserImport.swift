@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import SQLite3
+import Security
 import BrowserCore
 import Suggest
 
@@ -28,7 +29,7 @@ struct ImportSource: Identifiable, Hashable, Sendable {
     let profiles: [Profile]
     /// Arc keeps its spaces, pinned tabs and open tabs in its own sidebar file.
     var isArc: Bool { id == "arc" }
-    var supportsSpaces: Bool { isArc || id == "ardia" || id == "yab" }
+    var supportsSpaces: Bool { isArc || id == "ardia" || id == "yab" || id == "dia" }
     var isSafari: Bool { kind == .safari }
 }
 
@@ -294,6 +295,8 @@ enum BrowserImport {
                     }
                 } else if source.id == "yab", options.arcSpaces {
                     out.spaces = yabSpaces(in: dir.deletingLastPathComponent(), profile: folder)
+                } else if source.id == "dia", options.arcSpaces {
+                    out.spaces = try diaSpaces(in: profile, folder: folder)
                 }
             case .safari:
                 guard canReadSafari else { throw ImportError.needsFullDiskAccess }
@@ -306,6 +309,37 @@ enum BrowserImport {
             }
             return out
         }.value
+    }
+
+    /// Only called for a confirmed import: preview must never prompt for Dia's key.
+    private static func diaSpaces(in profile: URL, folder: String) throws -> [ImportedData.Space] {
+        let file = profile.appending(path: "tabs.db")
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        func bounded(_ url: URL) throws -> Data {
+            let root = profile.resolvingSymlinksInPath().path + "/"
+            guard url.resolvingSymlinksInPath().path.hasPrefix(root),
+                  let handle = try? FileHandle(forReadingFrom: url) else { throw ImportError.unreadable(url.lastPathComponent) }
+            defer { try? handle.close() }
+            guard let data = try handle.read(upToCount: (256 << 20) + 1), data.count <= 256 << 20 else {
+                throw ImportError.unreadable(url.lastPathComponent)
+            }
+            return data
+        }
+        let main = try bounded(file)
+        let walURL = profile.appending(path: "tabs.db-wal")
+        let wal = FileManager.default.fileExists(atPath: walURL.path) ? try bounded(walURL) : nil
+        var item: CFTypeRef?
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "Dia Safe Storage", kSecAttrAccount as String: "Dia",
+            kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data, let password = String(data: data, encoding: .utf8),
+              let root = DiaSidebarDatabase.stretchedKey(passphrase: password),
+              let plain = DiaSidebarDatabase.decrypt(main: main, wal: wal, key: DiaSidebarDatabase.key(root: root, profile: folder)),
+              let spaces = DiaSidebarDatabase.spaces(from: plain, profile: folder) else {
+            throw ImportError.unreadable("Dia Spaces; check Keychain access and try again")
+        }
+        return spaces
     }
 
     /// Yab stores a space list and a separate JSON session per space.

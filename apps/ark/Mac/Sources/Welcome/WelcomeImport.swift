@@ -50,7 +50,8 @@ import Suggest
         var full = options
         full.importBookmarks = true
         full.history = true
-        full.arcSpaces = true
+        // Dia's encrypted Spaces require Keychain access, only after confirmation.
+        full.arcSpaces = source.id != "dia"
         let profile = full.profile, range = full.historyRange
         previewing = true
         Task {
@@ -216,7 +217,7 @@ struct ImportPanel: View {
             CountRow(symbol: "clock", title: "History", unit: "pages", value: c?.history, on: o.history, picked: model.choice != nil)
             if model.choice?.supportsSpaces == true {
                 Divider()
-                CountRow(symbol: "sidebar.squares.left", title: "Spaces", unit: c.map { "· \($0.pinned) pinned, \($0.tabs - $0.pinned) open" }, value: c?.spaces,
+                CountRow(symbol: "sidebar.squares.left", title: "Spaces", unit: model.choice?.id == "dia" ? nil : c.map { "· \($0.pinned) pinned, \($0.tabs - $0.pinned) open" }, value: model.choice?.id == "dia" ? nil : c?.spaces,
                          on: o.arcSpaces, picked: true)
             }
         }
@@ -389,7 +390,7 @@ struct ImportSheet: View {
                     if model.choice?.supportsSpaces == true {
                         Section {
                             Toggle(isOn: $model.options.arcSpaces) {
-                                row("Spaces", "sidebar.squares.left", count: c.map { "\($0.spaces) spaces · \($0.tabs) tabs" })
+                                row("Spaces", "sidebar.squares.left", count: model.choice?.id == "dia" ? nil : c.map { "\($0.spaces) spaces · \($0.tabs) tabs" })
                             }
                             if model.options.arcSpaces, let spaces = model.preview?.spaces, !spaces.isEmpty {
                                 ForEach(spaces, id: \.sourceID) { sp in
@@ -407,7 +408,7 @@ struct ImportSheet: View {
                                 }
                             }
                         } footer: {
-                            Text("Each space comes over with its pinned tabs pinned and its open tabs as Today. Tabs load when you open them.")
+                            Text(model.choice?.id == "dia" ? "Dia Spaces and pinned tabs are read after you start importing. macOS may ask for Keychain access." : "Each space comes over with its pinned tabs pinned and its open tabs as Today. Tabs load when you open them.")
                                 .font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                     }
