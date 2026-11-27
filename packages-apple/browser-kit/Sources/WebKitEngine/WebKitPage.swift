@@ -161,8 +161,16 @@ public final class WebKitPage: NSObject, EnginePage {
     private func observe() {
         let state = self.state
         observations = [
-            webView.observe(\.url, options: [.initial, .new]) { wv, _ in
-                MainActor.assumeIsolated { if let u = wv.url { state.url = u } }
+            webView.observe(\.url, options: [.initial, .new]) { [weak self] wv, _ in
+                MainActor.assumeIsolated {
+                    guard let u = wv.url else { return }
+                    let changed = state.url != u
+                    state.url = u
+                    if changed, self?.engine?.darkPagesEnabled == true {
+                        wv.evaluateJavaScript("window.__officeDusk && window.__officeDusk.again()", in: nil,
+                                              in: PageActivity.world) { _ in }
+                    }
+                }
             },
             webView.observe(\.title, options: [.new]) { [weak self] wv, _ in
                 MainActor.assumeIsolated {
@@ -233,6 +241,36 @@ public final class WebKitPage: NSObject, EnginePage {
     /// What each frame last said about sound and typing, by the frame's own token.
     private var frameActivity: [String: PageActivity.Report] = [:]
     private var frameInfos: [String: WKFrameInfo] = [:]
+    private var darkPageFrames: [WKFrameInfo] = []
+    private var darkPageShown = false
+
+    func darkPageMessage(frame: WKFrameInfo, body: [String: Any]) {
+        guard engine?.darkPagesEnabled == true else { return }
+        if frame.isMainFrame {
+            darkPageShown = body["on"] as? Bool ?? false
+            for child in darkPageFrames { tellDarkFrame(child, on: darkPageShown) }
+        } else if body["frame"] as? Bool == true, darkPageFrames.count < 128 {
+            darkPageFrames.append(frame)
+            tellDarkFrame(frame, on: darkPageShown)
+        }
+    }
+
+    private func tellDarkFrame(_ frame: WKFrameInfo, on: Bool) {
+        webView.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(on))", in: frame,
+                                   in: PageActivity.world) { _ in }
+    }
+
+    func updateDarkPages(enabled: Bool) {
+        let script: String
+        if enabled, let url = Bundle.module.url(forResource: "dark-pages", withExtension: "js"),
+           let source = try? String(contentsOf: url, encoding: .utf8) { script = source }
+        else { script = "window.__officeDusk && window.__officeDusk.update({on:false})" }
+        webView.evaluateJavaScript(script, in: nil, in: PageActivity.world) { _ in }
+        for frame in frameInfos.values where !frame.isMainFrame {
+            webView.evaluateJavaScript(script, in: frame, in: PageActivity.world) { _ in }
+        }
+        if !enabled { darkPageShown = false }
+    }
     private var handoffGesture: FrameHandoffGesture?
     private var popupGesture: (time: TimeInterval, origin: String)?
 
@@ -479,6 +517,8 @@ extension WebKitPage: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         // User scripts register each new document at document start, before didCommit arrives.
         frameInfos.removeAll(keepingCapacity: true)
+        darkPageFrames.removeAll(keepingCapacity: true)
+        darkPageShown = false
         frameActivity = [:]
         handoffGesture = nil
         popupGesture = nil

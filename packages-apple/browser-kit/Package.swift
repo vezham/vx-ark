@@ -44,7 +44,7 @@ let package = Package(
         .target(
             name: "WebKitEngine",
             dependencies: ["BrowserEngine", "BrowserCore"],
-            resources: [.copy("Resources/extension-compat.js"), .copy("Resources/extension-storage-guard.js"), .copy("Resources/extension-diagnostics.js"),
+            resources: [.copy("Resources/dark-pages.js"), .copy("Resources/dark-pages-LICENSE.txt"), .copy("Resources/extension-compat.js"), .copy("Resources/extension-storage-guard.js"), .copy("Resources/extension-diagnostics.js"),
                         .copy("Resources/call-audio.js"), .copy("Resources/call-audio-apm.wasm")]
         ),
         .testTarget(name: "WebKitEngineTests", dependencies: ["WebKitEngine", "BrowserEngine"]),

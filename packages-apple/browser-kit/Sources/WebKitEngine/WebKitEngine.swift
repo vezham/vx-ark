@@ -74,6 +74,14 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
         didSet { callAudioProcessing = callAudio.processing == .ark }
     }
     public var onCallAudioStats: ((CallAudioStats) -> Void)?
+    public var darkPagesEnabled = UserDefaults.standard.bool(forKey: "ark.darkPages") {
+        didSet {
+            guard darkPagesEnabled != oldValue else { return }
+            UserDefaults.standard.set(darkPagesEnabled, forKey: "ark.darkPages")
+            for controller in allContentControllers { install(on: controller, rules: false) }
+            for page in livePages.values.compactMap(\.page) { page.updateDarkPages(enabled: darkPagesEnabled) }
+        }
+    }
     public var meetDocumentPiPEnabled = UserDefaults.standard.bool(forKey: "ark.meetDocumentPiP") {
         didSet {
             guard meetDocumentPiPEnabled != oldValue else { return }
@@ -376,6 +384,15 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
             controller.add(handler, contentWorld: CookieBannerHandler.world, name: CookieBannerHandler.messageName)
         }
         controller.addUserScript(PageActivity.script)
+        if darkPagesEnabled, let url = Bundle.module.url(forResource: "dark-pages", withExtension: "js"),
+           let source = try? String(contentsOf: url, encoding: .utf8) {
+            controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: false, in: PageActivity.world))
+        }
+        controller.removeScriptMessageHandler(forName: "officeDusk", contentWorld: PageActivity.world)
+        controller.add(DarkPageHandler { [weak self] webView, frame, body in
+            self?.page(for: webView)?.darkPageMessage(frame: frame, body: body)
+        }, contentWorld: PageActivity.world, name: "officeDusk")
         controller.removeScriptMessageHandler(forName: PageActivity.messageName, contentWorld: PageActivity.world)
         controller.add(PageActivity.Handler { [weak self] webView, frameInfo, report in
             self?.page(for: webView)?.activityChanged(report, in: frameInfo)

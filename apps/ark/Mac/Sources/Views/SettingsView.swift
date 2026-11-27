@@ -180,6 +180,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
     @AppStorage(Library.openDownloadsOnFinishKey) private var openDownloadsOnFinish = false
     @AppStorage("ark.meetDocumentPiP") private var meetDocumentPiP = false
+    @AppStorage("ark.darkPages") private var darkPages = false
     @AppStorage(ScreenshotMonitor.preferenceKey) private var screenshotsInDownloads = false
     @AppStorage("ark.newTabExtension") private var newTabExtension = ""
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
@@ -241,6 +242,8 @@ private struct GeneralSettings: View {
                 Text("Turn it off to move through tabs in sidebar order instead.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Float videos when switching tabs or apps", isOn: $automaticVideoPiP)
+                Toggle("Darken light pages in dark appearance", isOn: $darkPages)
+                    .onChange(of: darkPages) { _, enabled in (browser.engine as? WebKitEngine)?.darkPagesEnabled = enabled }
                 Toggle("Allow Google Meet document picture-in-picture", isOn: $meetDocumentPiP)
                     .onChange(of: meetDocumentPiP) { _, enabled in
                         (browser.engine as? WebKitEngine)?.meetDocumentPiPEnabled = enabled
