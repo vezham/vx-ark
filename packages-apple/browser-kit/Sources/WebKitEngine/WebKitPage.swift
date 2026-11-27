@@ -1088,6 +1088,7 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
                     return
                 }
                 if let engine = self.engine, pending.contains(where: {
+                    $0.item.status == .running && $0.page.page != nil &&
                     $0.folder.standardizedFileURL == engine.downloadsDirectory.standardizedFileURL
                 }) { engine.rememberDownloadsDirectory(folder) }
                 for entry in pending { self.retry(entry, in: folder) }
