@@ -14,6 +14,12 @@ enum PageActivity {
         (() => {
           if (location.protocol !== 'https:' || location.hostname !== 'meet.google.com' || window.top !== window || 'documentPictureInPicture' in window) return;
           let current = null, disabled = false;
+          class ArkDocumentPiPEvent extends Event {
+            constructor(type, init = {}) {
+              super(type, init);
+              Object.defineProperty(this, 'window', { value: init.window || null, enumerable: true });
+            }
+          }
           class ArkDocumentPiP extends EventTarget {
             get window() { return current && !current.closed ? current : null; }
             async requestWindow(options = {}) {
@@ -27,9 +33,7 @@ enum PageActivity {
               const child = window.open('about:blank#ark-document-pip', '_blank', `popup,width=${width},height=${height}`);
               if (!child) throw new DOMException('User activation required', 'NotAllowedError');
               current = child;
-              const event = new Event('enter');
-              Object.defineProperty(event, 'window', { value: child, enumerable: true });
-              this.dispatchEvent(event);
+              this.dispatchEvent(new ArkDocumentPiPEvent('enter', {window: child}));
               return child;
             }
           }
@@ -41,6 +45,12 @@ enum PageActivity {
             if (onenter) pip.addEventListener('enter', onenter);
           }});
           Object.defineProperty(window, 'documentPictureInPicture', { value: pip, configurable: true });
+          const priorPiPClass = Object.getOwnPropertyDescriptor(window, 'DocumentPictureInPicture');
+          const priorPiPEvent = Object.getOwnPropertyDescriptor(window, 'DocumentPictureInPictureEvent');
+          try {
+            Object.defineProperty(window, 'DocumentPictureInPicture', { value: ArkDocumentPiP, configurable: true, writable: true });
+            Object.defineProperty(window, 'DocumentPictureInPictureEvent', { value: ArkDocumentPiPEvent, configurable: true, writable: true });
+          } catch (_) {}
           let enterHandler = null;
           const media = window.MediaSession && MediaSession.prototype;
           const originalSetActionHandler = media && media.setActionHandler;
@@ -81,6 +91,14 @@ enum PageActivity {
             }
             if (current && !current.closed) current.close();
             if (window.documentPictureInPicture === pip) delete window.documentPictureInPicture;
+            for (const [name, installed, previous] of [
+              ['DocumentPictureInPicture', ArkDocumentPiP, priorPiPClass],
+              ['DocumentPictureInPictureEvent', ArkDocumentPiPEvent, priorPiPEvent]
+            ]) {
+              if (window[name] !== installed) continue;
+              if (previous) Object.defineProperty(window, name, previous);
+              else delete window[name];
+            }
           }, { once: true });
           window.addEventListener('pagehide', () => { if (current && !current.closed) current.close(); });
         })();
