@@ -70,6 +70,8 @@ For Search `cab2d2b`'s Meet document PiP, popup metadata now includes the initia
 
 Paste and Go follow-up: the command field now refreshes its native action when SwiftUI updates its mode, so a field reused for commands does not retain an earlier navigation action. The Mac build passed; switching modes and invoking the actual context menu still need runtime verification.
 
+Current Mac regression run: the isolated native editor audit again found the Paste and Go menu action, dispatched it, opened the expected address in a new tab, and excluded a `javascript:` clipboard value. This uses synthetic menu dispatch rather than a physical right-click; report: `/private/tmp/ark-paste-audit6/report.txt`.
+
 Boost import validation now rejects a malformed accent before changing any saved presentation settings. A temporary check in the existing BrowserKit suite verified rejection preserves both the existing CSS and accent; all 96 checks passed, and the temporary check was removed. This covers malformed accent input, not file-system failures during a multi-file import.
 
 Search `94ddbd3` extension New Tab support is partially adapted on Mac. General Settings offers an explicit selection among loaded extension-provided pages, defaulting to Ark; an unavailable choice falls back to Ark, and private Spaces never use the override. A new tab opens the selected extension page with its WebKit configuration and focuses the address editor without displaying the internal extension URL. The Mac build and existing 95-test BrowserKit suite passed. Actual extension loading, focus, navigation, settings selection and lifecycle changes remain unverified; this does not close the Chrome-extension compatibility row.
