@@ -1856,3 +1856,7 @@ Site shortcut action check: the final Mac build passed, and an isolated app invo
 Site shortcut Return handling: the Mac command field now gives a typed shortcut precedence over inline completion and default suggestions, while an explicitly highlighted suggestion still wins. The Mac build passed. The field interaction itself has not yet been exercised at runtime.
 
 Site shortcut field check: an isolated Mac app inserted `find cats & dogs` into the command field and sent Return; it opened the expected encoded shortcut URL. The Mac build passed and temporary instrumentation was removed. Report: `/private/tmp/ark-shortcut-field-check/report/report.txt`. Physical typing, explicit suggestion selection, Settings interaction and disk relaunch remain unverified.
+
+Site shortcuts on the shared iOS app: added Settings controls and shortcut resolution in the new-tab search action, including precedence over inline completion when no suggestion is selected. The iOS build passed without launching a simulator. iPhone, iPad and Duo Settings and navigation behavior remain unverified.
+
+Shared shortcut regression check: the existing BrowserKit Swift suite passed through Nx (95 tests across 14 suites). These existing tests do not specifically exercise the new iOS shortcut interface or physical devices.

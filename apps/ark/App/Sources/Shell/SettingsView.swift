@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Environment(BrowserState.self) private var browser
     @Environment(\.dismiss) private var dismiss
     @State private var braveKey = ""
+    @State private var shortcutKeyword = ""
+    @State private var shortcutTemplate = ""
     @State private var confirmClearHistory = false
     @State private var confirmClearWebsiteData = false
     @State private var exportDocument: ArkSpaceLinkDocument?
@@ -79,6 +81,26 @@ struct SettingsView: View {
                             .onSubmit { browser.settings.searchEngine = .brave(apiKey: braveKey) }
                     }
                     Toggle("Search suggestions", isOn: $browser.settings.remoteSuggestions)
+                    ForEach(browser.settings.searchShortcuts) { shortcut in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(shortcut.keyword)
+                                Text(shortcut.template).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            Button("Remove") { browser.settings.searchShortcuts.removeAll { $0.id == shortcut.id } }
+                        }
+                    }
+                    TextField("Keyword", text: $shortcutKeyword).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("example.com/search?q=%s", text: $shortcutTemplate).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Add site shortcut") {
+                        let shortcut = SearchShortcut(keyword: shortcutKeyword, template: shortcutTemplate)
+                        guard shortcut.isValid, !browser.settings.searchShortcuts.contains(where: { $0.keyword.caseInsensitiveCompare(shortcut.keyword) == .orderedSame }) else { return }
+                        browser.settings.searchShortcuts.append(shortcut)
+                        shortcutKeyword = ""
+                        shortcutTemplate = ""
+                    }
+                    .disabled(!SearchShortcut(keyword: shortcutKeyword, template: shortcutTemplate).isValid || browser.settings.searchShortcuts.contains { $0.keyword.caseInsensitiveCompare(shortcutKeyword.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame })
                 } header: {
                     Text("Search")
                 } footer: {

@@ -280,7 +280,8 @@ public final class BrowserState {
         case .open(let url):
             navigate(to: url, reuseCurrent: reuseCurrent, source: source)
         case .search(let q):
-            navigate(to: searchEngine.searchURL(for: q), reuseCurrent: reuseCurrent, source: source)
+            let url = settings.searchShortcuts.lazy.compactMap { $0.resolve(q) }.first ?? searchEngine.searchURL(for: q)
+            navigate(to: url, reuseCurrent: reuseCurrent, source: source)
         case .command(let id):
             run(command: id)
         }
