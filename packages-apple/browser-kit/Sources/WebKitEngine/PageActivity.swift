@@ -45,6 +45,18 @@ enum PageActivity {
           const media = window.MediaSession && MediaSession.prototype;
           const originalSetActionHandler = media && media.setActionHandler;
           let wrappedSetActionHandler = null;
+          const captureMethods = [];
+          // Meet uses these as status reports. WebKit treats them as capture controls,
+          // which can mute the call when Meet updates its own camera or mic buttons.
+          if (media) for (const name of ['setCameraActive', 'setMicrophoneActive']) {
+            const descriptor = Object.getOwnPropertyDescriptor(media, name);
+            if (!descriptor || typeof descriptor.value !== 'function' || !descriptor.configurable) continue;
+            const replacement = function() { return Promise.resolve(); };
+            try {
+              Object.defineProperty(media, name, {...descriptor, value: replacement});
+              captureMethods.push({name, descriptor, replacement});
+            } catch (_) {}
+          }
           if (originalSetActionHandler) {
             wrappedSetActionHandler = function(action, handler) {
               if (action === 'enterpictureinpicture') {
@@ -63,6 +75,10 @@ enum PageActivity {
             disabled = true;
             enterHandler = null;
             if (media && media.setActionHandler === wrappedSetActionHandler) media.setActionHandler = originalSetActionHandler;
+            for (const item of captureMethods) {
+              const current = Object.getOwnPropertyDescriptor(media, item.name);
+              if (current && current.value === item.replacement) Object.defineProperty(media, item.name, item.descriptor);
+            }
             if (current && !current.closed) current.close();
             if (window.documentPictureInPicture === pip) delete window.documentPictureInPicture;
           }, { once: true });
