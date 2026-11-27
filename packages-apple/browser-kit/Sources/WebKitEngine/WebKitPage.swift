@@ -126,6 +126,7 @@ public final class WebKitPage: NSObject, EnginePage {
     let webView: ArkWebView
     let profile: BrowsingProfile
     private(set) weak var engine: WebKitEngine?
+    private(set) var isClosed = false
     private var observations: [NSKeyValueObservation] = []
     /// The page's ordinary window before WebKit moves it into its own fullscreen window.
     private weak var preFullscreenWindow: NSWindow?
@@ -522,6 +523,8 @@ public final class WebKitPage: NSObject, EnginePage {
     }
 
     public func close() {
+        guard !isClosed else { return }
+        isClosed = true
         BackgroundLoadTurns.shared.cancel(self)
         finishDisplayCapture(0)
         webView.stopLoading()
@@ -1046,7 +1049,7 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
     func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
         let key = ObjectIdentifier(download)
         if let item = items[key], item.status == .running, download.progress.completedUnitCount == 0,
-           !retried.contains(key), Self.folderRefused(error), let source = pages[key], source.page != nil,
+           !retried.contains(key), Self.folderRefused(error), let source = pages[key], source.page?.isClosed == false,
            let request = download.originalRequest, (request.httpMethod ?? "GET").uppercased() == "GET",
            request.httpBody == nil, request.httpBodyStream == nil,
            let scheme = request.url?.scheme?.lowercased(), ["http", "https"].contains(scheme),
@@ -1088,7 +1091,7 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
                     return
                 }
                 if let engine = self.engine, pending.contains(where: {
-                    $0.item.status == .running && $0.page.page != nil &&
+                    $0.item.status == .running && $0.page.page?.isClosed == false &&
                     $0.folder.standardizedFileURL == engine.downloadsDirectory.standardizedFileURL
                 }) { engine.rememberDownloadsDirectory(folder) }
                 for entry in pending { self.retry(entry, in: folder) }
@@ -1098,7 +1101,7 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
 
     private func retry(_ entry: RefusedDownload, in folder: URL) {
         guard entry.item.status == .running else { return }
-        guard let page = entry.page.page else {
+        guard let page = entry.page.page, !page.isClosed else {
             entry.item.status = .failed("The page that started the download was closed.")
             return
         }
