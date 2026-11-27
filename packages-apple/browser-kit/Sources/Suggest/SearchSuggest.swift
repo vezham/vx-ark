@@ -1,5 +1,41 @@
 import Foundation
 
+/// A keyword and an HTTP(S) search template containing one `%s` placeholder.
+public struct SearchShortcut: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var keyword: String
+    public var template: String
+
+    public init(keyword: String, template: String) {
+        self.id = UUID()
+        self.keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        let address = template.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.template = address.contains("://") ? address : "https://" + address
+    }
+
+    public var isValid: Bool {
+        let marker = "ARKSEARCHPLACEHOLDER"
+        guard !keyword.isEmpty, !keyword.contains(where: \.isWhitespace),
+              template.components(separatedBy: "%s").count == 2,
+              let components = URLComponents(string: template.replacingOccurrences(of: "%s", with: marker)),
+              ["http", "https"].contains(components.scheme?.lowercased() ?? ""),
+              let host = components.host, !host.isEmpty, !host.contains(marker), components.user == nil, components.password == nil,
+              [components.percentEncodedPath, components.percentEncodedQuery, components.percentEncodedFragment]
+                .contains(where: { $0?.contains(marker) == true }) else { return false }
+        return true
+    }
+
+    public func resolve(_ input: String) -> URL? {
+        guard isValid, let split = input.firstIndex(where: \.isWhitespace),
+              input[..<split].caseInsensitiveCompare(keyword) == .orderedSame else { return nil }
+        let query = input[split...].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        guard let encoded = query.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+        return URL(string: template.replacingOccurrences(of: "%s", with: encoded))
+    }
+}
+
 public enum SearchEngine: Hashable, Sendable, Codable {
     case google
     case duckDuckGo

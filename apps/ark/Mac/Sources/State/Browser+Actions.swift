@@ -34,7 +34,8 @@ extension Browser {
                      guessedAddress: guessedAddress)
         case .search(let q):
             // "!yt cats" goes straight to YouTube, even when it arrives as a plain search.
-            let url = Bangs.resolve(q)?.url ?? settings.searchEngine.searchURL(for: q)
+            let url = settings.searchShortcuts.lazy.compactMap { $0.resolve(q) }.first
+                ?? Bangs.resolve(q)?.url ?? settings.searchEngine.searchURL(for: q)
             navigate(to: url, replacing: mode == .editCurrent, source: source)
         case .command(let id):
             run(command: id)

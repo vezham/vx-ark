@@ -168,6 +168,8 @@ private struct GeneralSettings: View {
     @Environment(Updates.self) private var updates
     @State private var isDefault = false
     @State private var importing = false
+    @State private var shortcutKeyword = ""
+    @State private var shortcutTemplate = ""
     @AppStorage(ArkAppearance.key) private var appearance = ""
     @AppStorage(Preferences.externalLinksInPreviewKey) private var externalLinksInPreview = false
     @AppStorage(Preferences.externalLinksFindExistingTabKey) private var externalLinksFindExistingTab = false
@@ -297,6 +299,28 @@ private struct GeneralSettings: View {
                 }
                 Toggle("Search suggestions as you type", isOn: $browser.settings.remoteSuggestions)
                 Text("Sends what you type to the search engine for suggestions. Private tabs never do.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(browser.settings.searchShortcuts) { shortcut in
+                    HStack {
+                        Text(shortcut.keyword).fontWeight(.medium)
+                        Text(shortcut.template).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Remove") { browser.settings.searchShortcuts.removeAll { $0.id == shortcut.id } }
+                    }
+                }
+                HStack {
+                    TextField("Keyword", text: $shortcutKeyword).frame(maxWidth: 100)
+                    TextField("example.com/search?q=%s", text: $shortcutTemplate)
+                    Button("Add") {
+                        let shortcut = SearchShortcut(keyword: shortcutKeyword, template: shortcutTemplate)
+                        guard shortcut.isValid, !browser.settings.searchShortcuts.contains(where: { $0.keyword.caseInsensitiveCompare(shortcut.keyword) == .orderedSame }) else { return }
+                        browser.settings.searchShortcuts.append(shortcut)
+                        shortcutKeyword = ""
+                        shortcutTemplate = ""
+                    }
+                    .disabled(!SearchShortcut(keyword: shortcutKeyword, template: shortcutTemplate).isValid || browser.settings.searchShortcuts.contains { $0.keyword.caseInsensitiveCompare(shortcutKeyword.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame })
+                }
+                Text("Type a keyword followed by search words. Use %s once in the address for the words.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

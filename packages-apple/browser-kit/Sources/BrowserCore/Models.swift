@@ -362,6 +362,7 @@ public struct WebsiteProfile: Codable, Equatable, Identifiable, Sendable {
 
 public struct BrowserSettings: Codable, Equatable, Sendable {
     public var searchEngine: SearchEngine = .google
+    public var searchShortcuts: [SearchShortcut] = []
     /// Send typed text to the search engine for suggestions. Off = local suggestions only.
     public var remoteSuggestions = true
     /// Today tabs untouched for this many hours move to the archive.
@@ -412,6 +413,7 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
         // Decode field by field so settings saved by older builds still load.
         let c = try decoder.container(keyedBy: CodingKeys.self)
         searchEngine = try c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine) ?? .google
+        searchShortcuts = try c.decodeIfPresent([SearchShortcut].self, forKey: .searchShortcuts) ?? []
         remoteSuggestions = try c.decodeIfPresent(Bool.self, forKey: .remoteSuggestions) ?? true
         archiveAfterHours = try c.decodeIfPresent(Double.self, forKey: .archiveAfterHours) ?? 12
         unloadIdlePagesAfterMinutes = try c.decodeIfPresent(Double.self, forKey: .unloadIdlePagesAfterMinutes) ?? 30
