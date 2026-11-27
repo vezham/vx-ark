@@ -7,7 +7,6 @@ import WebKit
 enum PageActivity {
     @MainActor static let world = WKContentWorld.world(name: "ark.activity")
     static let messageName = "arkActivity"
-    static let documentPiPMessageName = "arkDocumentPiP"
 
     /// Meet-only page-world API. The native route still requires a trusted interaction.
     @MainActor static var documentPiPPage: WKUserScript {
@@ -25,8 +24,7 @@ enum PageActivity {
               const width = Math.round(Number(options.width) || 400), height = Math.round(Number(options.height) || 300);
               if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || width > 10000 || height > 10000) throw new RangeError('invalid size');
               if (current && !current.closed) current.close();
-              window.dispatchEvent(new CustomEvent('__arkDocumentPiPRequest', { detail: JSON.stringify({width, height}) }));
-              const child = window.open('', '_blank', `popup,width=${width},height=${height}`);
+              const child = window.open('about:blank#ark-document-pip', '_blank', `popup,width=${width},height=${height}`);
               if (!child) throw new DOMException('User activation required', 'NotAllowedError');
               current = child;
               const event = new Event('enter');
@@ -51,34 +49,6 @@ enum PageActivity {
           window.addEventListener('pagehide', () => { if (current && !current.closed) current.close(); });
         })();
         """#, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
-    }
-
-    @MainActor static var documentPiPRelay: WKUserScript {
-        WKUserScript(source: """
-        (() => {
-          if (location.protocol !== 'https:' || location.hostname !== 'meet.google.com') return;
-          window.addEventListener('__arkDocumentPiPRequest', event => {
-            let data;
-            try { data = JSON.parse(event.detail); } catch (_) { return; }
-            if (!data || !Number.isFinite(data.width) || !Number.isFinite(data.height)) return;
-            try { webkit.messageHandlers.arkDocumentPiP.postMessage({width: data.width, height: data.height}); } catch (_) {}
-          });
-        })();
-        """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world)
-    }
-
-    final class DocumentPiPHandler: NSObject, WKScriptMessageHandler {
-        private let onRequest: @MainActor (WKWebView, Double, Double) -> Void
-        init(onRequest: @escaping @MainActor (WKWebView, Double, Double) -> Void) { self.onRequest = onRequest }
-        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            let origin = message.frameInfo.securityOrigin
-            guard message.frameInfo.isMainFrame, origin.protocol.lowercased() == "https",
-                  origin.host.lowercased() == "meet.google.com", let webView = message.webView,
-                  let body = message.body as? [String: Any], let width = body["width"] as? Double,
-                  let height = body["height"] as? Double, width.isFinite, height.isFinite,
-                  width > 0, height > 0, width <= 10000, height <= 10000 else { return }
-            MainActor.assumeIsolated { onRequest(webView, width, height) }
-        }
     }
 
     /// One frame's state. `frame` is a token the frame's script made up, unique per document.

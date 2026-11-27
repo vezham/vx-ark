@@ -380,13 +380,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
         controller.add(PageActivity.Handler { [weak self] webView, frameInfo, report in
             self?.page(for: webView)?.activityChanged(report, in: frameInfo)
         }, contentWorld: PageActivity.world, name: PageActivity.messageName)
-        controller.addUserScript(PageActivity.documentPiPRelay)
         if meetDocumentPiPEnabled { controller.addUserScript(PageActivity.documentPiPPage) }
-        controller.removeScriptMessageHandler(forName: PageActivity.documentPiPMessageName, contentWorld: PageActivity.world)
-        controller.add(PageActivity.DocumentPiPHandler { [weak self] webView, width, height in
-            guard let page = self?.page(for: webView) else { return }
-            page.delegate?.page(page, requestedDocumentPictureInPicture: width, height: height)
-        }, contentWorld: PageActivity.world, name: PageActivity.documentPiPMessageName)
         if videoKeyControls { controller.addUserScript(VideoKeyControls.script) }
         controller.removeScriptMessageHandler(forName: CallAudioHandler.name, contentWorld: .page)
         controller.removeScriptMessageHandler(forName: CallAudioHandler.name, contentWorld: PageBridge.world)

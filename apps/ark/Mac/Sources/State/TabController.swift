@@ -75,7 +75,6 @@ final class TabController: EnginePageDelegate {
     private var lastTermination: Date?
     private var askingApps: Set<String> = []
     private var declinedApps: Set<String> = []
-    private var documentPiPRequest: (time: TimeInterval, width: Double, height: Double)?
     private var approvedDocumentPiP: (width: Double, height: Double)?
     private var rejectDocumentPiPPopup = false
     private var documentPiPPanel: CallDocumentPanel?
@@ -662,30 +661,20 @@ final class TabController: EnginePageDelegate {
         return library.openPopup(from: tab, page: popup, url: url)
     }
 
-    func page(_ page: any EnginePage, requestedDocumentPictureInPicture width: Double, height: Double) {
-        guard UserDefaults.standard.bool(forKey: "ark.meetDocumentPiP"), page === self.page, linkPreview == nil, let url = page.state.url,
-              url.scheme?.lowercased() == "https", url.host()?.lowercased() == "meet.google.com" else { return }
-        documentPiPRequest = (ProcessInfo.processInfo.systemUptime, width, height)
-    }
-
     func page(_ page: any EnginePage, isolatePopup request: PopupRequest) -> Bool {
-        let pending = documentPiPRequest
-        documentPiPRequest = nil
         approvedDocumentPiP = nil
         rejectDocumentPiPPopup = false
+        guard request.url?.absoluteString == "about:blank#ark-document-pip" else { return false }
+        // A marked request must never fall through to an ordinary tab if validation fails.
+        rejectDocumentPiPPopup = true
         guard UserDefaults.standard.bool(forKey: "ark.meetDocumentPiP"), page === self.page, linkPreview == nil,
               request.sourceIsMainFrame,
               let url = page.state.url, url.scheme?.lowercased() == "https", url.host()?.lowercased() == "meet.google.com",
               let origin = request.sourceOrigin.flatMap(URL.init(string:)), origin.scheme?.lowercased() == "https",
               origin.host()?.lowercased() == "meet.google.com", origin.port == 443 || origin.port == 0 || origin.port == nil,
-              request.url == nil || request.url?.absoluteString == "about:blank", let pending else { return false }
-        let age = ProcessInfo.processInfo.systemUptime - pending.time
-        guard age >= 0, age < 2 else { return false }
-        guard request.hasRecentMainFrameInteraction else {
-            rejectDocumentPiPPopup = true
-            return false
-        }
-        approvedDocumentPiP = (pending.width, pending.height)
+              request.hasRecentMainFrameInteraction else { return false }
+        rejectDocumentPiPPopup = false
+        approvedDocumentPiP = (request.width ?? 400, request.height ?? 300)
         return true
     }
 
@@ -709,7 +698,6 @@ final class TabController: EnginePageDelegate {
     }
 
     func closeDocumentPiP() {
-        documentPiPRequest = nil
         approvedDocumentPiP = nil
         documentPiPPanel?.close()
         documentPiPPanel = nil

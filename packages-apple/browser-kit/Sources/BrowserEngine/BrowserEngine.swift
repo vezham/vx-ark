@@ -480,8 +480,6 @@ public protocol EnginePageDelegate: AnyObject {
     func page(_ page: any EnginePage, openedPopup popup: any EnginePage, request: PopupRequest) -> (any EnginePageDelegate)?
     /// Request a popup without Ark's injected scripts or extension integration.
     func page(_ page: any EnginePage, isolatePopup request: PopupRequest) -> Bool
-    /// A scoped document-PiP request announced by the current main-frame document.
-    func page(_ page: any EnginePage, requestedDocumentPictureInPicture width: Double, height: Double)
     /// The page called window.close().
     func pageDidRequestClose(_ page: any EnginePage)
     /// The system PiP close control is returning this page to inline playback.
@@ -528,7 +526,6 @@ public extension EnginePageDelegate {
         self.page(page, openedPopup: popup, url: request.url)
     }
     func page(_ page: any EnginePage, isolatePopup request: PopupRequest) -> Bool { false }
-    func page(_ page: any EnginePage, requestedDocumentPictureInPicture width: Double, height: Double) {}
     func pageDidRequestClose(_ page: any EnginePage) {}
     func pageWillReturnFromPictureInPicture(_ page: any EnginePage) {}
     func page(_ page: any EnginePage, show dialog: EngineDialog) async -> EngineDialogResponse { .cancel }

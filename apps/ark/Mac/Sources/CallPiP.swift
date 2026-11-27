@@ -57,7 +57,7 @@ final class CallDocumentPanel: NSObject, EnginePageDelegate, NSWindowDelegate {
     func pageDidRequestClose(_ page: any EnginePage) { close() }
     func page(_ page: any EnginePage, decide request: NavigationRequest) async -> NavigationDecision {
         guard request.isMainFrame else { return .allow }
-        return request.url.absoluteString == "about:blank" ? .allow : .cancel
+        return ["about:blank", "about:blank#ark-document-pip"].contains(request.url.absoluteString) ? .allow : .cancel
     }
     // EnginePageDelegate defaults deny permission, nested popups and file selection.
 }
