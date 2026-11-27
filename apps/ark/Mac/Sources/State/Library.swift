@@ -15,6 +15,36 @@ private let windowLog = Logger(subsystem: "app.vezham.ark", category: "windows")
 /// Engine-neutral: pages come from `engine`, and nothing here knows it's WebKit.
 @MainActor @Observable
 final class Library {
+    static let openDownloadsOnFinishKey = "ark.openDownloadsOnFinish"
+    @ObservationIgnored lazy var screenshotMonitor = ScreenshotMonitor(library: self)
+
+    /// Observe a download without retaining its source window after it closes.
+    func watchDownload(_ download: EngineDownload, from window: Browser?) {
+        withObservationTracking {
+            _ = download.status
+        } onChange: { [weak self, weak window, weak download] in
+            Task { @MainActor in
+                guard let self, let download, self.downloads.contains(where: { $0 === download }) else { return }
+                switch download.status {
+                case .running:
+                    self.watchDownload(download, from: window)
+                case .finished:
+                    guard let target = window.flatMap({ candidate in
+                        self.windows.contains(where: { $0 === candidate }) ? candidate : nil
+                    }) ?? self.activeWindow else { return }
+                    guard target.panel != "downloads" else { return }
+                    if UserDefaults.standard.bool(forKey: Self.openDownloadsOnFinishKey), target.panel == nil {
+                        target.showPanel("downloads")
+                    } else {
+                        target.showToast("Downloaded \(download.filename)", actions: [ToastAction(title: "Show") { [weak target] in
+                            target?.showPanel("downloads")
+                        }])
+                    }
+                case .failed, .cancelled: break
+                }
+            }
+        }
+    }
     var spaces: [Space]
     /// Temporary developer preference; private-tab choices are kept separately and never saved.
     var reloadWithoutCacheHosts: Set<String> = []
@@ -221,6 +251,13 @@ final class Library {
         BuiltInTools.register(in: workbench)
         SpaceRouter.register(in: workbench, library: self)
         NotesUI.installPageMenu(library: self)
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["ARK_SNAPSHOT"] == nil {
+            screenshotMonitor.watch(UserDefaults.standard.bool(forKey: ScreenshotMonitor.preferenceKey))
+        }
+        #else
+        screenshotMonitor.watch(UserDefaults.standard.bool(forKey: ScreenshotMonitor.preferenceKey))
+        #endif
         #if !SPIKE
         // SpikeArk sets mock servers instead. Radar only looks at this Mac's ports while it's on
         // (it's in the Agent Pack, off for new installs).

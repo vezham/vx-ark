@@ -178,6 +178,8 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.closeTabGoesBackKey) private var closeTabGoesBack = false
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
+    @AppStorage(Library.openDownloadsOnFinishKey) private var openDownloadsOnFinish = false
+    @AppStorage(ScreenshotMonitor.preferenceKey) private var screenshotsInDownloads = false
     @AppStorage("ark.newTabExtension") private var newTabExtension = ""
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
     @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.option.rawValue
@@ -211,6 +213,16 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast)
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
+                Toggle("Open Downloads when a download finishes", isOn: $openDownloadsOnFinish)
+                Toggle("Show new system screenshots in Downloads", isOn: $screenshotsInDownloads)
+                    .onChange(of: screenshotsInDownloads) { _, enabled in browser.screenshotMonitor.watch(enabled) }
+                Text("Includes new screenshots of any app saved to your Mac’s screenshot folder.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if screenshotsInDownloads, let folder = browser.screenshotMonitor.unavailableFolder {
+                    Text("Ark can’t read \(folder.path). Check Files and Folders access in System Settings.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Retry Screenshot Folder") { browser.screenshotMonitor.watch(true) }
+                }
                 if !newTabExtension.isEmpty || browser.extensions.contains(where: { $0.newTabURL != nil }) {
                     Picker("New Tab page", selection: $newTabExtension) {
                         Text("Ark").tag("")

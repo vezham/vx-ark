@@ -709,6 +709,7 @@ final class TabController: EnginePageDelegate {
         guard let library else { return }
         library.downloads.insert(download, at: 0)
         (window ?? library.activeWindow)?.showToast("Downloading \(download.filename)")
+        library.watchDownload(download, from: window)
     }
 
     func pageDidDeclineCookieBanner(_ page: any EnginePage) {

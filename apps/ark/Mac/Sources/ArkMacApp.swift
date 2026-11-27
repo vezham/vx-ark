@@ -428,6 +428,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { await library.syncNow() }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["ARK_SNAPSHOT"] == nil { library.screenshotMonitor.refreshLocationIfChanged() }
+        #else
+        library.screenshotMonitor.refreshLocationIfChanged()
+        #endif
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             defer { self.fullscreenWindowBeforeDeactivation = nil }
