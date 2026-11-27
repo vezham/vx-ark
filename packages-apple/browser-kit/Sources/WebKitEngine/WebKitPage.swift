@@ -282,7 +282,10 @@ public final class WebKitPage: NSObject, EnginePage {
 
     private func tellDarkFrame(_ frame: WKFrameInfo, on: Bool) {
         webView.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(on))", in: frame,
-                                   in: PageActivity.world) { _ in }
+                                   in: PageActivity.world) { [weak self, weak frame] result in
+            guard case .failure = result, let self, let frame else { return }
+            self.darkPageFrames.removeAll { $0 === frame }
+        }
     }
 
     func updateDarkPages(enabled: Bool) {
