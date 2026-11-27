@@ -222,7 +222,15 @@ enum BrowserImport {
         }
         return profiles
             .filter { p in
-                includeSessionOnlyProfiles || ["Bookmarks", "History"].contains {
+                // Profile names come from another application's files and must remain
+                // a single folder beneath its data directory.
+                guard !p.folder.isEmpty, p.folder != ".", p.folder != "..",
+                      !p.folder.contains("/"), !p.folder.contains("\\"),
+                      !p.folder.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return false }
+                let root = dir.resolvingSymlinksInPath().standardizedFileURL
+                let folder = dir.appending(path: p.folder).resolvingSymlinksInPath().standardizedFileURL
+                guard folder.deletingLastPathComponent() == root else { return false }
+                return includeSessionOnlyProfiles || ["Bookmarks", "History"].contains {
                     fm.fileExists(atPath: dir.appending(path: p.folder).appending(path: $0).path)
                 }
             }
