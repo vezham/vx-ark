@@ -1903,6 +1903,8 @@ A second temporary check created an ordinary popup from the opener's configurati
 
 External extension lifecycle fixture: a local MV3 extension with `externally_connectable` loaded without errors, and a loopback page had `browser.runtime` both before and after unloading it. This checks object presence only, not whether messages or ports still reach an unloaded extension or how Private access behaves. The temporary audit was removed; report: `/private/tmp/ark-external-audit/report.txt`.
 
+External message follow-up: a local MV3 extension responded `ok` to `browser.runtime.sendMessage` from its listed loopback page. After unloading that extension, the same call resolved `undefined` rather than receiving its response. This covers one request path, not an already-open port, another origin, Private access, or compatibility-layer callback semantics. Temporary instrumentation was removed; report: `/private/tmp/ark-external-message-audit/report.txt`.
+
 Easel image cleanup now uses the same standardized directory boundary as image reads when removing a card. The Mac build passed. A temporary Swift URL check accepted a direct image filename and rejected parent, absolute and nested paths; it did not exercise card removal or symlink behavior. Easels remains Partial.
 
 Easel cleanup store audit: an isolated Mac run loaded a persisted board with a normal image and a `../` image name. Removing both cards deleted the normal image and preserved the outside sentinel. Symlink behavior remains untested. The broader audit's synthetic drag did not reach even a plain SwiftUI control, so its failed drawing gesture is inconclusive; physical pointer verification remains open. Report: `/private/tmp/ark-easel-cleanup-audit/report.txt`.
