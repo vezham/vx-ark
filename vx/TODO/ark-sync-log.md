@@ -1894,3 +1894,5 @@ Glance Boost follow-up: the same isolated audit passed against two actual HTML f
 Easel image cleanup now uses the same standardized directory boundary as image reads when removing a card. The Mac build passed. A temporary Swift URL check accepted a direct image filename and rejected parent, absolute and nested paths; it did not exercise card removal or symlink behavior. Easels remains Partial.
 
 Easel cleanup store audit: an isolated Mac run loaded a persisted board with a normal image and a `../` image name. Removing both cards deleted the normal image and preserved the outside sentinel. Symlink behavior remains untested. The broader audit's synthetic drag did not reach even a plain SwiftUI control, so its failed drawing gesture is inconclusive; physical pointer verification remains open. Report: `/private/tmp/ark-easel-cleanup-audit/report.txt`.
+
+Easel cleanup also retains an image while another card in any board references its filename, deleting it only after its final reference is removed. The Mac build passed; shared-reference card removal has not yet been runtime verified.
