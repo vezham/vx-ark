@@ -1320,5 +1320,5 @@
       if (wanted()) apply();
       soon();
       // A frame asks whether its page is darkened, and waits to be told.
-      if (framed) try { webkit.messageHandlers.officeDusk.postMessage({ frame: true }); } catch (e) {}
+      if (framed) try { webkit.messageHandlers.officeDusk.postMessage({ frame: true, frameID: window.__arkActivityFrame }); } catch (e) {}
     })( {on: true, host: location.hostname.toLowerCase().replace(/^www\./, ""), mode: "colours", filter: location.hostname.toLowerCase() !== "docs.google.com", choice: null, known: null} );

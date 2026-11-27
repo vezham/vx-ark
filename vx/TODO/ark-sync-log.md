@@ -1790,3 +1790,5 @@ Download-folder preference relaunch check: two isolated Mac processes shared a t
 Download recovery closed-page follow-up: WebKit pages now track explicit closure, and the refusal queue checks that state before retrying or remembering a selected folder. This avoids relying solely on a weak reference that may outlive page closure. The Mac build and existing BrowserKit suite passed; a real picker and page-close interaction remains unverified.
 
 Dark-page frame lifecycle: frame relay entries are now removed when WebKit rejects a message to a removed frame, preventing stale entries from exhausting the registration limit. The Mac build and existing BrowserKit suite passed; dynamic cross-origin frame churn remains unverified in a live page.
+
+Dark-page frame churn: relay registrations now use the existing frame activity token and are removed on frame unload, avoiding accumulation before a later relay attempt. An isolated Mac fixture replaced 140 srcdoc frames and observed one final registered frame. Cross-origin frame churn and appearance remain unverified. Temporary instrumentation was removed. Report: `/private/tmp/ark-dark-churn-check/report/report.txt`.

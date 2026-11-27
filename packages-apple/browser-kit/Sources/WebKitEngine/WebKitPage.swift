@@ -242,7 +242,7 @@ public final class WebKitPage: NSObject, EnginePage {
     /// What each frame last said about sound and typing, by the frame's own token.
     private var frameActivity: [String: PageActivity.Report] = [:]
     private var frameInfos: [String: WKFrameInfo] = [:]
-    private var darkPageFrames: [WKFrameInfo] = []
+    private var darkPageFrames: [String: WKFrameInfo] = [:]
     private var darkPageShown = false
     private var darkPageChoiceApplied = false
 
@@ -273,18 +273,19 @@ public final class WebKitPage: NSObject, EnginePage {
             if !darkPageChoiceApplied, profile != .ephemeral, let host = darkPageHost,
                let choice = engine?.darkPageChoice(for: host) { applyDarkPageChoice(choice) }
             darkPageShown = body["on"] as? Bool ?? false
-            for child in darkPageFrames { tellDarkFrame(child, on: darkPageShown) }
-        } else if body["frame"] as? Bool == true, darkPageFrames.count < 128 {
-            darkPageFrames.append(frame)
-            tellDarkFrame(frame, on: darkPageShown)
+            for (id, child) in darkPageFrames { tellDarkFrame(child, id: id, on: darkPageShown) }
+        } else if body["frame"] as? Bool == true, let id = body["frameID"] as? String,
+                  id.count <= 32, darkPageFrames.count < 128 || darkPageFrames[id] != nil {
+            darkPageFrames[id] = frame
+            tellDarkFrame(frame, id: id, on: darkPageShown)
         }
     }
 
-    private func tellDarkFrame(_ frame: WKFrameInfo, on: Bool) {
+    private func tellDarkFrame(_ frame: WKFrameInfo, id: String, on: Bool) {
         webView.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(on))", in: frame,
                                    in: PageActivity.world) { [weak self, weak frame] result in
             guard case .failure = result, let self, let frame else { return }
-            self.darkPageFrames.removeAll { $0 === frame }
+            if self.darkPageFrames[id] === frame { self.darkPageFrames[id] = nil }
         }
     }
 
@@ -335,6 +336,7 @@ public final class WebKitPage: NSObject, EnginePage {
             return
         }
         if report.unregistered {
+            darkPageFrames.removeValue(forKey: report.frame)
             frameInfos.removeValue(forKey: report.frame)
             frameActivity.removeValue(forKey: report.frame)
             updateActivity()

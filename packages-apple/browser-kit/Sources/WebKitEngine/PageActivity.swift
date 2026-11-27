@@ -164,6 +164,7 @@ enum PageActivity {
       if (window.__arkActivity) return;
       window.__arkActivity = true;
       var frame = Math.random().toString(36).slice(2, 14);
+      window.__arkActivityFrame = frame;
       var media = new Set(), fields = new Set(), last = '', recheck = 0;
 
       function audible() {
