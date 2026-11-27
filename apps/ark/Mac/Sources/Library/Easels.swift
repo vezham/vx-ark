@@ -590,7 +590,7 @@ private struct EaselCardView: View {
                 }
                 Button { store.remove(card.id, from: boardID) } label: {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                }.buttonStyle(.plain).help("Remove from Easel")
+                }.buttonStyle(.plain).accessibilityLabel("Remove \(card.title) from Easel").help("Remove from Easel")
             }
             .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 3).onEnded { store.move(card.id, in: boardID, by: $0.translation) })
