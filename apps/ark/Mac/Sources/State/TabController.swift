@@ -75,6 +75,10 @@ final class TabController: EnginePageDelegate {
     private var lastTermination: Date?
     private var askingApps: Set<String> = []
     private var declinedApps: Set<String> = []
+    private var documentPiPRequest: (time: TimeInterval, width: Double, height: Double)?
+    private var approvedDocumentPiP: (width: Double, height: Double)?
+    private var rejectDocumentPiPPopup = false
+    private var documentPiPPanel: CallDocumentPanel?
 
     init(tab: BrowserTab, library: Library, engineID: String? = nil, usesExtensionConfiguration: Bool = false,
          makePage: (TabController) -> any EnginePage) {
@@ -291,6 +295,7 @@ final class TabController: EnginePageDelegate {
     // MARK: EnginePageDelegate
 
     func pageDidStartNavigation(_ page: any EnginePage) {
+        closeDocumentPiP()
         navigationGeneration &+= 1
         if dnsRetryStarting {
             dnsRetryStarting = false
@@ -655,6 +660,59 @@ final class TabController: EnginePageDelegate {
         guard let library else { return nil }
         if let linkPreview { return library.showLinkPreview(url, popup: popup, from: linkPreview).controller }
         return library.openPopup(from: tab, page: popup, url: url)
+    }
+
+    func page(_ page: any EnginePage, requestedDocumentPictureInPicture width: Double, height: Double) {
+        guard UserDefaults.standard.bool(forKey: "ark.meetDocumentPiP"), page === self.page, linkPreview == nil, let url = page.state.url,
+              url.scheme?.lowercased() == "https", url.host()?.lowercased() == "meet.google.com" else { return }
+        documentPiPRequest = (ProcessInfo.processInfo.systemUptime, width, height)
+    }
+
+    func page(_ page: any EnginePage, isolatePopup request: PopupRequest) -> Bool {
+        let pending = documentPiPRequest
+        documentPiPRequest = nil
+        approvedDocumentPiP = nil
+        rejectDocumentPiPPopup = false
+        guard UserDefaults.standard.bool(forKey: "ark.meetDocumentPiP"), page === self.page, linkPreview == nil,
+              request.sourceIsMainFrame,
+              let url = page.state.url, url.scheme?.lowercased() == "https", url.host()?.lowercased() == "meet.google.com",
+              let origin = request.sourceOrigin.flatMap(URL.init(string:)), origin.scheme?.lowercased() == "https",
+              origin.host()?.lowercased() == "meet.google.com", origin.port == 443 || origin.port == 0 || origin.port == nil,
+              request.url == nil || request.url?.absoluteString == "about:blank", let pending else { return false }
+        let age = ProcessInfo.processInfo.systemUptime - pending.time
+        guard age >= 0, age < 2 else { return false }
+        guard request.hasRecentMainFrameInteraction else {
+            rejectDocumentPiPPopup = true
+            return false
+        }
+        approvedDocumentPiP = (pending.width, pending.height)
+        return true
+    }
+
+    func page(_ page: any EnginePage, openedPopup popup: any EnginePage, request: PopupRequest) -> (any EnginePageDelegate)? {
+        if rejectDocumentPiPPopup {
+            rejectDocumentPiPPopup = false
+            return nil
+        }
+        guard let approved = approvedDocumentPiP else { return self.page(page, openedPopup: popup, url: request.url) }
+        approvedDocumentPiP = nil
+        rejectDocumentPiPPopup = false
+        documentPiPPanel?.close()
+        let panel = CallDocumentPanel(page: popup, width: request.width ?? approved.width, height: request.height ?? approved.height)
+        documentPiPPanel = panel
+        panel.onClose = { [weak self, weak panel] in
+            guard let self, self.documentPiPPanel === panel else { return }
+            self.documentPiPPanel = nil
+        }
+        panel.show()
+        return panel
+    }
+
+    func closeDocumentPiP() {
+        documentPiPRequest = nil
+        approvedDocumentPiP = nil
+        documentPiPPanel?.close()
+        documentPiPPanel = nil
     }
 
     func pageDidRequestClose(_ page: any EnginePage) {

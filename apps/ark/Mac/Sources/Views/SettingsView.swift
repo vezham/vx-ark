@@ -179,6 +179,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
     @AppStorage(Library.openDownloadsOnFinishKey) private var openDownloadsOnFinish = false
+    @AppStorage("ark.meetDocumentPiP") private var meetDocumentPiP = false
     @AppStorage(ScreenshotMonitor.preferenceKey) private var screenshotsInDownloads = false
     @AppStorage("ark.newTabExtension") private var newTabExtension = ""
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
@@ -240,6 +241,12 @@ private struct GeneralSettings: View {
                 Text("Turn it off to move through tabs in sidebar order instead.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Float videos when switching tabs or apps", isOn: $automaticVideoPiP)
+                Toggle("Allow Google Meet document picture-in-picture", isOn: $meetDocumentPiP)
+                    .onChange(of: meetDocumentPiP) { _, enabled in
+                        (browser.engine as? WebKitEngine)?.meetDocumentPiPEnabled = enabled
+                    }
+                Text("Experimental. Reload Google Meet after changing this setting.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Also float them when switching Spaces", isOn: $automaticVideoPiPOnSpaceSwitch)
                     .disabled(!automaticVideoPiP)
                 Toggle("Space and arrow keys control videos", isOn: $videoKeyControls)

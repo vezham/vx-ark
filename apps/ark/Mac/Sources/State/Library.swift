@@ -810,6 +810,7 @@ final class Library {
 
     private func unload(_ id: UUID, then completion: @escaping @MainActor () -> Void) {
         controllers[id]?.cancelPendingDNSRetry()
+        controllers[id]?.closeDocumentPiP()
         if unloadCompletions[id] != nil {
             unloadCompletions[id, default: []].append(completion)
             return

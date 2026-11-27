@@ -667,8 +667,6 @@ extension WebKitPage: WKUIDelegate {
     public func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let engine, let delegate else { return nil }
-        let popup = engine.makePopup(configuration: configuration, opener: self)
-        if #available(macOS 15.4, *) { ExtensionAuth.registerPopup(from: self, popup: popup) }
         let frame = navigationAction.sourceFrame
         let origin = frame.securityOrigin.host.isEmpty ? nil : frameOrigin(frame)
         let gesture = popupGesture
@@ -679,6 +677,9 @@ extension WebKitPage: WKUIDelegate {
         let request = PopupRequest(url: navigationAction.request.url, sourceIsMainFrame: frame.isMainFrame,
                                    width: windowFeatures.width?.doubleValue, height: windowFeatures.height?.doubleValue,
                                    sourceOrigin: origin, hasRecentMainFrameInteraction: trusted)
+        let isolated = delegate.page(self, isolatePopup: request)
+        let popup = engine.makePopup(configuration: configuration, opener: self, isolated: isolated)
+        if #available(macOS 15.4, *), !isolated { ExtensionAuth.registerPopup(from: self, popup: popup) }
         guard let popupDelegate = delegate.page(self, openedPopup: popup, request: request) else {
             popup.close()
             return nil

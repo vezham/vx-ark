@@ -46,6 +46,7 @@ final class CallDocumentPanel: NSObject, EnginePageDelegate, NSWindowDelegate {
         panel.delegate = nil
         panel.orderOut(nil)
         panel.contentView = nil
+        panel.close()
         page?.close()
         page = nil
         onClose?()

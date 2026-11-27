@@ -74,6 +74,13 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
         didSet { callAudioProcessing = callAudio.processing == .ark }
     }
     public var onCallAudioStats: ((CallAudioStats) -> Void)?
+    public var meetDocumentPiPEnabled = UserDefaults.standard.bool(forKey: "ark.meetDocumentPiP") {
+        didSet {
+            guard meetDocumentPiPEnabled != oldValue else { return }
+            UserDefaults.standard.set(meetDocumentPiPEnabled, forKey: "ark.meetDocumentPiP")
+            for controller in allContentControllers { install(on: controller, rules: false) }
+        }
+    }
     private static let callAudioScript: WKUserScript? = {
         guard let url = Bundle.module.url(forResource: "call-audio", withExtension: "js"),
               let source = try? String(contentsOf: url, encoding: .utf8) else { return nil }
@@ -186,18 +193,22 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
     }
 
     /// A popup WebKit asked for. It must be built from WebKit's own configuration.
-    func makePopup(configuration: WKWebViewConfiguration, opener: WebKitPage) -> WebKitPage {
+    func makePopup(configuration: WKWebViewConfiguration, opener: WebKitPage, isolated: Bool = false) -> WebKitPage {
+        if isolated { configuration.userContentController = WKUserContentController() }
         let page = WebKitPage(configuration: configuration, engine: self, profile: opener.profile)
-        register(page)
+        if isolated { isolatedPopupControllers.insert(ObjectIdentifier(configuration.userContentController)) }
+        register(page, isolated: isolated)
         return page
     }
 
-    func register(_ page: WebKitPage) {
+    private var isolatedPopupControllers: Set<ObjectIdentifier> = []
+
+    func register(_ page: WebKitPage, isolated: Bool = false) {
         livePages[ObjectIdentifier(page.webView)] = WeakPage(page: page)
         livePages = livePages.filter { $0.value.page != nil }
         // A popup can bring its own content controller; give it the current rules and scripts.
-        install(on: page.webView.configuration.userContentController)
-        if #available(macOS 15.4, *), page.webView.configuration.webExtensionController != nil {
+        if !isolated { install(on: page.webView.configuration.userContentController) }
+        if #available(macOS 15.4, *), !isolated, page.webView.configuration.webExtensionController != nil {
             webExtensions?.pageOpened(page)
         }
     }
@@ -229,7 +240,8 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
 
     func unregister(_ page: WebKitPage) {
         livePages[ObjectIdentifier(page.webView)] = nil
-        if #available(macOS 15.4, *) { webExtensions?.pageClosed(page) }
+        let isolated = isolatedPopupControllers.remove(ObjectIdentifier(page.webView.configuration.userContentController)) != nil
+        if #available(macOS 15.4, *), !isolated { webExtensions?.pageClosed(page) }
     }
 
     func extensionPageChanged(_ page: WebKitPage) {
@@ -333,7 +345,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
         var seen = Set<ObjectIdentifier>()
         return ([standardConfiguration.userContentController, ephemeralConfiguration.userContentController]
             + livePages.values.compactMap { $0.page?.webView.configuration.userContentController })
-            .filter { seen.insert(ObjectIdentifier($0)).inserted }
+            .filter { !isolatedPopupControllers.contains(ObjectIdentifier($0)) && seen.insert(ObjectIdentifier($0)).inserted }
     }
 
     private func install(on controller: WKUserContentController, rules: Bool = true) {
@@ -359,6 +371,13 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable {
         controller.add(PageActivity.Handler { [weak self] webView, frameInfo, report in
             self?.page(for: webView)?.activityChanged(report, in: frameInfo)
         }, contentWorld: PageActivity.world, name: PageActivity.messageName)
+        controller.addUserScript(PageActivity.documentPiPRelay)
+        if meetDocumentPiPEnabled { controller.addUserScript(PageActivity.documentPiPPage) }
+        controller.removeScriptMessageHandler(forName: PageActivity.documentPiPMessageName, contentWorld: PageActivity.world)
+        controller.add(PageActivity.DocumentPiPHandler { [weak self] webView, width, height in
+            guard let page = self?.page(for: webView) else { return }
+            page.delegate?.page(page, requestedDocumentPictureInPicture: width, height: height)
+        }, contentWorld: PageActivity.world, name: PageActivity.documentPiPMessageName)
         if videoKeyControls { controller.addUserScript(VideoKeyControls.script) }
         controller.removeScriptMessageHandler(forName: CallAudioHandler.name, contentWorld: .page)
         controller.removeScriptMessageHandler(forName: CallAudioHandler.name, contentWorld: PageBridge.world)
