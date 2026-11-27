@@ -381,6 +381,10 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
     public var siteDesktopOverrides: [String: Bool] = [:]
     /// Remembered camera/microphone/motion answers, keyed by host then permission.
     public var sitePermissions: [String: [String: Bool]] = [:]
+    /// Hosts whose ordinary reloads bypass cached resources on Mac.
+    public var reloadWithoutCacheHosts: Set<String> = []
+    /// Hosts where the Mac developer controls are visible.
+    public var developerModeHosts: Set<String> = []
     /// Click "Reject" on cookie banners automatically (DuckDuckGo's autoconsent).
     public var declineCookieBanners = true
     /// Strip tracking parameters (utm_*, fbclid…) from links before they load.
@@ -417,6 +421,8 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
         desktopSitesWhenUnfolded = try c.decodeIfPresent(Bool.self, forKey: .desktopSitesWhenUnfolded) ?? true
         siteDesktopOverrides = try c.decodeIfPresent([String: Bool].self, forKey: .siteDesktopOverrides) ?? [:]
         sitePermissions = try c.decodeIfPresent([String: [String: Bool]].self, forKey: .sitePermissions) ?? [:]
+        reloadWithoutCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .reloadWithoutCacheHosts) ?? []
+        developerModeHosts = try c.decodeIfPresent(Set<String>.self, forKey: .developerModeHosts) ?? []
         declineCookieBanners = try c.decodeIfPresent(Bool.self, forKey: .declineCookieBanners) ?? true
         cleanLinks = try c.decodeIfPresent(Bool.self, forKey: .cleanLinks) ?? true
         filterGroups = try c.decodeIfPresent(Set<FilterGroup>.self, forKey: .filterGroups) ?? Set(FilterGroup.allCases)

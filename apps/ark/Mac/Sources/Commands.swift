@@ -166,6 +166,10 @@ struct BrowserCommands: Commands {
             Button("Web Inspector") { browser?.showWebInspector() }
                 .keyboardShortcut(keys.shortcut(.inspector))
                 .disabled(!hasPage)
+            Button(browser?.developerModeForCurrentSite == true ? "Hide Developer Controls for This Site" : "Show Developer Controls for This Site") {
+                browser?.toggleDeveloperModeForCurrentSite()
+            }
+            .disabled(!hasPage)
             Divider()
         }
 

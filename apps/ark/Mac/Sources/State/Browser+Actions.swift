@@ -341,6 +341,21 @@ extension Browser {
         return tab.isPrivate ? library.privateReloadWithoutCacheSites.contains("\(tab.id.uuidString):\(host)") : library.reloadWithoutCacheHosts.contains(host)
     }
 
+    var developerModeForCurrentSite: Bool {
+        guard let tab = currentTab, let host = currentReloadHost else { return false }
+        return tab.isPrivate ? library.privateDeveloperModeSites.contains("\(tab.id.uuidString):\(host)") : library.settings.developerModeHosts.contains(host)
+    }
+
+    func toggleDeveloperModeForCurrentSite() {
+        guard let tab = currentTab, let host = currentReloadHost else { return }
+        if tab.isPrivate {
+            let key = "\(tab.id.uuidString):\(host)"
+            if !library.privateDeveloperModeSites.insert(key).inserted { library.privateDeveloperModeSites.remove(key) }
+        } else {
+            if !library.settings.developerModeHosts.insert(host).inserted { library.settings.developerModeHosts.remove(host) }
+        }
+    }
+
     func toggleReloadWithoutCacheForCurrentSite() {
         guard let tab = currentTab, let host = currentReloadHost else { return }
         if tab.isPrivate {

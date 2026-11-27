@@ -46,9 +46,13 @@ final class Library {
         }
     }
     var spaces: [Space]
-    /// Temporary developer preference; private-tab choices are kept separately and never saved.
-    var reloadWithoutCacheHosts: Set<String> = []
+    /// Private-tab choices are kept separately and never saved.
+    var reloadWithoutCacheHosts: Set<String> {
+        get { settings.reloadWithoutCacheHosts }
+        set { settings.reloadWithoutCacheHosts = newValue }
+    }
     var privateReloadWithoutCacheSites: Set<String> = []
+    var privateDeveloperModeSites: Set<String> = []
     /// Saved sites scoped to each website profile, like Search's bookmark stores.
     var favoritesByProfile: [String: [Favorite]]
     var newTabTilesByProfile: [String: [NewTabTile]] = [:]
@@ -922,6 +926,7 @@ final class Library {
             privateSiteShapes[tab.id] = nil
             let prefix = "\(tab.id.uuidString):"
             privateReloadWithoutCacheSites = privateReloadWithoutCacheSites.filter { !$0.hasPrefix(prefix) }
+            privateDeveloperModeSites = privateDeveloperModeSites.filter { !$0.hasPrefix(prefix) }
         }
         let index = space.today.firstIndex { $0.id == tab.id }
         let blankWindows = windows.filter { window in
@@ -1165,6 +1170,7 @@ final class Library {
         for w in windows where w.selectedSpaceID == space.id { w.leaveSpace() }
         spaces.removeAll { $0.id == space.id }
         privateReloadWithoutCacheSites.removeAll()
+        privateDeveloperModeSites.removeAll()
         privateSiteShapes.removeAll()
         privatePermissions = [:]
         privateCertificateExceptions = [:]

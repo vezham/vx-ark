@@ -281,12 +281,28 @@ enum BrowserImport {
                     throw ImportError.unreadable("browser profile")
                 }
                 let profile = dir.appending(path: folder, directoryHint: .isDirectory)
-                if options.bookmarks != .skip {
-                    (out.bookmarks, out.bar) = chromiumBookmarks(profile.appending(path: "Bookmarks"))
+                func checkedFile(_ name: String) throws -> URL {
+                    let file = profile.appending(path: name)
+                    if FileManager.default.fileExists(atPath: file.path) {
+                        let resolved = file.resolvingSymlinksInPath().standardizedFileURL
+                        let root = profile.resolvingSymlinksInPath().standardizedFileURL
+                        guard resolved.deletingLastPathComponent() == root,
+                              (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
+                            throw ImportError.unreadable(name)
+                        }
+                    }
+                    return file
                 }
-                let historyFile = profile.appending(path: "History")
-                if options.history, FileManager.default.fileExists(atPath: historyFile.path) {
-                    out.history = try chromiumHistory(historyFile, since: options.historyRange.since)
+                if options.bookmarks != .skip {
+                    (out.bookmarks, out.bar) = chromiumBookmarks(try checkedFile("Bookmarks"))
+                }
+                if options.history {
+                    let historyFile = try checkedFile("History")
+                    if FileManager.default.fileExists(atPath: historyFile.path) {
+                        _ = try checkedFile("History-wal")
+                        _ = try checkedFile("History-shm")
+                        out.history = try chromiumHistory(historyFile, since: options.historyRange.since)
+                    }
                 }
                 if source.isArc {
                     let arc = arcSidebar()

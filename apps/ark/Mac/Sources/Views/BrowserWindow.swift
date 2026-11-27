@@ -22,6 +22,21 @@ struct BrowserWindow: View {
         )
         WindowColumns(browser: browser, sidebarDocked: docked, panelOpen: browser.panel != nil)
         .background(windowBackground)
+        .overlay(alignment: .bottomTrailing) {
+            if browser.developerModeForCurrentSite, let url = browser.currentTab?.url {
+                HStack(spacing: 10) {
+                    Text(url.absoluteString).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    Button("Inspector") { browser.showWebInspector() }
+                    Button("Reload Without Cache") { browser.reloadFromOrigin() }
+                    Button(browser.reloadWithoutCacheForCurrentSite ? "Cache Off" : "Cache On") { browser.toggleReloadWithoutCacheForCurrentSite() }
+                    Button("Hide") { browser.toggleDeveloperModeForCurrentSite() }
+                }
+                .font(.caption)
+                .padding(8)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                .padding(16)
+            }
+        }
         .overlay(SidebarPeekOverlay(docked: docked), alignment: .leading)
         .overlay(BrowserCommandBarOverlay(browser: browser))
         .overlay(BrowserIntroOverlay(browser: browser))
