@@ -156,6 +156,12 @@
           if (!make) continue;
           v = style.getPropertyValue(p).trim();
           if (!v) { pending = true; continue; }
+          // Preserve an explicit transparent override: omitting it lets an earlier
+          // generated background or border win over the site's later declaration.
+          if (/^transparent$/i.test(v)) {
+            out += p + ':transparent' + (always || style.getPropertyPriority(p) ? ' !important;' : ';');
+            continue;
+          }
           if (leave.test(v) || v.indexOf('url(') >= 0 || v.indexOf('gradient(') >= 0) continue;
           out += p + ':' + make(v) + (always || style.getPropertyPriority(p) ? ' !important;' : ';');
         }
