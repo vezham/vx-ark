@@ -439,9 +439,13 @@ extension Browser {
     /// Develop menu uses, and does nothing if it's ever gone.
     func showWebInspector() {
         guard currentTab?.url != nil, let view = currentController?.page.view else { return }
-        guard library.developerTools else {
-            showToast("Turn on Inspect Element in Settings › Engine")
-            return
+        if !library.developerTools {
+            guard developerModeForCurrentSite, currentTab?.isPrivate == false else {
+                showToast("Turn on Inspect Element in Settings › Engine")
+                return
+            }
+            library.developerTools = true
+            showToast("Inspect Element enabled in Settings › Engine")
         }
         let getter = NSSelectorFromString("_inspector"), show = NSSelectorFromString("show")
         guard view.responds(to: getter),
