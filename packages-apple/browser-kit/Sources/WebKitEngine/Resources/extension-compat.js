@@ -247,8 +247,20 @@
     const scripting = root.scripting;
     if (scripting && typeof scripting.executeScript === 'function' && !scripting.__arkStorageGuardWrapped) {
       const original = scripting.executeScript.bind(scripting);
-      const strip = (results) => Array.isArray(results)
-        ? results.filter((entry) => !(entry && entry.result === '__ark-storage-guard__')) : results;
+      const strip = (results) => {
+        if (!Array.isArray(results)) return results;
+        // WebKit can return one result per file and frame. The guard is the first
+        // file, so discard at most its first marker per frame: a later extension
+        // file may legitimately return the same string.
+        const removed = new Set();
+        return results.filter((entry) => {
+          if (!entry || entry.result !== '__ark-storage-guard__') return true;
+          const frame = `${entry.documentId ?? ''}:${entry.frameId ?? ''}`;
+          if (removed.has(frame)) return true;
+          removed.add(frame);
+          return false;
+        });
+      };
       const wrapped = (details, callback) => {
         if (!details || !Array.isArray(details.files) || !details.files.length
             || String(details.world || 'ISOLATED').toUpperCase() === 'MAIN'

@@ -1,5 +1,25 @@
 # Ark upstream sync log
 
+Search `a9cc8cc` Storage guard follow-up: match the upstream guard's tolerance of proxy objects whose prototype lookup throws, leaving their property definitions to the original JavaScript API. A Node harness checked ordinary proxy defines and the guarded writable-only descriptor. Live WebKit extension injection remains unverified.
+
+The existing BrowserKit suite also passed after this change (95 tests); it does not cover a real extension injecting the guard.
+
+A subsequent isolated Mac/WebKit fixture loaded a local MV3 extension and loopback page. A manifest content script and a `scripting.executeScript` file each completed a writable-only Storage definition and updated the page; dynamic results contained the extension's result without the guard marker. The Mac build passed. This is a synthetic extension, not a live Fabric check; main-world and function injection remain outside the guard. The temporary fixture was removed.
+
+Dynamic injection result handling now removes at most one guard marker per frame, preserving a later extension file's matching result. A JavaScript harness checked two frames and a deliberate marker collision. WebKit result ordering and this collision case still need runtime verification.
+
+A first isolated WebKit collision attempt built and loaded the local extension, but `executeScript` returned a frame-access error rather than running the injected file. The local page did load. This does not verify the marker-collision behavior; diagnose the selected tab and extension permissions before retrying. The temporary fixture was removed.
+
+A retry of the same isolated local fixture returned exactly one result containing the extension's marker-valued output, verifying the collision fix in one WebKit frame. The first frame-access error remains unexplained; multi-frame ordering and real extensions are not covered.
+
+Persisted Boost accents are now normalized on load; malformed values are ignored instead of being interpolated into page CSS. Setting a malformed non-nil accent reports an error instead of silently clearing the existing value. A temporary check in the existing BrowserKit suite verified invalid stored and newly set values, preservation of a valid accent, and normalization; all 96 checks passed. The temporary check was removed.
+
+Mac Easel doodle cards now expose Undo Last Stroke and Clear Drawing controls, using the same persisted stroke updates as image annotations. The Mac build passed; button interaction, persistence after relaunch and VoiceOver still need a runtime check. Easels remains Partial.
+
+Mac Easels now offer an image-file picker. Selected regular files are size-checked, converted to PNG and copied into the board's own image store, with a pixel limit. The Mac build passed; actual picker use, varied image formats and export behavior require runtime verification.
+
+An isolated Mac fixture posted mouse events to both doodle-card buttons and reopened the temporary store after each action. Undo retained one of two strokes, and Clear removed the remaining stroke; both persisted across store reopening. Physical pointer, VoiceOver and full-app relaunch remain unverified. The temporary fixture was removed.
+
 ### Upstream intake reconciliation — November 27, 2026
 
 The intake now reflects the later Boost shaping and video-preview work recorded below, including their remaining runtime limitations. It also reflects the current `c92ea7c` Search checkout; this does not advance the last-synced baseline.

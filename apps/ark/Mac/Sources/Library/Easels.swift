@@ -104,6 +104,20 @@ final class EaselStore {
         return addImage(data, title: "Capture", to: boardID)
     }
 
+    @discardableResult func addImageFile(_ url: URL, to boardID: UUID) -> Bool {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+              size.isRegularFile == true, let bytes = size.fileSize, bytes > 0, bytes <= 15 * 1_024 * 1_024,
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              let bitmap = NSBitmapImageRep(data: data), bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0,
+              bitmap.pixelsWide <= 10_000, bitmap.pixelsHigh <= 10_000,
+              bitmap.pixelsWide * bitmap.pixelsHigh <= 40_000_000,
+              let png = bitmap.representation(using: .png, properties: [:]) else { return false }
+        let name = url.deletingPathExtension().lastPathComponent
+        return addImage(png, title: name.isEmpty ? "Image" : String(name.prefix(80)), to: boardID)
+    }
+
     @discardableResult func addImage(_ data: Data, title: String, to boardID: UUID) -> Bool {
         guard data.count <= 15 * 1_024 * 1_024, NSImage(data: data) != nil,
               let i = boards.firstIndex(where: { $0.id == boardID }) else { return false }
@@ -363,8 +377,24 @@ struct EaselView: View {
                     if !store.addClipboardImage(to: boardID) { browser.showToast("Image is too large to add") }
                 }
                     .disabled(NSPasteboard.general.data(forType: .png) == nil)
+                Button("Add Image File…", systemImage: "photo.badge.plus") { addImageFile() }
             } label: { Label("Add to Easel", systemImage: "plus") }.buttonStyle(.borderedProminent)
         }.padding(.horizontal, 22).padding(.vertical, 12)
+    }
+
+    private func addImageFile() {
+        guard let window = browser.nsWindow, window.attachedSheet == nil else { return }
+        let targetBoard = boardID
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            if !store.addImageFile(url, to: targetBoard) {
+                browser.showToast("Couldn’t add that image")
+            }
+        }
     }
 
     private func exportBoard() {
@@ -539,6 +569,20 @@ private struct EaselCardView: View {
                             Image(systemName: "trash")
                         }.buttonStyle(.plain).accessibilityLabel("Clear annotations").help("Clear annotations")
                     }
+                }
+                if card.kind == .drawing, !strokes.isEmpty {
+                    Button {
+                        strokes.removeLast()
+                        store.updateStrokes(strokes, for: card.id, in: boardID)
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                    }.buttonStyle(.plain).accessibilityLabel("Undo last stroke").help("Undo last stroke")
+                    Button {
+                        strokes = []
+                        store.updateStrokes([], for: card.id, in: boardID)
+                    } label: {
+                        Image(systemName: "trash")
+                    }.buttonStyle(.plain).accessibilityLabel("Clear drawing").help("Clear drawing")
                 }
                 Button { store.remove(card.id, from: boardID) } label: {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)

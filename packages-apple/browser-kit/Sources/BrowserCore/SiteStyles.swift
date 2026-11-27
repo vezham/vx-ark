@@ -135,7 +135,8 @@ public final class SiteStyles {
         fonts = fontsFileURL.flatMap { try? Data(contentsOf: $0) }
             .flatMap { try? JSONDecoder().decode([String: SiteStyleFont].self, from: $0) } ?? [:]
         accents = accentsFileURL.flatMap { try? Data(contentsOf: $0) }
-            .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+            .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }?
+            .compactMapValues(Self.normalizedAccent) ?? [:]
     }
 
     public subscript(host: String) -> String? { styles[host] }
@@ -167,6 +168,7 @@ public final class SiteStyles {
 
     public func setAccent(_ accent: String?, for host: String) throws {
         let value = accent.flatMap(Self.normalizedAccent)
+        guard accent == nil || value != nil else { throw CocoaError(.validationMissingMandatoryProperty) }
         guard accents[host] != value else { return }
         var updated = accents
         updated[host] = value
