@@ -103,7 +103,7 @@ final class TabController: EnginePageDelegate {
         guard let page else { return }
         withObservationTracking {
             let s = page.state
-            _ = (s.url, s.title, s.progress, s.isLoading, s.canGoBack, s.canGoForward, s.isSecure, s.camera, s.microphone, s.isPlayingAudio)
+            _ = (s.url, s.title, s.progress, s.isLoading, s.canGoBack, s.canGoForward, s.isSecure, s.camera, s.microphone, s.isPlayingAudio, s.isBackgroundPlaybackPaused)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.sync()
@@ -122,6 +122,7 @@ final class TabController: EnginePageDelegate {
         if tab.isLoading != s.isLoading { tab.isLoading = s.isLoading }
         if tab.canGoBack != s.canGoBack { tab.canGoBack = s.canGoBack }
         if tab.canGoForward != s.canGoForward { tab.canGoForward = s.canGoForward }
+        if tab.isBackgroundPlaybackPaused != s.isBackgroundPlaybackPaused { tab.isBackgroundPlaybackPaused = s.isBackgroundPlaybackPaused }
         if tab.isPlayingAudio != s.isPlayingAudio { tab.isPlayingAudio = s.isPlayingAudio }
         let call = s.camera == .off && s.microphone == .off ? nil : TabCall(camera: s.camera == .on, microphone: s.microphone == .on)
         if tab.call != call { tab.call = call }

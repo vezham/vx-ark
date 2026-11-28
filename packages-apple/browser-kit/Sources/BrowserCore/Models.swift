@@ -47,10 +47,14 @@ public final class BrowserTab: Identifiable {
     /// Live playback state and the user's tab-level mute choice; neither is persisted.
     public var isPlayingAudio = false {
         didSet {
-            if isPlayingAudio != oldValue { audioStartedAt = isPlayingAudio ? .now : nil }
+            if isPlayingAudio != oldValue {
+                if isPlayingAudio { audioStartedAt = .now }
+                else if !isBackgroundPlaybackPaused { audioStartedAt = nil }
+            }
         }
     }
     public private(set) var audioStartedAt: Date?
+    public var isBackgroundPlaybackPaused = false
     public var isAudioMuted = false
     /// The page's zoom (1 = actual size), for the address bar's zoom badge. The engine's own value
     /// can't be observed, so the Mac app keeps this one in step whenever it zooms.

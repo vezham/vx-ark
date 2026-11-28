@@ -165,6 +165,7 @@ public final class WebKitPage: NSObject, EnginePage {
     private var observations: [NSKeyValueObservation] = []
     private let audioWatch = WebKitAudioWatch()
     private var webKitPlayingAudio = false
+    private var backgroundPlaybackTransition: Task<Void, Never>?
     /// The page's ordinary window before WebKit moves it into its own fullscreen window.
     private weak var preFullscreenWindow: NSWindow?
     /// Set while a restored session hasn't shown a page yet. WebKit can sit on a restored history
@@ -414,6 +415,83 @@ public final class WebKitPage: NSObject, EnginePage {
 
     // MARK: EnginePage
 
+    public var supportsBackgroundPlaybackControl: Bool { true }
+
+    private func enqueueBackgroundPlayback(_ action: @escaping @MainActor (WKWebView) async -> Void) {
+        let previous = backgroundPlaybackTransition
+        let view = webView
+        backgroundPlaybackTransition = Task { @MainActor in
+            await previous?.value
+            await action(view)
+        }
+    }
+
+    private func backgroundPlaybackFrames() -> [WKFrameInfo?] {
+        [nil] + frameInfos.values.filter { !$0.isMainFrame }.map { Optional($0) }
+    }
+
+    private static func runBackgroundPlaybackScript(_ script: String, in view: WKWebView, frames: [WKFrameInfo?]) async {
+        for frame in frames {
+            _ = try? await view.callAsyncJavaScript(script, arguments: [:], in: frame, contentWorld: PageActivity.world)
+        }
+    }
+
+    public func setBackgroundPlaybackPaused(_ paused: Bool) {
+        guard !isClosed, state.isBackgroundPlaybackPaused != paused else { return }
+        if paused && !state.isPlayingAudio { return }
+        state.isBackgroundPlaybackPaused = paused
+        let frames = backgroundPlaybackFrames()
+        enqueueBackgroundPlayback { view in
+            if paused {
+                await Self.runBackgroundPlaybackScript("""
+                    const held = Array.from(document.querySelectorAll('audio,video')).filter(media => !media.paused);
+                    globalThis.__arkBackgroundPausedMedia = held;
+                    held.forEach(media => media.pause());
+                    return true;
+                    """, in: view, frames: frames)
+            }
+            await withCheckedContinuation { continuation in
+                view.setAllMediaPlaybackSuspended(paused) { continuation.resume() }
+            }
+            if !paused {
+                await Self.runBackgroundPlaybackScript("""
+                    const held = globalThis.__arkBackgroundPausedMedia || [];
+                    globalThis.__arkBackgroundPausedMedia = [];
+                    held.forEach(media => {
+                        if (!media.isConnected || !media.paused) return;
+                        try { Promise.resolve(media.play()).catch(() => {}); } catch (_) {}
+                    });
+                    return true;
+                    """, in: view, frames: frames)
+            }
+        }
+    }
+
+    public func handoffBackgroundPlayback() {
+        guard state.isBackgroundPlaybackPaused else { return }
+        state.isBackgroundPlaybackPaused = false
+        let frames = backgroundPlaybackFrames()
+        enqueueBackgroundPlayback { view in
+            await withCheckedContinuation { continuation in
+                view.pauseAllMediaPlayback { continuation.resume() }
+            }
+            await withCheckedContinuation { continuation in
+                view.setAllMediaPlaybackSuspended(false) { continuation.resume() }
+            }
+            // Some WebKit versions resume an element while lifting suspension even after
+            // pauseAllMediaPlayback. Pause again before returning control to the page.
+            await withCheckedContinuation { continuation in
+                view.pauseAllMediaPlayback { continuation.resume() }
+            }
+            await Self.runBackgroundPlaybackScript("globalThis.__arkBackgroundPausedMedia = []; return true;", in: view, frames: frames)
+        }
+    }
+
+    private func prepareBackgroundPlaybackForNavigation() async {
+        handoffBackgroundPlayback()
+        await backgroundPlaybackTransition?.value
+    }
+
     public func load(_ url: URL) {
         awaitingRestore = false
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
@@ -581,6 +659,7 @@ public final class WebKitPage: NSObject, EnginePage {
 
     public func close() {
         guard !isClosed else { return }
+        handoffBackgroundPlayback()
         isClosed = true
         BackgroundLoadTurns.shared.cancel(self)
         finishDisplayCapture(0)
@@ -603,6 +682,7 @@ public final class WebKitPage: NSObject, EnginePage {
 
 extension WebKitPage: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        handoffBackgroundPlayback()
         // User scripts register each new document at document start, before didCommit arrives.
         frameInfos.removeAll(keepingCapacity: true)
         darkPageFrames.removeAll(keepingCapacity: true)
@@ -628,7 +708,10 @@ extension WebKitPage: WKNavigationDelegate {
             if await delegate.page(self, decide: glance) == .cancel { return (.cancel, preferences) }
         }
         if navigationAction.shouldPerformDownload { return (.download, preferences) }
-        guard let url = navigationAction.request.url else { return (.allow, preferences) }
+        guard let url = navigationAction.request.url else {
+            if navigationAction.targetFrame?.isMainFrame == true { await prepareBackgroundPlaybackForNavigation() }
+            return (.allow, preferences)
+        }
         if #available(macOS 15.4, *), ExtensionAuth.isChromiumAppURL(url) {
             if navigationAction.targetFrame?.isMainFrame ?? true { _ = ExtensionAuth.intercept(url, from: self) }
             return (.cancel, preferences)
@@ -662,20 +745,26 @@ extension WebKitPage: WKNavigationDelegate {
                                         sourceIsMainFrame: navigationAction.sourceFrame.isMainFrame,
                                         wantsNewTab: newTab, wantsForeground: newTab && (flags.contains(.shift) || fromExtension),
                                         hasModifiers: !flags.intersection([.shift, .command, .option, .control]).isEmpty)
-        guard let delegate else { return (.allow, preferences) }
+        guard let delegate else {
+            if navigationAction.targetFrame?.isMainFrame == true { await prepareBackgroundPlaybackForNavigation() }
+            return (.allow, preferences)
+        }
         switch await delegate.page(self, decide: request) {
         case .allow:
+            if navigationAction.targetFrame?.isMainFrame == true { await prepareBackgroundPlaybackForNavigation() }
             return (.allow, preferences)
         case .cancel:
             return (.cancel, preferences)
         case .download:
             return (.download, preferences)
         case .redirect(let target):
+            if navigationAction.targetFrame?.isMainFrame == true { await prepareBackgroundPlaybackForNavigation() }
             var r = navigationAction.request
             r.url = target
             webView.load(r)
             return (.cancel, preferences)
         case .allowWith(let desktop, let ua):
+            if navigationAction.targetFrame?.isMainFrame == true { await prepareBackgroundPlaybackForNavigation() }
             preferences.preferredContentMode = desktop ? .desktop : .mobile
             customUserAgent = ua
             return (.allow, preferences)

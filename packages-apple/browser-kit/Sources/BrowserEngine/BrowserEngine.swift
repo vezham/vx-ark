@@ -394,6 +394,12 @@ public protocol EnginePage: AnyObject {
     func goBack()
     func goForward()
 
+    /// Whether the engine can pause and resume all media in a background page.
+    var supportsBackgroundPlaybackControl: Bool { get }
+    func setBackgroundPlaybackPaused(_ paused: Bool)
+    /// Relinquishes the sidebar's pause while leaving current media paused.
+    func handoffBackgroundPlayback()
+
     /// Page zoom, 1 = 100%.
     var zoom: Double { get set }
     /// Nil uses the engine's own user agent.
@@ -441,11 +447,12 @@ public final class PageState {
     public var microphone: CaptureState = .off
     /// Audio or video is playing with sound.
     public var isPlayingAudio = false
+    public var isBackgroundPlaybackPaused = false
     /// Someone typed into a field on the page and it still holds text.
     public var hasUnsavedInput = false
 
     /// Unloading the page now would cut off a call, the music or a draft.
-    public var isBusy: Bool { isCapturing || isPlayingAudio || hasUnsavedInput }
+    public var isBusy: Bool { isCapturing || isPlayingAudio || isBackgroundPlaybackPaused || hasUnsavedInput }
 
     public init() {}
 }
@@ -541,6 +548,9 @@ public struct FindMatches: Sendable, Equatable {
 
 public extension EnginePage {
     func findMatches(_ text: String) async -> FindMatches? { nil }
+    var supportsBackgroundPlaybackControl: Bool { false }
+    func setBackgroundPlaybackPaused(_ paused: Bool) {}
+    func handoffBackgroundPlayback() {}
 }
 
 public extension EnginePageDelegate {

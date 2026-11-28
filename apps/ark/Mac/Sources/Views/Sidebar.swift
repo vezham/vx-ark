@@ -158,6 +158,18 @@ private struct BackgroundAudioList: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                if let page = browser.library.existingController(for: entry.tab)?.page,
+                                   page.supportsBackgroundPlaybackControl {
+                                    Button {
+                                        page.setBackgroundPlaybackPaused(!entry.tab.isBackgroundPlaybackPaused)
+                                    } label: {
+                                        Image(systemName: entry.tab.isBackgroundPlaybackPaused ? "play.fill" : "pause.fill")
+                                            .font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 20)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
+                                    .accessibilityLabel(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
+                                }
                                 TabAudioButton(tab: entry.tab)
                             }
                             .font(.callout)

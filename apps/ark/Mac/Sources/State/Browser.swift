@@ -184,7 +184,7 @@ final class Browser {
         return library.spaces
             .filter { $0.isPrivate == currentSpace.isPrivate }
             .flatMap { space in
-                space.allTabs.filter { $0.isPlayingAudio && !visible.contains($0.id) }
+                space.allTabs.filter { ($0.isPlayingAudio || $0.isBackgroundPlaybackPaused) && !visible.contains($0.id) }
                     .map { (space: space, tab: $0) }
             }
             .sorted {
@@ -518,6 +518,7 @@ final class Browser {
         }
         selectedSpaceID = space.id
         if resolving { resolveSelection(in: space) }
+        if let tab = currentTab { library.existingController(for: tab)?.page.handoffBackgroundPlayback() }
         if resolving { documentPiPSwitched(from: previouslyVisible) }
         dismissFind()
         reader = nil
@@ -574,7 +575,10 @@ final class Browser {
         }
         // Remembered with the space, for the next launch.
         space.selectedTabID = tab?.id
-        if let tab, let c = library.existingController(for: tab) { engine.pageDidBecomeActive(c.page) }
+        if let tab, let c = library.existingController(for: tab) {
+            c.page.handoffBackgroundPlayback()
+            engine.pageDidBecomeActive(c.page)
+        }
     }
 
     /// `tab` is going away from this window (closed, moved, or opened in another window).

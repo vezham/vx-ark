@@ -852,6 +852,7 @@ final class Library {
             }
             c.page.close()
             c.tab.call = nil
+            c.tab.isBackgroundPlaybackPaused = false
             c.tab.isPlayingAudio = false
         }
         controllers[id] = nil
