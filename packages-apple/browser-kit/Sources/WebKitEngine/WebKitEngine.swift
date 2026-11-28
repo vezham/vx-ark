@@ -320,9 +320,10 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
 
     public func extensionAllowedInPrivate(id: String) -> Bool { WebKitExtensionsPrivacy.isAllowed(id) }
 
-    public func setExtension(id: String, allowedInPrivate: Bool) {
+    @discardableResult public func setExtension(id: String, allowedInPrivate: Bool) -> String? {
         WebKitExtensionsPrivacy.set(id, allowed: allowedInPrivate)
-        if #available(macOS 15.4, *) { webExtensions?.applyPrivateAccess(id) }
+        if #available(macOS 15.4, *) { return webExtensions?.applyPrivateAccess(id) }
+        return nil
     }
 
     public func forgetExtension(id: String) {

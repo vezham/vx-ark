@@ -151,7 +151,7 @@ extension Library {
 
     func isAllowedInPrivate(_ id: String) -> Bool { engine.extensionAllowedInPrivate(id: id) }
 
-    func setAllowedInPrivate(_ id: String, _ allowed: Bool) {
+    @discardableResult func setAllowedInPrivate(_ id: String, _ allowed: Bool) -> String? {
         engine.setExtension(id: id, allowedInPrivate: allowed)
     }
 

@@ -1145,6 +1145,7 @@ private struct ExtensionDetail: View {
     let back: () -> Void
     @State private var confirmingRemove = false
     @State private var inPrivate: Bool?
+    @State private var privateAccessIssue: String?
 
     private var library: Library { browser.library }
     private var running: EngineExtension? { library.extensions.first { $0.id == item.id } }
@@ -1223,7 +1224,7 @@ private struct ExtensionDetail: View {
                     Toggle("", isOn: Binding(get: { inPrivate ?? library.isAllowedInPrivate(item.id) },
                                              set: { allowed in
                                                  inPrivate = allowed
-                                                 library.setAllowedInPrivate(item.id, allowed)
+                                                 privateAccessIssue = library.setAllowedInPrivate(item.id, allowed)
                                              }))
                         .toggleStyle(.switch).labelsHidden().controlSize(.small)
                 }
@@ -1263,5 +1264,10 @@ private struct ExtensionDetail: View {
                 back()
             }
         } message: { Text("Ark deletes its copy. You can add it again from the Library.") }
+        .alert("Extension could not restart", isPresented: Binding(
+            get: { privateAccessIssue != nil }, set: { if !$0 { privateAccessIssue = nil } }
+        )) {
+            Button("OK", role: .cancel) { privateAccessIssue = nil }
+        } message: { Text(privateAccessIssue ?? "") }
     }
 }

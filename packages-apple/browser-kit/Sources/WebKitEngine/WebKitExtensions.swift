@@ -186,12 +186,12 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         return URL(string: relativePath, relativeTo: baseURL)?.absoluteURL
     }
 
-    func applyPrivateAccess(_ id: String) {
-        guard let context = contexts[id] else { return }
+    func applyPrivateAccess(_ id: String) -> String? {
+        guard let context = contexts[id] else { return nil }
         let allowed = WebKitExtensionsPrivacy.isAllowed(id)
         let revoking = context.hasAccessToPrivateData && !allowed
         context.hasAccessToPrivateData = allowed
-        guard revoking else { return }
+        guard revoking else { return nil }
         // WebKit can still deliver messages through ports opened before access was revoked.
         // Restart the affected context to invalidate its existing connections.
         var unloaded = false
@@ -204,6 +204,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             unloaded = true
             try controller.load(context)
             if let folder = preparedFolders[id] { startKeepAlive(context, folder: folder) }
+            return nil
         } catch {
             if unloaded {
                 contexts.removeValue(forKey: id)
@@ -211,6 +212,9 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                 loaded.removeAll { $0.id == id }
             }
             engineLog.error("extension private access restart failed for \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return unloaded
+                ? "The extension stopped but could not restart. Turn it off and back on in Library to try again."
+                : "The extension could not be stopped. Existing private connections may still be active. Quit Ark to close them."
         }
     }
 
