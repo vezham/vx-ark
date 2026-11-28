@@ -80,17 +80,19 @@ public final class ContentBlocker {
         if let directory, let source = Self.sourceKey {
             for group in FilterGroup.allCases where groups.contains(group) {
                 guard let json = try? String(contentsOf: jsonURL(group, in: directory), encoding: .utf8) else { continue }
-                let id = identifier("filters.\(source).\(group.rawValue)", allowlist: allowlist)
+                let extra = group == .ads ? ".yt" + YouTubeAdRules.version : ""
+                let id = identifier("filters.\(source).\(group.rawValue)" + extra, allowlist: allowlist)
                 wanted.insert(id)
-                if let list = await compiled(id: id, json: json, allowlist: allowlist) { out.append(list) }
+                if let list = await compiled(id: id, json: group == .ads ? YouTubeAdRules.appending(to: json) : json, allowlist: allowlist) { out.append(list) }
             }
         }
         if out.isEmpty, !groups.isEmpty,
            let url = Bundle.module.url(forResource: "blocklist", withExtension: "json"),
            let json = try? String(contentsOf: url, encoding: .utf8) {
-            let id = identifier("starter", allowlist: allowlist)
+            let ads = groups.contains(.ads)
+            let id = identifier(ads ? "starter.yt" + YouTubeAdRules.version : "starter", allowlist: allowlist)
             wanted.insert(id)
-            if let list = await compiled(id: id, json: json, allowlist: allowlist) { out.append(list) }
+            if let list = await compiled(id: id, json: ads ? YouTubeAdRules.appending(to: json) : json, allowlist: allowlist) { out.append(list) }
         }
         await removeStale(keeping: wanted)
         return out

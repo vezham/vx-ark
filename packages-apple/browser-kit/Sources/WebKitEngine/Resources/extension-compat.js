@@ -444,7 +444,7 @@
   // extension only, the user agent says Chrome; websites still see Ark's own.
   const ua = globalThis.navigator && navigator.userAgent;
   if (ua && !ua.includes(' Chrome/')) {
-    const chromeUA = ua.replace(/ Version\/[\d.]+/, '').replace(/ Safari\/[\d.]+/, '') + ' Chrome/142.0.0.0 Safari/537.36';
+    const chromeUA = ua.replace(/ Version\/[\d.]+/, '').replace(/ Safari\/[\d.]+/, '') + ' Chrome/156.0.0.0 Safari/537.36';
     try { Object.defineProperty(Object.getPrototypeOf(navigator), 'userAgent', { get: () => chromeUA, configurable: true }); } catch (e) {}
     // Worker code can assign navigator.vendor; a read-only page shim breaks strict module workers.
     if (!isWorker) {

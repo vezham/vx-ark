@@ -69,7 +69,7 @@ targets:
             CFBundleURLSchemes: [http, https]
     settings:
       base:
-        CURRENT_PROJECT_VERSION: '3'
+        CURRENT_PROJECT_VERSION: '4'
         TARGETED_DEVICE_FAMILY: '1,2'
     scheme:
       testTargets:
@@ -145,7 +145,7 @@ targets:
         ARK_APP_NAME: $(VX_APP_NAME)
         VX_SPARKLE_UPDATES: 'NO'
         # vx-bot/NOTE: Overridden only by the update test (Apple Docs under /docs/ark/mac-releases), which serves its own feed.
-        CURRENT_PROJECT_VERSION: '3'
+        CURRENT_PROJECT_VERSION: '4'
         ENABLE_HARDENED_RUNTIME: true
         COMBINE_HIDPI_IMAGES: true
         ENABLE_USER_SCRIPT_SANDBOXING: false

@@ -94,12 +94,15 @@ extension WebViewPool {
     /// Installs (or removes) the cookie-banner script and its message handler everywhere.
     func setAutoconsent(enabled: Bool, skipping hosts: Set<String>, browser: BrowserState) {
         let scripts = enabled ? CookieBannerHandler.scripts(skipping: hosts) : []
+        let videoScripts = browser.settings.blockContent && browser.settings.filterGroups.contains(.ads)
+            ? YouTubeAds.scripts(skipping: hosts) : []
         for c in allContentControllers {
             // Our only user scripts; replace them wholesale when the allowlist changes.
             c.removeAllUserScripts()
             c.removeScriptMessageHandler(forName: CookieBannerHandler.messageName, contentWorld: CookieBannerHandler.world)
             // Not a blocker, so it stays whatever the blocking settings.
             c.addUserScript(NativeVideoFullscreen.script)
+            videoScripts.forEach(c.addUserScript)
             guard !scripts.isEmpty else { continue }
             scripts.forEach(c.addUserScript)
             c.add(CookieBannerHandler { [weak browser] in browser?.cookieBannerDeclined(in: $0) }, contentWorld: CookieBannerHandler.world,

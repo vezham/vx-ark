@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.1 · Build 4 · Source changes awaiting testing
+
+- On Mac, iPhone, iPad and Duo, the Ads filter now includes Browsa’s YouTube player rules and scripts. They follow the Ads setting and site exceptions.
+- On Mac, the Agents panel learns the client name during connection setup. Connection errors give separate guidance for a missing or outdated token.
+- The Mac extension downloader and extension compatibility script now report the same Chrome version when selecting and running store packages.
+
 ## 1.0.1 · Build 3 · Beta candidate in preparation
 
 November 29, 2026. Mac is the first beta testing target.

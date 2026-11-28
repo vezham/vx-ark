@@ -456,6 +456,9 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
                                                                stats: { [weak self] in self?.onCallAudioStats?($0) }),
                                               contentWorld: PageBridge.world, name: CallAudioHandler.name)
         }
+        if blocking.isEnabled, blocking.ruleGroups.contains(FilterGroup.ads.rawValue) {
+            YouTubeAds.scripts(skipping: blocking.allowlist).forEach(controller.addUserScript)
+        }
         if let fixes = SiteOptimisations.script { controller.addUserScript(fixes) }
         if blocking.globalPrivacyControl {
             controller.addUserScript(WKUserScript(source: Self.globalPrivacyControlScript, injectionTime: .atDocumentStart,

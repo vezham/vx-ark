@@ -62,7 +62,7 @@ public enum ExtensionSource: Codable, Hashable, Sendable {
 public enum ChromeWebStore {
     /// The Chrome version Ark says it is when asking for a package. Some extensions are only
     /// offered to recent versions.
-    public static let productVersion = "140.0.0.0"
+    public static let productVersion = "156.0.0.0"
 
     public static func isExtensionID(_ s: String) -> Bool {
         s.count == 32 && s.allSatisfy { ("a"..."p").contains($0) }

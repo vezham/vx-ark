@@ -234,6 +234,7 @@ private struct PanelColumn: View {
 
     var body: some View {
         RightPanel(toolID: browser.panel ?? lastTool)
+            .frame(minWidth: 0, maxWidth: .infinity)
             .padding(.vertical, PageCard.inset)
             .padding(.trailing, PageCard.inset)
             .onChange(of: browser.panel) { _, new in if let new { lastTool = new } }

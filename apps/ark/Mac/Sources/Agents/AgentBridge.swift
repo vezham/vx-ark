@@ -86,6 +86,10 @@ final class AgentBridge {
         toolbox.authorize = { [weak self] tool, args, caller in
             await self?.authorize(tool, args: args, caller: caller) ?? .deny("Ark is closing.")
         }
+        toolbox.onConnect = { [weak self] caller in
+            guard let self, !connectedAgents.contains(caller.name) else { return }
+            connectedAgents.append(caller.name)
+        }
         toolbox.onActivity = { [weak self] entry in self?.record(entry) }
         BrowserAgentTools.register(in: toolbox, bridge: self)
         if isEnabled { start() }
