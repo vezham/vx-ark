@@ -312,6 +312,13 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         guard #available(macOS 15.4, *), let ext = webExtensions else { return ["needs macOS 15.4"] }
         let problems = await ext.loadInstalled(folders: folders, includeApps: includeApps)
         for controller in allContentControllers { install(on: controller, rules: false) }
+        if let script = ExternalMessageScript.make(ext.externalMessageListings) {
+            for page in livePages.values.compactMap(\.page) {
+                guard !page.isClosed,
+                      !isolatedPopupControllers.contains(ObjectIdentifier(page.webView.configuration.userContentController)) else { continue }
+                page.webView.evaluateJavaScript(script.source, completionHandler: nil)
+            }
+        }
         return problems
     }
 
