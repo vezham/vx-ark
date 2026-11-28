@@ -28,6 +28,7 @@ struct Sidebar: View {
             .padding(.horizontal, 10)
             .introArrival(2)
         let tabs = SpaceTabs().introArrival(3)
+        let backgroundAudio = BackgroundAudioList().padding(.horizontal, 10)
         let toolSections = ToolSections()
             .padding(.horizontal, 10)
             .introArrival(4)
@@ -42,6 +43,7 @@ struct Sidebar: View {
             addressPill
             favorites
             tabs
+            backgroundAudio
             toolSections
             bottomRowView
         }
@@ -129,6 +131,44 @@ struct Sidebar: View {
             .help("Spaces and more")
         }
         .frame(height: 30)
+    }
+}
+
+/// Sounding tabs outside the visible page, including tabs in other Spaces.
+private struct BackgroundAudioList: View {
+    @Environment(Browser.self) private var browser
+
+    var body: some View {
+        let entries = browser.backgroundAudioTabs
+        if !entries.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Playing in other tabs")
+                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(entries, id: \.tab.id) { entry in
+                            HStack(spacing: 4) {
+                                Button { browser.select(entry.tab) } label: {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(entry.tab.displayTitle).lineLimit(1)
+                                        Text(entry.space.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                TabAudioButton(tab: entry.tab)
+                            }
+                            .font(.callout)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                        }
+                    }
+                }
+                .frame(maxHeight: 130)
+                .scrollIndicators(.automatic)
+            }
+        }
     }
 }
 

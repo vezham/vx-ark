@@ -176,6 +176,19 @@ final class Browser {
     var suggest: SuggestEngine { library.makeSuggestEngine(for: self) }
 
     func space(containing tab: BrowserTab) -> Space? { library.space(containing: tab) }
+
+    /// Sounding tabs outside this window's visible panes, newest first. Private Spaces stay
+    /// separate from regular Spaces even when both are open in the same browser session.
+    var backgroundAudioTabs: [(space: Space, tab: BrowserTab)] {
+        let visible = Set(visibleTabIDs)
+        return library.spaces
+            .filter { $0.isPrivate == currentSpace.isPrivate }
+            .flatMap { space in
+                space.allTabs.filter { $0.isPlayingAudio && !visible.contains($0.id) }
+                    .map { (space: space, tab: $0) }
+            }
+            .sorted { $0.tab.lastActive > $1.tab.lastActive }
+    }
     func controller(for tab: BrowserTab) -> TabController { library.controller(for: tab) }
     func isFavorite(_ url: URL) -> Bool { library.isFavorite(url, profileID: currentSpace.websiteProfileID) }
     func addFavorite(url: URL, title: String) { library.addFavorite(url: url, title: title, profileID: currentSpace.websiteProfileID) }
