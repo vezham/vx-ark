@@ -1,11 +1,16 @@
 # Ark upstream intake — November 28, 2026
 
-Search's local `origin/main` is `cdb0e99`, 62 commits ahead of the pinned checkout
+At intake, Search's local `origin/main` was `cdb0e99`, 62 commits ahead of the pinned checkout
 `c92ea7c`. Browsa remains at `a39e03e`. These are local refs; no network fetch or
 upstream checkout was performed. All 62 commits now have an initial disposition;
 this is not full integration or validation. Several commits need deeper feature
 review, implementation or runtime checks, and the pinned sync baseline has not
 advanced.
+
+On November 29, Search's local `origin/main` was observed at `ff2a51f`, three
+commits beyond `cdb0e99`: `73aca2f`, `313bd29` and `ff2a51f`. These additional
+commits have not yet been reviewed or integrated. Browsa's local HEAD and
+`origin/main` both remain `a39e03e`. No fetch was performed.
 
 | Reference | Initial finding | Status |
 | --- | --- | --- |
