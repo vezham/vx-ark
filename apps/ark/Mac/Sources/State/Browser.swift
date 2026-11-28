@@ -187,7 +187,11 @@ final class Browser {
                 space.allTabs.filter { $0.isPlayingAudio && !visible.contains($0.id) }
                     .map { (space: space, tab: $0) }
             }
-            .sorted { $0.tab.lastActive > $1.tab.lastActive }
+            .sorted {
+                let first = $0.tab.audioStartedAt ?? $0.tab.lastActive
+                let second = $1.tab.audioStartedAt ?? $1.tab.lastActive
+                return first == second ? $0.tab.lastActive > $1.tab.lastActive : first > second
+            }
     }
     func controller(for tab: BrowserTab) -> TabController { library.controller(for: tab) }
     func isFavorite(_ url: URL) -> Bool { library.isFavorite(url, profileID: currentSpace.websiteProfileID) }

@@ -45,7 +45,12 @@ public final class BrowserTab: Identifiable {
     /// The page has the camera or microphone on: the tab is in a call. Nil otherwise.
     public var call: TabCall?
     /// Live playback state and the user's tab-level mute choice; neither is persisted.
-    public var isPlayingAudio = false
+    public var isPlayingAudio = false {
+        didSet {
+            if isPlayingAudio != oldValue { audioStartedAt = isPlayingAudio ? .now : nil }
+        }
+    }
+    public private(set) var audioStartedAt: Date?
     public var isAudioMuted = false
     /// The page's zoom (1 = actual size), for the address bar's zoom badge. The engine's own value
     /// can't be observed, so the Mac app keeps this one in step whenever it zooms.
