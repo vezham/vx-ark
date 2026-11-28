@@ -31,6 +31,7 @@ public final class BrowserSyncCoordinator {
     @ObservationIgnored private var configuration: Configuration
     @ObservationIgnored private let worker = BrowserSyncFolderWorker()
     @ObservationIgnored private var lastDeviceTabsContent: String?
+    @ObservationIgnored private var configurationGeneration = 0
 
     public var isConfigured: Bool { configuration.folderBookmark != nil }
     public var sharesOpenTabs: Bool { configuration.shareOpenTabs ?? false }
@@ -58,7 +59,9 @@ public final class BrowserSyncCoordinator {
         }
         let started = url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
-        configuration.folderBookmark = try Self.makeBookmark(for: url)
+        let bookmark = try Self.makeBookmark(for: url)
+        configurationGeneration &+= 1
+        configuration.folderBookmark = bookmark
         configuration.folderName = url.lastPathComponent
         configuration.lastSyncedAt = nil
         // Tab sharing consent is scoped to the selected sync folder. Selecting
@@ -69,11 +72,13 @@ public final class BrowserSyncCoordinator {
         lastDeviceTabsContent = nil
         folderName = configuration.folderName
         lastSyncedAt = nil
+        otherDevices = []
         state = .ready
         try persistConfiguration()
     }
 
     public func disconnect() {
+        configurationGeneration &+= 1
         configuration.folderBookmark = nil
         configuration.folderName = nil
         configuration.lastSyncedAt = nil
@@ -87,11 +92,16 @@ public final class BrowserSyncCoordinator {
     /// Open-page URLs and titles are private by default and only shared after an explicit opt-in.
     public func setSharingOpenTabs(_ enabled: Bool) {
         guard sharesOpenTabs != enabled else { return }
+        configurationGeneration &+= 1
+        // An in-flight sync may publish after consent changes. Queue a
+        // withdrawal even if its result is intentionally discarded below.
         let hasPublishedTabs = configuration.deviceTabsPublishedAt != nil || lastDeviceTabsContent != nil
+            || (state == .syncing && sharesOpenTabs)
         configuration.shareOpenTabs = enabled
         configuration.deviceTabsPublishedAt = nil
         configuration.withdrawDeviceTabs = !enabled && hasPublishedTabs
         lastDeviceTabsContent = nil
+        if state == .syncing { state = .ready }
         try? persistConfiguration()
     }
 
@@ -99,6 +109,7 @@ public final class BrowserSyncCoordinator {
     /// actor. The caller decides how to apply the returned snapshot to live tabs.
     public func synchronize(_ snapshot: BrowserSnapshot) async -> BrowserSnapshot? {
         guard let bookmark = configuration.folderBookmark else { return nil }
+        let generation = configurationGeneration
         state = .syncing
         let deviceID = configuration.deviceID
         let deviceName = ProcessInfo.processInfo.hostName
@@ -136,6 +147,9 @@ public final class BrowserSyncCoordinator {
         do {
             let result = try await worker.synchronize(snapshot, bookmark: bookmark, deviceID: deviceID,
                                                       deviceName: deviceName, deviceTabsValue: deviceTabsValue)
+            // A folder or privacy change made while I/O was in flight wins over
+            // the old result, including its bookmark and remote snapshot.
+            guard generation == configurationGeneration else { return nil }
             if let renewed = result.renewedBookmark { configuration.folderBookmark = renewed }
             if sharesOpenTabs {
                 if refreshDeviceTabs { configuration.deviceTabsPublishedAt = now }
@@ -152,6 +166,7 @@ public final class BrowserSyncCoordinator {
             try persistConfiguration()
             return result.snapshot
         } catch {
+            guard generation == configurationGeneration else { return nil }
             state = .failed(error.localizedDescription)
             return nil
         }

@@ -9,8 +9,16 @@ advanced.
 
 On November 29, Search's local `origin/main` was observed at `ff2a51f`, three
 commits beyond `cdb0e99`: `73aca2f`, `313bd29` and `ff2a51f`. These additional
-commits have not yet been reviewed or integrated. Browsa's local HEAD and
+commits have now had an initial source review, described below. Browsa's local HEAD and
 `origin/main` both remain `a39e03e`. No fetch was performed.
+
+| New Search reference | Disposition and remaining work |
+| --- | --- |
+| `73aca2f` | Restores Search-specific saved choices for switches retired by `fafc947` and exposes those choices in its Advanced settings. Ark has its own preference keys and defaults, including existing new-tab, pinned-link and loading-line choices; Search's migration must not be applied to Ark's preferences. The individual feature comparison from `fafc947` remains open. |
+| `313bd29` | Allows Search's existing CloudKit and folder engines to run together, with a Mac bridging them. Ark currently has a shared-folder transport, including folders on iCloud Drive, but no equivalent CloudKit sync engine. Removing Search's mutual-exclusion checks cannot provide this capability in Ark. A CloudKit transport and safe bridge would need their own implementation and convergence checks; multi-client folder sync also remains unverified. |
+| `ff2a51f` | Makes Command-L edit Search's visible address field in place. Ark's address-pill click and Open Location shortcut both open its existing command bar; it does not have Search's inline field. A visible in-place field and the Arc interaction comparison remain open for the later UI/UX pass. |
+
+These are source-review dispositions, not claims of integration or runtime parity.
 
 | Reference | Initial finding | Status |
 | --- | --- | --- |
