@@ -24,22 +24,14 @@
     try { return new RegExp('^' + path + '$').test(location.pathname + location.search); } catch (_) { return false; }
   };
   // WebKit, not this page script, is the security boundary for destination and private access.
-  const updateKey = Symbol.for('app.vezham.ark.external-runtime-update');
-  let reached = Object.keys(listings).filter(id => Array.isArray(listings[id]) && listings[id].some(matches));
-  if (typeof globalThis.chrome !== 'undefined') {
-    const update = globalThis.chrome && globalThis.chrome.runtime && globalThis.chrome.runtime[updateKey];
-    if (typeof update === 'function') update(reached);
-    return;
-  }
-  if (!reached.length) return;
+  if (typeof globalThis.chrome !== 'undefined' ||
+      !Object.values(listings).some(patterns => Array.isArray(patterns) && patterns.some(matches))) return;
   const chromeRuntime = {
     sendMessage(id, message, options, callback) {
       if (typeof options === 'function') { callback = options; options = undefined; }
       let sent;
       try {
-        sent = reached.includes(id)
-          ? (options === undefined ? runtime.sendMessage(id, message) : runtime.sendMessage(id, message, options))
-          : Promise.reject(new Error('Could not establish connection. Receiving end does not exist.'));
+        sent = options === undefined ? runtime.sendMessage(id, message) : runtime.sendMessage(id, message, options);
       } catch (error) { sent = Promise.reject(error); }
       if (typeof callback !== 'function') return sent;
       Promise.resolve(sent).then(reply => callback(reply), error => {
@@ -48,8 +40,6 @@
       });
     }
   };
-  // This is only a compatibility hint; WebKit independently checks every destination.
-  Object.defineProperty(chromeRuntime, updateKey, { value(ids) { reached = ids; } });
   if (typeof runtime.connect === 'function') {
     chromeRuntime.connect = function (id, info) {
       // WebKit checks the live origin and destination, including private access.
