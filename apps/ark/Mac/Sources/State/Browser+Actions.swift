@@ -240,7 +240,7 @@ extension Browser {
         }
         switch id {
         case "panel": togglePanel()
-        case "pin": if let t = currentTab { togglePinned(t) }
+        case "pin": if let t = currentTab { pinTabs(from: t) }
         case "favourite": if let t = currentTab, let url = t.url { addFavorite(url: url, title: t.displayTitle) }
         case "close": if let t = currentTab { close(t) }
         case "copy-link": copyCurrentLink()
@@ -473,7 +473,7 @@ extension Browser {
         case .previousTab: selectAdjacentTab(-1)
         case .lastUsedTab: selectLastUsedTab()
         case .recentTabs: showRecentTabs()
-        case .pin: if let t = currentTab, !t.isPrivate { withAnimation(Motion.snappy) { togglePinned(t) } }
+        case .pin: if let t = currentTab, !t.isPrivate { withAnimation(Motion.snappy) { pinTabs(from: t) } }
         case .favourite: toggleFavoriteForCurrentTab()
         case .archive: isArchivePresented = true
         case .nextSpace: selectAdjacentSpace(1)

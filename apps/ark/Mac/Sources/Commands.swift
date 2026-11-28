@@ -209,8 +209,9 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.recentTabs))
                 .disabled((browser?.orderedTabs.count ?? 0) < 2)
             Divider()
-            Button(tab?.isPinned == true ? "Unpin Tab" : "Pin Tab") {
-                if let browser, let tab { withAnimation(Motion.snappy) { browser.togglePinned(tab) } }
+            let pinTargets = if let browser, let tab { browser.pinTargets(for: tab) } else { [BrowserTab]() }
+            Button(tab?.isPinned == true ? "Unpin Tab" : pinTargets.count > 1 ? "Pin \(pinTargets.count) Tabs" : "Pin Tab") {
+                if let browser, let tab { withAnimation(Motion.snappy) { browser.pinTabs(from: tab) } }
             }
             .keyboardShortcut(keys.shortcut(.pin))
             .disabled(tab == nil || tab?.isPrivate == true)

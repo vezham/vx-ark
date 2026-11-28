@@ -329,7 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return false
         }
         if flags.isEmpty, event.keyCode == 53 {   // Escape
-            if !browser.selectedSidebarPinIDs.isEmpty {
+            if !browser.selectedSidebarPinIDs.isEmpty || !browser.selectedSidebarTodayIDs.isEmpty {
                 browser.clearSidebarPinSelection()
                 return true
             }

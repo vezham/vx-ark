@@ -206,7 +206,8 @@ private struct DraggableTabRow: View {
 
     var body: some View {
         TabRow(tab: tab, selected: tab.id == browser.selectedTabID(in: space),
-               bulkSelected: browser.selectedSidebarPinIDs.contains(tab.id), paneCount: paneCount, isLifted: collapsed)
+               bulkSelected: browser.selectedSidebarPinIDs.contains(tab.id) || browser.selectedSidebarTodayIDs.contains(tab.id),
+               paneCount: paneCount, isLifted: collapsed)
             .overlay(alignment: insertionEdge == .bottom ? .bottom : .top) {
                 if insertionEdge != nil {
                     Capsule().fill(Color.accentColor).frame(height: 2).allowsHitTesting(false)
@@ -654,8 +655,10 @@ struct TabMenu: View {
             }
         }
         if !tab.isPrivate {
-            Button(tab.isPinned ? "Unpin Tab" : "Pin Tab", systemImage: tab.isPinned ? "pin.slash" : "pin") {
-                withAnimation(Motion.snappy) { browser.togglePinned(tab) }
+            let pinTargets = browser.pinTargets(for: tab)
+            Button(tab.isPinned ? "Unpin Tab" : pinTargets.count > 1 ? "Pin \(pinTargets.count) Tabs" : "Pin Tab",
+                   systemImage: tab.isPinned ? "pin.slash" : "pin") {
+                withAnimation(Motion.snappy) { browser.pinTabs(from: tab) }
             }
             if let space = browser.space(containing: tab) {
                 MovePinMenu(tab: tab, space: space, save: browser.library.scheduleSave)
