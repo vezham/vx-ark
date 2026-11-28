@@ -1462,7 +1462,8 @@ extension Library: EngineExtensionHost {
     func showExtensionPanel(extensionID: String, pageURL: URL? = nil) -> Bool {
         let id = "ext:" + extensionID
         if workbench.tool(id) == nil, pageURL != nil,
-           let ext = extensions.first(where: { $0.id == extensionID }) {
+           let ext = (extensions.first(where: { $0.id == extensionID })
+                      ?? engine.extensions.first(where: { $0.id == extensionID })) {
             BuiltInTools.registerPanel(for: ext, in: workbench)
         }
         guard workbench.tool(id) != nil, let window = activeWindow else { return false }
