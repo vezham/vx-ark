@@ -1461,6 +1461,10 @@ extension Library: EngineExtensionHost {
     /// chrome.sidePanel.open, or a toolbar click on an extension that asked for its panel instead.
     func showExtensionPanel(extensionID: String, pageURL: URL? = nil) -> Bool {
         let id = "ext:" + extensionID
+        if workbench.tool(id) == nil, pageURL != nil,
+           let ext = extensions.first(where: { $0.id == extensionID }) {
+            BuiltInTools.registerPanel(for: ext, in: workbench)
+        }
         guard workbench.tool(id) != nil, let window = activeWindow else { return false }
         if let pageURL { workbench.setExtensionPanelPage(pageURL, for: extensionID) }
         window.showPanel(id)

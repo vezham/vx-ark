@@ -73,6 +73,7 @@ enum ExtensionBridges {
 
     struct PanelOptions {
         var path: URL?
+        var requestedPath: String?
         var enabled = true
     }
     static var panelOptions: [String: PanelOptions] = [:]
@@ -92,6 +93,7 @@ enum ExtensionBridges {
                     return
                 }
                 options.path = url
+                options.requestedPath = path
             }
             if let enabled = body["enabled"] as? Bool { options.enabled = enabled }
             panelOptions[extensionID] = options
@@ -102,7 +104,7 @@ enum ExtensionBridges {
             shown ? reply(true, nil) : reply(nil, error("This extension has no side panel"))
         case "getOptions":
             let options = panelOptions[extensionID]
-            reply(["enabled": options?.enabled ?? true, "path": options?.path?.relativePath ?? ""], nil)
+            reply(["enabled": options?.enabled ?? true, "path": options?.requestedPath ?? ""], nil)
         case "contexts":
             reply((host?.openExtensionPanels(extensionID: extensionID) ?? []).map(\.absoluteString), nil)
         case "behavior":

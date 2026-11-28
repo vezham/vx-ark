@@ -98,12 +98,12 @@ enum ExtensionCompat {
             manifest["background"] = background
         }
         // Ark's internal extension bridges use WebKit's native-message delegate; this does not launch
-        // external native hosts. A background needs it for its existing bridge, and a management-only
-        // extension page needs it for the permission-checked chrome.management bridge.
+        // external native hosts. Extension pages need it too when they use an Ark-backed API.
         var permissions = (manifest["permissions"] as? [String]) ?? []
         let optionalPermissions = (manifest["optional_permissions"] as? [String]) ?? []
+        let bridgedPermissions: Set<String> = ["management", "sidePanel", "notifications", "downloads"]
         let needsArkBridge = manifest["background"] != nil
-            || (permissions + optionalPermissions).contains("management")
+            || !(bridgedPermissions.isDisjoint(with: permissions + optionalPermissions))
         if needsArkBridge, !permissions.contains("nativeMessaging") {
             permissions.append("nativeMessaging")
             manifest["permissions"] = permissions
