@@ -150,16 +150,27 @@
     }),
     // The side panel is Ark's right panel. open() shows it; openPanelOnActionClick makes the toolbar
     // button open it, as in Chrome.
-    sidePanel: () => ({
-      setOptions: (o = {}) => bridge('ark.sidepanel', {
-        action: 'options', path: typeof o.path === 'string' ? o.path : null,
-        ...(typeof o.enabled === 'boolean' ? { enabled: o.enabled } : {}),
-      }).then(() => undefined),
-      getOptions: () => bridge('ark.sidepanel', { action: 'getOptions' }),
-      setPanelBehavior: (b = {}) => bridge('ark.sidepanel', { action: 'behavior', openPanelOnActionClick: !!b.openPanelOnActionClick }).then(() => undefined),
-      getPanelBehavior: () => bridge('ark.sidepanel', { action: 'getBehavior' }),
-      open: () => bridge('ark.sidepanel', { action: 'open' }).then(() => undefined),
-    }),
+    sidePanel: () => {
+      const call = (body, callback, returnsValue = false) => {
+        const promise = bridge('ark.sidepanel', body).then(value => returnsValue ? value : undefined);
+        if (typeof callback !== 'function') return promise;
+        promise.then(callback, error => {
+          const runtime = globalThis.chrome && globalThis.chrome.runtime;
+          try { if (runtime) runtime.lastError = { message: String(error && error.message || error) }; } catch (_) {}
+          try { callback(); } finally { try { if (runtime) delete runtime.lastError; } catch (_) {} }
+        });
+      };
+      return {
+        setOptions: (o = {}, cb) => call({
+          action: 'options', path: typeof o.path === 'string' ? o.path : null,
+          ...(typeof o.enabled === 'boolean' ? { enabled: o.enabled } : {}),
+        }, cb),
+        getOptions: (o = {}, cb) => call({ action: 'getOptions' }, typeof o === 'function' ? o : cb, true),
+        setPanelBehavior: (b = {}, cb) => call({ action: 'behavior', openPanelOnActionClick: !!b.openPanelOnActionClick }, cb),
+        getPanelBehavior: (cb) => call({ action: 'getBehavior' }, cb, true),
+        open: (o = {}, cb) => call({ action: 'open' }, typeof o === 'function' ? o : cb),
+      };
+    },
     // Ark pin folders are not extension tab groups. Report no groups and reject mutating APIs.
     tabGroups: () => ({
       TAB_GROUP_ID_NONE: -1,
