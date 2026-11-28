@@ -805,9 +805,12 @@ struct FavoriteTile: View {
                 let history = browser.library.profileHistory.store(for: profileID)
                 let pages = await history.recentVisits(forHost: appPreview.host, limit: 5, includingSubdomains: appPreview.includingSubdomains)
                 guard !Task.isCancelled else { return }
-                guard browser.selectedSpaceID == spaceID, browser.currentSpace.websiteProfileID == profileID else { return }
+                guard browser.selectedSpaceID == spaceID, browser.currentSpace.websiteProfileID == profileID,
+                      let currentPreview = self.appPreview,
+                      currentPreview.host == appPreview.host,
+                      currentPreview.includingSubdomains == appPreview.includingSubdomains else { return }
                 previewPages = pages
-                isAppPreviewPresented = self.appPreview != nil && !previewPages.isEmpty
+                isAppPreviewPresented = !previewPages.isEmpty
             }
         } else {
             previewTask = Task { @MainActor in
@@ -844,6 +847,14 @@ struct FavoriteTile: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { browser.open(favorite) }
             .onHover { hovering = $0; updateAppPreview(hovered: $0) }
+            .onChange(of: favorite.url) { _, _ in
+                previewTask?.cancel()
+                previewTask = nil
+                isAppPreviewPresented = false
+                isPreviewHovered = false
+                previewPages = []
+                if hovering { updateAppPreview(hovered: true) }
+            }
             .onChange(of: browser.selectedSpaceID) { _, _ in
                 previewTask?.cancel()
                 previewTask = nil

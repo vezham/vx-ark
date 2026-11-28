@@ -25,6 +25,8 @@ A local Mac sync fixture also verified that a remote profile change replaces the
 
 Mac and shared iOS sync now preserve local changes made while a folder sync is in flight and coalesce overlapping requests. A local merge fixture covered a conflicting rename, deletion and remote addition; both Mac and generic iOS builds passed. Real-provider and multi-device verification remain open.
 
+Mac favorite previews cancel stale history lookups when a favorite's URL changes. The Mac build passed; changing a URL during hover and selecting a preview result still require runtime checks.
+
 An isolated Mac Glance fixture verified that closing a preview, invoking its navigation-commit callback, or promoting a fully loaded preview cancels a queued screen-permission request. The promotion retained its live page. Real WebKit screen sharing remains unverified.
 
 Mac can export all regular Spaces as an HTML bookmarks file, retaining pin folders and open links, with separate Favorites folders per profile. It excludes private, agent, non-web, and credentialed links. A local fixture verified sample folder structure, Default favorites, separation of two named profiles, escaping, and private-link filtering; the save dialog and importing into other browsers remain unverified. The single-Space JSON format remains available.

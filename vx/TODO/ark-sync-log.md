@@ -1979,6 +1979,8 @@ Concurrent local edits: Mac's Library and the shared iOS BrowserState now coales
 
 The Nx generic iOS Simulator build also passed with the concurrent-edit changes. No simulator was booted; this is compilation evidence, not an iPhone, iPad or Duo runtime check.
 
+Mac favorite-preview follow-up: a favorite URL change now cancels and clears its old hover preview and starts a fresh lookup if the tile is still hovered. A completing lookup also checks the current history host and subdomain policy before displaying results. The Nx Mac build passed. URL changes during an actual hover and opening a preview result remain runtime-unverified; the web-app Previews row remains Partial.
+
 Browsa `8a3df66` relay review: a Node harness evaluated the pinned upstream relay fragment with mock WebKit events. With two message listeners, one native event followed by its relay and a distinct identical relayed event delivered only the native event. Two identical native storage events also produced one listener delivery within the deduplication window. This demonstrates loss in the mock ordering, not observed behavior in a real extension. Ark has not copied the relay; event identity, responses, private isolation and real WebKit delivery remain open.
 
 Global Privacy Control follow-up: a temporary BrowserKit WebKit fixture navigated the same page to a loopback HTTP server with the setting off, on, then off. The server observed `Sec-GPC` absent, `1`, then absent, while `navigator.globalPrivacyControl` read false, true, then false. BrowserKit passed and the temporary fixture was removed. This verifies main-frame HTTP navigation on this Mac, not subresources, HTTPS, other OS versions or the Settings UI. Report: `/private/tmp/ark-gpc-audit.log`.
