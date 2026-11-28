@@ -152,13 +152,11 @@
     // button open it, as in Chrome.
     sidePanel: () => {
       const call = (body, callback, returnsValue = false) => {
-        const promise = bridge('ark.sidepanel', body).then(value => returnsValue ? value : undefined);
-        if (typeof callback !== 'function') return promise;
-        promise.then(callback, error => {
-          const runtime = globalThis.chrome && globalThis.chrome.runtime;
-          try { if (runtime) runtime.lastError = { message: String(error && error.message || error) }; } catch (_) {}
-          try { callback(); } finally { try { if (runtime) delete runtime.lastError; } catch (_) {} }
-        });
+        if (typeof callback === 'function') {
+          chrome.runtime.sendNativeMessage('ark.sidepanel', body, value => callback(returnsValue ? value : undefined));
+          return;
+        }
+        return bridge('ark.sidepanel', body).then(value => returnsValue ? value : undefined);
       };
       return {
         setOptions: (o = {}, cb) => call({
