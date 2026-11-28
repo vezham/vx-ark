@@ -17,7 +17,6 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
     public let info: EngineInfo
     public var notificationPermissions: [String: Bool] = [:]
     private let notificationControllers = NSHashTable<WKUserContentController>.weakObjects()
-    private let externalAuthorizationControllers = NSHashTable<WKUserContentController>.weakObjects()
 
     public func notificationClicked(_ id: String, on page: any EnginePage) {
         guard let page = page as? WebKitPage, !page.isClosed,
@@ -311,11 +310,14 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
 
     public func loadInstalledExtensions(folders: [ExtensionFolder], includeApps: Bool) async -> [String] {
         guard #available(macOS 15.4, *), let ext = webExtensions else { return ["needs macOS 15.4"] }
-        return await ext.loadInstalled(folders: folders, includeApps: includeApps)
+        let problems = await ext.loadInstalled(folders: folders, includeApps: includeApps)
+        for controller in allContentControllers { install(on: controller, rules: false) }
+        return problems
     }
 
     public func unloadExtensions() {
         if #available(macOS 15.4, *) { webExtensions?.unloadAll() }
+        for controller in allContentControllers { install(on: controller, rules: false) }
     }
 
     public func extensionAllowedInPrivate(id: String) -> Bool { WebKitExtensionsPrivacy.isAllowed(id) }
@@ -397,6 +399,11 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             ruleLists.forEach(controller.add)
         }
         controller.removeAllUserScripts()
+        if #available(macOS 15.4, *),
+           let listings = webExtensions?.externalMessageListings,
+           let script = ExternalMessageScript.make(listings) {
+            controller.addUserScript(script)
+        }
         controller.removeScriptMessageHandler(forName: CookieBannerHandler.messageName, contentWorld: CookieBannerHandler.world)
         let cookieScripts = blocking.declineCookieBanners ? CookieBannerHandler.scripts(skipping: blocking.allowlist) : []
         if !cookieScripts.isEmpty {
@@ -435,18 +442,6 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
                                                                            saved: { [weak self] in self?.notificationPermissions ?? [:] }),
                                                contentWorld: PageBridge.world, name: WebNotifications.messageName)
             notificationControllers.add(controller)
-        }
-        if !externalAuthorizationControllers.contains(controller) {
-            let handler = ExternalMessageAuthorization { [weak self] webView, frame, id in
-                guard let self, let page = self.page(for: webView), !page.isClosed,
-                      let url = frame.request.url,
-                      url.host()?.lowercased() == frame.securityOrigin.host.lowercased(),
-                      url.scheme?.lowercased() == frame.securityOrigin.protocol.lowercased(),
-                      #available(macOS 15.4, *), let extensions = self.webExtensions else { return false }
-                return extensions.permitsExternalMessage(extensionID: id, from: url, privatePage: page.profile == .ephemeral)
-            }
-            controller.addScriptMessageHandler(handler, contentWorld: PageBridge.world, name: "arkExternalAuthorization")
-            externalAuthorizationControllers.add(controller)
         }
         if callAudioProcessing, let script = Self.callAudioScript {
             controller.addUserScript(script)

@@ -1,6 +1,5 @@
 // Adapted from Search (Office Commun), MIT; see apps/ark/THIRD-PARTY-NOTICES.md.
-// Experimental and not installed: page-world relay replies can be forged by page scripts.
-// The native check therefore cannot serve as an authorization boundary for this wrapper.
+// WebKit validates destinations and private access; this wrapper only supplies Chrome-compatible names.
 (function (listings) {
   const runtime = globalThis.browser && globalThis.browser.runtime;
   if (typeof globalThis.chrome !== 'undefined' || !runtime || typeof runtime.sendMessage !== 'function') return;
@@ -24,17 +23,20 @@
     const path = parts[3].replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
     try { return new RegExp('^' + path + '$').test(location.pathname + location.search); } catch (_) { return false; }
   };
-  if (!Object.values(listings).some(patterns => Array.isArray(patterns) && patterns.some(matches))) return;
-  const authorize = __arkBridge('arkExternalAuthorization');
+  // WebKit, not this page script, is the security boundary for destination and private access.
+  const reached = Object.keys(listings).filter(id => Array.isArray(listings[id]) && listings[id].some(matches));
+  if (!reached.length) return;
   const chromeRuntime = {
     sendMessage(id, message, options, callback) {
       if (typeof options === 'function') { callback = options; options = undefined; }
-      const sent = authorize.postMessage({ id }).then(allowed => {
-        if (allowed !== true) throw new Error('Could not establish connection. Receiving end does not exist.');
-        return options === undefined ? runtime.sendMessage(id, message) : runtime.sendMessage(id, message, options);
-      });
+      let sent;
+      try {
+        sent = reached.includes(id)
+          ? (options === undefined ? runtime.sendMessage(id, message) : runtime.sendMessage(id, message, options))
+          : Promise.reject(new Error('Could not establish connection. Receiving end does not exist.'));
+      } catch (error) { sent = Promise.reject(error); }
       if (typeof callback !== 'function') return sent;
-      sent.then(reply => callback(reply), error => {
+      Promise.resolve(sent).then(reply => callback(reply), error => {
         chromeRuntime.lastError = { message: String(error && error.message || error) };
         try { callback(); } finally { delete chromeRuntime.lastError; }
       });
@@ -42,46 +44,9 @@
   };
   if (typeof runtime.connect === 'function') {
     chromeRuntime.connect = function (id, info) {
-      let real = null, closed = false, notified = false, sends = Promise.resolve(), receives = Promise.resolve();
-      const queue = [], messages = new Set(), disconnects = new Set();
-      const event = listeners => ({
-        addListener(fn) { if (typeof fn === 'function') listeners.add(fn); },
-        removeListener(fn) { listeners.delete(fn); },
-        hasListener(fn) { return listeners.has(fn); }
-      });
-      const port = {
-        name: info && typeof info.name === 'string' ? info.name : '',
-        onMessage: event(messages), onDisconnect: event(disconnects),
-        postMessage(message) {
-          if (closed) throw new Error('Attempting to use a disconnected port');
-          if (!real) { queue.push(message); return; }
-          sends = sends.then(() => authorize.postMessage({ id })).then(ok => {
-            if (!ok || closed) return finish();
-            try { real.postMessage(message); } catch (_) { finish(); }
-          }, finish);
-        },
-        disconnect() { if (closed) return; closed = true; queue.length = 0; if (real) real.disconnect(); }
-      };
-      function finish() {
-        if (closed || notified) return;
-        closed = true; notified = true; queue.length = 0;
-        if (real) { try { real.disconnect(); } catch (_) {} }
-        disconnects.forEach(fn => { try { fn(port); } catch (_) {} });
-      }
-      authorize.postMessage({ id }).then(ok => {
-        if (!ok || closed) return finish();
-        try {
-          real = info === undefined ? runtime.connect(id) : runtime.connect(id, info);
-          real.onDisconnect.addListener(finish);
-          real.onMessage.addListener(message => { receives = receives.then(() => authorize.postMessage({ id })).then(allowed => {
-            if (!allowed || closed) return finish();
-            messages.forEach(fn => { try { fn(message, port); } catch (_) {} });
-          }, finish); });
-          queue.splice(0).forEach(message => port.postMessage(message));
-        } catch (_) { finish(); }
-      }, finish);
-      return port;
+      // WebKit checks the live origin and destination, including private access.
+      return info === undefined ? runtime.connect(id) : runtime.connect(id, info);
     };
   }
-  Object.defineProperty(globalThis, 'chrome', { value: { runtime: chromeRuntime }, configurable: true, writable: true });
+  try { Object.defineProperty(globalThis, 'chrome', { value: { runtime: chromeRuntime }, configurable: true, writable: true }); } catch (_) {}
 })(__ARK_EXTERNAL_LISTINGS__);

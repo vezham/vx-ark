@@ -40,22 +40,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
 
     static let extensionPoint = "com.apple.Safari.web-extension"
 
-    /// Consult live contexts rather than a page's injection-time snapshot. WebKit exposes
-    /// the context's uniqueIdentifier as browser.runtime.id, matching the contexts key.
-    func permitsExternalMessage(extensionID: String, from url: URL, privatePage: Bool) -> Bool {
-        guard let context = contexts[extensionID],
-              !privatePage || context.hasAccessToPrivateData,
-              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-              let listed = context.webExtension.manifest["externally_connectable"] as? [String: Any],
-              let patterns = listed["matches"] as? [String] else { return false }
-        return patterns.contains { pattern in
-            guard let match = try? WKWebExtension.MatchPattern(string: pattern) else { return false }
-            return match.matches(url)
-        }
-    }
-
-    /// Manifest listings are a hint for exposing the compatibility API. Every operation
-    /// must still call permitsExternalMessage because contexts and Private access can change.
+    /// Manifest listings only control where the compatibility name appears. WebKit enforces access.
     var externalMessageListings: [String: [String]] {
         var result: [String: [String]] = [:]
         for (id, context) in contexts {
