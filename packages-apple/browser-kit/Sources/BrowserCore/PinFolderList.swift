@@ -26,6 +26,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let coordinateSpace: String?
     private let openArticle: ((URL) -> Void)?
     private let openAllFolderTabs: ((PinFolder) -> Void)?
+    private let selectFolderTab: ((BrowserTab) -> Void)?
     private let refreshGitHub: ((UUID) async throws -> Void)?
     private let moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)?
     private let allowsCollectionSharing: Bool
@@ -42,6 +43,12 @@ public struct PinFolderList<TabRow: View>: View {
     @State private var pinDropTarget: UUID?
     @State private var folderRowHeights: [UUID: CGFloat] = [:]
     @State private var pinRowHeights: [UUID: CGFloat] = [:]
+    #if os(macOS)
+    @State private var previewFolderID: UUID?
+    @State private var hoveredFolderID: UUID?
+    @State private var hoveringPreview = false
+    @State private var previewTask: Task<Void, Never>?
+    #endif
 
     public init(
         space: Space, save: @escaping () -> Void,
@@ -49,6 +56,7 @@ public struct PinFolderList<TabRow: View>: View {
         folderLayout: ((UUID, CGRect?) -> Void)? = nil,
         openArticle: ((URL) -> Void)? = nil,
         openAllFolderTabs: ((PinFolder) -> Void)? = nil,
+        selectFolderTab: ((BrowserTab) -> Void)? = nil,
         refreshGitHub: ((UUID) async throws -> Void)? = nil,
         moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)? = nil,
         allowsCollectionSharing: Bool = true,
@@ -61,6 +69,7 @@ public struct PinFolderList<TabRow: View>: View {
         self.folderLayout = folderLayout
         self.openArticle = openArticle
         self.openAllFolderTabs = openAllFolderTabs
+        self.selectFolderTab = selectFolderTab
         self.refreshGitHub = refreshGitHub
         self.moveTodayTab = moveTodayTab
         self.allowsCollectionSharing = allowsCollectionSharing
@@ -292,6 +301,21 @@ public struct PinFolderList<TabRow: View>: View {
             }
         }
         .buttonStyle(.plain)
+        #if os(macOS)
+        .onHover { hovered in folderHover(folder, hovered: hovered) }
+        .popover(isPresented: Binding(
+            get: { previewFolderID == folder.id && folder.isCollapsed },
+            set: { if !$0 && previewFolderID == folder.id { closeFolderPreview() } }
+        ), arrowEdge: .trailing) {
+            folderPreview(folder)
+        }
+        .onChange(of: folder.isCollapsed) { _, collapsed in
+            if !collapsed && previewFolderID == folder.id { closeFolderPreview() }
+        }
+        .onDisappear {
+            if hoveredFolderID == folder.id || previewFolderID == folder.id { closeFolderPreview() }
+        }
+        #endif
         .accessibilityValue(folder.isCollapsed ? "Collapsed" : "Expanded")
         .accessibilityHint("Drag above or below another folder to reorder, or to the center of a folder to nest.")
         .draggable(PinFolderDragItem.folder(folder.id)) {
@@ -370,6 +394,73 @@ public struct PinFolderList<TabRow: View>: View {
             }
         }
     }
+
+    #if os(macOS)
+    private func folderHover(_ folder: PinFolder, hovered: Bool) {
+        previewTask?.cancel()
+        if hovered {
+            if let previewFolderID, previewFolderID != folder.id { closeFolderPreview() }
+            hoveredFolderID = folder.id
+            guard selectFolderTab != nil, folder.isCollapsed, folder.feed == nil,
+                  space.pinned.contains(where: { $0.pinFolderID == folder.id }),
+                  NSEvent.pressedMouseButtons == 0 else { return }
+            previewTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, hoveredFolderID == folder.id,
+                      NSEvent.pressedMouseButtons == 0,
+                      space.pinFolders.contains(where: { $0.id == folder.id && $0.isCollapsed && $0.feed == nil }) else { return }
+                previewFolderID = folder.id
+            }
+        } else {
+            if hoveredFolderID == folder.id { hoveredFolderID = nil }
+            schedulePreviewClose(folder.id)
+        }
+    }
+
+    private func schedulePreviewClose(_ id: UUID) {
+        previewTask?.cancel()
+        previewTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, hoveredFolderID != id, !hoveringPreview,
+                  previewFolderID == id else { return }
+            closeFolderPreview()
+        }
+    }
+
+    private func closeFolderPreview() {
+        previewTask?.cancel()
+        previewTask = nil
+        previewFolderID = nil
+        hoveredFolderID = nil
+        hoveringPreview = false
+    }
+
+    private func folderPreview(_ folder: PinFolder) -> some View {
+        let tabs = space.pinned.filter { $0.pinFolderID == folder.id }.sorted { $0.lastActive > $1.lastActive }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(folder.name).font(.headline).padding(.horizontal, 8).padding(.bottom, 4)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(tabs) { tab in
+                        Button {
+                            closeFolderPreview()
+                            selectFolderTab?(tab)
+                        } label: {
+                            Label(tab.displayTitle, systemImage: "globe")
+                                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(6)
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.frame(maxHeight: 320)
+        }
+        .padding(10).frame(width: 260)
+        .onHover { hovering in
+            hoveringPreview = hovering
+            if hovering { previewTask?.cancel() }
+            else { schedulePreviewClose(folder.id) }
+        }
+    }
+    #endif
 
     private func edit(_ folder: PinFolder? = nil, inside parent: UUID? = nil) {
         renameID = folder?.id

@@ -75,6 +75,7 @@ struct SpaceTabs: View {
                         folderLayout: { dragging.folderFrames[$0] = $1 },
                         openArticle: { _ = browser.newTab(url: $0, in: space, source: .link) },
                         openAllFolderTabs: { browser.openAllPinnedTabs(in: $0, space: space) },
+                        selectFolderTab: { browser.select($0) },
                         refreshGitHub: { folderID in
                             let profileID = space.websiteProfileID
                             let profileRevision = space.websiteProfileRevision
