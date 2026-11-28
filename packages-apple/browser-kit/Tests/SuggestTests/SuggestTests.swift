@@ -42,6 +42,11 @@ private func engine(history: [HistoryEntry] = [],
         #expect(URLNormalizer.urlIfNavigable("localhost:3000")?.absoluteString == "http://localhost:3000")
         #expect(URLNormalizer.urlIfNavigable("LOCALHOST:3000")?.absoluteString == "http://LOCALHOST:3000")
         #expect(URLNormalizer.urlIfNavigable("printer.local")?.absoluteString == "http://printer.local")
+        for host in ["router.lan", "server.home", "router.home.arpa", "printer.localdomain", "nas.internal"] {
+            #expect(URLNormalizer.urlIfNavigable(host + ":8080?view=status")?.absoluteString == "http://" + host + ":8080?view=status")
+        }
+        #expect(URLNormalizer.urlIfNavigable("router.lan.example")?.absoluteString == "https://router.lan.example")
+        #expect(URLNormalizer.urlIfNavigable("https://router.lan")?.absoluteString == "https://router.lan")
         #expect(URLNormalizer.urlIfNavigable("192.168.1.20/admin")?.absoluteString == "http://192.168.1.20/admin")
         #expect(URLNormalizer.urlIfNavigable("http://example.com/a")?.absoluteString == "http://example.com/a")
     }

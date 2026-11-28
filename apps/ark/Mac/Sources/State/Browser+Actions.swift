@@ -8,11 +8,13 @@ extension Browser {
     // MARK: Command bar
 
     func showCommandBar(_ mode: CommandBarMode) {
+        extensionNewTabFocusWatch = nil
         if mode == .newTab, !currentSpace.isPrivate {
             let selected = UserDefaults.standard.string(forKey: "ark.newTabExtension") ?? ""
             if !selected.isEmpty,
                let extensionPage = library.extensions.first(where: { $0.id == selected })?.newTabURL {
-                newTab(url: extensionPage)
+                let tab = newTab(url: extensionPage)
+                extensionNewTabFocusWatch = ExtensionNewTabFocusWatch(tabID: tab.id)
                 commandBar = .editCurrent
                 return
             }
@@ -566,4 +568,10 @@ extension Browser {
         findPage?.clearFind()
         find = nil
     }
+}
+
+/// Distinguishes an automatic new-tab field from a later explicit address-bar request.
+struct ExtensionNewTabFocusWatch {
+    let tabID: UUID
+    let requestID = UUID()
 }

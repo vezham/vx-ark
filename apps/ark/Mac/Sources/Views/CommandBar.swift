@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Observation
 import UniformTypeIdentifiers
+import WebKit
 import BrowserCore
 import Suggest
 
@@ -214,6 +215,54 @@ struct CommandBar: View {
             model = m
             await m.loadZeroState()
         }
+        .task(id: browser.extensionNewTabFocusWatch?.requestID) {
+            await yieldToExtensionFieldIfNeeded()
+        }
+    }
+
+    /// Only the empty, automatically opened bar may yield to this exact new-tab page.
+    @MainActor private func yieldToExtensionFieldIfNeeded() async {
+        guard mode == .editCurrent, let watch = browser.extensionNewTabFocusWatch else { return }
+        defer {
+            if browser.extensionNewTabFocusWatch?.requestID == watch.requestID {
+                browser.extensionNewTabFocusWatch = nil
+            }
+        }
+        var loadedChecks = 0
+        for _ in 0..<30 {
+            guard !Task.isCancelled, browser.extensionNewTabFocusWatch?.requestID == watch.requestID,
+                  browser.commandBar == .editCurrent, fieldText.isEmpty,
+                  let tab = browser.currentTab, tab.id == watch.tabID else { return }
+            guard let page = browser.library.existingController(for: tab)?.page,
+                  let web = page.view as? WKWebView else {
+                try? await Task.sleep(for: .milliseconds(400))
+                continue
+            }
+            if !web.isLoading, web.url?.scheme == "webkit-extension" {
+                loadedChecks += 1
+                let focused = (try? await web.evaluateJavaScript("""
+                (() => {
+                  let e = document.activeElement;
+                  for (let i = 0; e && e.shadowRoot && e.shadowRoot.activeElement && i < 32; i++) e = e.shadowRoot.activeElement;
+                  if (!e || e.disabled || e.readOnly) return false;
+                  if (e.isContentEditable || e.tagName === 'TEXTAREA') return true;
+                  return e.tagName === 'INPUT' && ['', 'text', 'search', 'url', 'email', 'tel', 'number'].includes((e.getAttribute('type') || '').toLowerCase());
+                })()
+                """)) as? Bool == true
+                guard !Task.isCancelled, browser.extensionNewTabFocusWatch?.requestID == watch.requestID,
+                      browser.commandBar == .editCurrent, fieldText.isEmpty,
+                      browser.currentTab?.id == watch.tabID,
+                      web.url?.scheme == "webkit-extension",
+                      browser.library.existingController(for: tab)?.page?.view === web else { return }
+                if focused {
+                    browser.commandBar = nil
+                    if web.window?.isKeyWindow == true { web.window?.makeFirstResponder(web) }
+                    return
+                }
+                if loadedChecks >= 3 { return }
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
     }
 
     /// What ⌘K suggests before you type.
@@ -248,6 +297,7 @@ struct CommandBar: View {
                     inline: model?.inline,
                     focusRequest: fieldFocusRequest,
                     onChange: { text, inserted in
+                        browser.extensionNewTabFocusWatch = nil
                         if mode != .commands, text == ">" { browser.commandBar = .commands; return }
                         fieldText = text
                         model?.textChanged(text, lastEditWasInsertion: inserted)
