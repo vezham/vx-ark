@@ -11,7 +11,7 @@ Batch the remaining incoming changes: inspect the diffs, compare Ark behavior, a
 1. See the [current Browsa marker](ark-sync-log.md#browsa).
 2. **Search — sync and verify by release tag.** Use release tags as checkpoints. The highest version tag in the local main history at planning time is `v1.0.22` (`b1a13cb817e1951e5cf6c99ad1a78df1cec7e1c8`). Reconcile earlier work against tag ancestry first. For each batch record the previous and target tag and SHA, applicable changes, Ark commits and runtime results. Advance the verified tag only after the applicable checks pass. Keep untagged main changes in the incoming queue.
 
-For each beta candidate, increment the Ark build number on the targets being tested and add the version, build, changes and testing scope to the [beta notes](../../apps-docs/docs/content/docs/ark/whats-new.md). Group related changes into one candidate. Track mobile verification separately after Mac.
+For each beta candidate, increment the patch version in `apps/ark/vx.app.yaml` and add the version, changes and testing scope to the [beta notes](../../apps-docs/docs/content/docs/ark/whats-new.md). Group related changes into one candidate. Track mobile verification separately after Mac.
 
 ## Work order
 
