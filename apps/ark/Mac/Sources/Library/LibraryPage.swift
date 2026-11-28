@@ -1216,7 +1216,7 @@ private struct ExtensionDetail: View {
                     Image(systemName: "eye.slash").font(.system(size: 14)).foregroundStyle(.secondary).frame(width: 20)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Allow in private windows").font(.system(size: 13, weight: .medium))
-                        Text("Allows this extension to access private tabs. Some websites may still communicate with extensions in private spaces when this is off.")
+                        Text("Allows this extension to access private tabs. Turning this off restarts the extension, which can interrupt its connections. Private isolation is still being verified.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()

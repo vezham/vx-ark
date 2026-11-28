@@ -25,6 +25,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     weak var host: (any EngineExtensionHost)?
     private(set) var loaded: [EngineExtension] = []
     private var contexts: [String: WKWebExtensionContext] = [:]
+    private var preparedFolders: [String: URL] = [:]
     private let panelState = ExtensionBridges.PanelState()
     private var loadGeneration = UUID()
     private struct WindowKey: Hashable {
@@ -120,6 +121,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                 grantRequestedPermissions(context)
                 try controller.load(context)
                 contexts[id] = context
+                preparedFolders[id] = url
                 startKeepAlive(context, folder: url)
                 loaded.append(describe(ext, context: context, id: id))
                 problems += (ext.errors + context.errors).map { "\(id): \($0.localizedDescription)" }
@@ -185,7 +187,31 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     }
 
     func applyPrivateAccess(_ id: String) {
-        contexts[id]?.hasAccessToPrivateData = WebKitExtensionsPrivacy.isAllowed(id)
+        guard let context = contexts[id] else { return }
+        let allowed = WebKitExtensionsPrivacy.isAllowed(id)
+        let revoking = context.hasAccessToPrivateData && !allowed
+        context.hasAccessToPrivateData = allowed
+        guard revoking else { return }
+        // WebKit can still deliver messages through ports opened before access was revoked.
+        // Restart the affected context to invalidate its existing connections.
+        var unloaded = false
+        do {
+            ExtensionOffscreen.close(for: context)
+            keepAliveTimers.removeValue(forKey: id)?.invalidate()
+            keepAlives.removeValue(forKey: id)?.stopLoading()
+            keepAliveLastPing.removeValue(forKey: id)
+            try controller.unload(context)
+            unloaded = true
+            try controller.load(context)
+            if let folder = preparedFolders[id] { startKeepAlive(context, folder: folder) }
+        } catch {
+            if unloaded {
+                contexts.removeValue(forKey: id)
+                preparedFolders.removeValue(forKey: id)
+                loaded.removeAll { $0.id == id }
+            }
+            engineLog.error("extension private access restart failed for \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func describe(_ ext: WKWebExtension, context: WKWebExtensionContext, id: String) -> EngineExtension {
@@ -301,6 +327,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         for c in contexts.values { ExtensionOffscreen.close(for: c); try? controller.unload(c) }
         panelState.options.removeAll()
         contexts = [:]
+        preparedFolders.removeAll()
         announcedWindows.removeAll()
         popupNavigationDelegates.removeAll()
         loaded = []
