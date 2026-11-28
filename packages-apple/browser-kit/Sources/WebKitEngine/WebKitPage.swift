@@ -7,6 +7,41 @@ import Security
 import BrowserEngine
 import BrowserCore
 
+/// WebKit reports non-element audio through this private key when the OS provides it.
+@MainActor
+private final class WebKitAudioWatch: NSObject {
+    private static let key = "_isPlayingAudio"
+    private weak var webView: WKWebView?
+    private var onChange: ((Bool) -> Void)?
+
+    func start(_ webView: WKWebView, onChange: @escaping (Bool) -> Void) {
+        guard webView.responds(to: NSSelectorFromString(Self.key)) else { return }
+        self.webView = webView
+        self.onChange = onChange
+        webView.addObserver(self, forKeyPath: Self.key, options: [.initial, .new], context: nil)
+    }
+
+    func stop() {
+        guard let webView, onChange != nil else { return }
+        webView.removeObserver(self, forKeyPath: Self.key)
+        self.webView = nil
+        onChange = nil
+    }
+
+    nonisolated override func observeValue(forKeyPath keyPath: String?, of object: Any?,
+                                           change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        guard keyPath == "_isPlayingAudio" else { return }
+        let playing = change?[.newKey] as? Bool ?? false
+        Task { @MainActor [weak self] in self?.onChange?(playing) }
+    }
+
+    #if compiler(>=6.2)
+    isolated deinit { stop() }
+    #else
+    deinit { MainActor.assumeIsolated { stop() } }
+    #endif
+}
+
 struct FrameHandoffGesture {
     let time: TimeInterval
     let origin: String
@@ -128,6 +163,8 @@ public final class WebKitPage: NSObject, EnginePage {
     private(set) weak var engine: WebKitEngine?
     private(set) var isClosed = false
     private var observations: [NSKeyValueObservation] = []
+    private let audioWatch = WebKitAudioWatch()
+    private var webKitPlayingAudio = false
     /// The page's ordinary window before WebKit moves it into its own fullscreen window.
     private weak var preFullscreenWindow: NSWindow?
     /// Set while a restored session hasn't shown a page yet. WebKit can sit on a restored history
@@ -157,6 +194,11 @@ public final class WebKitPage: NSObject, EnginePage {
         webView.allowsLinkPreview = true
         if #available(macOS 13.3, *) { webView.isInspectable = true }
         observe()
+        audioWatch.start(webView) { [weak self] playing in
+            guard let self, !self.isClosed else { return }
+            self.webKitPlayingAudio = playing
+            self.updateActivity()
+        }
     }
 
     private func observe() {
@@ -364,7 +406,7 @@ public final class WebKitPage: NSObject, EnginePage {
     }
 
     private func updateActivity() {
-        let playing = frameActivity.values.contains { $0.audible }
+        let playing = webKitPlayingAudio || frameActivity.values.contains { $0.audible }
         let typed = frameActivity.values.contains { $0.typed }
         if state.isPlayingAudio != playing { state.isPlayingAudio = playing }
         if state.hasUnsavedInput != typed { state.hasUnsavedInput = typed }
@@ -543,6 +585,7 @@ public final class WebKitPage: NSObject, EnginePage {
         BackgroundLoadTurns.shared.cancel(self)
         finishDisplayCapture(0)
         webView.stopLoading()
+        audioWatch.stop()
         observations = []
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
