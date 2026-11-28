@@ -914,6 +914,22 @@ struct CommandField: NSViewRepresentable {
             case #selector(NSResponder.insertNewline(_:)): parent?.onSubmit(textView.string); return true
             case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): return parent?.onPreview(textView.string) ?? false
             case #selector(NSResponder.cancelOperation(_:)): parent?.onCancel(); return true
+            case #selector(NSResponder.deleteWordBackward(_:)),
+                 #selector(NSResponder.deleteToBeginningOfLine(_:)):
+                // Remove only our selected completion before applying the user's delete
+                // command to the typed text. Ordinary selections keep AppKit's behavior.
+                let selection = textView.selectedRange()
+                guard let inline = lastInline, textView.string == inline.fullText,
+                      selection.location == (inline.typed as NSString).length,
+                      selection.length == (inline.completion as NSString).length,
+                      selection.length > 0 else { return false }
+                textView.delete(nil)
+                if selector == #selector(NSResponder.deleteWordBackward(_:)) {
+                    textView.deleteWordBackward(nil)
+                } else {
+                    textView.deleteToBeginningOfLine(nil)
+                }
+                return true
             case #selector(NSResponder.insertTab(_:)):
                 // Tab accepts the inline completion.
                 if textView.selectedRange().length > 0 {

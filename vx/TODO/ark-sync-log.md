@@ -1905,8 +1905,120 @@ External extension lifecycle fixture: a local MV3 extension with `externally_con
 
 External message follow-up: a local MV3 extension responded `ok` to `browser.runtime.sendMessage` from its listed loopback page. After unloading that extension, the same call resolved `undefined` rather than receiving its response. This covers one request path, not an already-open port, another origin, Private access, or compatibility-layer callback semantics. Temporary instrumentation was removed; report: `/private/tmp/ark-external-message-audit/report.txt`.
 
+External bridge authorization groundwork: the staged native check queries the live extension context, declared match patterns, and current Private access. A temporary existing-suite fixture verified an allowed and disallowed origin, Private grant and revocation, and rejection after unload. BrowserKit's suite passed; the temporary check was removed. This method is not yet connected to a page bridge, and existing ports and callback behavior remain open.
+
+The installed isolated-world authorization handler was also exercised from a live WebKit main frame: it allowed the fixture's listed HTTPS origin and rejected the same request after unloading the extension. The BrowserKit suite passed. The temporary fixture was removed; other origins, frames, Private tabs and the eventual page relay still need end-to-end checks.
+
+A subsequent live Private-frame fixture verified denial by default, immediate grant and revocation, and rejection of an unlisted origin even with Private access enabled. The BrowserKit suite passed and the temporary fixture was removed. Subframes and the page-facing relay remain unverified.
+
+An isolated WebKit main-frame fixture exercised the page-world authorization relay: a listed origin was allowed while its extension was loaded and denied after unload. BrowserKit passed and the temporary fixture was removed. Subframes, Private relay behavior and actual `chrome.runtime` messaging remain open.
+
+The inactive external-message page wrapper passed a JavaScript harness for a Promise message, ordered early port sends, and denial/disconnection after authorization changed. This mock does not establish real WebKit port semantics, callback timing, navigation races or revocation between authorization and forwarding. The wrapper is not installed.
+
+External-message review: a second JavaScript harness confirmed incoming port messages retain their order when authorization replies arrive at different speeds. More importantly, the page-world `postMessage` relay allows the page to forge authorization replies; the native check cannot be relied on as a security boundary through that relay. The wrapper remains disabled. Before integration, verify WebKit's own origin and Private enforcement for direct messages and ports, and resolve port revocation and lifecycle behavior; do not treat the mock authorization checks as security verification.
+
+Direct WebKit enforcement fixture: a temporary BrowserKit test loaded an MV3 extension listing one HTTPS origin and explicitly disabled its Private access. A regular listed page received the extension response, an unlisted page received `undefined`, and an ephemeral listed page also received the response despite the disabled setting. Port probes timed out in all three cases. The pages used `loadHTMLString` and no real Ark window host, so this identifies a Private isolation concern requiring a real-window/network-page reproduction; it does not prove the same behavior in the app. BrowserKit passed and the temporary fixture was removed. Report: `/private/tmp/ark-external-enforcement.log`.
+
+Real-window Private follow-up: an isolated Debug Ark run loaded a local MV3 extension with Private access explicitly disabled, then opened the same listed loopback page in a regular space and an Ark Private space. Direct page-world `browser.runtime.sendMessage` received the extension's `ok` response in both. This reproduces the isolation concern in an actual Ark window, independently of the inactive `chrome` compatibility wrapper. The fixture does not establish port behavior or the full range of extension APIs. The Mac build passed; temporary instrumentation was removed. Report: `/private/tmp/ark-real-private-audit/report.txt`.
+
+Private configuration follow-up: another isolated real-window run confirmed the space and tab were private, the page used a nonpersistent website data store and a different user content controller from the regular tab, and the extension's Private setting was false. Despite those conditions, the listed private page still received the direct WebKit runtime response. This rules out those configuration properties as the cause in this fixture; it does not establish why WebKit routed the message or how other macOS versions behave. The Mac build passed and the temporary diagnostic was removed. Report: `/private/tmp/ark-private-config-audit/report.txt`.
+
+Browsa `8a3df66` relay review: a Node harness evaluated the pinned upstream relay fragment with mock WebKit events. With two message listeners, one native event followed by its relay and a distinct identical relayed event delivered only the native event. Two identical native storage events also produced one listener delivery within the deduplication window. This demonstrates loss in the mock ordering, not observed behavior in a real extension. Ark has not copied the relay; event identity, responses, private isolation and real WebKit delivery remain open.
+
+Global Privacy Control follow-up: a temporary BrowserKit WebKit fixture navigated the same page to a loopback HTTP server with the setting off, on, then off. The server observed `Sec-GPC` absent, `1`, then absent, while `navigator.globalPrivacyControl` read false, true, then false. BrowserKit passed and the temporary fixture was removed. This verifies main-frame HTTP navigation on this Mac, not subresources, HTTPS, other OS versions or the Settings UI. Report: `/private/tmp/ark-gpc-audit.log`.
+
+Click-ID ledger correction: Ark already has a shared `cleanLinks` setting, Mac and iOS controls, navigation cleaning, and signed-query safeguards for the same four signature names used by Search. A temporary BrowserKit fixture checked those four names, an encoded signature name and an ordinary `gclid` removal; the suite passed and the fixture was removed. This does not verify settings interaction or every navigation and redirect path. Report: `/private/tmp/ark-signed-link-audit.log`.
+
+The unfinished external-message script is explicitly excluded from the Swift package until its authorization and lifecycle issues are resolved. BrowserKit's existing suites passed without the previous unhandled-resource warning. No page-facing external messaging was enabled.
+
+Side-panel partial update fix: `setOptions({path})` no longer implicitly enables a disabled panel; an explicit `enabled` value still changes it. A JavaScript bridge harness and temporary native bridge fixture checked disable, path-only update and re-enable while preserving the path. BrowserKit passed; the temporary fixture was removed. A real extension and per-tab side-panel semantics remain unverified. Report: `/private/tmp/ark-sidepanel-partial-audit.log`.
+
+Side-panel path validation: the native bridge now rejects paths resolving outside the extension origin, including different ports or embedded credentials, without changing saved options. A temporary bridge fixture accepted a relative page with a query and rejected cross-origin, JavaScript, different-port and credentialed URLs; BrowserKit passed and the fixture was removed. Real extension interaction remains unverified. Report: `/private/tmp/ark-panel-origin-audit.log`.
+
+The side-panel partial-update and origin-validation fixes are in local Ark commit `54e71e48`; no push was made.
+
+Side-panel path round trip: `getOptions` now returns the path supplied to `setOptions`, including query and fragment, after later enabled-only updates. A temporary native bridge fixture checked that round trip and BrowserKit passed. The fixture was removed; real extension behavior remains unverified. Report: `/private/tmp/ark-panel-roundtrip-audit.log`.
+
+Dynamic side-panel registration: when a loaded extension without a manifest panel requests its configured panel to open, Ark now registers its workbench panel on demand. The Mac build passed. An extension-driven runtime check, a call during initial extension loading, and per-tab options remain open; this does not establish complete Chrome side-panel behavior. Report: `/private/tmp/ark-dynamic-panel-build.log`.
+
+Dynamic panel runtime follow-up: a local MV3 extension without a background initially failed because its side-panel bridge lacked `nativeMessaging`. Extension preparation now adds that permission for pages using Ark-bridged APIs. In an isolated Mac run the extension set a path with query and fragment, opened it, and read the same path back; the fixture page appeared in Ark's panel. The audit injected the loaded extension list after loading, so calls during initial extension startup, per-tab options, and real third-party extensions remain unverified. Temporary instrumentation was removed. Report: `/private/tmp/ark-dynamic-panel-audit2/report.txt`; preview: `preview/ark/mac/features/dynamic-extension-panel.png`.
+
+Dynamic side-panel registration, path round-trip and page bridge preparation are in local Ark commit `34eb8160`. The Mac build and BrowserKit suites passed; no push was made.
+
+Dynamic panel startup follow-up: Ark now consults the engine's loaded extensions when the Library list has not yet refreshed. An isolated Mac MV3 fixture opened its dynamic panel while its ID was absent from the Library list and the engine had already finished loading it. The Mac build passed and temporary instrumentation was removed. This does not test a request made before the engine finishes loading that extension. Report: `/private/tmp/ark-panel-startup-audit/report.txt`.
+
+The Library refresh timing fix is local Ark commit `2c7c5263`; no push was made.
+
+Side-panel manifest default: `getOptions` now reports `side_panel.default_path` when no explicit path has been set, retaining an explicit override across enabled-only updates. A temporary native bridge fixture checked default and override paths and BrowserKit passed. The fixture was removed; real extension and per-tab behavior remain unverified. Report: `/private/tmp/ark-panel-default-audit.log`.
+
+Manifest dispatch follow-up: a temporary fixture created a real `WKWebExtension` from an MV3 manifest and sent `getOptions` through Ark's WebKit extension-controller delegate. The returned path matched the manifest default including its query. BrowserKit passed and the fixture was removed; this is not an extension JavaScript or unload/reload check. Report: `/private/tmp/ark-panel-dispatch-audit.log`.
+
+Extension panel lifecycle: unregistering an extension's workbench tool now removes its cached panel URL, so a later registration can use its new manifest page rather than the previous workbench override. The Mac build passed. The separate engine-side options store and a full disable/update/reload flow still require verification.
+
+The workbench cache cleanup is local Ark commit `a3a9a01f`; no push was made.
+
+Engine panel state is now scoped to its extension controller and cleared on unload, rather than shared globally by extension ID. A temporary native bridge fixture checked two owners with the same extension ID and a manual clear; BrowserKit passed and the fixture was removed. Actual extension unload/reload and multiple live controllers remain unverified. Report: `/private/tmp/ark-panel-owner-audit.log`.
+
+Panel state follow-up: the state is owned by each controller instead of a global UUID-keyed map. A temporary fixture dispatched panel messages through two `WebKitExtensions` instances using a real extension context; calling `unloadAll` on one reset its options while the other's stayed disabled. BrowserKit passed and the fixture was removed. The context was not loaded into either WebKit controller, so actual extension reload remains unverified. Report: `/private/tmp/ark-panel-controller-unload.log`.
+
+Loaded extension reload follow-up: a temporary BrowserKit fixture loaded a local MV3 extension into WebKit, set a custom disabled panel, unloaded it, and reloaded the same extension ID. A direct native bridge request then returned its enabled manifest default. BrowserKit passed and the fixture was removed. Extension JavaScript, workbench UI and an update with a changed manifest remain unverified. Report: `/private/tmp/ark-panel-loaded-reload.log`.
+
+Automatic cross-origin PiP: an isolated Mac two-origin HTTP fixture started a local iframe video, selected another tab and observed Ark tracking the source tab with the video in `picture-in-picture` mode. The build passed and temporary source instrumentation was removed. The fixture then hung during media-presentation cleanup and was interrupted, so cleanup and automatic preference restoration were not verified; check the automatic PiP setting before relying on its previous value. Third-party players and mobile behavior remain open. Report: `/private/tmp/ark-auto-frame-audit/report.txt`.
+
+PiP return follow-up: a second isolated Mac fixture floated the cross-origin video, selected its original tab and observed `inline` presentation with Ark no longer tracking it as floating. The app exited normally and the temporary preference change was restored; the earlier interrupted run's original preference remains unknown. The fixture did not repeat its direct awaited media-close call or test other players. Report: `/private/tmp/ark-pip-return-audit/report.txt`.
+
+PiP source-tab close: an isolated Mac fixture floated the cross-origin video and closed its source tab. Four seconds later the tab was absent but its page controller was still retained. Ark's unload path awaits media-presentation dismissal before removing that controller; this fixture identifies an incomplete cleanup but does not pinpoint which awaited operation stalled or establish that it never completes. The app exited normally, preference restoration ran, the Mac build passed and temporary instrumentation was removed. Report: `/private/tmp/ark-pip-close-audit/report.txt`.
+
+PiP close trace: an eight-second repeat logged entry into `WKWebView.closeAllMediaPresentations()` but did not log its return, and the controller remained retained. The mini-player and scroll-capture stages had not yet begun. The app exited normally and temporary instrumentation was removed. This identifies the pending operation in this fixture, not its underlying WebKit cause or whether it eventually completes. Reports: `/private/tmp/ark-pip-trace-audit/report.txt` and `app.log` in the same directory.
+
+PiP close mitigation: Ark requests the floating video return inline in its registered frame, waits one second after a successful request, then calls WebKit's media-presentation dismissal. Two isolated cross-origin tab-close runs released the controller within five seconds; existing local-video checks still observed automatic entry and host/Space settings. These runs used the same wait unconditionally after the request; the final version skips it if the request fails, and its clean Mac build passed. Actual third-party players, failure paths and long-term reliability remain unverified. Reports: `/private/tmp/ark-pip-native-wait/report.txt`, `/private/tmp/ark-pip-native-wait2/report.txt` and `/private/tmp/ark-pip-fix-regression/report.txt`.
+
+The PiP cleanup mitigation is local Ark commit `e65154f2`; no push was made.
+
+PiP tracking follow-up: automatic start now leaves an already tracked floating video alone when switching among other tabs. A local-video fixture observed that tracking remained intact, but rapidly returning to the video and leaving again did not refloat within four seconds. That run also included a proposed dismissal wait which was removed after the result, so it does not validate the final rapid-switch behavior. The Mac build passed with the diagnostic; temporary instrumentation was removed. Report: `/private/tmp/ark-pip-race-audit/report.txt`.
+
+The final tracking-only change also passed a clean Mac build and is local Ark commit `67fb895a`; no push was made.
+
+Side-panel callback compatibility: the shim now accepts Chrome-style callbacks as well as Promises for panel options, behavior and opening, with `runtime.lastError` available during an error callback. A JavaScript harness checked Promise results, callback completion and error lifetime; BrowserKit passed. A real extension callback and per-tab/window targeting remain unverified. Report: `/private/tmp/ark-panel-callback-suite.log`.
+
+The side-panel callback shim is local Ark commit `06bd2375`; no push was made.
+
+Side-panel callback runtime check: a loaded local MV3 extension successfully called `setOptions` and `getOptions` with callbacks and received its configured path. Its `open` callback saw no `runtime.lastError` when the fixture expected an unavailable-panel error. This does not establish whether the bridge unexpectedly succeeded or WebKit suppressed the error; further inspection is required. The earlier error-lifetime result was a JavaScript mock only. The Mac build passed and temporary instrumentation was removed. Report: `/private/tmp/ark-panel-callback-audit/report.txt`.
+
+Disabled-panel error follow-up: a local MV3 extension explicitly disabled its panel. Its Promise-based `open` rejected with the native bridge error, while its callback-based `open` ran without an observable `runtime.lastError`. This confirms a callback error-reporting gap on this WebKit runtime. The Mac build passed and temporary instrumentation was removed. Report: `/private/tmp/ark-panel-error-audit/report.txt`.
+
+Callback error fix: side-panel callback calls now use WebKit's native messaging callback directly, retaining WebKit's `runtime.lastError` scope. A loaded local MV3 extension observed the disabled-panel error inside its callback, no error afterward, and successful callback-based set/get of its panel path. The Mac build passed and temporary instrumentation was removed. Other extension APIs and per-tab options remain outside this check. Report: `/private/tmp/ark-native-callback-fix/report.txt`.
+
+The callback error fix is local Ark commit `1be8f4de`; BrowserKit passed and no push was made.
+
+Management callback error fix: `management.getSelf`, `get`, and `getAll` callback calls now use WebKit's native messaging callback so its `runtime.lastError` scope is preserved. A loaded local MV3 extension without management permission successfully received its own ID, observed the permission error in the `getAll` callback, and saw the error cleared afterward. The Mac build passed and temporary instrumentation was removed. Promise and permission-granted third-party behavior were not covered by this fixture. Report: `/private/tmp/ark-management-callback-audit/report.txt`.
+
+The management callback fix is local Ark commit `2e7fe841`; BrowserKit passed and no push was made.
+
+Extension notification create callbacks now run inside WebKit's native messaging callback, preserving its error scope instead of returning a successful ID on bridge failure. A JavaScript mock checked Promise success and callback error scope; BrowserKit passed. Actual notification authorization, delivery, and extension callback errors remain unverified. Report: `/private/tmp/ark-notification-callback-suite.log`.
+
+The notification callback change is local Ark commit `9af50400`; no push was made.
+
+Notification callback runtime attempt: an isolated local extension fixture attempted to substitute an invalid native action to avoid prompting for notification permission, but did not produce a callback result before it was stopped. It may have reached the normal notification path; no success or failure behavior was verified. The Mac build passed and temporary instrumentation was removed. Report: `/private/tmp/ark-notification-callback-audit/report.txt`.
+
+Notification permission work in progress: `getPermissionLevel` now queries macOS authorization rather than always returning `granted`, with Promise and callback routes. The existing BrowserKit suite passed after the change, but the focused runtime fixture was not executed because automatic approval review hit its usage limit. The temporary fixture was removed; the implementation and this note remain unstaged pending verification and staging access. Not-determined and denied states currently report `denied`.
+
+A JavaScript mock subsequently verified that both `getPermissionLevel` forms route to the notification permission action and return its result. This does not verify macOS authorization states or a loaded extension. The focused runtime check remains pending.
+
+A further JavaScript mock verified that a rejected permission bridge call rejects its Promise and that the callback observes the simulated native error only during the callback. This is mock evidence; WebKit and macOS permission-state behavior remain unverified.
+
+Dynamic panel toolbar action: an extension without a manifest default panel or popup can now have its configured panel opened by its toolbar action. A temporary fixture loaded an MV3 extension, configured a path through the native bridge and invoked the action against a mock host; the host received the configured URL. BrowserKit passed and the fixture was removed. An actual toolbar click and per-tab semantics remain unverified. Report: `/private/tmp/ark-dynamic-panel-action.log`.
+
+Upstream ledger correction: the Browsa PiP merge entry now reflects the existing Mac two-origin manual PiP verification recorded above. Automatic iframe selection and mobile PiP remain open; no new runtime check was run in this correction.
+
 Easel image cleanup now uses the same standardized directory boundary as image reads when removing a card. The Mac build passed. A temporary Swift URL check accepted a direct image filename and rejected parent, absolute and nested paths; it did not exercise card removal or symlink behavior. Easels remains Partial.
 
 Easel cleanup store audit: an isolated Mac run loaded a persisted board with a normal image and a `../` image name. Removing both cards deleted the normal image and preserved the outside sentinel. Symlink behavior remains untested. The broader audit's synthetic drag did not reach even a plain SwiftUI control, so its failed drawing gesture is inconclusive; physical pointer verification remains open. Report: `/private/tmp/ark-easel-cleanup-audit/report.txt`.
 
 Easel cleanup also retains an image while another card in any board references its filename, deleting it only after its final reference is removed. The Mac build passed. An isolated store audit with two boards verified that the file remained after the first card was removed and disappeared after the second; report: `/private/tmp/ark-shared-easel-audit/report.txt`.
+
+November 28 incoming refs: local Browsa `HEAD` and `origin/main` both remain at `a39e03e985b3caa69eabfa5af2e1ef7195a7517e`. Search's checked-out baseline remains `c92ea7c8bbfe92a68c566af20a1c482627caba42`, with local `origin/main` at `cdb0e99fdb898fdd1b3c8d526e55e67873e0b0be`. All 62 intervening Search commits have an initial disposition in [the intake](ark-upstream-intake-2026-11-28.md), not a completed sync: adaptations are unstaged and require build/runtime verification, and feature gaps remain. No fetch was performed and neither pinned baseline was advanced.
+
+BrowserKit verification retry: `pnpm nx run browser-kit:test-swift` succeeded without a cache hit after approval became available. This verifies the existing Swift task, not the pending Mac interaction checks or real extension behavior.
+
+Mac build verification: `pnpm nx run ark:build-mac` succeeded without a cache hit with the current upstream adaptations. This establishes compilation, not the outstanding WebKit extension, command-field, reload or Dia import runtime behavior.

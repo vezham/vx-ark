@@ -100,6 +100,10 @@ enum DiaSidebarDatabase {
         // 80 bytes reserved, the payload fractions 64, 32, 32.
         guard out.count >= 100, out[16] == 0x10, out[17] == 0, out[20] == UInt8(reserve),
               out[21] == 64, out[22] == 32, out[23] == 32 else { return nil }
+        // The committed WAL pages are already merged into this standalone copy.
+        // SQLite must not look for a separate WAL when opening the decrypted snapshot.
+        out[18] = 1
+        out[19] = 1
         return out
     }
 

@@ -1,11 +1,11 @@
 import WebKit
 
-/// Relays the call-audio page script to a named content world so ordinary sites cannot detect
+/// Relays page scripts to a named content world so ordinary sites cannot detect
 /// WebKit's `window.webkit.messageHandlers` bridge.
 enum PageBridge {
     @MainActor static let world = WKContentWorld.world(name: "ArkPageBridge")
 
-    /// Runs in Ark's isolated world before the site scripts. Only the call-audio handler is exposed.
+    /// Runs in Ark's isolated world before the site scripts, forwarding only explicitly named handlers.
     @MainActor static let relay = WKUserScript(source: #"""
     (() => {
       if (window.__arkBridgeRelay) return;
@@ -13,7 +13,7 @@ enum PageBridge {
       window.addEventListener('message', (event) => {
         const data = event.data;
         if (event.source !== window || !data || typeof data !== 'object' ||
-            !['arkCallAudio', 'arkSiteNotifications'].includes(data.__arkBridge) || typeof data.id !== 'string') return;
+            !['arkCallAudio', 'arkSiteNotifications', 'arkExternalAuthorization'].includes(data.__arkBridge) || typeof data.id !== 'string') return;
         const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers[data.__arkBridge];
         const reply = (ok, value) => window.postMessage({ __arkBridgeReply: data.id, ok, value }, '*');
         if (!handler) return reply(false, 'unavailable');

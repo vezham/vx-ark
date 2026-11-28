@@ -27,11 +27,13 @@ public enum URLNormalizer {
             return url
         }
         // "localhost:3000", "github.com", "192.168.1.1/admin"
-        let hostPart = text.split(separator: "/", maxSplits: 1).first.map(String.init) ?? text
+        let hostPart = String(text.prefix { $0 != "/" && $0 != "?" && $0 != "#" })
         let hostname = String(hostPart.split(separator: ":", maxSplits: 1).first ?? Substring(hostPart)).lowercased()
         let looksLikeHost = hostname.contains(".") || hostname == "localhost" || hostname.hasSuffix(".localhost")
         guard looksLikeHost, !hostPart.hasSuffix("."), !hostPart.hasPrefix(".") else { return nil }
-        let local = hostname == "localhost" || hostname.hasSuffix(".localhost") || hostname.hasSuffix(".local")
+        let localSuffixes = ["local", "lan", "home", "home.arpa", "localdomain", "internal"]
+        let local = hostname == "localhost" || hostname.hasSuffix(".localhost")
+            || localSuffixes.contains(where: { hostname == $0 || hostname.hasSuffix("." + $0) })
             || hostname == "127.0.0.1" || hostname == "0.0.0.0" || Self.isPrivateIPv4(hostname)
         return URL(string: (local ? "http://" : "https://") + text)
     }

@@ -20,11 +20,11 @@ enum ExtensionBridges {
     static let names: Set<String> = [notifications, sidePanel, downloads]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
-                       host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
+                       defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
         let body = message as? [String: Any] ?? [:]
         switch name {
         case notifications: notify(body, extensionID: extensionID, from: displayName, reply: reply)
-        case sidePanel: panel(body, extensionID: extensionID, baseURL: baseURL, host: host, reply: reply)
+        case sidePanel: panel(body, extensionID: extensionID, baseURL: baseURL, defaultPath: defaultPanelPath, state: panelState, host: host, reply: reply)
         case downloads: download(body, extensionID: extensionID, host: host, reply: reply)
         default: reply(nil, error("Unknown bridge \(name)"))
         }
@@ -38,6 +38,12 @@ enum ExtensionBridges {
         let id = "\(extensionID)|\(body["id"] as? String ?? UUID().uuidString)"
         let center = UNUserNotificationCenter.current()
         switch body["action"] as? String {
+        case "permission":
+            Task { @MainActor in
+                let settings = await center.notificationSettings()
+                let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+                reply(allowed ? "granted" : "denied", nil)
+            }
         case "clear":
             center.removeDeliveredNotifications(withIdentifiers: [id])
             center.removePendingNotificationRequests(withIdentifiers: [id])
@@ -76,13 +82,13 @@ enum ExtensionBridges {
         var requestedPath: String?
         var enabled = true
     }
-    static var panelOptions: [String: PanelOptions] = [:]
+    final class PanelState { var options: [String: PanelOptions] = [:] }
 
-    private static func panel(_ body: [String: Any], extensionID: String, baseURL: URL?, host: (any EngineExtensionHost)?,
+    private static func panel(_ body: [String: Any], extensionID: String, baseURL: URL?, defaultPath: String?, state: PanelState, host: (any EngineExtensionHost)?,
                               reply: @escaping (Any?, (any Error)?) -> Void) {
         switch body["action"] as? String {
         case "options":
-            var options = panelOptions[extensionID] ?? PanelOptions(path: nil)
+            var options = state.options[extensionID] ?? PanelOptions(path: nil)
             if let path = body["path"] as? String {
                 guard let baseURL, baseURL.scheme != nil, baseURL.host != nil,
                       let url = WebKitExtensions.extensionPage(path, relativeTo: baseURL),
@@ -96,15 +102,15 @@ enum ExtensionBridges {
                 options.requestedPath = path
             }
             if let enabled = body["enabled"] as? Bool { options.enabled = enabled }
-            panelOptions[extensionID] = options
+            state.options[extensionID] = options
             reply(true, nil)
         case "open":
-            let options = panelOptions[extensionID]
+            let options = state.options[extensionID]
             let shown = options?.enabled != false && (host?.showExtensionPanel(extensionID: extensionID, pageURL: options?.path) ?? false)
             shown ? reply(true, nil) : reply(nil, error("This extension has no side panel"))
         case "getOptions":
-            let options = panelOptions[extensionID]
-            reply(["enabled": options?.enabled ?? true, "path": options?.requestedPath ?? ""], nil)
+            let options = state.options[extensionID]
+            reply(["enabled": options?.enabled ?? true, "path": options?.requestedPath ?? defaultPath ?? ""], nil)
         case "contexts":
             reply((host?.openExtensionPanels(extensionID: extensionID) ?? []).map(\.absoluteString), nil)
         case "behavior":

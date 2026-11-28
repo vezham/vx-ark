@@ -28,7 +28,7 @@ SOFTWARE.
 
 ## Search
 
-Ark’s Mac full-page capture adapts Search’s PDF rasterization approach.
+Ark adapts Search’s PDF rasterization approach and hidden-frame zoom workaround.
 
 MIT License
 

@@ -289,6 +289,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }) {
             window.makeFirstResponder(nil)
         }
+        // Browser reload takes precedence over a page's own key handler, while an
+        // unassigned shortcut and Ark's native controls keep their normal behavior.
+        if browser.commandBar == nil, let webView = responder as? WKWebView,
+           let tab = browser.currentTab, let pageView = library.existingController(for: tab)?.page?.view,
+           (webView === pageView || webView.isDescendant(of: pageView)),
+           Shortcuts.shared.matches(.reload, event) {
+            browser.reload()
+            return true
+        }
         if flags == .command, key.lowercased() == "z", browser.canUndoSidebarPinMove {
             browser.undoSidebarPinMove()
             return true

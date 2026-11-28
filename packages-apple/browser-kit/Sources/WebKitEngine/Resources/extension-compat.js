@@ -6,28 +6,38 @@
   if (globalThis.__arkCompat) return;
   globalThis.__arkCompat = true;
   const isWorker = typeof window === 'undefined';
+  // Extension sandboxes may remove globals after this script starts. Keep the
+  // platform functions and constructors used by callbacks for their lifetime.
+  const encodeBase64 = globalThis.btoa?.bind(globalThis);
+  const decodeBase64 = globalThis.atob?.bind(globalThis);
+  const CompatURL = globalThis.URL, CompatBlob = globalThis.Blob, CompatDOMException = globalThis.DOMException;
+  // Our callbacks must keep using WebKit's original API even if extension
+  // code later replaces or removes its global binding.
+  const chrome = globalThis.chrome;
   // WebKit can deadlock when an extension service worker stores a CryptoKey:
   // IndexedDB asks the same web-process thread to serialize the key while that
   // thread is blocked waiting for IndexedDB. Fail with DataCloneError so
   // libraries can take their normal unsupported-storage fallback.
   if (isWorker && globalThis.IDBObjectStore && typeof globalThis.CryptoKey === 'function') {
+    // Some extension sandboxes remove globals after startup; retain the constructors used below.
+    const CryptoKeyClass = globalThis.CryptoKey, BlobClass = globalThis.Blob, CloneError = globalThis.DOMException;
     const holdsCryptoKey = (value) => {
       const seen = new Set(), pending = [value];
       let visited = 0;
       while (pending.length && visited++ < 20000) {
         const item = pending.pop();
         if (!item || typeof item !== 'object' || seen.has(item)) continue;
-        if (item instanceof globalThis.CryptoKey) return true;
+        if (item instanceof CryptoKeyClass) return true;
         seen.add(item);
         if (ArrayBuffer.isView(item) || item instanceof ArrayBuffer
-            || (globalThis.Blob && item instanceof globalThis.Blob)) continue;
+            || (BlobClass && item instanceof BlobClass)) continue;
         if (item instanceof Map) { for (const [key, entry] of item) pending.push(key, entry); continue; }
         if (item instanceof Set) { for (const entry of item) pending.push(entry); continue; }
         for (const key of Object.keys(item)) pending.push(item[key]);
       }
       return false;
     };
-    const cloneError = () => new DOMException(
+    const cloneError = () => new CloneError(
       "A CryptoKey can't be stored from an extension service worker in this browser.", 'DataCloneError');
     const guardStoreMethod = (prototype, name) => {
       const original = prototype && prototype[name];
@@ -110,7 +120,10 @@
       update: resolves(false),
       clear: (id, cb) => { const p = bridge('ark.notifications', { action: 'clear', id }).then(() => true, () => false); if (cb) p.then(cb); return p; },
       getAll: (cb) => { const p = Promise.resolve({}); if (cb) p.then(cb); return p; },
-      getPermissionLevel: (cb) => { const p = Promise.resolve('granted'); if (cb) p.then(cb); return p; },
+      getPermissionLevel: (cb) => {
+        if (typeof cb === 'function') { chrome.runtime.sendNativeMessage('ark.notifications', { action: 'permission' }, cb); return; }
+        return bridge('ark.notifications', { action: 'permission' });
+      },
       onClicked: event(), onClosed: event(), onButtonClicked: event(), onShowSettings: event(), onPermissionLevelChanged: event(),
     }),
     idle: () => ({
@@ -134,7 +147,7 @@
             let bin = '';
             const bytes = new Uint8Array(buf);
             for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-            url = 'data:application/octet-stream;base64,' + btoa(bin);
+            url = 'data:application/octet-stream;base64,' + encodeBase64(bin);
           }
           return bridge('ark.downloads', { action: 'download', url, filename: o.filename || '' });
         })();
@@ -236,7 +249,7 @@
     runtime: { getContexts: (filter = {}) => {
       const types = filter.contextTypes;
       const wants = (type) => !types || types.includes(type);
-      const context = (type, url, id) => ({ contextType: type, documentUrl: url, documentOrigin: new URL(url).origin,
+      const context = (type, url, id) => ({ contextType: type, documentUrl: url, documentOrigin: new CompatURL(url).origin,
         contextId: id, tabId: -1, windowId: -1, frameId: -1, incognito: false });
       const offscreen = wants('OFFSCREEN_DOCUMENT') ? offscreenCall('has').then((url) => url ? [context('OFFSCREEN_DOCUMENT', url, 'ark-offscreen')] : [], () => []) : Promise.resolve([]);
       const panels = wants('SIDE_PANEL') ? bridge('ark.sidepanel', { action: 'contexts' }).then((urls) => (urls || []).map((url, i) => context('SIDE_PANEL', url, `ark-panel-${i}`)), () => []) : Promise.resolve([]);
@@ -433,7 +446,10 @@
   if (ua && !ua.includes(' Chrome/')) {
     const chromeUA = ua.replace(/ Version\/[\d.]+/, '').replace(/ Safari\/[\d.]+/, '') + ' Chrome/142.0.0.0 Safari/537.36';
     try { Object.defineProperty(Object.getPrototypeOf(navigator), 'userAgent', { get: () => chromeUA, configurable: true }); } catch (e) {}
-    try { Object.defineProperty(Object.getPrototypeOf(navigator), 'vendor', { get: () => 'Google Inc.', configurable: true }); } catch (e) {}
+    // Worker code can assign navigator.vendor; a read-only page shim breaks strict module workers.
+    if (!isWorker) {
+      try { Object.defineProperty(Object.getPrototypeOf(navigator), 'vendor', { get: () => 'Google Inc.', configurable: true }); } catch (e) {}
+    }
   }
 
   // Copying from an extension page without a click (Chrome allows it with the clipboardWrite
@@ -493,7 +509,7 @@
       name = String(name);
       const mode = options.mode === 'shared' ? 'shared' : 'exclusive';
       const signal = options.signal;
-      if (signal && signal.aborted) throw signal.reason ?? new DOMException('The request was aborted.', 'AbortError');
+      if (signal && signal.aborted) throw signal.reason ?? new CompatDOMException('The request was aborted.', 'AbortError');
       if (options.steal) {
         held.delete(name);
       }
@@ -509,7 +525,7 @@
           signal.addEventListener('abort', () => {
             const queue = lockQueues.get(name) || [];
             const i = queue.indexOf(request);
-            if (i >= 0) { queue.splice(i, 1); reject(signal.reason ?? new DOMException('The request was aborted.', 'AbortError')); }
+            if (i >= 0) { queue.splice(i, 1); reject(signal.reason ?? new CompatDOMException('The request was aborted.', 'AbortError')); }
           }, { once: true });
         }
         tryGrant(name);
@@ -537,9 +553,9 @@
     const bytes = new Uint8Array(buffer);
     let s = '';
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    return btoa(s);
+    return encodeBase64(s);
   };
-  const fromBase64 = (text) => Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer;
+  const fromBase64 = (text) => Uint8Array.from(decodeBase64(text), c => c.charCodeAt(0)).buffer;
 
   class ArkWebSocket extends EventTarget {
     static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
@@ -547,8 +563,8 @@
 
     constructor(url, protocols) {
       super();
-      const parsed = new URL(url, location.href);
-      if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') throw new DOMException(`The URL's scheme must be either 'ws' or 'wss'.`, 'SyntaxError');
+      const parsed = new CompatURL(url, location.href);
+      if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') throw new CompatDOMException(`The URL's scheme must be either 'ws' or 'wss'.`, 'SyntaxError');
       this.url = parsed.href;
       this.readyState = 0;
       this.protocol = '';
@@ -586,9 +602,9 @@
         if (typeof m.text === 'string') data = m.text;
         else {
           const buffer = fromBase64(m.binary || '');
-          data = this.binaryType === 'arraybuffer' ? buffer : new Blob([buffer]);
+          data = this.binaryType === 'arraybuffer' ? buffer : new CompatBlob([buffer]);
         }
-        this._emit('message', { data, origin: new URL(this.url).origin });
+        this._emit('message', { data, origin: new CompatURL(this.url).origin });
       } else if (m.type === 'sent') {
         this.bufferedAmount = Math.max(0, this.bufferedAmount - (m.bytes || 0));
       } else if (m.type === 'error') {
@@ -613,20 +629,20 @@
     }
 
     send(data) {
-      if (this.readyState === 0) throw new DOMException('Still in CONNECTING state.', 'InvalidStateError');
+      if (this.readyState === 0) throw new CompatDOMException('Still in CONNECTING state.', 'InvalidStateError');
       if (this.readyState !== 1) return;
       const post = (message, bytes) => { this.bufferedAmount += bytes; this._port.postMessage(message); };
       if (typeof data === 'string') post({ type: 'send', text: data }, new TextEncoder().encode(data).length);
       else if (data instanceof ArrayBuffer) post({ type: 'send', binary: toBase64(data) }, data.byteLength);
       else if (ArrayBuffer.isView(data)) post({ type: 'send', binary: toBase64(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)) }, data.byteLength);
-      else if (data instanceof Blob) {
+      else if (data instanceof CompatBlob) {
         this.bufferedAmount += data.size;
         data.arrayBuffer().then(b => { this.bufferedAmount -= data.size; if (this.readyState === 1) post({ type: 'send', binary: toBase64(b) }, b.byteLength); });
       } else post({ type: 'send', text: String(data) }, String(data).length);
     }
 
     close(code, reason) {
-      if (code !== undefined && code !== 1000 && (code < 3000 || code > 4999)) throw new DOMException('Invalid close code.', 'InvalidAccessError');
+      if (code !== undefined && code !== 1000 && (code < 3000 || code > 4999)) throw new CompatDOMException('Invalid close code.', 'InvalidAccessError');
       if (this.readyState >= 2) return;
       this.readyState = 2;
       try { this._port.postMessage({ type: 'close', code: code ?? 1000, reason: reason ?? '' }); } catch (e) { this._closed(1006, '', false); }

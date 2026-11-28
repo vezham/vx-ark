@@ -8,6 +8,28 @@ enum PageActivity {
     @MainActor static let world = WKContentWorld.world(name: "ark.activity")
     static let messageName = "arkActivity"
 
+    /// Search's hidden-frame zoom workaround; runs in the isolated activity world.
+    @MainActor static var hiddenFrameZoom: WKUserScript {
+        WKUserScript(source: #"""
+        (() => {
+          if (window === top || (innerWidth && innerHeight)) return;
+          function check() {
+            const root = document.documentElement;
+            const laidOut = root && root.offsetWidth;
+            if (!innerWidth || !innerHeight || !laidOut) return;
+            removeEventListener('resize', check);
+            if (Math.abs(root.getBoundingClientRect().width / laidOut - 1) <= 0.004) return;
+            try {
+              const sheets = Array.from(document.adoptedStyleSheets);
+              document.adoptedStyleSheets = [...sheets, new CSSStyleSheet()];
+              document.adoptedStyleSheets = sheets;
+            } catch (_) {}
+          }
+          addEventListener('resize', check);
+        })();
+        """#, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world)
+    }
+
     /// Meet-only page-world API. The native route still requires a trusted interaction.
     @MainActor static var documentPiPPage: WKUserScript {
         WKUserScript(source: #"""

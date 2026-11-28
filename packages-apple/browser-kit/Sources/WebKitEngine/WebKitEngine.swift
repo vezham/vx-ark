@@ -17,6 +17,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
     public let info: EngineInfo
     public var notificationPermissions: [String: Bool] = [:]
     private let notificationControllers = NSHashTable<WKUserContentController>.weakObjects()
+    private let externalAuthorizationControllers = NSHashTable<WKUserContentController>.weakObjects()
 
     public func notificationClicked(_ id: String, on page: any EnginePage) {
         guard let page = page as? WebKitPage, !page.isClosed,
@@ -406,6 +407,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             controller.add(handler, contentWorld: CookieBannerHandler.world, name: CookieBannerHandler.messageName)
         }
         controller.addUserScript(PageActivity.script)
+        controller.addUserScript(PageActivity.hiddenFrameZoom)
         if darkPagesEnabled, let url = Bundle.module.url(forResource: "dark-pages", withExtension: "js"),
            let source = try? String(contentsOf: url, encoding: .utf8) {
             controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart,
@@ -432,6 +434,18 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
                                                                            saved: { [weak self] in self?.notificationPermissions ?? [:] }),
                                                contentWorld: PageBridge.world, name: WebNotifications.messageName)
             notificationControllers.add(controller)
+        }
+        if !externalAuthorizationControllers.contains(controller) {
+            let handler = ExternalMessageAuthorization { [weak self] webView, frame, id in
+                guard let self, let page = self.page(for: webView), !page.isClosed,
+                      let url = frame.request.url,
+                      url.host()?.lowercased() == frame.securityOrigin.host.lowercased(),
+                      url.scheme?.lowercased() == frame.securityOrigin.protocol.lowercased(),
+                      #available(macOS 15.4, *), let extensions = self.webExtensions else { return false }
+                return extensions.permitsExternalMessage(extensionID: id, from: url, privatePage: page.profile == .ephemeral)
+            }
+            controller.addScriptMessageHandler(handler, contentWorld: PageBridge.world, name: "arkExternalAuthorization")
+            externalAuthorizationControllers.add(controller)
         }
         if callAudioProcessing, let script = Self.callAudioScript {
             controller.addUserScript(script)

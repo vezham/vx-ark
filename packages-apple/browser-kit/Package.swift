@@ -44,6 +44,8 @@ let package = Package(
         .target(
             name: "WebKitEngine",
             dependencies: ["BrowserEngine", "BrowserCore"],
+            // Experimental external messaging is not installed until its authorization is safe.
+            exclude: ["Resources/external-message.js"],
             resources: [.copy("Resources/dark-pages.js"), .copy("Resources/dark-pages-LICENSE.txt"), .copy("Resources/extension-compat.js"), .copy("Resources/extension-storage-guard.js"), .copy("Resources/extension-diagnostics.js"),
                         .copy("Resources/call-audio.js"), .copy("Resources/call-audio-apm.wasm")]
         ),

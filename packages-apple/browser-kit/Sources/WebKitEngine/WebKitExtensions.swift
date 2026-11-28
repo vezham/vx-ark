@@ -25,6 +25,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     weak var host: (any EngineExtensionHost)?
     private(set) var loaded: [EngineExtension] = []
     private var contexts: [String: WKWebExtensionContext] = [:]
+    private let panelState = ExtensionBridges.PanelState()
     private var loadGeneration = UUID()
     private var windows: [UUID: ExtensionWindow] = [:]
     private var popupNavigationDelegates: [ObjectIdentifier: ExtensionActionPopupNavigationDelegate] = [:]
@@ -32,6 +33,32 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     private weak var popupAnchor: NSView?
 
     static let extensionPoint = "com.apple.Safari.web-extension"
+
+    /// Consult live contexts rather than a page's injection-time snapshot. WebKit exposes
+    /// the context's uniqueIdentifier as browser.runtime.id, matching the contexts key.
+    func permitsExternalMessage(extensionID: String, from url: URL, privatePage: Bool) -> Bool {
+        guard let context = contexts[extensionID],
+              !privatePage || context.hasAccessToPrivateData,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              let listed = context.webExtension.manifest["externally_connectable"] as? [String: Any],
+              let patterns = listed["matches"] as? [String] else { return false }
+        return patterns.contains { pattern in
+            guard let match = try? WKWebExtension.MatchPattern(string: pattern) else { return false }
+            return match.matches(url)
+        }
+    }
+
+    /// Manifest listings are a hint for exposing the compatibility API. Every operation
+    /// must still call permitsExternalMessage because contexts and Private access can change.
+    var externalMessageListings: [String: [String]] {
+        var result: [String: [String]] = [:]
+        for (id, context) in contexts {
+            guard let listed = context.webExtension.manifest["externally_connectable"] as? [String: Any],
+                  let matches = listed["matches"] as? [String], !matches.isEmpty else { continue }
+            result[id] = matches
+        }
+        return result
+    }
 
     override init() {
         super.init()
@@ -266,6 +293,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         keepAlives.removeAll()
         keepAliveLastPing.removeAll()
         for c in contexts.values { ExtensionOffscreen.close(for: c); try? controller.unload(c) }
+        panelState.options.removeAll()
         contexts = [:]
         popupNavigationDelegates.removeAll()
         loaded = []
@@ -289,10 +317,11 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         let manifest = context.webExtension.manifest
         let hasPanel = (manifest["side_panel"] as? [String: Any])?["default_path"] != nil
             || (manifest["sidebar_action"] as? [String: Any])?["default_panel"] != nil
+            || panelState.options[extensionID]?.path != nil
         let hasPopup = context.action(for: page)?.presentsPopup ?? false
         if ExtensionBridges.opensPanelOnAction(extensionID) || (hasPanel && !hasPopup),
-           ExtensionBridges.panelOptions[extensionID]?.enabled != false,
-           host?.showExtensionPanel(extensionID: extensionID, pageURL: ExtensionBridges.panelOptions[extensionID]?.path) == true { return }
+           panelState.options[extensionID]?.enabled != false,
+           host?.showExtensionPanel(extensionID: extensionID, pageURL: panelState.options[extensionID]?.path) == true { return }
         popupAnchor = anchor
         context.performAction(for: page)
     }
@@ -430,9 +459,11 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             return
         }
         if let name = applicationIdentifier, ExtensionBridges.names.contains(name) {
+            let manifest = extensionContext.webExtension.manifest
+            let defaultPanelPath = (manifest["side_panel"] as? [String: Any])?["default_path"] as? String
             ExtensionBridges.handle(name, message: message, extensionID: extensionContext.uniqueIdentifier,
                                     displayName: extensionContext.webExtension.displayName ?? "An extension",
-                                    baseURL: extensionContext.baseURL,
+                                    baseURL: extensionContext.baseURL, defaultPanelPath: defaultPanelPath, panelState: panelState,
                                     host: host, reply: replyHandler)
             return
         }
