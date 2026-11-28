@@ -21,6 +21,8 @@ A local Mac MV3 extension fixture verified pinned-tab creation, pin/unpin update
 
 GitHub Pull Requests Live Folder requests restrict cookie-bearing redirects to HTTPS GitHub and cap responses at 2 MB. Per-Space organization filters are available from the folder menu and operate on cached items. Shared-model checks and a Mac fixture verified filtering; signed-in GitHub and menu interaction remain unverified.
 
+Mac 1.0.1 build 3 verified automatic PiP with a playing local video on tab and Space switches. Disabling Space switching or opting the host out kept the video inline. Automatic iframe playback remains open.
+
 A local Mac sync fixture also verified that a remote profile change replaces the existing WebView with one using the new profile, and that a pinned tab moved by sync between different-profile Spaces receives a new WebView. Physical-device sync and iOS runtime behavior remain unverified.
 
 Mac and shared iOS sync now preserve local changes made while a folder sync is in flight and coalesce overlapping requests. A local merge fixture covered a conflicting rename, deletion and remote addition; both Mac and generic iOS builds passed. Real-provider and multi-device verification remain open.
