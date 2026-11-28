@@ -115,7 +115,7 @@ final class VideoPictureInPicture {
 
     private func startAutomatically(in browser: Browser, candidates: [UUID], applicationInactive: Bool) {
         guard Preferences.automaticVideoPiP, browser.library.activeWindow === browser,
-              browser.nsWindow?.isVisible == true, request == nil, !candidates.isEmpty else { return }
+              browser.nsWindow?.isVisible == true, request == nil, tabID == nil, !candidates.isEmpty else { return }
         let requestID = UUID()
         self.requestID = requestID
         pendingAppSwitch = applicationInactive
