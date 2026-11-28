@@ -2104,3 +2104,11 @@ Extension new-tab focus, Search `366f0bf`: Ark now watches only the newly opened
 ### Browsa Mac verification · 1.0.1 build 3
 
 Verified the built Debug bundle version and ran four isolated tours against Browsa checkpoint `a39e03e`. Recent-tab traversal reversed within one held walk (browser action), cached GitHub PR filters hid and restored an owner, and SwiftUI Space tracking registered, advanced, retained and cleared its state. A loopback 36-second video entered automatic PiP on tab switch, stayed inline with a per-host opt-out or disabled Space switching, and floated with Space switching enabled. These checks cover Browsa `332fd52` and `afc2c39` in part. Physical keyboard input, signed-in GitHub refresh, automatic iframe playback and representative extension interactions remain open. Reports: `/private/tmp/ark-browsa-mac-m86eubrt` and `/private/tmp/ark-browsa-pip-0ecy1i03/report`.
+
+### Browsa grouped Mac pass, build 3
+
+All 175 commits in `19eef79..a39e03e` have SHA references in the Ark ledgers. A two-origin WebKit video fixture verified automatic PiP on switching away from an unmuted iframe and manual entry in that iframe. An initial manual-first run timed out before automatic verification; the completed automatic-first fixture observed native presentation mode directly. Source reference: Browsa `39eb4ad`.
+
+Paired extension runs used the same Ark store and page diagnostics with Ark content blocking disabled. With no running extensions both advertising requests and the control loaded. With uBlock Origin Lite 2026.1124.1811 installed, only the control loaded. The popup document rendered in a diagnostic tab. Broader extension APIs and native popup interaction still require separate evidence.
+
+The grouped tour passed seven last-tab scenarios, capture listing/private exclusion, profile-switch cancellation, extension pin operations and Cmd-T with a simulated load error. Pin movement and Open All passed at the action level. Posted Command-click and Shift-click failed to exercise multi-selection and folder opening. Physical input, signed-in GitHub and system file-panel/drag interaction are still open. [Mac reports](../../preview/ark/mac/audit/upstream-sync/browsa-build-3/mac-checks.txt) and [extension popup](../../preview/ark/mac/audit/upstream-sync/browsa-build-3/ublock-popup.png).

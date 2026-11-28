@@ -1,0 +1,92 @@
+CAPTURE_FILE
+
+tour started after 0.0s
+saved capture file is listed and private file excluded: true
+feature preview branch returned
+
+
+CAPTURE_PROFILE
+
+tour started after 0.0s
+profile switch cancels pending capture: true; tab unchanged: true
+profile switch cancels pending Easel capture: true (cards: 0)
+profile switch cancels area picker capture: true
+profile switch cancels element picker capture: true
+profile switch cancels in-flight area capture: true
+profile switch cancels in-flight element capture: true
+feature preview branch returned
+
+
+ERROR_KEY
+
+tour started after 0.0s
+simulated failed-page focus released: true; command-T opened: true
+feature preview branch returned
+
+
+EXTENSION_PIN
+
+tour started after 0.0s
+extension-created background pin and pin updates: true (created: true, unpinned: true, repinned: true)
+extension pin API result: {"created":true,"unpinned":true,"repinned":true}
+extension blank tab opens editor and reuses tab: true (editor: true, reused: true)
+extension background and pinned blank tabs skip editor: true (background: true, pinned: true)
+manual pin notification to extension: true (events: [true])
+private-enabled extension pin API: {"createError":"Error: Invalid call to tabs.create(). Could not create the requested tab.","updateError":"Error: Invalid call to tabs.update(). This tab cannot be pinned or unpinned."}; private pins: 0
+private extension pin requests rejected without creating a pin: true
+feature preview branch returned
+
+
+LAST_TAB
+
+tour started after 0.0s
+closing last ordinary tab selects the existing pin: true
+closing last ordinary tab opens a blank tab when enabled: true
+closing blank tab returns to previously viewed live pin: true
+closing final ordinary split pane keeps its pin partner: true (split started: true, selected pin: true)
+last-tab replacement keeps another window's tab: true
+go-back preference takes precedence over blank tab: true
+closing last private tab does not create a replacement: true
+feature preview branch returned
+
+
+PIN_FOLDER
+
+tour started after 0.0s
+drag from Today into nested pin folder: true
+add second pin to folder for reorder and selection checks: true
+within-folder drag reached the append slot: true
+drag reorders pins within folder: target and order true, started correctly true, order true
+Command-click row selected Ark fixture: false; current tab is row: true
+Command-click row selected Ark fixture: false; current tab is row: false
+Command-clicks selected both rows: false; bulk move false to expected order false, undo available false, ⌘Z handled true, restore order true, source folder assignments true, destination folder exists true, destination empty true
+Command-click row selected Ark fixture: false; current tab is row: true
+Command-click row selected Ark fixture: false; current tab is row: false
+Shift-click selected the visible range of two pins: false
+drag a pin between folders in both directions: true
+Command-click folder opened nested pins without collapsing: false (opened: 0, expected: 2)
+Open All nested order/count true/true; keeps selection true; folder no-feed true, today count 0->2; expected ["http://127.0.0.1:56080/atlas.html", "http://127.0.0.1:56080/field-notes.html"], opened ["http://127.0.0.1:56080/atlas.html", "http://127.0.0.1:56080/field-notes.html"]
+collapse kept the nested pin selected without adding it to the root
+feature preview branch returned
+
+
+Cross-origin PiP
+
+tour started after 0.0s
+Automatic PiP after tab switch: iframe playing true, mode picture-in-picture
+registered 2 frames; cross-origin video entered system PiP: true
+feature preview branch returned
+
+
+extension
+
+installed uBlock Origin Lite 2026.1124.1811 (ddkjiahejlhfcafbddmgiahcphecmpfh)
+running: ["uBlock Origin Lite"]
+[uBlock Origin Lite] popup popup.html: {"title":"uBlock Origin Lite","elements":66,"text":"not a website","signIn":[]}
+[uBlock Origin Lite] popup messaging: reply undefined | browser.runtime: object | lastError path ok
+[ad blocking] https://example.org: ["pagead2.googlesyndication.com blocked","www.google-analytics.com blocked","example.com loaded"]
+
+extension-baseline
+
+running: []
+[ad blocking] https://example.org: ["pagead2.googlesyndication.com loaded","www.google-analytics.com loaded","example.com loaded"]

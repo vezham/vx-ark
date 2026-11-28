@@ -1797,6 +1797,23 @@ struct SnapshotTour {
             if playing { break }
             await pause(0.2)
         }
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: Preferences.automaticVideoPiPKey)
+        defaults.set(true, forKey: Preferences.automaticVideoPiPKey)
+        defer {
+            if let previous { defaults.set(previous, forKey: Preferences.automaticVideoPiPKey) }
+            else { defaults.removeObject(forKey: Preferences.automaticVideoPiPKey) }
+        }
+        let playing = try? await page.evaluate("const v = document.querySelector('video'); v.muted = false; return !v.paused && !v.muted;",
+                                                inFrame: targetFrame, inWorld: "ark.pip-frame-check") as? Bool
+        let other = browser.newTab(url: URL(string: "about:blank"))
+        for _ in 0..<50 where !browser.library.videoPictureInPicture.isFloating(tab.id) { await pause(0.1) }
+        let autoMode = try? await page.evaluate("return document.querySelector('video')?.webkitPresentationMode;",
+                                                inFrame: targetFrame, inWorld: "ark.pip-frame-check") as? String
+        note("Automatic PiP after tab switch: iframe playing \(playing == true), mode \(autoMode ?? "unknown")")
+        browser.select(tab)
+        browser.close(other)
+        await pause(0.5)
         browser.library.videoPictureInPicture.toggle(for: tab, in: browser)
         for _ in 0..<40 where !browser.library.videoPictureInPicture.isFloating(tab.id) { await pause(0.1) }
         let floating = (try? await page.evaluate("return document.querySelector('video')?.webkitPresentationMode === 'picture-in-picture';",
