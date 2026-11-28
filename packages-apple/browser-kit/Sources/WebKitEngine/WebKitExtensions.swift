@@ -27,7 +27,12 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     private var contexts: [String: WKWebExtensionContext] = [:]
     private let panelState = ExtensionBridges.PanelState()
     private var loadGeneration = UUID()
-    private var windows: [UUID: ExtensionWindow] = [:]
+    private struct WindowKey: Hashable {
+        let id: UUID
+        let isPrivate: Bool
+    }
+    private var windows: [WindowKey: ExtensionWindow] = [:]
+    private var announcedWindows: Set<WindowKey> = []
     private var popupNavigationDelegates: [ObjectIdentifier: ExtensionActionPopupNavigationDelegate] = [:]
     /// Where the popup of the button being clicked should appear.
     private weak var popupAnchor: NSView?
@@ -157,6 +162,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         // Tabs that were open before the extensions arrived.
         if let any = contexts.values.first {
             for window in currentWindows() {
+                announcedWindows.insert(WindowKey(id: window.id, isPrivate: window.privateWindow))
                 controller.didOpenWindow(window)
                 window.tabs(for: any).forEach(controller.didOpenTab)
             }
@@ -295,6 +301,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         for c in contexts.values { ExtensionOffscreen.close(for: c); try? controller.unload(c) }
         panelState.options.removeAll()
         contexts = [:]
+        announcedWindows.removeAll()
         popupNavigationDelegates.removeAll()
         loaded = []
     }
@@ -334,31 +341,47 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
 
     // MARK: Tabs and windows
 
-    func window(_ id: UUID) -> ExtensionWindow {
-        if let w = windows[id] { return w }
-        let w = ExtensionWindow(id: id, extensions: self)
-        windows[id] = w
+    func window(_ id: UUID, isPrivate: Bool) -> ExtensionWindow {
+        let key = WindowKey(id: id, isPrivate: isPrivate)
+        if let w = windows[key] { return w }
+        let w = ExtensionWindow(id: id, isPrivate: isPrivate, extensions: self)
+        windows[key] = w
         return w
     }
 
     func currentWindows() -> [ExtensionWindow] {
         let infos = host?.extensionWindows ?? []
-        windows = windows.filter { id, _ in infos.contains { $0.id == id } }
-        return infos.map { window($0.id) }
+        let ids = Set(infos.map(\.id))
+        windows = windows.filter { ids.contains($0.key.id) }
+        announcedWindows = announcedWindows.filter { ids.contains($0.id) }
+        return infos.map { window($0.id, isPrivate: $0.isPrivate) }
     }
 
-    func info(for id: UUID) -> EngineWindowInfo? { host?.extensionWindows.first { $0.id == id } }
+    func info(for id: UUID, isPrivate: Bool) -> EngineWindowInfo? {
+        host?.extensionWindows.first { $0.id == id && $0.isPrivate == isPrivate }
+    }
+
+    private func announceWindow(_ info: EngineWindowInfo) -> ExtensionWindow {
+        let key = WindowKey(id: info.id, isPrivate: info.isPrivate)
+        let result = window(info.id, isPrivate: info.isPrivate)
+        if announcedWindows.insert(key).inserted { controller.didOpenWindow(result) }
+        return result
+    }
 
     func windowInfo(containing page: WebKitPage) -> EngineWindowInfo? {
         host?.extensionWindows.first { $0.pages.contains { $0 === page } }
     }
 
-    func pageOpened(_ page: WebKitPage) { if !contexts.isEmpty { controller.didOpenTab(page) } }
+    func pageOpened(_ page: WebKitPage) {
+        guard !contexts.isEmpty else { return }
+        if let info = windowInfo(containing: page) { _ = announceWindow(info) }
+        controller.didOpenTab(page)
+    }
     func pageClosed(_ page: WebKitPage) { if !contexts.isEmpty { controller.didCloseTab(page, windowIsClosing: false) } }
 
     func pageActivated(_ page: WebKitPage) {
         guard !contexts.isEmpty else { return }
-        if let info = windowInfo(containing: page) { controller.didFocusWindow(window(info.id)) }
+        if let info = windowInfo(containing: page) { controller.didFocusWindow(announceWindow(info)) }
         controller.didActivateTab(page, previousActiveTab: nil)
     }
 
@@ -676,14 +699,16 @@ enum WebKitExtensionsPrivacy {
 @MainActor
 final class ExtensionWindow: NSObject, WKWebExtensionWindow {
     let id: UUID
+    let privateWindow: Bool
     private weak var extensions: WebKitExtensions?
 
-    init(id: UUID, extensions: WebKitExtensions) {
+    init(id: UUID, isPrivate: Bool, extensions: WebKitExtensions) {
         self.id = id
+        privateWindow = isPrivate
         self.extensions = extensions
     }
 
-    private var info: EngineWindowInfo? { extensions?.info(for: id) }
+    private var info: EngineWindowInfo? { extensions?.info(for: id, isPrivate: privateWindow) }
 
     func tabs(for context: WKWebExtensionContext) -> [any WKWebExtensionTab] {
         info?.pages.compactMap { $0 as? WebKitPage } ?? []
@@ -692,7 +717,7 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
     func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? { info?.activePage as? WebKitPage }
     func windowType(for context: WKWebExtensionContext) -> WKWebExtension.WindowType { .normal }
     func windowState(for context: WKWebExtensionContext) -> WKWebExtension.WindowState { .normal }
-    func isPrivate(for context: WKWebExtensionContext) -> Bool { info?.isPrivate ?? false }
+    func isPrivate(for context: WKWebExtensionContext) -> Bool { privateWindow }
     func frame(for context: WKWebExtensionContext) -> CGRect { info?.frame ?? .null }
     func screenFrame(for context: WKWebExtensionContext) -> CGRect { NSScreen.main?.frame ?? .null }
 
@@ -710,7 +735,7 @@ extension WebKitPage: WKWebExtensionTab {
 
     public func window(for context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
         guard let info = windowInfo else { return nil }
-        return extensions?.window(info.id)
+        return extensions?.window(info.id, isPrivate: info.isPrivate)
     }
 
     public func indexInWindow(for context: WKWebExtensionContext) -> Int {
