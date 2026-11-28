@@ -96,6 +96,8 @@ public final class BrowserState {
     public let history: HistoryStore
     let profileHistory: ProfileHistoryStores
     public let syncCoordinator: BrowserSyncCoordinator
+    @ObservationIgnored private var isSyncing = false
+    @ObservationIgnored private var syncRequested = false
     @ObservationIgnored private let suggestionSeeds = SeedProvider.bundled()
     @ObservationIgnored let pool = WebViewPool()
     @ObservationIgnored let siteStyles: SiteStyles
@@ -477,10 +479,22 @@ public final class BrowserState {
     /// Pulls the selected shared folder and applies changes while retaining live
     /// WebKit sessions for tabs whose stable ID and URL did not change.
     public func syncNow() async {
-        let local = currentSnapshot()
-        guard let merged = await syncCoordinator.synchronize(local),
-              BrowserSyncItems.values(from: local) != BrowserSyncItems.values(from: merged) else { return }
-        applySyncedSnapshot(merged)
+        if isSyncing { syncRequested = true; return }
+        isSyncing = true
+        defer { isSyncing = false }
+        repeat {
+            syncRequested = false
+            let local = currentSnapshot()
+            if let merged = await syncCoordinator.synchronize(local) {
+                let current = currentSnapshot()
+                let changed = BrowserSyncItems.values(from: local) != BrowserSyncItems.values(from: current)
+                let reconciled = BrowserSyncItems.reconciling(merged, started: local, current: current)
+                if BrowserSyncItems.values(from: current) != BrowserSyncItems.values(from: reconciled) {
+                    applySyncedSnapshot(reconciled)
+                }
+                if changed { syncRequested = true }
+            }
+        } while syncRequested && syncCoordinator.isConfigured
     }
 
     private func currentSnapshot() -> BrowserSnapshot {

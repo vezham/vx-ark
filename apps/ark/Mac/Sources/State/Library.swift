@@ -195,6 +195,8 @@ final class Library {
     @ObservationIgnored private let snapshotURL: URL?
     let syncCoordinator: BrowserSyncCoordinator
     @ObservationIgnored private var isApplyingSync = false
+    @ObservationIgnored private var isSyncing = false
+    @ObservationIgnored private var syncRequested = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var blockingTask: Task<Void, Never>?
     @ObservationIgnored private var idlePageTask: Task<Void, Never>?
@@ -1350,10 +1352,22 @@ final class Library {
     }
 
     func syncNow() async {
-        let local = currentSnapshot()
-        guard let merged = await syncCoordinator.synchronize(local),
-              BrowserSyncItems.values(from: local) != BrowserSyncItems.values(from: merged) else { return }
-        applySyncedSnapshot(merged)
+        if isSyncing { syncRequested = true; return }
+        isSyncing = true
+        defer { isSyncing = false }
+        repeat {
+            syncRequested = false
+            let local = currentSnapshot()
+            if let merged = await syncCoordinator.synchronize(local) {
+                let current = currentSnapshot()
+                let changed = BrowserSyncItems.values(from: local) != BrowserSyncItems.values(from: current)
+                let reconciled = BrowserSyncItems.reconciling(merged, started: local, current: current)
+                if BrowserSyncItems.values(from: current) != BrowserSyncItems.values(from: reconciled) {
+                    applySyncedSnapshot(reconciled)
+                }
+                if changed { syncRequested = true }
+            }
+        } while syncRequested && syncCoordinator.isConfigured
     }
 
     private func currentSnapshot() -> BrowserSnapshot {

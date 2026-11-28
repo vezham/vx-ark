@@ -193,6 +193,19 @@ public enum BrowserSyncItems {
     /// tabs, selected tabs, split layouts, sidebar posture, history, and
     /// permission grants. A completely empty/corrupt sync view never clears
     /// the local browser state.
+    /// Applies changes made during a sync on top of its result. Local edits win
+    /// for keys changed since the request; unrelated remote keys are retained.
+    public static func reconciling(_ merged: BrowserSnapshot, started: BrowserSnapshot,
+                                   current: BrowserSnapshot) -> BrowserSnapshot {
+        let before = values(from: started)
+        let now = values(from: current)
+        var result = values(from: merged)
+        for key in Set(before.keys).union(now.keys) where before[key] != now[key] {
+            result[key] = now[key]
+        }
+        return applying(result, to: current)
+    }
+
     public static func applying(_ values: [String: String], to snapshot: BrowserSnapshot) -> BrowserSnapshot {
         let syncedSpaces = decodeItems(SyncedSpace.self, values: values, prefix: "space:")
         guard !syncedSpaces.isEmpty else { return snapshot }
