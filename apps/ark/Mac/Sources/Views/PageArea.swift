@@ -298,11 +298,12 @@ struct PageHost: NSViewRepresentable {
 
 /// A hairline of progress along the top of the page while it loads.
 struct ProgressLine: View {
+    @AppStorage(Preferences.showPageLoadingLineKey) private var showPageLoadingLine = true
     let isLoading: Bool
     let progress: Double
 
     var body: some View {
-        let visible = isLoading && progress < 1
+        let visible = showPageLoadingLine && isLoading && progress < 1
         Rectangle()
             .fill(.tint)
             .frame(height: 2)

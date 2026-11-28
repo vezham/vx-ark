@@ -171,6 +171,7 @@ private struct GeneralSettings: View {
     @State private var shortcutKeyword = ""
     @State private var shortcutTemplate = ""
     @AppStorage(ArkAppearance.key) private var appearance = ""
+    @AppStorage(Preferences.showPageLoadingLineKey) private var showPageLoadingLine = true
     @AppStorage(Preferences.externalLinksInPreviewKey) private var externalLinksInPreview = false
     @AppStorage(Preferences.externalLinksFindExistingTabKey) private var externalLinksFindExistingTab = false
     @AppStorage(Preferences.automaticVideoPiPKey) private var automaticVideoPiP = false
@@ -289,6 +290,7 @@ private struct GeneralSettings: View {
                 }
                 Text("Auto follows your Mac. A space can keep to Light or Dark in its colour settings.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Show loading line above pages", isOn: $showPageLoadingLine)
             }
             Section {
                 Picker("Search engine", selection: Binding(
