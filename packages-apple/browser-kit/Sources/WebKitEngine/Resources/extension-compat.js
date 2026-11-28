@@ -210,15 +210,11 @@
     const call = (action, id, callback) => {
       const message = { action };
       if (id !== undefined) message.id = String(id);
-      const promise = root.runtime.sendNativeMessage('ark.management', message);
-      if (typeof callback !== 'function') return promise;
-      promise.then(callback, (error) => {
-        try { root.runtime.lastError = { message: String(error && error.message || error) }; } catch (_) {}
-        try { callback(undefined); } finally {
-          setTimeout(() => { try { root.runtime.lastError = undefined; } catch (_) {} }, 0);
-        }
-      });
-      return undefined;
+      if (typeof callback === 'function') {
+        root.runtime.sendNativeMessage('ark.management', message, callback);
+        return;
+      }
+      return root.runtime.sendNativeMessage('ark.management', message);
     };
     return {
       getSelf: (callback) => call('getSelf', undefined, callback),
