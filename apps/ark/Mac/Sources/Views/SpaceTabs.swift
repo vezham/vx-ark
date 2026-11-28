@@ -405,6 +405,9 @@ struct TabRow: View {
             // Give the title the row's remaining width directly. A Spacer adds an HStack gap
             // before itself, which needlessly shortens long titles before trailing badges/buttons.
             .frame(maxWidth: .infinity, alignment: .leading)
+            if tab.isPlayingAudio || tab.isAudioMuted {
+                TabAudioButton(tab: tab)
+            }
             if let call = tab.call {
                 CallBadge(call: call)
                     .transition(.scale.combined(with: .opacity))
@@ -570,6 +573,30 @@ struct TabRow: View {
         guard name != renameOriginal else { return }
         tab.customTitle = name.isEmpty || name == tab.title ? nil : name
         browser.library.scheduleSave()
+    }
+}
+
+/// A live tab's sound indicator; unavailable engines show status without a mute action.
+struct TabAudioButton: View {
+    @Environment(Browser.self) private var browser
+    let tab: BrowserTab
+
+    var body: some View {
+        let controller = browser.library.existingController(for: tab)
+        let canToggle = controller?.canMuteAudio ?? tab.isAudioMuted
+        Button {
+            if let controller { controller.toggleAudioMute() }
+            else if tab.isAudioMuted { tab.isAudioMuted = false }
+        } label: {
+            Image(systemName: tab.isAudioMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canToggle)
+        .accessibilityLabel(tab.isAudioMuted ? "Unmute Tab" : "Mute Tab")
+        .help(canToggle ? (tab.isAudioMuted ? "Unmute Tab" : "Mute Tab") : "Tab is playing audio")
     }
 }
 

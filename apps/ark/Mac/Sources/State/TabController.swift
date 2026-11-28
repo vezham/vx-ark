@@ -93,6 +93,7 @@ final class TabController: EnginePageDelegate {
         self.library = library
         page = makePage(self)
         page.delegate = self
+        if tab.isAudioMuted, !setAudioMuted(true) { tab.isAudioMuted = false }
         if let host = tab.url?.host() { setZoom(Preferences.zoom(for: host)) }
         mirror()
     }
@@ -102,7 +103,7 @@ final class TabController: EnginePageDelegate {
         guard let page else { return }
         withObservationTracking {
             let s = page.state
-            _ = (s.url, s.title, s.progress, s.isLoading, s.canGoBack, s.canGoForward, s.isSecure, s.camera, s.microphone)
+            _ = (s.url, s.title, s.progress, s.isLoading, s.canGoBack, s.canGoForward, s.isSecure, s.camera, s.microphone, s.isPlayingAudio)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.sync()
@@ -121,8 +122,34 @@ final class TabController: EnginePageDelegate {
         if tab.isLoading != s.isLoading { tab.isLoading = s.isLoading }
         if tab.canGoBack != s.canGoBack { tab.canGoBack = s.canGoBack }
         if tab.canGoForward != s.canGoForward { tab.canGoForward = s.canGoForward }
+        if tab.isPlayingAudio != s.isPlayingAudio { tab.isPlayingAudio = s.isPlayingAudio }
         let call = s.camera == .off && s.microphone == .off ? nil : TabCall(camera: s.camera == .on, microphone: s.microphone == .on)
         if tab.call != call { tab.call = call }
+    }
+
+    /// WebKit has no public per-page output mute. Preserve its other mute bits
+    /// so this control never changes camera or microphone capture.
+    var canMuteAudio: Bool {
+        guard let web = page?.view as? WKWebView else { return false }
+        return web.responds(to: NSSelectorFromString("_mediaMutedState"))
+            && web.responds(to: NSSelectorFromString("_setPageMuted:"))
+    }
+
+    @discardableResult
+    private func setAudioMuted(_ muted: Bool) -> Bool {
+        guard canMuteAudio, let web = page?.view as? WKWebView else { return false }
+        let readSelector = NSSelectorFromString("_mediaMutedState")
+        let writeSelector = NSSelectorFromString("_setPageMuted:")
+        typealias Read = @convention(c) (AnyObject, Selector) -> UInt
+        typealias Write = @convention(c) (AnyObject, Selector, UInt) -> Void
+        let state = unsafeBitCast(web.method(for: readSelector), to: Read.self)(web, readSelector)
+        unsafeBitCast(web.method(for: writeSelector), to: Write.self)(web, writeSelector, muted ? state | 1 : state & ~UInt(1))
+        return true
+    }
+
+    func toggleAudioMute() {
+        let next = !tab.isAudioMuted
+        if setAudioMuted(next) { tab.isAudioMuted = next }
     }
 
     func load(_ url: URL, source: Frecency.VisitSource, rememberTypedAddress: Bool = false, guessedAddress: Bool = false) {

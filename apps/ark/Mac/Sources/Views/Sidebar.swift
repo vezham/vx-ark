@@ -714,6 +714,14 @@ struct FavoriteTile: View {
         browser.library.allTabs.first { $0.favoriteID == favorite.id && $0.call != nil }?.call
     }
 
+    private var audioTab: BrowserTab? {
+        guard !browser.currentSpace.isPrivate else { return nil }
+        return browser.library.allTabs.first {
+            $0.favoriteID == favorite.id && ($0.isPlayingAudio || $0.isAudioMuted)
+                && browser.library.space(containing: $0)?.websiteProfileID == browser.currentSpace.websiteProfileID
+        }
+    }
+
     /// The app name and its stable history host. Every ordinary web favourite
     /// can offer a local recent-page preview. Known workspace apps use their
     /// root host, so a redirect or `www` favourite also includes workspace
@@ -766,6 +774,9 @@ struct FavoriteTile: View {
                         .offset(x: 6, y: -6)
                         .transition(.scale.combined(with: .opacity))
                 }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if let audioTab { TabAudioButton(tab: audioTab).offset(x: 4, y: 4) }
             }
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(isCurrent ? AnyShapeStyle(SelectedFill()) : AnyShapeStyle(.primary.opacity(hovering ? 0.09 : 0.05)),
