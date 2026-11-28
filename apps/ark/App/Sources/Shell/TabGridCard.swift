@@ -67,6 +67,7 @@ struct TabGridCard: View {
         }
         .offset(x: dragX)
         .opacity(1 - min(0.6, abs(dragX) / 300))
+        .contentShape(.rect)
         .gesture(HorizontalSwipeGesture(onChanged: dragged, onEnded: released))
         .sensoryFeedback(.selection, trigger: isPastCloseLine)
         .contextMenu { TabMenu(tab: tab) }
@@ -120,19 +121,27 @@ private struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
-        let dx = pan.translation(in: pan.view).x
+        let dx = pan.translation(in: pan.view?.window).x
         switch pan.state {
         case .changed: onChanged(dx)
-        case .ended: onEnded(dx, pan.velocity(in: pan.view).x)
+        case .ended: onEnded(dx, pan.velocity(in: pan.view?.window).x)
         case .cancelled, .failed: onEnded(0, 0)
         default: break
         }
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        // A vertical scroll view can recognize a sideways pan even though it cannot scroll
+        // horizontally. Let the card finish that pan while the direction check rejects scrolls.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            guard let scrollView = other.view as? UIScrollView else { return false }
+            return other === scrollView.panGestureRecognizer
+        }
+
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
-            let v = pan.velocity(in: pan.view)
+            let v = pan.velocity(in: pan.view?.window)
             return abs(v.x) > abs(v.y) * 2
         }
     }

@@ -2,17 +2,13 @@ import XCTest
 
 @MainActor
 final class SpaceLinkTransferUITests: XCTestCase {
-    func testSpacesSettingsCanPresentFileExport() {
+    func testSpacesSettingsCanPresentFileExport() throws {
         continueAfterFailure = false
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "1", "--posture", "unfolded"]
+        app.launchArguments = ["--ui-testing", "1"]
         app.launch()
-
-        let settings = app.buttons["Settings"].firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 10))
-        settings.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Tab 1"].waitForExistence(timeout: 30))
+        try selectPageCommand("Settings", in: app)
 
         let importButton = app.buttons["Import Space Links…"]
         let exportMenu = app.buttons["Export Space Links…"]
@@ -23,6 +19,7 @@ final class SpaceLinkTransferUITests: XCTestCase {
         let personal = app.descendants(matching: .any)["Export Personal"].firstMatch
         XCTAssertTrue(personal.waitForExistence(timeout: 5))
         personal.tap()
-        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 10))
+        // The Files picker runs out of process and may cold-start after the sheet appears.
+        XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 60))
     }
 }

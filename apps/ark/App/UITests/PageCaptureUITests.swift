@@ -50,8 +50,11 @@ final class PageCaptureUITests: XCTestCase {
         XCTAssertTrue(app.webViews.firstMatch.staticTexts["Tab 1"].waitForExistence(timeout: 30))
         return app
     }
+}
 
-    private func selectPageCommand(_ title: String, in app: XCUIApplication) throws {
+@MainActor
+extension XCTestCase {
+    func selectPageCommand(_ title: String, in app: XCUIApplication) throws {
         let more = app.buttons["More"].firstMatch
         if !more.exists {
             // The address capsule exposes its favicon, text, and reload control separately.

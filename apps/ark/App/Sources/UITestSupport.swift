@@ -62,9 +62,18 @@ enum UITestSupport {
         }
         let target = CommandLine.arguments.contains("--capture-fixture")
             ? "<p style='margin-top: 160px'>Capture target</p>" : ""
-        for n in 1...max(count, 1) {
+        let tabCount = max(count, 1)
+        for n in 1...tabCount {
             let html = "<title>Tab \(n)</title><meta name=viewport content='width=device-width'><h1>Tab \(n)</h1>\(target)"
-            _ = browser.newTab(url: URL(string: "data:text/html," + (html.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")))
+            let url = URL(string: "data:text/html," + (html.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+            if n == tabCount {
+                _ = browser.newTab(url: url)
+            } else {
+                // Seed background tabs like restored tabs. WebKit loads each page when selected.
+                let tab = browser.newTab(url: nil)
+                tab.url = url
+                tab.title = "Tab \(n)"
+            }
         }
         return browser
     }

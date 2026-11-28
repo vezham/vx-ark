@@ -54,14 +54,13 @@ struct TabsButton: View {
 
     var body: some View {
         let open = browser.isTabSwitcherPresented
-        Menu {
-            if !open { RecentTabsMenu() }
+        Button {
+            browser.isTabSwitcherPresented.toggle()
         } label: {
             Label(open ? "Done" : "Tabs", systemImage: open ? "checkmark" : "square.on.square")
                 .contentTransition(.symbolEffect(.replace))
-        } primaryAction: {
-            browser.isTabSwitcherPresented.toggle()
         }
+        .contextMenu { if !open { RecentTabsMenu() } }
         .accessibilityValue(open ? "" : "\(browser.currentSpace.allTabs.count) open")
         .sensoryFeedback(.selection, trigger: open)
     }
@@ -87,6 +86,7 @@ struct RecentTabsMenu: View {
                 }
                 if let url = tab.url { Text(URLNormalizer.displayHost(url)) }
             }
+            .accessibilityIdentifier("recentTabMenuItem")
         }
         if recent.count > 1 {
             Button("Recent Tab Previews", systemImage: "square.grid.2x2") {

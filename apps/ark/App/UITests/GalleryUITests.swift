@@ -11,7 +11,7 @@ final class GalleryUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "6", "--posture", "folded"]
         app.launch()
-        app.buttons["Tabs"].tap()
+        app.buttons["Tabs"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 3))
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 3))
         sleep(1)
@@ -53,7 +53,7 @@ final class GalleryUITests: XCTestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.buttons["Tabs"].waitForExistence(timeout: 3))
-        app.buttons["Tabs"].tap()
+        app.buttons["Tabs"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 3))
         app.buttons["New Tab"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 3))
@@ -88,14 +88,15 @@ final class RecentTabsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "3", "--posture", "folded"]
         app.launch()
-        let tabs = app.buttons["Tabs"]
+        let tabs = app.buttons["Tabs"].firstMatch
         XCTAssertTrue(tabs.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Tab 3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.staticTexts["Tab 3"].waitForExistence(timeout: 30))
         tabs.press(forDuration: 1)
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tab 1'")).firstMatch
+        let row = app.buttons.matching(identifier: "recentTabMenuItem")
+            .matching(NSPredicate(format: "label BEGINSWITH 'Tab 1'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 3))
         row.tap()
-        XCTAssertTrue(app.staticTexts["Tab 1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.staticTexts["Tab 1"].waitForExistence(timeout: 30))
     }
 }
 
