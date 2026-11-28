@@ -100,9 +100,12 @@
         const cb = typeof args[args.length - 1] === 'function' ? args.pop() : null;
         const id = typeof args[0] === 'string' ? args[0] : `ark-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const o = (typeof args[0] === 'string' ? args[1] : args[0]) || {};
-        const p = bridge('ark.notifications', { action: 'create', id, title: o.title || '', message: o.message || o.contextMessage || '' }).then(() => id);
-        if (cb) p.then(cb, () => cb(id));
-        return p;
+        const body = { action: 'create', id, title: o.title || '', message: o.message || o.contextMessage || '' };
+        if (cb) {
+          chrome.runtime.sendNativeMessage('ark.notifications', body, () => cb(chrome.runtime.lastError ? undefined : id));
+          return;
+        }
+        return bridge('ark.notifications', body).then(() => id);
       },
       update: resolves(false),
       clear: (id, cb) => { const p = bridge('ark.notifications', { action: 'clear', id }).then(() => true, () => false); if (cb) p.then(cb); return p; },
