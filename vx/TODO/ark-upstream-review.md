@@ -6,6 +6,13 @@ Preserve the full 42-row feature audit and all four platform columns. Prioritize
 
 Batch the remaining incoming changes: inspect the diffs, compare Ark behavior, and adapt compatible feature implementations together before a consolidated Mac verification pass. Run targeted checks earlier where needed to protect existing behavior or diagnose integration issues. Record each disposition, resulting Ark commit, and verification evidence. A source review or successful build alone does not establish runtime parity. Keep local milestone commits; do not push. Do not add new test files.
 
+## Upstream milestones
+
+1. **Browsa — full sync and verification.** Pin the batch to `a39e03e985b3caa69eabfa5af2e1ef7195a7517e`. Use the existing inventory, batch the applicable ports, then verify them together in Ark on Mac. Record the Ark commit and runtime evidence for each applicable behavior, with deliberate exclusions and outstanding blockers identified. Track subsequent Browsa changes as a new batch.
+2. **Search — sync and verify by release tag.** Use release tags as checkpoints. The highest version tag in the local main history at planning time is `v1.0.22` (`b1a13cb817e1951e5cf6c99ad1a78df1cec7e1c8`). Reconcile earlier work against tag ancestry first. For each batch record the previous and target tag and SHA, applicable changes, Ark commits and runtime results. Advance the verified tag only after the applicable checks pass. Keep untagged main changes in the incoming queue.
+
+For each beta candidate, increment the Ark build number on the targets being tested and add the version, build, changes and testing scope to the [beta notes](../../apps-docs/docs/content/docs/ark/whats-new.md). Group related changes into one candidate. Track mobile verification separately after Mac.
+
 ## Work order
 
 1. Gather the remaining applicable changes across the 42 comparison rows and the pinned Search and Browsa references; distinguish missing implementations from pending runtime checks.
