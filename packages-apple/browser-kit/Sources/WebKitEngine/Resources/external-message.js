@@ -2,7 +2,7 @@
 // WebKit validates destinations and private access; this wrapper only supplies Chrome-compatible names.
 (function (listings) {
   const runtime = globalThis.browser && globalThis.browser.runtime;
-  if (typeof globalThis.chrome !== 'undefined' || !runtime || typeof runtime.sendMessage !== 'function') return;
+  if (!runtime || typeof runtime.sendMessage !== 'function') return;
   const matches = pattern => {
     if (pattern === '<all_urls>') return location.protocol === 'http:' || location.protocol === 'https:';
     const parts = /^(\*|https?):\/\/([^/]+)(\/.*)$/.exec(pattern);
@@ -24,7 +24,13 @@
     try { return new RegExp('^' + path + '$').test(location.pathname + location.search); } catch (_) { return false; }
   };
   // WebKit, not this page script, is the security boundary for destination and private access.
-  const reached = Object.keys(listings).filter(id => Array.isArray(listings[id]) && listings[id].some(matches));
+  const updateKey = Symbol.for('app.vezham.ark.external-runtime-update');
+  let reached = Object.keys(listings).filter(id => Array.isArray(listings[id]) && listings[id].some(matches));
+  if (typeof globalThis.chrome !== 'undefined') {
+    const update = globalThis.chrome && globalThis.chrome.runtime && globalThis.chrome.runtime[updateKey];
+    if (typeof update === 'function') update(reached);
+    return;
+  }
   if (!reached.length) return;
   const chromeRuntime = {
     sendMessage(id, message, options, callback) {
@@ -42,6 +48,8 @@
       });
     }
   };
+  // This is only a compatibility hint; WebKit independently checks every destination.
+  Object.defineProperty(chromeRuntime, updateKey, { value(ids) { reached = ids; } });
   if (typeof runtime.connect === 'function') {
     chromeRuntime.connect = function (id, info) {
       // WebKit checks the live origin and destination, including private access.
