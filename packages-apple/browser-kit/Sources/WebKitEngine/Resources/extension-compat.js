@@ -151,7 +151,10 @@
     // The side panel is Ark's right panel. open() shows it; openPanelOnActionClick makes the toolbar
     // button open it, as in Chrome.
     sidePanel: () => ({
-      setOptions: (o = {}) => bridge('ark.sidepanel', { action: 'options', path: typeof o.path === 'string' ? o.path : null, enabled: o.enabled !== false }).then(() => undefined),
+      setOptions: (o = {}) => bridge('ark.sidepanel', {
+        action: 'options', path: typeof o.path === 'string' ? o.path : null,
+        ...(typeof o.enabled === 'boolean' ? { enabled: o.enabled } : {}),
+      }).then(() => undefined),
       getOptions: () => bridge('ark.sidepanel', { action: 'getOptions' }),
       setPanelBehavior: (b = {}) => bridge('ark.sidepanel', { action: 'behavior', openPanelOnActionClick: !!b.openPanelOnActionClick }).then(() => undefined),
       getPanelBehavior: () => bridge('ark.sidepanel', { action: 'getBehavior' }),

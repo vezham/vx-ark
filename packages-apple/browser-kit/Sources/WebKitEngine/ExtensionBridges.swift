@@ -82,8 +82,17 @@ enum ExtensionBridges {
         switch body["action"] as? String {
         case "options":
             var options = panelOptions[extensionID] ?? PanelOptions(path: nil)
-            if let path = body["path"] as? String, let baseURL,
-               let url = WebKitExtensions.extensionPage(path, relativeTo: baseURL) { options.path = url }
+            if let path = body["path"] as? String {
+                guard let baseURL, baseURL.scheme != nil, baseURL.host != nil,
+                      let url = WebKitExtensions.extensionPage(path, relativeTo: baseURL),
+                      url.scheme?.lowercased() == baseURL.scheme?.lowercased(),
+                      url.host?.lowercased() == baseURL.host?.lowercased(), url.port == baseURL.port,
+                      url.user == nil, url.password == nil else {
+                    reply(nil, error("The side panel path must be inside the extension"))
+                    return
+                }
+                options.path = url
+            }
             if let enabled = body["enabled"] as? Bool { options.enabled = enabled }
             panelOptions[extensionID] = options
             reply(true, nil)
