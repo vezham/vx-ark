@@ -13,6 +13,7 @@ final class VideoPictureInPicture {
     private var returnsOnActivation = false
     private var pendingAppSwitch = false
     private weak var view: WKWebView?
+    private weak var page: (any EnginePage)?
     private var dismissal: (id: UUID, tabID: UUID, task: Task<Void, Never>)?
     private var awayWatch: NSObjectProtocol?
     private weak var awayWindow: NSWindow?
@@ -132,6 +133,7 @@ final class VideoPictureInPicture {
             let library = browser.library
             tabID = nil
             view = nil
+            page = nil
             for id in candidates {
                 guard !Task.isCancelled, Preferences.automaticVideoPiP else { return }
                 guard library.videoMiniPlayer.tabID != id else { continue }
@@ -154,6 +156,7 @@ final class VideoPictureInPicture {
                 tabID = id
                 returnsOnActivation = applicationInactive
                 view = candidate
+                page = controller.page
                 return
             }
         }
@@ -194,6 +197,7 @@ final class VideoPictureInPicture {
                 if self.dismissal?.tabID == tab.id { self.dismissal = nil }
                 self.tabID = tab.id
                 self.view = candidate
+                self.page = page
             case "none": browser.showToast("No video is available for Picture in Picture")
             case "refused": browser.showToast("This page does not allow Picture in Picture")
             default: break
@@ -208,8 +212,9 @@ final class VideoPictureInPicture {
         request?.cancel()
         request = nil
         requestID = nil
-        if let tabID, let view { _ = dismiss(tabID, view: view) }
+        if let tabID, let view { _ = dismiss(tabID, view: view, page: page) }
         view = nil
+        page = nil
         tabID = nil
     }
 
@@ -221,7 +226,8 @@ final class VideoPictureInPicture {
             request = nil
             self.view = nil
             tabID = nil
-            let task = dismiss(id, view: view)
+            let task = dismiss(id, view: view, page: page)
+            page = nil
             Task { await task.value; completion() }
         } else if let dismissal, dismissal.tabID == id {
             Task { await dismissal.task.value; completion() }
@@ -230,10 +236,14 @@ final class VideoPictureInPicture {
         }
     }
 
-    private func dismiss(_ id: UUID, view: WKWebView) -> Task<Void, Never> {
+    private func dismiss(_ id: UUID, view: WKWebView, page: (any EnginePage)?) -> Task<Void, Never> {
         if let dismissal, dismissal.tabID == id { return dismissal.task }
         let dismissalID = UUID()
         let task = Task { @MainActor [weak self] in
+            if let page, let choice = await Self.bestVideo(in: page, view: view, automatic: false), choice.floating,
+               await Self.perform(choice, mode: "inline", page: page, view: view) {
+                try? await Task.sleep(for: .seconds(1))
+            }
             await view.closeAllMediaPresentations()
             if self?.dismissal?.id == dismissalID { self?.dismissal = nil }
         }
