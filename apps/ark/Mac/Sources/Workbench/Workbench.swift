@@ -73,6 +73,7 @@ final class Workbench {
 
     func unregister(owner: Tool.Owner) {
         tools.removeAll { $0.owner == owner }
+        if case .plugin(let id) = owner { extensionPanelPages.removeValue(forKey: id) }
     }
 
     func tool(_ id: String) -> Tool? { tools.first { $0.id == id } }
