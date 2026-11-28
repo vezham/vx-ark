@@ -1,7 +1,7 @@
 # Ark upstream intake — November 28, 2026
 
 At intake, Search's local `origin/main` was `cdb0e99`, 62 commits ahead of the pinned checkout
-`c92ea7c`. Browsa remains at `a39e03e`. These are local refs; no network fetch or
+`c92ea7c`. These are local refs; no network fetch or
 upstream checkout was performed. All 62 commits now have an initial disposition;
 this is not full integration or validation. Several commits need deeper feature
 review, implementation or runtime checks, and the pinned sync baseline has not
@@ -9,8 +9,7 @@ advanced.
 
 On November 29, Search's local `origin/main` was observed at `ff2a51f`, three
 commits beyond `cdb0e99`: `73aca2f`, `313bd29` and `ff2a51f`. These additional
-commits have now had an initial source review, described below. Browsa's local HEAD and
-`origin/main` both remain `a39e03e`. No fetch was performed.
+commits have now had an initial source review, described below. No fetch was performed.
 
 | New Search reference | Disposition and remaining work |
 | --- | --- |
@@ -64,11 +63,9 @@ These are source-review dispositions, not claims of integration or runtime parit
 | Search `5ddcd55` | Extends Search's Apple Passwords code-field heuristics to more languages and carefully constrained unlabeled fields. | Reviewed: no corresponding Search-style Passwords form relay or code classification was found in the examined Ark sources. Copying the regex alone would not add the integration. Assess entitlement, credential provider and host-scoped handling before implementing; sign-in behavior and false positives remain unverified. |
 | Search `46f2941` | Defaults Search's custom mouse-wheel smoothing off after upstream CPU and GPU observations. | Reviewed: no matching Search `WheelGlide` implementation or setting was found in the examined Ark Mac sources. Search's measurements do not establish Ark performance; measure Ark's own scrolling before making a change. |
 
-
 | Search `412627b`, `38a9e70`, `2e3d64f`, `7feb686`, `cdb0e99` | Iterate on Search's post-update card, release highlights and opt-out. | Reviewed changed paths and the final preference/eligibility diff: these depend on Search's release content, onboarding and update-note state. Ark has its own updater settings; its release-notes and opt-out behavior remain to be assessed independently. Do not copy Search branding or the email signup. |
 | Search `fafc947` | Reorganizes Settings, makes several switches built-in, and removes some Search features. | Reviewed upstream changelog and changed files: this is more than a layout change. Do not delete Ark features or force Search defaults. Compare the listed behaviors with Ark's own implementations and preferences individually during the feature audit; no parity claim follows from this classification. |
 | Search `1ffaa67`, `c972505` | Reword Search settings-index labels and animate its settings section selection. | Reviewed changed paths: these target Search's own settings index and view. Ark uses different Settings sections; wording and animation belong in the later Arc-referenced UI review. No direct port. |
-
 
 | Search `877edea` | Carries a bookmarks-bar icons-only setting into Search's sidebar. | Reviewed upstream changelog and changed components: it depends on Search's bookmarks bar and its layout preference. Ark's favorites and pin folders use different views; assess the requested layout during the Arc sidebar review. |
 | Search `444a16e`, `34ea770`, `7f8a5fb`, `afcefb4` | Adjust pin tile sizing and hover, sleeping grouped-row hover and Space footer clipping. | Reviewed upstream change descriptions and footer implementation. These target Search's sidebar views and their settings. Ark uses its own sidebar and footer; compare size, hover and Space name clipping with Arc at runtime before changing them. No visual parity is claimed. |

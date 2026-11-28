@@ -1,19 +1,6 @@
 # Ark upstream intake — November 26, 2026
 
-This locally available intake is the source-review ledger for the pinned Search and Browsa refs. Product-diff review has been completed for the entries listed here; applicable adaptations and their verification are recorded in the sync log. Ref review does not itself establish runtime parity or advance a release baseline. No network fetch or upstream checkout change was made.
-
-## Browsa: 46fe04b → a39e03e (8 commits)
-
-| Commit | Subject | Status |
-| --- | --- | --- |
-| `f7fb5ae5bb302fdcd9f46f686bd859422e0f4af1` | Keep the Agent Stage window off screen (#140) [skip ci] | Reviewed and adapted move/screen notifications, transparent background, and empty-stage hiding while preserving Ark's delayed display-settle check. Physical display changes remain unverified. |
-| `b337f69d5ef4aae6b11e3c196ee8c6f02a7c7b61` | Mac: export Spaces as a bookmarks file (#139) [skip ci] | Reviewed product diff. Ark already exports all regular Spaces to bookmarks, retaining folder structure and separating profile favorites; isolated export checks are recorded in the sync log. |
-| `afc2c39fc2e1a083050056fe9477b20d593d1a61` | Mac: keep videos in their Space (optional); clearer local certificate setting (#136) [skip ci] | Adapted: Ark can leave an automatic PiP candidate in its original Space while retaining tab/app-switch behavior. The setting defaults on; real-video interaction remains unverified. |
-| `a4c95ae518b28f40902256a498e06fdf568be627` | Downloads: drag files out, open when one finishes, screenshots land there (#137) [skip ci] | Partially adapted for Mac: finished files have a drag provider, explicitly saved non-private captures enter Downloads, and an opt-in setting opens Downloads on completion when no other panel is open. Otherwise a completion toast offers Show. The Mac build and a direct-state fixture passed for finish, panel preservation, Show action and failure; an isolated localhost WebKit download also completed and opened the panel. The optional system-screenshot watcher is tracked under Search `b2ce7eb`. Settings, cancellation, window changes and Finder/upload drag interaction remain unverified. |
-| `332fd52c30080743222b2dd1bae2f86f20a200e5` | Mac: ⌃Tab switches to recently used tabs (#138) [skip ci] | Adapted: Ark cycles a stable most-recent order while Control is held, with sidebar-order cycling retained as a setting. The existing Debug audit passed; physical key dispatch remains unverified. |
-| `6463465333a652b28b403c667ffbfb7615fa9b59` | Page-menu downloads work; export and screenshots leave out private tabs and non-web addresses (#141) [skip ci] | Reviewed product diff. Ark's export already excludes private tabs and non-web or credentialed URLs. The page-context-menu download callback is adapted but needs a real menu download check. Ark's capture flow copies images instead of creating screenshot download entries, so that privacy fix has no matching path. |
-| `64ae49e981dc4a5da4aa28910f74f3b79b6e8e7f` | Mac 1.3.1: release notes (#142) [skip ci] | Reviewed file changes: release documentation only, no implementation to port. |
-| `a39e03e985b3caa69eabfa5af2e1ef7195a7517e` | 1.3.1: What's New entries, feature list, llms.txt and the releases table [skip ci] | Reviewed file changes: upstream website and product documentation only, no implementation to port. |
+This locally available intake is the source-review ledger for the pinned Search refs. Product-diff review has been completed for the entries listed here; applicable adaptations and their verification are recorded in the sync log. Ref review does not itself establish runtime parity or advance a release baseline. No network fetch or upstream checkout change was made.
 
 ## Search: b9fcbb4 → d5948c4 (60 commits)
 
@@ -100,7 +87,6 @@ Locally available after the earlier intake; each received product-diff review an
 | `0909fdf` | Persistent element movement and resizing (#1639) | Adapted for Mac: Ark's Boost picker moves and resizes elements, stores bounded host-scoped geometry with selector fingerprints, supports Undo, and keeps private-tab changes in temporary stores. Mac builds and isolated direct-event checks covered move, resize, zoom, reload, host isolation, invalid import, Undo and private-store cleanup; see the sync log. Physical pointer, accessibility and broader real-site behavior remain unverified. |
 | `fb2d1b3` | Closing the last tab beside pins opens a new tab (#1577) | Adapted the configurable behavior with Search's default enabled. Mac build and isolated enabled/disabled checks passed; multiple windows, split view, settings interaction and private tabs remain unverified. |
 | `66c4358` | Optional download animation (#1616) | Reviewed product diff. The optional flight animation and completion indicator are presentation changes in Search's separate downloads UI; defer them to the UI/UX pass. Download functionality and existing Ark animations are unchanged. |
-
 
 ### Search fetched batch — November 27, 2026
 
