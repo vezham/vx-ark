@@ -1201,6 +1201,7 @@ enum Preferences {
     static let lazyBackgroundLinksKey = "ark.tabs.lazyBackgroundLinks"
     static let dimSleepingTabsKey = "ark.tabs.dimSleeping"
     static let showPinnedRowsKey = "ark.pins.showRows"
+    static let pinPreviewsKey = "ark.pins.previewOnHover"
     static let controlTabRecentOrderKey = "controlTabRecentOrder"
     static var newTabAfterLast: Bool { d.object(forKey: newTabAfterLastKey) as? Bool ?? true }
     static var controlTabRecentOrder: Bool { d.object(forKey: controlTabRecentOrderKey) as? Bool ?? true }

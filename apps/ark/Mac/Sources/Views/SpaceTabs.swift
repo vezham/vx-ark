@@ -423,6 +423,7 @@ struct TabRow: View {
     @Environment(Browser.self) private var browser
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
+    @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     let tab: BrowserTab
     let selected: Bool
     var bulkSelected = false
@@ -576,6 +577,9 @@ struct TabRow: View {
         .onChange(of: tab.isPinned) { _, pinned in
             if !pinned { updatePinPreview(hovered: false) }
         }
+        .onChange(of: pinPreviews) { _, enabled in
+            if !enabled { updatePinPreview(hovered: false) }
+        }
         .onChange(of: tab.isPrivate) { _, isPrivate in
             if isPrivate { updatePinPreview(hovered: false) }
         }
@@ -593,7 +597,8 @@ struct TabRow: View {
                 if let url = tab.url { Text(URLNormalizer.displayHost(url)).font(.caption).foregroundStyle(.secondary) }
                 if pinPreviewSleeping {
                     Text("Sleeping").font(.caption).foregroundStyle(.secondary)
-                } else if let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
+                }
+                if let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
                     Text("\(unread) unread").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -632,7 +637,7 @@ struct TabRow: View {
 
     private func updatePinPreview(hovered: Bool) {
         pinPreviewTask?.cancel()
-        guard hovered, tab.isPinned, !tab.isPrivate, !isLifted, draft == nil else {
+        guard hovered, pinPreviews, tab.isPinned, !tab.isPrivate, !isLifted, draft == nil else {
             pinPreviewShown = false
             pinPreview = nil
             pinPreviewSleeping = false
@@ -640,7 +645,7 @@ struct TabRow: View {
         }
         pinPreviewTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(650))
-            guard !Task.isCancelled, hovering, tab.isPinned, !tab.isPrivate, !isLifted,
+            guard !Task.isCancelled, hovering, pinPreviews, tab.isPinned, !tab.isPrivate, !isLifted,
                   draft == nil, let url = tab.url else { return }
             guard let controller = browser.library.existingController(for: tab) else {
                 pinPreview = nil
@@ -652,7 +657,7 @@ struct TabRow: View {
             let config = WKSnapshotConfiguration()
             config.snapshotWidth = 240
             let image = try? await web.takeSnapshot(configuration: config)
-            guard !Task.isCancelled, hovering, tab.isPinned, !tab.isPrivate, !isLifted,
+            guard !Task.isCancelled, hovering, pinPreviews, tab.isPinned, !tab.isPrivate, !isLifted,
                   draft == nil, tab.url == url, browser.library.existingController(for: tab)?.page.view === web,
                   let image else { return }
             pinPreview = image

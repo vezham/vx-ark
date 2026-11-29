@@ -231,6 +231,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.lazyBackgroundLinksKey) private var lazyBackgroundLinks = false
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
+    @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
     @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.option.rawValue
     @AppStorage(ArkVideoFloat.flicksKey) private var miniPlayerFlicks = false
@@ -479,6 +480,7 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Dim sleeping tabs in the sidebar", isOn: $dimSleepingTabs)
                 Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows)
+                Toggle("Preview pinned tabs on hover", isOn: $pinPreviews)
                 Picker("Open links from other apps in", selection: $browser.settings.externalLinksSpaceID) {
                     Text("Current space").tag(UUID?.none)
                     ForEach(browser.regularSpaces) { s in Text(s.name).tag(UUID?.some(s.id)) }

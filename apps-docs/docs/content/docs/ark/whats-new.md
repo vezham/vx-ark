@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.79 · Control pinned-tab previews
+
+On Mac, turn pinned-tab hover previews on or off in General settings. Turning them off also closes an open preview.
+
 ## 1.0.78 · More responsive Spaces imports
 
 On Mac, reading and validating a Spaces backup now happens in the background so the window can remain responsive during larger imports.
