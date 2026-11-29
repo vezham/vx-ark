@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.50 · Pin a split as rows
+
+Choose **Pin as Row** on an eligible split pane to keep its panes together as pinned rows.
+
 ## 1.0.49 · Pin a tab as a row
 
 Use **Pin Tab as Row** in the Mac tab menu, or **Pin as Row** in the iPhone and iPad tab menu. On Mac, the action also works for multiple selected tabs.

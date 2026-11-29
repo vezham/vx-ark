@@ -777,9 +777,20 @@ struct TabMenu: View {
             if !tab.isPinned {
                 Button(pinTargets.count > 1 ? "Pin \(pinTargets.count) Tabs as Rows" : "Pin Tab as Row", systemImage: "list.bullet") {
                     withAnimation(Motion.snappy) {
-                        browser.pinTabs(from: tab)
-                        for target in pinTargets where target.isPinned { target.pinAsRow = true }
-                        browser.library.scheduleSave()
+                        if pinTargets.count == 1, let space = browser.space(containing: tab),
+                           let split = browser.splitBySpace[space.id], split.contains(tab.id),
+                           let group = browser.splitMembers(of: split, in: space),
+                           group.allSatisfy({ member in !member.isPrivate && !member.isPinned && member.favoriteID == nil && space.today.contains(where: { $0.id == member.id }) }) {
+                            for member in group {
+                                if !member.isPinned { browser.library.move(member, before: nil, pinned: true, fallback: space) }
+                                if member.isPinned { member.pinAsRow = true }
+                            }
+                            browser.library.scheduleSave()
+                        } else {
+                            browser.pinTabs(from: tab)
+                            for target in pinTargets where target.isPinned { target.pinAsRow = true }
+                            browser.library.scheduleSave()
+                        }
                     }
                 }
             }

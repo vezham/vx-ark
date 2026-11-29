@@ -316,8 +316,17 @@ struct TabMenu: View {
             }
             if !tab.isPinned {
                 Button("Pin as Row", systemImage: "list.bullet") {
-                    browser.togglePinned(tab)
-                    if tab.isPinned { tab.pinAsRow = true; browser.scheduleSave() }
+                    let space = browser.currentSpace
+                    let group = space.splitGroup(in: space.allTabs)
+                    if let group, group.contains(where: { $0.id == tab.id }),
+                       group.allSatisfy({ member in !member.isPrivate && !member.isPinned && member.favoriteID == nil && space.today.contains(where: { $0.id == member.id }) }),
+                       browser.moveTodayTabToPinned(tab.id, in: space) {
+                        for member in group where member.isPinned { member.pinAsRow = true }
+                    } else {
+                        browser.togglePinned(tab)
+                        if tab.isPinned { tab.pinAsRow = true }
+                    }
+                    browser.scheduleSave()
                 }
             }
             MovePinMenu(tab: tab, space: browser.currentSpace, save: browser.scheduleSave)
