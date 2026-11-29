@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.85 · Keep older Zen session tabs
+
+When importing an older Zen profile, open tabs from unknown or missing Spaces are retained in the first imported Space.
+
 ## 1.0.84 · Import older Zen Spaces
 
 Mac imports can now read Spaces, folders, pins and favorites from older Zen profile databases.

@@ -420,7 +420,8 @@ enum BrowserImport {
                 }
                 if options.arcSpaces, source.id == "zen", !GeckoSessionImport.hasModernZenSession(in: profile),
                    let legacy = try? zenDatabaseSpaces(places, source: source, profile: folder), !legacy.isEmpty {
-                    let sessions = Dictionary(out.spaces.map { ($0.sourceID, $0) }, uniquingKeysWith: { first, _ in first })
+                    let sessionSpaces = out.spaces
+                    let sessions = Dictionary(sessionSpaces.map { ($0.sourceID, $0) }, uniquingKeysWith: { first, _ in first })
                     out.spaces = legacy.map { space in
                         var space = space
                         if let session = sessions[space.sourceID] {
@@ -429,6 +430,15 @@ enum BrowserImport {
                             space.foldedOpenGroupIDs = session.foldedOpenGroupIDs
                         }
                         return space
+                    }
+                    // Older session stores may omit workspace metadata, or refer to a workspace
+                    // that no longer exists in the database. Keep those tabs in the first Space.
+                    let known = Set(legacy.map(\.sourceID))
+                    for session in sessionSpaces where !known.contains(session.sourceID) {
+                        let offset = out.spaces[0].open.count
+                        out.spaces[0].open.append(contentsOf: session.open)
+                        for (index, group) in session.openGroups { out.spaces[0].openGroups[offset + index] = group }
+                        out.spaces[0].foldedOpenGroupIDs.formUnion(session.foldedOpenGroupIDs)
                     }
                 }
             case .safari:
