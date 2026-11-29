@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.75 · Faster Boost updates
+
+Boosts now do less repeated work when guarded hidden elements are checked after page changes.
+
 ## 1.0.74 · Reorder folded groups
 
 Dragging a folded tab-group row in the Mac sidebar now keeps that window's group members together. Dropping another tab before a folded group preserves its boundary.

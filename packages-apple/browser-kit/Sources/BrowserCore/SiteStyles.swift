@@ -362,6 +362,14 @@ public final class SiteStyles {
                 };
                 let items = [], observer;
                 const applyGuards = () => {
+                    // Collect existing markers once rather than scanning the document once per rule.
+                    const marked = new Map();
+                    document.querySelectorAll('[data-ark-hidden]').forEach(element => {
+                        for (const key of (element.getAttribute('data-ark-hidden') || '').split(' ').filter(Boolean)) {
+                            if (!marked.has(key)) marked.set(key, []);
+                            marked.get(key).push(element);
+                        }
+                    });
                     for (const item of items) {
                         let matches = [];
                         try { matches = [...document.querySelectorAll(item.selector)].filter(element => fingerprint(element) === item.fingerprint); } catch {}
@@ -369,7 +377,7 @@ public final class SiteStyles {
                             try { matches = [...document.querySelectorAll(item.family)].filter(element => fingerprint(element) === item.fingerprint); } catch {}
                         }
                         if (matches.length !== 1) matches = [];
-                        document.querySelectorAll(`[data-ark-hidden~="${item.key}"]`).forEach(element => {
+                        (marked.get(item.key) || []).forEach(element => {
                             if (!matches.includes(element)) setMarker(element, item.key, false);
                         });
                         matches.forEach(element => setMarker(element, item.key, true));
