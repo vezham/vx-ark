@@ -266,7 +266,7 @@ private struct BrowserCommandBarOverlay: View {
     let browser: Browser
 
     var body: some View {
-        if let mode = browser.commandBar {
+        if let mode = browser.commandBar, !browser.editsAddressInSidebar {
             CommandBar(mode: mode)
                 .environment(browser)
                 .id(mode)

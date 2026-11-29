@@ -56,7 +56,13 @@ final class Browser {
     // MARK: Transient UI state
 
     /// The floating command bar, when it's open.
-    var commandBar: CommandBarMode?
+    var commandBar: CommandBarMode? {
+        didSet { if commandBar != .editCurrent { inlineAddressRequested = false } }
+    }
+    var inlineAddressRequested = false
+    var editsAddressInSidebar: Bool {
+        inlineAddressRequested && commandBar == .editCurrent && isSidebarDocked && currentTab != nil
+    }
     /// The automatic command bar over an extension new-tab page, until its focus is resolved.
     var extensionNewTabFocusWatch: ExtensionNewTabFocusWatch?
     /// Sidebar docked beside the page. Off, it slides over the page when the pointer reaches the edge.

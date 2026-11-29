@@ -20,6 +20,14 @@
       },
       "dependsOn": ["generate"]
     },
+    "build-resource-timing": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "xcodebuild -quiet -project Ark.xcodeproj -scheme ArkResourceTiming -configuration Debug -derivedDataPath ../../dist/ark CODE_SIGN_IDENTITY=- build",
+        "cwd": "apps/ark"
+      },
+      "dependsOn": ["generate"]
+    },
     "build-ios": {
       "executor": "nx:run-commands",
       "options": {

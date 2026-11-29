@@ -4,6 +4,7 @@ import Suggest
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @State private var showingResourceTiming = false
     @Environment(BrowserState.self) private var browser
     @Environment(\.dismiss) private var dismiss
     @State private var braveKey = ""
@@ -190,6 +191,15 @@ struct SettingsView: View {
                         Task { await browser.syncNow() }
                     }
                     .disabled(!browser.syncCoordinator.isConfigured || isSyncing)
+                    if BrowserCloudBridge.containerIdentifier != nil {
+                        Button(browser.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync Spaces and pins with my private iCloud database") {
+                            Task {
+                                await browser.syncCoordinator.setCloudEnabled(!browser.syncCoordinator.usesCloud)
+                                if browser.syncCoordinator.isConfigured { await browser.syncNow() }
+                            }
+                        }
+                        .disabled(isSyncing || browser.syncCoordinator.connectingCloud)
+                    }
                     if browser.syncCoordinator.isConfigured {
                         Button("Disconnect", role: .destructive) { browser.syncCoordinator.disconnect() }
                     }
@@ -200,7 +210,7 @@ struct SettingsView: View {
                             Task { await browser.syncNow() }
                         }
                     ))
-                    .disabled(!browser.syncCoordinator.isConfigured || isSyncing)
+                    .disabled(browser.syncCoordinator.folderName == nil || isSyncing)
                 } header: {
                     Text("Sync")
                 } footer: {
@@ -249,6 +259,16 @@ struct SettingsView: View {
                 }
 
                 DeveloperToolsCatalogSection { browser.currentWebView }
+                Button("Resource timing") { showingResourceTiming = true }
+                    .disabled(browser.currentWebView == nil)
+                    .sheet(isPresented: $showingResourceTiming) {
+                        if let page = browser.currentWebView {
+                            NavigationStack {
+                                ResourceTimingReport(page: page)
+                                    .toolbar { Button("Done") { showingResourceTiming = false } }
+                            }
+                        }
+                    }
 
                 Section("About") {
                     Link("Ark Website", destination: URL(string: "https://ark.vezham.com")!)

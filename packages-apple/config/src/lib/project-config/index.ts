@@ -39,6 +39,8 @@ export type AppleDeploymentConfig = {
   }
   filterRulesUrl?: string
   developerToolsFeedUrl?: string
+  developerToolsPublicKey?: string
+  cloudKitContainer?: string
 }
 
 export type AppleAppCore = {
@@ -305,7 +307,7 @@ export const readDeployConfig = (root: string): AppleDeploymentConfig => {
     file,
     'top level',
     ['targets'],
-    ['targets', 'filterRulesUrl', 'developerToolsFeedUrl']
+    ['targets', 'filterRulesUrl', 'developerToolsFeedUrl', 'developerToolsPublicKey', 'cloudKitContainer']
   )
   const targets = object(config.targets, file, 'targets')
   const platforms: ApplePlatform[] = ['ios', 'macos']
@@ -369,8 +371,20 @@ export const readDeployConfig = (root: string): AppleDeploymentConfig => {
     'filterRulesUrl' in config
       ? readHttpsUrl(config.filterRulesUrl, file, 'filterRulesUrl')
       : undefined
+  const cloudKitContainer = 'cloudKitContainer' in config
+    ? string(config.cloudKitContainer, file, 'cloudKitContainer')
+    : undefined
+  if (cloudKitContainer && !/^iCloud\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(cloudKitContainer))
+    throw new Error(`${file}: invalid cloudKitContainer`)
+  const developerToolsPublicKey = 'developerToolsPublicKey' in config
+    ? string(config.developerToolsPublicKey, file, 'developerToolsPublicKey')
+    : undefined
+  if (developerToolsPublicKey && !/^[A-Za-z0-9+/]{43}=$/.test(developerToolsPublicKey))
+    throw new Error(`${file}: developerToolsPublicKey must be a base64 Ed25519 public key`)
   return {
     targets: validatedTargets,
+    ...(cloudKitContainer && { cloudKitContainer }),
+    ...(developerToolsPublicKey && { developerToolsPublicKey }),
     ...(filterRulesUrl && { filterRulesUrl }),
     ...('developerToolsFeedUrl' in config && {
       developerToolsFeedUrl: readHttpsUrl(config.developerToolsFeedUrl, file, 'developerToolsFeedUrl')
@@ -383,7 +397,9 @@ const getXcconfig = (
   target: AppleDeploymentTarget & { release?: MacReleaseConfig },
   core: AppleAppCore,
   filterRulesUrl?: string,
-  developerToolsFeedUrl?: string
+  developerToolsFeedUrl?: string,
+  developerToolsPublicKey?: string,
+  cloudKitContainer?: string
 ): string => {
   const versionSetting =
     platform === 'ios'
@@ -418,6 +434,11 @@ const getXcconfig = (
       settings.VX_SPARKLE_FEED_URL = escapedUrl(target.release.sparkle.feedUrl)
     }
   }
+  if (cloudKitContainer) {
+    settings.ARK_CLOUD_CONTAINER = cloudKitContainer
+  }
+  if (developerToolsPublicKey && platform === 'macos')
+    settings.VX_DEVELOPER_TOOLS_PUBLIC_KEY = developerToolsPublicKey
   if (developerToolsFeedUrl) {
     settings.VX_DEVELOPER_TOOLS_FEED_URL = escapedUrl(developerToolsFeedUrl)
   }
@@ -444,7 +465,9 @@ export const getProjectConfigFiles = (projectRoot: string): GeneratedFile[] => {
       deployConfig.targets[platform],
       appConfig.core,
       deployConfig.filterRulesUrl,
-      deployConfig.developerToolsFeedUrl
+      deployConfig.developerToolsFeedUrl,
+      deployConfig.developerToolsPublicKey,
+      deployConfig.cloudKitContainer
     )
   }))
 }

@@ -428,6 +428,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             }
             controller.add(handler, contentWorld: CookieBannerHandler.world, name: CookieBannerHandler.messageName)
         }
+        controller.addUserScript(ImageBackdrop.userScript)
         controller.addUserScript(PageActivity.script)
         controller.addUserScript(PageActivity.hiddenFrameZoom)
         if darkPagesEnabled, let url = Bundle.module.url(forResource: "dark-pages", withExtension: "js"),

@@ -190,6 +190,7 @@ final class CommandBarModel {
 struct CommandBar: View {
     @Environment(Browser.self) private var browser
     let mode: CommandBarMode
+    var inlineAddress = false
     @State private var model: CommandBarModel?
     @State private var fieldText = ""
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
@@ -197,15 +198,12 @@ struct CommandBar: View {
     @State private var fieldFocusRequest = 0
 
     var body: some View {
-        ZStack(alignment: .top) {
-            // Click outside to dismiss.
-            Color.black.opacity(0.18)
-                .contentShape(.rect)
-                .onTapGesture { close() }
-
-            panel
-                .padding(.top, 96)
-                .padding(.horizontal, 40)
+        Group {
+            if inlineAddress {
+                panel
+            } else {
+                overlay
+            }
         }
         .task {
             let m = mode == .commands
@@ -217,6 +215,18 @@ struct CommandBar: View {
         }
         .task(id: browser.extensionNewTabFocusWatch?.requestID) {
             await yieldToExtensionFieldIfNeeded()
+        }
+    }
+
+    private var overlay: some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.18)
+                .contentShape(.rect)
+                .onTapGesture { close() }
+
+            panel
+                .padding(.top, 96)
+                .padding(.horizontal, 40)
         }
     }
 
@@ -325,7 +335,7 @@ struct CommandBar: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.vertical, inlineAddress ? 4 : 14)
 
             if mode == .commands, model?.isTyping != true {
                 Divider().opacity(0.6)
@@ -384,7 +394,7 @@ struct CommandBar: View {
                 .onChange(of: model.highlighted) { _, i in if let i { proxy.scrollTo(i) } }
             }
             .scrollIndicators(.never)
-            .frame(maxHeight: 420)
+            .frame(maxHeight: inlineAddress ? 180 : 420)
             .fixedSize(horizontal: false, vertical: true)
         }
     }

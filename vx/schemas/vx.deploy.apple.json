@@ -4,6 +4,8 @@
   "title": "Vx Apple deployment configuration",
   "type": "object",
   "properties": {
+    "cloudKitContainer": { "type": "string", "pattern": "^iCloud\\.[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$" },
+    "developerToolsPublicKey": { "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$" },
     "developerToolsFeedUrl": { "$ref": "#/definitions/httpsUrl" },
     "filterRulesUrl": { "$ref": "#/definitions/httpsUrl" },
     "targets": {

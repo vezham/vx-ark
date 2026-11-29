@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.6 · Address editing, sync and developer tools
+
+- On Mac, click the docked address pill or press ⌘L to edit it in place with Ark’s existing suggestions. A hidden sidebar uses the floating command bar.
+- Mac and iOS can sync Spaces and pins through private iCloud storage, either directly or alongside a shared sync folder. The current beta still needs an Apple Developer container.
+- Both platforms gain CSS Overview and a dark backdrop for standalone image documents. Resource Timing ships in iOS Settings and as a separately buildable Mac tool. The Mac catalog supports installing and opening signed Ark tool bundles. [Publishing and provisioning instructions](/docs/ark/developer-tools).
+
 ## 1.0.5 · Mac global shortcut
 
 Choose the address launcher’s key in Settings → General. The field can complete addresses from local suggestions. When Ark is in front, the shortcut stays available to the current page unless links are set to open in preview windows. New previews fit within the visible area of the pointer’s display.

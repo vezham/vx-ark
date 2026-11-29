@@ -6,6 +6,7 @@ import Observation
 public final class BrowserSyncCoordinator {
     private struct Configuration: Codable {
         var deviceID: UUID
+        var cloudAccount: String?
         var folderBookmark: Data?
         var folderName: String?
         var lastSyncedAt: Date?
@@ -33,7 +34,9 @@ public final class BrowserSyncCoordinator {
     @ObservationIgnored private var lastDeviceTabsContent: String?
     @ObservationIgnored private var configurationGeneration = 0
 
-    public var isConfigured: Bool { configuration.folderBookmark != nil }
+    public private(set) var usesCloud: Bool
+    public private(set) var connectingCloud = false
+    public var isConfigured: Bool { configuration.folderBookmark != nil || usesCloud }
     public var sharesOpenTabs: Bool { configuration.shareOpenTabs ?? false }
 
     public init(configurationURL: URL?) {
@@ -48,7 +51,9 @@ public final class BrowserSyncCoordinator {
         }
         folderName = configuration.folderName
         lastSyncedAt = configuration.lastSyncedAt
-        state = configuration.folderBookmark == nil ? .off : .ready
+        let cloudConfigured = configuration.cloudAccount != nil
+        usesCloud = cloudConfigured
+        state = configuration.folderBookmark == nil && !cloudConfigured ? .off : .ready
     }
 
     /// Remembers access to the folder the user selected in Ark's file picker.
@@ -61,6 +66,8 @@ public final class BrowserSyncCoordinator {
         defer { if started { url.stopAccessingSecurityScopedResource() } }
         let bookmark = try Self.makeBookmark(for: url)
         configurationGeneration &+= 1
+        configuration.cloudAccount = nil
+        usesCloud = false
         configuration.folderBookmark = bookmark
         configuration.folderName = url.lastPathComponent
         configuration.lastSyncedAt = nil
@@ -79,6 +86,12 @@ public final class BrowserSyncCoordinator {
 
     public func disconnect() {
         configurationGeneration &+= 1
+        configuration.cloudAccount = nil
+        configuration.shareOpenTabs = false
+        configuration.deviceTabsPublishedAt = nil
+        configuration.withdrawDeviceTabs = false
+        lastDeviceTabsContent = nil
+        usesCloud = false
         configuration.folderBookmark = nil
         configuration.folderName = nil
         configuration.lastSyncedAt = nil
@@ -108,7 +121,18 @@ public final class BrowserSyncCoordinator {
     /// Merges this snapshot with the selected folder without blocking the UI
     /// actor. The caller decides how to apply the returned snapshot to live tabs.
     public func synchronize(_ snapshot: BrowserSnapshot) async -> BrowserSnapshot? {
-        guard let bookmark = configuration.folderBookmark else { return nil }
+        guard isConfigured else { return nil }
+        let bookmark = configuration.folderBookmark
+        let account = configuration.cloudAccount
+        let container = BrowserCloudBridge.containerIdentifier
+        let localFolder: URL?
+        if bookmark == nil {
+            guard let account, let container, let configurationURL else {
+                state = .failed("This build has no configured iCloud container.")
+                return nil
+            }
+            localFolder = BrowserCloudBridge.localFolder(beside: configurationURL, container: container, account: account)
+        } else { localFolder = nil }
         let generation = configurationGeneration
         state = .syncing
         let deviceID = configuration.deviceID
@@ -145,11 +169,30 @@ public final class BrowserSyncCoordinator {
             deviceTabsValue = nil
         }
         do {
-            let result = try await worker.synchronize(snapshot, bookmark: bookmark, deviceID: deviceID,
+            let cloudFolder = account == nil ? nil : try bookmark.map { try Self.resolveBookmark($0).url } ?? localFolder
+            if let account, let container, let cloudFolder {
+                try await BrowserCloudBridge.prepareNewReplica(folder: cloudFolder, deviceID: deviceID, container: container, account: account)
+                guard generation == configurationGeneration else { return nil }
+            }
+            var result = try await worker.synchronize(snapshot, bookmark: bookmark, localFolder: localFolder, deviceID: deviceID,
                                                       deviceName: deviceName, deviceTabsValue: deviceTabsValue)
             // A folder or privacy change made while I/O was in flight wins over
             // the old result, including its bookmark and remote snapshot.
             guard generation == configurationGeneration else { return nil }
+            var cloudFailure: String?
+            if let account, let container, let cloudFolder {
+                do {
+                    try await BrowserCloudBridge.exchange(folder: cloudFolder, deviceID: deviceID, container: container, account: account)
+                    guard generation == configurationGeneration else { return nil }
+                    result = try await worker.synchronize(result.snapshot, bookmark: bookmark, localFolder: localFolder,
+                                                          deviceID: deviceID, deviceName: deviceName, deviceTabsValue: deviceTabsValue)
+                } catch {
+                    cloudFailure = error.localizedDescription
+                }
+                guard generation == configurationGeneration else { return nil }
+            } else if account != nil {
+                cloudFailure = "This build has no configured iCloud container."
+            }
             if let renewed = result.renewedBookmark { configuration.folderBookmark = renewed }
             if sharesOpenTabs {
                 if refreshDeviceTabs { configuration.deviceTabsPublishedAt = now }
@@ -159,10 +202,10 @@ public final class BrowserSyncCoordinator {
                 configuration.withdrawDeviceTabs = false
                 lastDeviceTabsContent = nil
             }
-            configuration.lastSyncedAt = .now
+            if cloudFailure == nil { configuration.lastSyncedAt = .now }
             otherDevices = result.otherDevices
             lastSyncedAt = configuration.lastSyncedAt
-            state = .synced(configuration.lastSyncedAt ?? .now)
+            state = cloudFailure.map(State.failed) ?? .synced(configuration.lastSyncedAt ?? .now)
             try persistConfiguration()
             return result.snapshot
         } catch {
@@ -170,6 +213,33 @@ public final class BrowserSyncCoordinator {
             state = .failed(error.localizedDescription)
             return nil
         }
+    }
+
+    /// Consent belongs to the selected folder and Apple account. Changing the folder clears it.
+    public func setCloudEnabled(_ enabled: Bool) async {
+        guard !connectingCloud else { return }
+        if !enabled {
+            if configuration.folderBookmark == nil { disconnect(); return }
+            configurationGeneration &+= 1
+            configuration.cloudAccount = nil
+            usesCloud = false
+            state = .ready
+            do { try persistConfiguration() } catch { state = .failed(error.localizedDescription) }
+            return
+        }
+        guard let container = BrowserCloudBridge.containerIdentifier, configurationURL != nil else { return }
+        let generation = configurationGeneration
+        connectingCloud = true
+        defer { connectingCloud = false }
+        do {
+            let account = try await BrowserCloudBridge.account(in: container)
+            guard generation == configurationGeneration else { return }
+            configuration.cloudAccount = account
+            configurationGeneration &+= 1
+            do { try persistConfiguration() } catch { configuration.cloudAccount = nil; throw error }
+            usesCloud = true
+            state = .ready
+        } catch { if generation == configurationGeneration || !usesCloud { state = .failed(error.localizedDescription) } }
     }
 
     private func persistConfiguration() throws {
@@ -191,7 +261,7 @@ public final class BrowserSyncCoordinator {
         #endif
     }
 
-    nonisolated fileprivate static func resolveBookmark(_ data: Data) throws -> (url: URL, isStale: Bool) {
+    nonisolated static func resolveBookmark(_ data: Data) throws -> (url: URL, isStale: Bool) {
         var isStale = false
         #if os(macOS)
         let url = try URL(resolvingBookmarkData: data, options: .withSecurityScope,
@@ -224,11 +294,16 @@ public struct BrowserSyncRemoteDevice: Identifiable, Equatable, Sendable {
 }
 
 public enum BrowserSyncCoordinatorError: Error {
-    case notAFolder
+    case notAFolder, cloudAccountChanged
 }
 
 extension BrowserSyncCoordinatorError: LocalizedError {
-    public var errorDescription: String? { "Choose a shared folder." }
+    public var errorDescription: String? {
+        switch self {
+        case .notAFolder: "Choose a shared folder."
+        case .cloudAccountChanged: "The iCloud account has changed. Disconnect iCloud sync before connecting a different account."
+        }
+    }
 }
 
 private actor BrowserSyncFolderWorker {
@@ -238,10 +313,11 @@ private actor BrowserSyncFolderWorker {
         let otherDevices: [BrowserSyncRemoteDevice]
     }
 
-    func synchronize(_ snapshot: BrowserSnapshot, bookmark: Data, deviceID: UUID,
+    func synchronize(_ snapshot: BrowserSnapshot, bookmark: Data?, localFolder: URL?, deviceID: UUID,
                      deviceName: String, deviceTabsValue: String?) throws -> Result {
-        let resolved = try BrowserSyncCoordinator.resolveBookmark(bookmark)
-        let folder = resolved.url
+        let resolved = try bookmark.map(BrowserSyncCoordinator.resolveBookmark)
+        guard let folder = resolved?.url ?? localFolder else { throw BrowserSyncCoordinatorError.notAFolder }
+        if resolved == nil { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         let started = folder.startAccessingSecurityScopedResource()
         defer { if started { folder.stopAccessingSecurityScopedResource() } }
 
@@ -263,7 +339,7 @@ private actor BrowserSyncFolderWorker {
                 return BrowserSyncItems.understands(key: key, value: value)
             }
         )
-        let renewed = resolved.isStale ? try BrowserSyncCoordinator.makeBookmark(for: folder) : nil
+        let renewed = resolved?.isStale == true ? try BrowserSyncCoordinator.makeBookmark(for: folder) : nil
         return Result(snapshot: BrowserSyncItems.applying(merged, to: snapshot), renewedBookmark: renewed,
                       otherDevices: BrowserSyncItems.otherDevices(in: merged, excluding: deviceID))
     }

@@ -13,13 +13,20 @@ public struct DeveloperToolsCatalogSection: View {
         let name: String
         let summary: String
         let display: String
+        #if os(macOS)
+        let macPackage: MacDeveloperTool.Package?
+        #endif
     }
 
+    #if os(macOS)
+    @State private var installedIDs = MacDeveloperTool.installedIDs
+    #endif
     @State private var offers: [Offer] = []
     @State private var loading = false
     @State private var message: String?
 
     private let currentPage: @MainActor () -> WKWebView?
+    @State private var cssAudit: PageAudit?
     @State private var audit: PageAudit?
 
     public init(currentPage: @escaping @MainActor () -> WKWebView?) {
@@ -41,6 +48,11 @@ public struct DeveloperToolsCatalogSection: View {
             }
             .disabled(!["http", "https"].contains(currentPage()?.url?.scheme?.lowercased() ?? ""))
             .sheet(item: $audit) { audit in PageAuditReport(audit: audit) }
+            Button("Capture CSS overview") {
+                if let page = currentPage() { cssAudit = PageAudit(page: page) }
+            }
+            .disabled(!["http", "https"].contains(currentPage()?.url?.scheme?.lowercased() ?? ""))
+            .sheet(item: $cssAudit) { audit in CSSOverviewReport(page: audit.page) }
             if let feed {
                 Button(loading ? "Checking catalog…" : "Check developer tools catalog") {
                     Task { await refresh(feed) }
@@ -50,14 +62,48 @@ public struct DeveloperToolsCatalogSection: View {
                     VStack(alignment: .leading) {
                         Text("\(offer.name) · \(offer.display)")
                         Text(offer.summary).foregroundStyle(.secondary)
+                        #if os(macOS)
+                        if let package = offer.macPackage, MacDeveloperTool.validID(offer.id) {
+                            Button("Install \(offer.name)") {
+                                Task { await install(package, offer: offer, feed: feed) }
+                            }
+                            .disabled(loading)
+                        }
+                        #endif
                     }
                 }
-                if let message { Text(message).foregroundStyle(.secondary) }
+
             } else {
                 Text("The developer tools catalog has not been published yet.").foregroundStyle(.secondary)
             }
+            #if os(macOS)
+            ForEach(installedIDs, id: \.self) { id in
+                Button("Open " + (offers.first { $0.id == id }?.name ?? id)) {
+                    guard let page = currentPage() else { return }
+                    do { try MacDeveloperTool.open(id, page: page) }
+                    catch { message = error.localizedDescription }
+                }
+                .disabled(currentPage() == nil)
+            }
+            #endif
+            if let message { Text(message).foregroundStyle(.secondary) }
         }
     }
+
+    #if os(macOS)
+    @MainActor private func install(_ package: MacDeveloperTool.Package, offer: Offer, feed: URL) async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            try await MacDeveloperTool.install(package, id: offer.id, feed: feed)
+            installedIDs = MacDeveloperTool.installedIDs
+            message = "\(offer.name) installed."
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+    #endif
 
     @MainActor private func refresh(_ url: URL) async {
         guard !loading else { return }

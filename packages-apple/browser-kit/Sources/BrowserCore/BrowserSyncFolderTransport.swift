@@ -117,7 +117,7 @@ public enum BrowserSyncFolderTransport {
         return BrowserSyncMerge.live(merged)
     }
 
-    private static func fileURL(in folder: URL, scope: String, deviceID: UUID) -> URL {
+    static func fileURL(in folder: URL, scope: String, deviceID: UUID) -> URL {
         folder.appending(path: "ark-browser-sync-v1-\(scope)-\(deviceID.uuidString.lowercased()).json")
     }
 
@@ -129,7 +129,7 @@ public enum BrowserSyncFolderTransport {
             }
     }
 
-    private static func coordinatedRead(_ url: URL) throws -> Data {
+    static func coordinatedRead(_ url: URL) throws -> Data {
         let coordinator = NSFileCoordinator(filePresenter: nil)
         var coordinationError: NSError?
         var result: Result<Data, Error>?
@@ -141,7 +141,7 @@ public enum BrowserSyncFolderTransport {
         return try result.get()
     }
 
-    private static func coordinatedWrite(_ data: Data, to url: URL) throws {
+    static func coordinatedWrite(_ data: Data, to url: URL) throws {
         let coordinator = NSFileCoordinator(filePresenter: nil)
         var coordinationError: NSError?
         var writeError: Error?

@@ -92,6 +92,15 @@ private struct SyncSettings: View {
                     Task { await library.syncNow() }
                 }
                 .disabled(!library.syncCoordinator.isConfigured || isSyncing)
+                if BrowserCloudBridge.containerIdentifier != nil {
+                    Button(library.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync Spaces and pins with my private iCloud database") {
+                        Task {
+                            await library.syncCoordinator.setCloudEnabled(!library.syncCoordinator.usesCloud)
+                            if library.syncCoordinator.isConfigured { await library.syncNow() }
+                        }
+                    }
+                    .disabled(isSyncing || library.syncCoordinator.connectingCloud)
+                }
                 if library.syncCoordinator.isConfigured {
                     Button("Disconnect", role: .destructive) { library.syncCoordinator.disconnect() }
                 }
@@ -102,7 +111,7 @@ private struct SyncSettings: View {
                         Task { await library.syncNow() }
                     }
                 ))
-                .disabled(!library.syncCoordinator.isConfigured || isSyncing)
+                .disabled(library.syncCoordinator.folderName == nil || isSyncing)
             } footer: {
                 Text("Choose the same shared folder on each device. Ark syncs Spaces, pinned links, favourites and selected settings. Today tabs stay on this device unless you turn on sharing; private tabs and history never sync. The next successful sync withdraws this device’s shared list; other devices remove it after their next sync. If you switch folders first, the old list stays visible for up to 30 days.")
                     .font(.caption).foregroundStyle(.secondary)

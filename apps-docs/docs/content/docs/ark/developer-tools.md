@@ -29,8 +29,19 @@ Open a webpage, then choose **Audit current webpage** in developer tools setting
 }
 ```
 
-## Distribution status
+## Publish a native Mac tool
 
-Ark 1.0.4 displays catalog metadata on demand. Installing or executing a native plugin requires a separate Mac loader, Vezham signing identity, authenticated package manifest and compatible plugin API. Publishing the example entry alone does not install a tool. Search’s native plugins depend on AppKit. An iOS tool needs an implementation bundled with the mobile app.
+Ark 1.0.6 includes the Resource Timing bundle target. It displays the current page’s latest 800 resource timing entries. iOS includes the same tool in Settings. CSS Overview ships in both apps and captures colors, fonts, media queries, contrast and inactive declarations locally.
 
-Ark’s Sparkle app-update feed remains configured under `targets.macos.release.sparkle`. The CloudKit sync container is a separate Apple Developer capability and is still pending provisioning.
+1. Build `ArkResourceTiming` in Release with the same Developer ID Application team used for the distributed Ark app. The Nx target `ark:build-resource-timing` produces an ad-hoc Debug bundle for compilation checks.
+2. Package the signed bundle with `ditto -c -k --keepParent Tool.bundle resource-timing.zip`. The ZIP must contain `Tool.bundle` at its root. Publish the ZIP beside the catalog on the same HTTPS origin. Use a direct URL with no redirects.
+3. Sign the exact ZIP bytes with an Ed25519 release key. Set its base64-encoded 32-byte public key as `developerToolsPublicKey` in `apps/ark/vx.deploy.yaml` and rebuild Ark. Keep the private key with the publisher.
+4. Use the catalog ID `resource-timing`. Add a `macPackage` object to its entry containing `url` (the ZIP URL), `bytes` (the exact byte count, up to 64 MiB), and `signature` (the base64 Ed25519 signature). In Settings → Advanced, check the catalog, choose Install, then Open. Installed tools can be opened offline. Restart Ark after updating a tool already opened in that process.
+
+Other Ark tool bundles use identifier `app.vezham.ark.devtools.<catalog-id>`, integer Info.plist key `ArkDeveloperToolAPI` = 1, and an `NSViewController` principal class. Ark sets its `representedObject` to the selected `WKWebView` before loading its view. A plugin runs as native code inside Ark. Both its signed archive and its Developer ID bundle signature must validate. The app-update feed has separate settings under `targets.macos.release.sparkle`.
+
+## Enable the CloudKit folder bridge
+
+Provision a private CloudKit container for both app IDs and enable iCloud in the signing profiles. Set `cloudKitContainer` in `apps/ark/vx.deploy.yaml` to its `iCloud.…` identifier. Project generation adds the container and CloudKit service entitlements. The private database uses record type `ArkBrowserSnapshot` with an Asset field named `snapshot`. Deploy that schema to production before distributing a signed beta.
+
+In Settings → Sync, choose **Sync Spaces and pins with my private iCloud database**. With iCloud alone, Ark keeps a local merge file scoped to the container and Apple account. To bridge an existing folder, choose it first, then connect iCloud. Subsequent syncs exchange timestamped entries with the private database and apply them to Ark. Choosing another folder clears cloud consent. Today-tab indexes and the search engine setting stay outside the cloud record.

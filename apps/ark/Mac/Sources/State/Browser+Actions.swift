@@ -8,6 +8,7 @@ extension Browser {
     // MARK: Command bar
 
     func showCommandBar(_ mode: CommandBarMode) {
+        inlineAddressRequested = mode == .editCurrent && isSidebarDocked
         extensionNewTabFocusWatch = nil
         if mode == .newTab, !currentSpace.isPrivate {
             let selected = UserDefaults.standard.string(forKey: "ark.newTabExtension") ?? ""

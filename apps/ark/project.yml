@@ -5,7 +5,7 @@ options:
   bundleIdPrefix: app.vezham
   xcodeVersion: '27.2'
   createIntermediateGroups: true
-  postGenCommand: bash tools/generate-mac-dev-plist.sh
+  postGenCommand: bash tools/generate-mac-dev-plist.sh && python3 tools/generate-cloud-entitlements.py
 settings:
   base:
     SWIFT_VERSION: '6.0'
@@ -37,6 +37,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: $(INFOPLIST_KEY_CFBundleDisplayName)
+        ArkCloudContainer: $(ARK_CLOUD_CONTAINER)
         ArkDeveloperToolsFeedURL: $(VX_DEVELOPER_TOOLS_FEED_URL)
         ArkFilterRulesURL: $(VX_FILTER_RULES_URL)
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -70,6 +71,7 @@ targets:
             CFBundleURLSchemes: [http, https]
     settings:
       base:
+        CODE_SIGN_ENTITLEMENTS: App/Ark.generated.entitlements
         CURRENT_PROJECT_VERSION: '4'
         TARGETED_DEVICE_FAMILY: '1,2'
     scheme:
@@ -119,7 +121,9 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # vx-bot/NOTE: Sparkle. Only builds from tools/release-mac.sh switch updates on (VX_SPARKLE_UPDATES=YES), so
         # vx-bot/NOTE: Xcode and install-mac.sh builds never replace themselves with a release.
+        ArkDeveloperToolsPublicKey: $(VX_DEVELOPER_TOOLS_PUBLIC_KEY)
         ArkUpdates: $(VX_SPARKLE_UPDATES)
+        ArkCloudContainer: $(ARK_CLOUD_CONTAINER)
         ArkDeveloperToolsFeedURL: $(VX_DEVELOPER_TOOLS_FEED_URL)
         ArkFilterRulesURL: $(VX_FILTER_RULES_URL)
         SUFeedURL: $(VX_SPARKLE_FEED_URL)
@@ -161,6 +165,21 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: $(VX_APP_BUNDLE_IDENTIFIER).dev
           ARK_APP_NAME: $(VX_APP_NAME) Dev
           INFOPLIST_FILE: Mac/Info.dev.generated.plist
+  ArkResourceTiming:
+    type: bundle
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - Mac/DeveloperTools/ResourceTiming
+      - Shared/ResourceTimingReport.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.vezham.ark.devtools.resource-timing
+        PRODUCT_NAME: Tool
+        INFOPLIST_FILE: Mac/DeveloperTools/ResourceTiming/Info.plist
+        ENABLE_HARDENED_RUNTIME: true
+        SKIP_INSTALL: YES
+    scheme: {}
   ArkUITests:
     type: bundle.ui-testing
     platform: iOS

@@ -40,7 +40,13 @@ struct Sidebar: View {
         VStack(spacing: 10) {
             topRowView
             agentDrivingPill
-            addressPill
+            if browser.editsAddressInSidebar && !isFloating {
+                CommandBar(mode: .editCurrent, inlineAddress: true)
+                    .padding(.horizontal, 10)
+                    .id(browser.currentTab?.id)
+            } else {
+                addressPill
+            }
             favorites
             tabs
             backgroundAudio
