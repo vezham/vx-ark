@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.83 · Zen import refinement
+
+Zen imports leave Live Folder items out of ordinary pins and place pins with unknown Spaces in the first imported Space.
+
 ## 1.0.82 · Keep imported groups folded
 
 On Mac, groups that were collapsed in a Firefox or Zen session remain folded in the Ark window receiving the import.

@@ -112,6 +112,8 @@ enum GeckoSessionImport {
                     let current = history.isEmpty ? nil : history[position - 1]
                     let essential = flagged(tab["zenEssential"])
                     let pinned = flagged(tab["pinned"]) || essential
+                    if source.id == "zen", pinned,
+                       let liveItemID = tab["zenLiveFolderItemId"] as? String, !liveItemID.isEmpty { continue }
                     let initial = (tab["_zenPinnedInitialState"] as? Object)?["entry"] as? Object
                     let entry = (pinned ? initial : nil) ?? current
                     guard let raw = entry?["url"] as? String, let url = URL(string: raw),
@@ -119,7 +121,9 @@ enum GeckoSessionImport {
                           url.user == nil, url.password == nil else { continue }
                     let fallback = source.id == "zen" ? order.first ?? "default" : "window-\(index + 1)"
                     let workspace = (tab["zenWorkspace"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-                    let id = workspace ?? (tab["attributes"] as? Object)?["zen-workspace-id"] as? String ?? fallback
+                    let requestedID = workspace ?? (tab["attributes"] as? Object)?["zen-workspace-id"] as? String
+                    let id = source.id == "zen" && pinned && requestedID.map({ spaces[$0] == nil }) == true
+                        ? fallback : requestedID ?? fallback
                     add(id, name: source.id == "zen" || windows.count == 1 ? nil : "\(source.name) · Window \(index + 1)")
                     let title = tab["zenStaticLabel"] as? String ?? entry?["title"] as? String ?? url.host ?? raw
                     if essential {
