@@ -904,7 +904,7 @@ final class Library {
         if foreground {
             window?.select(tab)
         } else {
-            window?.openedBackgroundLink(tab)
+            window?.openedBackgroundLink(tab, in: space)
             window?.showToast("Opened in background")
         }
     }

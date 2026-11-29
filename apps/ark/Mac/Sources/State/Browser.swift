@@ -35,13 +35,13 @@ final class Browser {
     /// The tab this window shows in each space it has visited. Two windows never show the same tab.
     private var tabSelection: [UUID: UUID] = [:]
     private var lastUsedTabIDs: [UUID: UUID] = [:]
-    /// A Ctrl-Tab walk is stable until Control is released, so passing through tabs does not
-    /// continually rewrite the most-recent ordering.
-    private var backgroundLinkOrder: [UUID] = []
-    func openedBackgroundLink(_ tab: BrowserTab) {
-        let live = Set(orderedTabs.map(\.id))
-        backgroundLinkOrder.removeAll { !live.contains($0) || $0 == tab.id }
-        backgroundLinkOrder.insert(tab.id, at: 0)
+    private var backgroundLinksBySpace: [UUID: [UUID]] = [:]
+    func openedBackgroundLink(_ tab: BrowserTab, in space: Space) {
+        let live = Set(space.allTabs.map(\.id))
+        let knownSpaces = Set(spaces.map(\.id))
+        backgroundLinksBySpace = backgroundLinksBySpace.filter { knownSpaces.contains($0.key) }
+        backgroundLinksBySpace[space.id, default: []].removeAll { !live.contains($0) || $0 == tab.id }
+        backgroundLinksBySpace[space.id, default: []].insert(tab.id, at: 0)
     }
 
     @ObservationIgnored private var recentTabCycle: RecentTabCycle?
@@ -538,7 +538,7 @@ final class Browser {
         // A Today tab no open window owns becomes this window's.
         if !tab.isPinned, tab.favoriteID == nil, tab.windowKey != windowKey { tab.windowKey = windowKey }
         if space.id != selectedSpaceID { selectSpace(space, resolving: false) }
-        backgroundLinkOrder.removeAll { $0 == tab.id }
+        backgroundLinksBySpace[space.id]?.removeAll { $0 == tab.id }
         setSelection(tab, in: space)
         documentPiPSwitched(from: previouslyVisible)
         tab.lastActive = .now
@@ -778,10 +778,11 @@ final class Browser {
         let previous = prioritizePrevious ? lastUsedTab?.id : nil
         let skipPins = UserDefaults.standard.bool(forKey: Preferences.switcherSkipPinsKey)
         let behindFirst = UserDefaults.standard.bool(forKey: Preferences.switcherBackgroundFirstKey)
-        let background = Dictionary(uniqueKeysWithValues: backgroundLinkOrder.enumerated().map { ($0.element, $0.offset) })
+        let backgroundOrder = behindFirst ? backgroundLinksBySpace[currentSpace.id] ?? [] : []
+        let background = Dictionary(uniqueKeysWithValues: backgroundOrder.enumerated().map { ($0.element, $0.offset) })
         let elsewhere = Set(library.windows.filter { $0 !== self }.flatMap(\.visibleTabIDs))
         return orderedTabs.filter {
-            !elsewhere.contains($0.id) && !(skipPins && ($0.isPinned || $0.favoriteID != nil))
+            $0.id == active || (!elsewhere.contains($0.id) && !(skipPins && ($0.isPinned || $0.favoriteID != nil)))
         }.sorted { left, right in
             if (left.id == active) != (right.id == active) { return left.id == active }
             if behindFirst {
