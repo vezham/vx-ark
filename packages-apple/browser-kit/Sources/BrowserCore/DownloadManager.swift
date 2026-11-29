@@ -115,7 +115,7 @@ extension DownloadManager: WKDownloadDelegate {
     }
 
     public func downloadDidFinish(_ download: WKDownload) {
-        guard let id = id(for: download) else { return }
+        guard let id = byDownload.removeValue(forKey: ObjectIdentifier(download)) else { return }
         update(id) { $0.state = .finished; $0.progress = 1 }
         progressObservations[id] = nil
         lastFinished = id
@@ -123,7 +123,7 @@ extension DownloadManager: WKDownloadDelegate {
     }
 
     public func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
-        guard let id = id(for: download) else { return }
+        guard let id = byDownload.removeValue(forKey: ObjectIdentifier(download)) else { return }
         update(id) { $0.state = .failed(error.localizedDescription) }
         progressObservations[id] = nil
         scheduleIndicatorHide()
