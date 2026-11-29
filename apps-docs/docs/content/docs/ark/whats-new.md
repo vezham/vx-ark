@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.52 · Keep split pins in rows
+
+Pins in an active split stay in rows so the split can remain visible together.
+
 ## 1.0.51 · Pin a pane from a mixed split
 
 When a split contains a pane that is already pinned, pinning another pane as a row separates it from the split and keeps the existing pin.

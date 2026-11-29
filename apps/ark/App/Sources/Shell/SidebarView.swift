@@ -303,7 +303,7 @@ struct TabMenu: View {
                 }
             }
         }
-        if tab.isPinned, tab.pinFolderID == nil {
+        if tab.isPinned, tab.pinFolderID == nil, (tab.pinAsRow == false || space.splitPair?.contains(tab.id) != true) {
             Button(tab.pinAsRow == true ? "Show Pin as Tile" : "Show Pin as Row",
                    systemImage: tab.pinAsRow == true ? "square.grid.2x2" : "list.bullet") {
                 tab.pinAsRow = tab.pinAsRow != true

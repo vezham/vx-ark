@@ -752,7 +752,8 @@ struct TabMenu: View {
             }
         }
         let selectedPins = browser.selectedSidebarPins(for: tab)
-        if tab.isPinned, tab.pinFolderID == nil {
+        if tab.isPinned, tab.pinFolderID == nil,
+           (tab.pinAsRow == false || browser.space(containing: tab).map({ browser.splitBySpace[$0.id]?.contains(tab.id) != true }) == true) {
             Button(tab.pinAsRow == false ? "Show Pin as Row" : "Show Pin as Tile",
                    systemImage: tab.pinAsRow == false ? "list.bullet" : "square.grid.2x2") {
                 tab.pinAsRow = tab.pinAsRow == false
