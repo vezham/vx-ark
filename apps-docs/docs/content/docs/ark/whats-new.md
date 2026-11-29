@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.77 · Easels across windows
+
+When an Easel is deleted in another Mac window, the current window switches its controls to an available board.
+
 ## 1.0.76 · Delete an Easel
 
 Remove an Easel from its board menu after confirming. Images still used by another Easel are kept.

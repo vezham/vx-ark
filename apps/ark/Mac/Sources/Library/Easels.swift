@@ -341,6 +341,7 @@ struct EaselView: View {
     @Bindable var store: EaselStore
     @State private var boardID: UUID
     @State private var renaming = false
+    @State private var renamingBoardID: UUID?
     @State private var confirmingDelete = false
     @State private var deletingBoardID: UUID?
     @State private var nameDraft = ""
@@ -371,10 +372,13 @@ struct EaselView: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
+        .onChange(of: store.boards.map(\.id)) { _, ids in
+            if !ids.contains(boardID), let first = ids.first { boardID = first }
+        }
         .alert("Rename Easel", isPresented: $renaming) {
             TextField("Name", text: $nameDraft)
             Button("Cancel", role: .cancel) { }
-            Button("Save") { store.renameBoard(boardID, to: nameDraft) }
+            Button("Save") { if let id = renamingBoardID { store.renameBoard(id, to: nameDraft) } }
         }
         .confirmationDialog("Delete this Easel?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete Easel", role: .destructive) {
@@ -396,7 +400,11 @@ struct EaselView: View {
                 ForEach(store.boards) { item in Button(item.name) { boardID = item.id } }
                 Divider()
                 Button("New Easel", systemImage: "plus") { boardID = store.addBoard().id }
-                Button("Rename Easel…", systemImage: "pencil") { nameDraft = board?.name ?? ""; renaming = true }
+                Button("Rename Easel…", systemImage: "pencil") {
+                    renamingBoardID = board?.id
+                    nameDraft = board?.name ?? ""
+                    renaming = renamingBoardID != nil
+                }
                 Button("Delete Easel…", systemImage: "trash", role: .destructive) {
                     deletingBoardID = board?.id
                     confirmingDelete = deletingBoardID != nil
