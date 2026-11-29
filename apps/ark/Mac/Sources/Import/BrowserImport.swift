@@ -121,6 +121,8 @@ struct ImportedData: Sendable {
         var folders: [Folder]
         var open: [(title: String, url: URL)]
         var favorites: [(title: String, url: URL)] = []
+        /// Group membership by open-tab position; absent for ungrouped imports.
+        var openGroups: [Int: TodayTabGroup] = [:]
 
         /// Imported open tabs belong to the importing window when there is one.  Without that
         /// ownership, a newly-created Space can look empty until Ark is restarted because the
@@ -145,9 +147,10 @@ struct ImportedData: Sendable {
             for (pin, tab) in zip(pinned, space.pinned) {
                 space.setPinFolder(pin.folderID.flatMap { destinations[$0] }, for: tab)
             }
-            space.today = open.map {
-                let tab = BrowserTab(url: $0.url, title: $0.title)
+            space.today = open.enumerated().map { index, entry in
+                let tab = BrowserTab(url: entry.url, title: entry.title)
                 tab.windowKey = windowKey
+                tab.todayGroup = openGroups[index]
                 return tab
             }
         }

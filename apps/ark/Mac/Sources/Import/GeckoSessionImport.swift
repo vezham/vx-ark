@@ -1,5 +1,6 @@
 import Foundation
 import Compression
+import BrowserCore
 
 enum GeckoSessionImport {
     static let magic = Array("mozLz40\0".utf8)
@@ -86,9 +87,18 @@ enum GeckoSessionImport {
                     if let id = raw["uuid"] as? String { add(id, name: raw["name"] as? String) }
                 }
             }
+            var unnamedGroup = 0
             for (index, window) in windows.enumerated() {
                 var folders: [String: Object] = [:]
                 var placed: [String: Set<String>] = [:]
+                var groups: [String: TodayTabGroup] = [:]
+                for raw in window["groups"] as? [Object] ?? [] {
+                    guard let id = raw["id"] as? String, groups[id] == nil,
+                          raw["splitView"] as? Bool != true else { continue }
+                    let name = (raw["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if name.isEmpty { unnamedGroup += 1 }
+                    groups[id] = TodayTabGroup(name: name.isEmpty ? "Group \(unnamedGroup)" : name)
+                }
                 for folder in window["folders"] as? [Object] ?? [] {
                     if let id = folder["id"] as? String { folders[id] = folder }
                 }
@@ -106,7 +116,8 @@ enum GeckoSessionImport {
                           ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil,
                           url.user == nil, url.password == nil else { continue }
                     let fallback = source.id == "zen" ? order.first ?? "default" : "window-\(index + 1)"
-                    let id = tab["zenWorkspace"] as? String ?? (tab["attributes"] as? Object)?["zen-workspace-id"] as? String ?? fallback
+                    let workspace = (tab["zenWorkspace"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    let id = workspace ?? (tab["attributes"] as? Object)?["zen-workspace-id"] as? String ?? fallback
                     add(id, name: source.id == "zen" || windows.count == 1 ? nil : "\(source.name) · Window \(index + 1)")
                     let title = tab["zenStaticLabel"] as? String ?? entry?["title"] as? String ?? url.host ?? raw
                     if essential {
@@ -132,6 +143,10 @@ enum GeckoSessionImport {
                         }
                         spaces[id]?.pinned.append(.init(title: title, url: url, folderID: parent))
                     } else {
+                        if let groupID = tab["groupId"] as? String, let group = groups[groupID],
+                           let position = spaces[id]?.open.count {
+                            spaces[id]?.openGroups[position] = group
+                        }
                         spaces[id]?.open.append((title, url))
                     }
                 }

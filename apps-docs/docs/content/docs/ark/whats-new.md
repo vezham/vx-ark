@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.81 · Import tab groups
+
+On Mac, Firefox and Zen session imports preserve named groups of open tabs as Ark Today groups.
+
 ## 1.0.80 · Restore pin previews
 
 Turning pinned-tab hover previews back on now restores the preview when the pointer is already over a pin.
