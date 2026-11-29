@@ -18,6 +18,10 @@ public enum PinFolderDragItem {
     }
 }
 
+public enum PinFolderPreview {
+    public static let enabledKey = "ark.pins.folderPreview"
+}
+
 public struct PinFolderList<TabRow: View>: View {
     private let space: Space
     private let save: () -> Void
@@ -45,6 +49,7 @@ public struct PinFolderList<TabRow: View>: View {
     @State private var folderRowHeights: [UUID: CGFloat] = [:]
     @State private var pinRowHeights: [UUID: CGFloat] = [:]
     #if os(macOS)
+    @AppStorage(PinFolderPreview.enabledKey) private var folderPreviewEnabled = true
     @State private var previewFolderID: UUID?
     @State private var hoveredFolderID: UUID?
     @State private var hoveringPreview = false
@@ -317,6 +322,9 @@ public struct PinFolderList<TabRow: View>: View {
         .onChange(of: folder.isCollapsed) { _, collapsed in
             if !collapsed && previewFolderID == folder.id { closeFolderPreview() }
         }
+        .onChange(of: folderPreviewEnabled) { _, enabled in
+            if !enabled && (hoveredFolderID == folder.id || previewFolderID == folder.id) { closeFolderPreview() }
+        }
         .onDisappear {
             if hoveredFolderID == folder.id || previewFolderID == folder.id { closeFolderPreview() }
         }
@@ -406,12 +414,12 @@ public struct PinFolderList<TabRow: View>: View {
         if hovered {
             if let previewFolderID, previewFolderID != folder.id { closeFolderPreview() }
             hoveredFolderID = folder.id
-            guard selectFolderTab != nil, folder.isCollapsed, folder.feed == nil,
+            guard folderPreviewEnabled, selectFolderTab != nil, folder.isCollapsed, folder.feed == nil,
                   space.pinned.contains(where: { $0.pinFolderID == folder.id }),
                   NSEvent.pressedMouseButtons == 0 else { return }
             previewTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled, hoveredFolderID == folder.id,
+                guard !Task.isCancelled, folderPreviewEnabled, hoveredFolderID == folder.id,
                       NSEvent.pressedMouseButtons == 0,
                       space.pinFolders.contains(where: { $0.id == folder.id && $0.isCollapsed && $0.feed == nil }) else { return }
                 previewFolderID = folder.id

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.103 · Control folder previews
+
+On Mac, General settings can turn off the hover preview for folded pin folders.
+
 ## 1.0.102 · Recent pages for favourites
 
 On iPhone, iPad and iPhone Duo, touch and hold a favourite to open recent pages from that site in the current website profile.

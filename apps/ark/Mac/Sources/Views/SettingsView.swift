@@ -210,6 +210,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.automaticVideoPiPOnSpaceSwitchKey) private var automaticVideoPiPOnSpaceSwitch = true
     @AppStorage(Preferences.videoKeyControlsKey) private var videoKeyControls = false
     @AppStorage(Preferences.pinnedLinkActionKey) private var pinnedLinkAction = Preferences.pinnedLinkAction.rawValue
+    @AppStorage(PinFolderPreview.enabledKey) private var folderPreviewEnabled = true
     @AppStorage(Preferences.closeTabGoesBackKey) private var closeTabGoesBack = false
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
     @AppStorage(Preferences.keepWindowAfterLastKey) private var keepWindowAfterLast = false
@@ -276,6 +277,7 @@ private struct GeneralSettings: View {
                 }
                 Text("Plain links can stay in the pin, open in a Today tab, or preview in Glance. Same-page and sign-in links stay in the pin.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Preview folded pin folders on hover", isOn: $folderPreviewEnabled)
                 Toggle("Start with a fresh window", isOn: $startsFresh)
                 Text("On launch, keep pins, favourites, groups and named tabs. Other Today tabs close.")
                     .font(.caption).foregroundStyle(.secondary)
