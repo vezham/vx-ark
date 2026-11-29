@@ -6,6 +6,8 @@ import Observation
 public final class BrowserSyncCoordinator {
     private struct Configuration: Codable {
         var deviceID: UUID
+        var cloudGeneration: String?
+        var pendingEraseGeneration: String?
         var cloudAccount: String?
         var folderBookmark: Data?
         var folderName: String?
@@ -53,7 +55,8 @@ public final class BrowserSyncCoordinator {
         lastSyncedAt = configuration.lastSyncedAt
         let cloudConfigured = configuration.cloudAccount != nil
         usesCloud = cloudConfigured
-        state = configuration.folderBookmark == nil && !cloudConfigured ? .off : .ready
+        state = configuration.pendingEraseGeneration != nil ? .failed("Retry deleting Ark’s iCloud data to finish erasure.")
+            : (configuration.folderBookmark == nil && !cloudConfigured ? .off : .ready)
     }
 
     /// Remembers access to the folder the user selected in Ark's file picker.
@@ -67,6 +70,8 @@ public final class BrowserSyncCoordinator {
         let bookmark = try Self.makeBookmark(for: url)
         configurationGeneration &+= 1
         configuration.cloudAccount = nil
+        configuration.pendingEraseGeneration = nil
+        configuration.cloudGeneration = nil
         usesCloud = false
         configuration.folderBookmark = bookmark
         configuration.folderName = url.lastPathComponent
@@ -87,6 +92,8 @@ public final class BrowserSyncCoordinator {
     public func disconnect() {
         configurationGeneration &+= 1
         configuration.cloudAccount = nil
+        configuration.cloudGeneration = nil
+        configuration.pendingEraseGeneration = nil
         configuration.shareOpenTabs = false
         configuration.deviceTabsPublishedAt = nil
         configuration.withdrawDeviceTabs = false
@@ -121,8 +128,9 @@ public final class BrowserSyncCoordinator {
     /// Merges this snapshot with the selected folder without blocking the UI
     /// actor. The caller decides how to apply the returned snapshot to live tabs.
     public func synchronize(_ snapshot: BrowserSnapshot) async -> BrowserSnapshot? {
-        guard isConfigured else { return nil }
+        guard isConfigured, !connectingCloud, configuration.pendingEraseGeneration == nil else { return nil }
         let bookmark = configuration.folderBookmark
+        let cloudGeneration = configuration.cloudGeneration
         let account = configuration.cloudAccount
         let container = BrowserCloudBridge.containerIdentifier
         let localFolder: URL?
@@ -131,7 +139,7 @@ public final class BrowserSyncCoordinator {
                 state = .failed("This build has no configured iCloud container.")
                 return nil
             }
-            localFolder = BrowserCloudBridge.localFolder(beside: configurationURL, container: container, account: account)
+            localFolder = BrowserCloudBridge.localFolder(beside: configurationURL, container: container, account: account, generation: cloudGeneration)
         } else { localFolder = nil }
         let generation = configurationGeneration
         state = .syncing
@@ -171,7 +179,7 @@ public final class BrowserSyncCoordinator {
         do {
             let cloudFolder = account == nil ? nil : try bookmark.map { try Self.resolveBookmark($0).url } ?? localFolder
             if let account, let container, let cloudFolder {
-                try await BrowserCloudBridge.prepareNewReplica(folder: cloudFolder, deviceID: deviceID, container: container, account: account)
+                try await BrowserCloudBridge.prepareNewReplica(folder: cloudFolder, deviceID: deviceID, container: container, account: account, generation: cloudGeneration)
                 guard generation == configurationGeneration else { return nil }
             }
             var result = try await worker.synchronize(snapshot, bookmark: bookmark, localFolder: localFolder, deviceID: deviceID,
@@ -182,10 +190,12 @@ public final class BrowserSyncCoordinator {
             var cloudFailure: String?
             if let account, let container, let cloudFolder {
                 do {
-                    try await BrowserCloudBridge.exchange(folder: cloudFolder, deviceID: deviceID, container: container, account: account)
+                    try await BrowserCloudBridge.exchange(folder: cloudFolder, deviceID: deviceID, container: container, account: account, generation: cloudGeneration)
                     guard generation == configurationGeneration else { return nil }
                     result = try await worker.synchronize(result.snapshot, bookmark: bookmark, localFolder: localFolder,
                                                           deviceID: deviceID, deviceName: deviceName, deviceTabsValue: deviceTabsValue)
+                } catch BrowserSyncCoordinatorError.cloudErased {
+                    throw BrowserSyncCoordinatorError.cloudErased
                 } catch {
                     cloudFailure = error.localizedDescription
                 }
@@ -210,6 +220,7 @@ public final class BrowserSyncCoordinator {
             return result.snapshot
         } catch {
             guard generation == configurationGeneration else { return nil }
+            if case BrowserSyncCoordinatorError.cloudErased = error { await setCloudEnabled(false) }
             state = .failed(error.localizedDescription)
             return nil
         }
@@ -222,6 +233,8 @@ public final class BrowserSyncCoordinator {
             if configuration.folderBookmark == nil { disconnect(); return }
             configurationGeneration &+= 1
             configuration.cloudAccount = nil
+            configuration.cloudGeneration = nil
+            configuration.pendingEraseGeneration = nil
             usesCloud = false
             state = .ready
             do { try persistConfiguration() } catch { state = .failed(error.localizedDescription) }
@@ -233,13 +246,45 @@ public final class BrowserSyncCoordinator {
         defer { connectingCloud = false }
         do {
             let account = try await BrowserCloudBridge.account(in: container)
+            let remote = try await BrowserCloudBridge.connectionState(container: container, account: account)
             guard generation == configurationGeneration else { return }
+            configuration.cloudGeneration = remote.generation
+            configuration.pendingEraseGeneration = remote.pendingErase
             configuration.cloudAccount = account
             configurationGeneration &+= 1
             do { try persistConfiguration() } catch { configuration.cloudAccount = nil; throw error }
             usesCloud = true
-            state = .ready
+            state = remote.pendingErase == nil ? .ready : .failed("Retry deleting Ark’s iCloud data to finish erasure.")
         } catch { if generation == configurationGeneration || !usesCloud { state = .failed(error.localizedDescription) } }
+    }
+
+    /// Keep the operation ID across failures or relaunches so partially erased shards can be retried.
+    public func eraseCloudData() async {
+        guard !connectingCloud, let account = configuration.cloudAccount,
+              let container = BrowserCloudBridge.containerIdentifier else { return }
+        let marker = configuration.pendingEraseGeneration ?? BrowserCloudBridge.nextGeneration(after: configuration.cloudGeneration)
+        configuration.pendingEraseGeneration = marker
+        configurationGeneration &+= 1
+        let generation = configurationGeneration
+        connectingCloud = true
+        defer { connectingCloud = false }
+        do {
+            try persistConfiguration()
+            try await BrowserCloudBridge.erase(container: container, account: account,
+                                               from: configuration.cloudGeneration, to: marker)
+            guard generation == configurationGeneration else { return }
+            let retryConfiguration = configuration
+            configuration.cloudGeneration = nil
+            configuration.pendingEraseGeneration = nil
+            configuration.cloudAccount = nil
+            if configuration.folderBookmark == nil { configuration.lastSyncedAt = nil }
+            do { try persistConfiguration() } catch { configuration = retryConfiguration; throw error }
+            lastSyncedAt = configuration.lastSyncedAt
+            usesCloud = false
+            state = configuration.folderBookmark == nil ? .off : .ready
+        } catch {
+            if generation == configurationGeneration { state = .failed(error.localizedDescription) }
+        }
     }
 
     private func persistConfiguration() throws {
@@ -294,13 +339,14 @@ public struct BrowserSyncRemoteDevice: Identifiable, Equatable, Sendable {
 }
 
 public enum BrowserSyncCoordinatorError: Error {
-    case notAFolder, cloudAccountChanged
+    case notAFolder, cloudAccountChanged, cloudErased
 }
 
 extension BrowserSyncCoordinatorError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notAFolder: "Choose a shared folder."
+        case .cloudErased: "Ark’s iCloud data was erased or an erase is in progress. Reconnect after erasure finishes to share local data again."
         case .cloudAccountChanged: "The iCloud account has changed. Disconnect iCloud sync before connecting a different account."
         }
     }

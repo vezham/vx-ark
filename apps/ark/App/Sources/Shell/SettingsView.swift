@@ -21,6 +21,7 @@ struct SettingsView: View {
     @State private var exportDocument: ArkSpaceLinkDocument?
     @State private var isExportingSpace = false
     @State private var isImportingSpace = false
+    @State private var confirmCloudErase = false
     @State private var isChoosingSyncFolder = false
     @State private var spaceFileMessage: String?
 
@@ -222,6 +223,16 @@ struct SettingsView: View {
                             }
                         }
                         .disabled(isSyncing || browser.syncCoordinator.connectingCloud)
+                        if browser.syncCoordinator.usesCloud {
+                            Button("Delete Ark data from iCloud…", role: .destructive) { confirmCloudErase = true }
+                                .disabled(isSyncing || browser.syncCoordinator.connectingCloud)
+                                .alert("Delete Ark data from iCloud?", isPresented: $confirmCloudErase) {
+                                    Button("Cancel", role: .cancel) { }
+                                    Button("Delete", role: .destructive) { Task { await browser.syncCoordinator.eraseCloudData() } }
+                                } message: {
+                                    Text("This removes Ark’s synced data from your private iCloud database. Local browser data and shared folders stay on your devices. Other connected devices stop syncing with iCloud on their next sync.")
+                                }
+                        }
                     }
                     if browser.syncCoordinator.isConfigured {
                         Button("Disconnect", role: .destructive) { browser.syncCoordinator.disconnect() }

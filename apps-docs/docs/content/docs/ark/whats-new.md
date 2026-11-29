@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.35 · Clear Ark’s iCloud copy
+
+In an iCloud-enabled build, **Settings → Sync → Delete Ark data from iCloud…** removes the synced browser data for your Apple account. Ark keeps your local Spaces, pins and shared-folder files. Devices running this version stop cloud sync when they next see the erasure. Reconnecting explicitly shares local data again.
+
 ## 1.0.34 · Protect drafts on mobile
 
 Ark keeps a background page in memory while it holds an unsaved text draft or plays audio. Those pages also stay out of the automatic archive.
