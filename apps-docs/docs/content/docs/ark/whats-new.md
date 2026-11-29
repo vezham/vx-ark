@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.69 · Extension download folders
+
+Mac extensions can save downloads in requested subfolders inside the downloads folder. Unsafe paths fall back to the downloads folder.
+
 ## 1.0.68 · Pinned layout switching
 
 Switching between pinned rows and tiles now updates the sidebar's drag targets for the displayed layout.

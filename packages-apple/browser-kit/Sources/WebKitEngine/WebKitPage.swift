@@ -1184,7 +1184,8 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
         let key = ObjectIdentifier(download)
         var dir = destinationFolders[key] ?? engine?.downloadsDirectory ?? URL.downloadsDirectory
         var name = Self.downloadName(requestedNames[key] ?? suggestedFilename)
-        if destinationFolders[key] == nil, UserDefaults.standard.bool(forKey: WebKitEngine.askDownloadFolderKey) {
+        let asksForFolder = UserDefaults.standard.bool(forKey: WebKitEngine.askDownloadFolderKey)
+        if destinationFolders[key] == nil, asksForFolder {
             let chooser = NSOpenPanel()
             let field = NSTextField(string: name)
             field.setAccessibilityLabel("Filename")
@@ -1207,6 +1208,8 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
             dir = folder
             let entered = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if !entered.isEmpty { name = Self.downloadName(entered) }
+        } else if destinationFolders[key] == nil, let requested = requestedNames[key] {
+            dir = Self.extensionDownloadFolder(requested, in: dir)
         }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         requestedNames[key] = name
@@ -1361,6 +1364,30 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
     nonisolated static func downloadName(_ proposed: String) -> String {
         let name = (proposed as NSString).lastPathComponent
         return ["", ".", "..", "/"].contains(name) ? "Download" : name
+    }
+
+    /// Extension-supplied paths are relative to Downloads. Reject traversal and symlinked
+    /// directories; a rejected or unavailable path falls back to the downloads folder.
+    nonisolated static func extensionDownloadFolder(_ proposed: String, in base: URL) -> URL {
+        let parts = proposed.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count > 1, !proposed.hasPrefix("/"), !proposed.hasPrefix("~"),
+              parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains(":") && !$0.contains("\\") }) else { return base }
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: base, withIntermediateDirectories: true)
+            var folder = base
+            for component in parts.dropLast() {
+                folder.append(path: component, directoryHint: .isDirectory)
+                if let values = try? folder.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey]) {
+                    guard values.isSymbolicLink != true, values.isDirectory == true else { return base }
+                } else {
+                    try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+                }
+            }
+            return folder
+        } catch {
+            return base
+        }
     }
 
     /// "report.pdf" becomes "report 2.pdf" if taken.
