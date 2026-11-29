@@ -89,6 +89,7 @@ struct SpaceTabs: View {
                                   space.pinFolders.contains(where: { $0.id == folderID && $0.feed?.isGitHubPullRequests == true }) else { return }
                             if try await space.refreshGitHubPullRequests(cookies: cookies) != nil { browser.library.scheduleSave() }
                         },
+                        folderSplitMembers: { browser.sidebarSplitMembers(in: $0, space: space) },
                         allowsCollectionSharing: space.id != Preferences.agentSpaceID
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)

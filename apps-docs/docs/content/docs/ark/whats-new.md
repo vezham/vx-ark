@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.54 · Move split pins together
+
+Moving a pinned split to a folder keeps its panes together. The folder shows the split as one row in the Mac window that owns it.
+
 ## 1.0.53 · Split pins in each Mac window
 
 Pinned panes in a split share one sidebar row in the window showing the split. Other windows retain their own sidebar view.

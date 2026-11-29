@@ -29,6 +29,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let selectFolderTab: ((BrowserTab) -> Void)?
     private let refreshGitHub: ((UUID) async throws -> Void)?
     private let moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)?
+    private let folderSplitMembers: (([BrowserTab]) -> [BrowserTab])?
     private let allowsCollectionSharing: Bool
     private let tabRow: (BrowserTab, Int) -> TabRow
     @State private var parentID: UUID?
@@ -59,6 +60,7 @@ public struct PinFolderList<TabRow: View>: View {
         selectFolderTab: ((BrowserTab) -> Void)? = nil,
         refreshGitHub: ((UUID) async throws -> Void)? = nil,
         moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)? = nil,
+        folderSplitMembers: (([BrowserTab]) -> [BrowserTab])? = nil,
         allowsCollectionSharing: Bool = true,
         @ViewBuilder tabRow: @escaping (BrowserTab, Int) -> TabRow
     ) {
@@ -72,6 +74,7 @@ public struct PinFolderList<TabRow: View>: View {
         self.selectFolderTab = selectFolderTab
         self.refreshGitHub = refreshGitHub
         self.moveTodayTab = moveTodayTab
+        self.folderSplitMembers = folderSplitMembers
         self.allowsCollectionSharing = allowsCollectionSharing
         self.tabRow = tabRow
     }
@@ -101,9 +104,11 @@ public struct PinFolderList<TabRow: View>: View {
                 if !folder.isCollapsed {
                     addChildren(of: folder.id, depth: depth + 1)
                     let folderPins = pins[folder.id] ?? []
-                    let splitMembers = space.splitMembers(in: folderPins)
-                    for tab in space.sidebarRowsCollapsingSplit(folderPins) {
-                        let paneCount = splitMembers?.contains(where: { $0.id == tab.id }) == true ? (splitMembers?.count ?? 1) : 1
+                    let splitMembers = folderSplitMembers?(folderPins) ?? space.splitMembers(in: folderPins) ?? []
+                    let first = folderPins.first { tab in splitMembers.contains { $0.id == tab.id } }
+                    let splitIDs = Set(splitMembers.map(\.id))
+                    for tab in folderPins where !splitIDs.contains(tab.id) || tab.id == first?.id {
+                        let paneCount = splitIDs.contains(tab.id) ? splitMembers.count : 1
                         result.append(.tab(tab, depth: depth + 1, paneCount: paneCount))
                     }
                     if openArticle != nil, folder.feed != nil {

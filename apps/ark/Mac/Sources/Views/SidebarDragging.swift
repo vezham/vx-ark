@@ -347,7 +347,7 @@ final class SidebarDragging {
         }
         if case .folder(let id) = target {
             withTransaction(quiet) {
-                browser.library.move(tab, before: nil, pinned: true, fallback: space, folderID: id)
+                browser.move(tab, before: nil, pinned: true, folderID: id)
             }
             return
         }
@@ -355,7 +355,7 @@ final class SidebarDragging {
             let siblings = space.pinned.filter { $0.pinFolderID == id && $0.id != tab.id }
             let before = siblings.indices.contains(index) ? siblings[index] : nil
             withTransaction(quiet) {
-                browser.library.move(tab, before: before, pinned: true, fallback: space, folderID: id)
+                browser.move(tab, before: before, pinned: true, folderID: id)
             }
             return
         }

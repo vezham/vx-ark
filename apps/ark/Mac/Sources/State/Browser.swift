@@ -230,8 +230,18 @@ final class Browser {
     func moveFavorite(_ fav: Favorite, before target: Favorite?) { library.moveFavorite(fav, before: target, profileID: currentSpace.websiteProfileID) }
     func togglePinned(_ tab: BrowserTab) { library.togglePinned(tab) }
     func move(_ tab: BrowserTab, to space: Space) { library.move(tab, to: space) }
-    func move(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool) {
-        library.move(tab, before: target, pinned: pinned, fallback: currentSpace)
+    func move(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, folderID: UUID? = nil) {
+        let space = currentSpace
+        if pinned, tab.isPinned, let split = splitBySpace[space.id], split.contains(tab.id),
+           let members = splitMembers(of: split, in: space),
+           members.allSatisfy({ $0.isPinned && $0.pinFolderID == tab.pinFolderID }) {
+            guard target.map({ target in !members.contains(where: { $0.id == target.id }) }) ?? true else { return }
+            for member in target == nil ? members : members.reversed() {
+                library.move(member, before: target, pinned: true, fallback: space, folderID: folderID)
+            }
+        } else {
+            library.move(tab, before: target, pinned: pinned, fallback: space, folderID: folderID)
+        }
     }
     func deleteSpace(_ space: Space) { library.deleteSpace(space) }
     func closePrivateSpace() { library.closePrivateSpace() }
@@ -360,7 +370,7 @@ final class Browser {
             for folder in folders[parentID] ?? [] where !folder.isCollapsed {
                 appendFolders(inside: folder.id)
                 let folderPins = space.pinned.filter { $0.pinFolderID == folder.id }
-                visible.append(contentsOf: space.sidebarRowsCollapsingSplit(folderPins))
+                visible.append(contentsOf: sidebarRows(folderPins, split: sidebarSplitMembers(in: folderPins, space: space)))
             }
         }
         appendFolders(inside: nil)
