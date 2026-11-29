@@ -637,8 +637,9 @@ struct ExtensionPanelView: View {
             page?.close()
             guard let url = panelURL else { page = nil; browser.library.shownExtensionPanels[extensionID] = nil; return }
             browser.library.shownExtensionPanels[extensionID] = url
-            page = browser.engine.makePage(options: PageOptions(url: url), delegate: PanelPageDelegate.shared)
-            page?.load(url)
+            var options = PageOptions(url: url)
+            options.suppressAutomaticFocus = true
+            page = browser.engine.makePage(options: options, delegate: PanelPageDelegate.shared)
         }
         .onDisappear { page?.close(); page = nil; browser.library.shownExtensionPanels[extensionID] = nil }
     }

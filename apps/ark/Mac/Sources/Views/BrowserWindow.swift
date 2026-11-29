@@ -45,7 +45,13 @@ struct BrowserWindow: View {
         .ignoresSafeArea()
         .background(WindowAccessor { window in configure(window) })
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-            if let window = note.object as? NSWindow, window === browser.nsWindow { browser.library.markActive(browser) }
+            if let window = note.object as? NSWindow, window === browser.nsWindow {
+                browser.library.markActive(browser)
+                browser.returnFromFullscreenPlaceholder()
+            }
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)) { _ in
+            browser.returnFromFullscreenPlaceholder()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             browser.library.videoPictureInPicture.applicationActivityChanged(in: browser, active: false)

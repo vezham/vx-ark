@@ -172,6 +172,8 @@ private struct GeneralSettings: View {
     @State private var shortcutTemplate = ""
     @AppStorage(ArkAppearance.key) private var appearance = ""
     @AppStorage(Preferences.showPageLoadingLineKey) private var showPageLoadingLine = true
+    @State private var launcherShortcutUnavailable = false
+    @AppStorage(AddressLauncher.preferenceKey) private var addressLauncher = false
     @AppStorage(Preferences.externalLinksInPreviewKey) private var externalLinksInPreview = false
     @AppStorage(Preferences.externalLinksFindExistingTabKey) private var externalLinksFindExistingTab = false
     @AppStorage(Preferences.automaticVideoPiPKey) private var automaticVideoPiP = false
@@ -201,6 +203,18 @@ private struct GeneralSettings: View {
                     } else {
                         Button("Make Default") { makeDefault() }
                     }
+                }
+                Toggle("Open Ark’s address field from any app (⇧⌘Space)", isOn: $addressLauncher)
+                    .onChange(of: addressLauncher) { _, enabled in
+                        if !AddressLauncher.shared.setEnabled(enabled) {
+                            launcherShortcutUnavailable = true
+                            addressLauncher = false
+                        } else if enabled {
+                            launcherShortcutUnavailable = false
+                        }
+                    }
+                if launcherShortcutUnavailable {
+                    Text("The shortcut is already in use.").foregroundStyle(.secondary)
                 }
                 Toggle("Open links from other apps in a preview window", isOn: $externalLinksInPreview)
                 Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab)
@@ -300,6 +314,7 @@ private struct GeneralSettings: View {
                     Text("DuckDuckGo").tag(1)
                 }
                 Toggle("Search suggestions as you type", isOn: $browser.settings.remoteSuggestions)
+                Toggle("Return opens the top matching place", isOn: $browser.settings.returnOpensTopPlace)
                 Text("Sends what you type to the search engine for suggestions. Private tabs never do.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(browser.settings.searchShortcuts) { shortcut in
@@ -742,6 +757,9 @@ private struct PrivacySettings: View {
             }
             Section {
                 Toggle("Clear history and website data when Ark quits", isOn: $browser.clearDataOnQuit)
+                Button("Clear Cache") {
+                    Task { await browser.clearCache(); browser.activeWindow?.showToast("Cache cleared") }
+                }
                 Button("Clear History", role: .destructive) {
                     Task { await browser.clearHistory(); browser.activeWindow?.showToast("History cleared") }
                 }

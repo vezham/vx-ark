@@ -35,6 +35,7 @@ public protocol BrowserEngine: AnyObject {
 
     /// Forgets cookies and site storage for a profile.
     func clearWebsiteData(for profile: BrowsingProfile) async
+    func clearCache(for profile: BrowsingProfile) async
 
     /// Clears a named profile's persistent store and releases its cached configuration after its pages close.
     func deleteWebsiteDataStore(for profile: BrowsingProfile) async
@@ -340,6 +341,7 @@ public struct PageOptions: Sendable {
     /// What `EnginePage.sessionState()` returned for this tab earlier.
     public var sessionState: Data?
     /// Off for pages the app renders itself, like Reader, so nothing on them can run.
+    public var suppressAutomaticFocus: Bool = false
     public var allowsJavaScript: Bool
 
     public init(profile: BrowsingProfile = .standard, url: URL? = nil, sessionState: Data? = nil,

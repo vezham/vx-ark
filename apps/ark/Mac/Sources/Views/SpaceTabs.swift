@@ -645,6 +645,13 @@ struct TabMenu: View {
     var rename: (() -> Void)? = nil
 
     var body: some View {
+        if tab.awakeSiteHost != nil {
+            Button(browser.settings.keepsAwake(tab) ? "Allow This Site to Sleep" : "Keep This Site Awake",
+                   systemImage: "moon") {
+                browser.settings.toggleKeepAwake(tab)
+                browser.scheduleSave()
+            }
+        }
         let selectedPins = browser.selectedSidebarPins(for: tab)
         if let rename {
             Button("Rename Tab…", systemImage: "pencil", action: rename)

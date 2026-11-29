@@ -46,6 +46,7 @@ public final class SuggestEngine: Sendable {
     let favorites: @Sendable () async -> [Favorite]
     let openTabs: @Sendable () async -> [OpenTabSnapshot]
     let searchEngine: SearchEngine
+    private let returnOpensTopPlace: Bool
     let config: Config
 
     public init(history: any HistoryIndex,
@@ -54,6 +55,7 @@ public final class SuggestEngine: Sendable {
                 seeds: SeedProvider = .bundled(),
                 searchEngine: SearchEngine = .google,
                 remoteSuggestionsEnabled: Bool = true,
+                returnOpensTopPlace: Bool = false,
                 remoteSources: [RemoteSource]? = nil,
                 extraProviders: [any SuggestionProvider] = [],
                 config: Config = Config()) {
@@ -62,6 +64,7 @@ public final class SuggestEngine: Sendable {
         self.openTabs = openTabs
         self.searchEngine = searchEngine
         self.config = config
+        self.returnOpensTopPlace = returnOpensTopPlace
         self.local = [
             FavoritesProvider(favorites: favorites),
             OpenTabsProvider(tabs: openTabs),
@@ -90,6 +93,7 @@ public final class SuggestEngine: Sendable {
                 favorites: @escaping @Sendable () async -> [Favorite],
                 openTabs: @escaping @Sendable () async -> [OpenTabSnapshot],
                 searchEngine: SearchEngine = .google, config: Config = Config()) {
+        self.returnOpensTopPlace = false
         self.local = localProviders
         self.seeds = localProviders.lazy.compactMap { $0 as? SeedProvider }.first
         self.remote = remote
@@ -150,6 +154,10 @@ public final class SuggestEngine: Sendable {
             inline: InlineAutocomplete.completion(for: query, lastEditWasInsertion: lastEditWasInsertion, top: ranked),
             isComplete: !includeRemote || remote == nil || trimmed.isEmpty
         )
+        if returnOpensTopPlace, !trimmed.isEmpty, results.inline == nil, URLNormalizer.urlIfNavigable(trimmed) == nil,
+           let first = ranked.first, [.favorite, .openTab, .history, .bookmark, .seed, .archived].contains(first.kind) {
+            results.defaultAction = first.action
+        }
         if let alias, ranked.first?.dedupeKey == alias.dedupeKey { results.defaultAction = alias.action }
         // A !bang or a sum leads, and Return does it.
         if let special = Self.specialRow(for: trimmed) {

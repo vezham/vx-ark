@@ -388,7 +388,7 @@ final class Library {
                         || media.webkitPresentationMode === 'picture-in-picture');
                 """, inWorld: "ark.idle-page-check") as? Bool, !mediaActive else { continue }
 
-            guard controllers[id] === controller,
+            guard controllers[id] === controller, !settings.keepsAwake(tab),
                   now.timeIntervalSince(tab.lastActive) >= wait,
                   !windows.flatMap(\.visibleTabIDs).contains(id),
                   !controller.page.state.isLoading, !controller.page.state.isBusy else { continue }
@@ -792,6 +792,7 @@ final class Library {
         // and busy pages (a call, playing audio, a half-written message).
         let evictable = { (t: UUID) in
             t != id && !onScreen.contains(t)
+                && self.controllers[t].map { !self.settings.keepsAwake($0.tab) } == true
                 && self.controllers[t]?.page.state.isLoading != true
                 && self.controllers[t]?.page.state.isBusy != true
                 && self.controllers[t]?.engineID ?? self.engine.info.id == self.engine.info.id
@@ -1196,6 +1197,7 @@ final class Library {
         for space in spaces where !space.isPrivate {
             let stale = space.today.filter {
                 !onScreen.contains($0.id) && $0.id != space.selectedTabID
+                    && !settings.keepsAwake($0)
                     && now.timeIntervalSince($0.lastActive) > settings.archiveAfterHours * 3600
             }
             guard !stale.isEmpty else { continue }
@@ -1267,6 +1269,14 @@ final class Library {
         filterStatus.ruleCount = settings.filterGroups.reduce(0) { $0 + (meta.ruleCounts[$1.rawValue] ?? 0) }
     }
 
+    func clearCache() async {
+        await engine.clearCache(for: .standard)
+        for id in Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)) {
+            await engine.clearCache(for: .named(id))
+        }
+        URLCache.shared.removeAllCachedResponses()
+    }
+
     func clearWebsiteData() async {
         await engine.clearWebsiteData(for: .standard)
         for id in Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)) {
@@ -1307,6 +1317,7 @@ final class Library {
             seeds: suggestionSeeds,
             searchEngine: settings.searchEngine,
             remoteSuggestionsEnabled: settings.remoteSuggestions,
+            returnOpensTopPlace: settings.returnOpensTopPlace,
             extraProviders: [
                 CommandProvider(commands: { [weak window] in
                     await MainActor.run { window?.availableCommands() ?? [] }

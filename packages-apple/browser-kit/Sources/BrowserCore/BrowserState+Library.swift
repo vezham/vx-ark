@@ -11,6 +11,15 @@ extension BrowserState {
         await profileHistory.clearAll(profileIDs: Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)))
     }
 
+    public func clearCache() async {
+        await WKWebsiteDataStore.default().clearCachedResources()
+        for id in Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)) {
+            await pool.regularConfiguration(for: id).websiteDataStore.clearCachedResources()
+        }
+        URLCache.shared.removeAllCachedResponses()
+        showToast("Cache cleared")
+    }
+
     /// Forgets cookies and site storage from regular tabs. Private tabs have their own store.
     public func clearWebsiteData() async {
         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),

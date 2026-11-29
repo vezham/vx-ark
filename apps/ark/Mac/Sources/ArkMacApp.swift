@@ -208,6 +208,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ArkAppearance.apply()
+        AddressLauncher.shared.library = library
+        if UserDefaults.standard.bool(forKey: AddressLauncher.preferenceKey), !AddressLauncher.shared.setEnabled(true) {
+            UserDefaults.standard.set(false, forKey: AddressLauncher.preferenceKey)
+        }
         SiteNotifications.shared.start(library: library)
         Task { await library.syncNow() }
         // tools/audio-bench opens its page at launch (test builds only; see AudioBench).

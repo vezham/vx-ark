@@ -610,6 +610,8 @@ Next review candidates include upstream extension permission and redirect checks
 
 ## Search
 
+Local upstream `/Users/vezham-lab/Downloads/repo-oss/Search`. The latest reviewed head is `ac1ecd3`, after release `v1.0.22`. [Ark 1.0.3 intake and remaining ports](ark-upstream-intake-2026-11-28.md).
+
 | Field                  | Value                                                                                                                               |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Reference repository   | [driceroland/Search](https://github.com/driceroland/Search)                                                                         |

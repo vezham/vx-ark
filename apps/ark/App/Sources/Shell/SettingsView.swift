@@ -81,6 +81,7 @@ struct SettingsView: View {
                             .onSubmit { browser.settings.searchEngine = .brave(apiKey: braveKey) }
                     }
                     Toggle("Search suggestions", isOn: $browser.settings.remoteSuggestions)
+                    Toggle("Return opens the top matching place", isOn: $browser.settings.returnOpensTopPlace)
                     ForEach(browser.settings.searchShortcuts) { shortcut in
                         HStack {
                             VStack(alignment: .leading) {
@@ -240,6 +241,7 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button("Clear Cache") { Task { await browser.clearCache() } }
                     Button("Clear History", role: .destructive) { confirmClearHistory = true }
                     Button("Clear Cookies and Site Data", role: .destructive) { confirmClearWebsiteData = true }
                 } footer: {

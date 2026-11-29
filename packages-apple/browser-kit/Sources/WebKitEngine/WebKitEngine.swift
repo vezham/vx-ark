@@ -217,6 +217,13 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         }
         let page = WebKitPage(configuration: configuration, engine: self, profile: options.profile)
         page.delegate = delegate
+        if options.suppressAutomaticFocus {
+            let selector = NSSelectorFromString("_setShouldSuppressFirstResponderChanges:")
+            if page.webView.responds(to: selector) {
+                typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+                unsafeBitCast(page.webView.method(for: selector), to: Setter.self)(page.webView, selector, true)
+            }
+        }
         register(page)
         if options.sessionState != nil || options.url != nil {
             afterRules { [weak page] in
@@ -499,6 +506,10 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
     }
 
     // MARK: Data
+
+    public func clearCache(for profile: BrowsingProfile) async {
+        await configuration(for: profile).websiteDataStore.clearCachedResources()
+    }
 
     public func clearWebsiteData(for profile: BrowsingProfile) async {
         let store = configuration(for: profile).websiteDataStore

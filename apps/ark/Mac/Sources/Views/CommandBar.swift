@@ -174,7 +174,7 @@ final class CommandBarModel {
         // ⌘K: Return runs the best match.
         if commandSource != nil { return isTyping ? rows.first?.action : nil }
         if let inline, inline.fullText == fieldText { return .open(inline.url) }
-        if let d = results?.defaultAction, fieldText == typed { return d }
+        if results?.query == typed, let d = results?.defaultAction, fieldText == typed { return d }
         let t = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
         if let url = URLNormalizer.urlIfNavigable(t) { return .open(url) }

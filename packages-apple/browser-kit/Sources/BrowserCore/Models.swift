@@ -25,6 +25,13 @@ public final class BrowserTab: Identifiable {
     public var windowKey: UUID?
     /// A name you gave the tab (double-click it in the sidebar). Shown instead of the page's title.
     public var customTitle: String?
+    /// A private tab’s keep-awake choice never enters a snapshot.
+    public var privateAwakeHost: String?
+
+    public var awakeSiteHost: String? {
+        guard let url, ["https", "http"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return url.host?.lowercased()
+    }
     public internal(set) var pinFolderID: UUID?
 
     // Live state mirrored from the web view (not persisted).
@@ -377,8 +384,25 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
     public var searchShortcuts: [SearchShortcut] = []
     /// Send typed text to the search engine for suggestions. Off = local suggestions only.
     public var remoteSuggestions = true
+    public var returnOpensTopPlace = false
     /// Today tabs untouched for this many hours move to the archive.
     public var archiveAfterHours: Double = 12
+    public var keepAwakeHosts: Set<String> = []
+
+    @MainActor public func keepsAwake(_ tab: BrowserTab) -> Bool {
+        guard let host = tab.awakeSiteHost else { return false }
+        return tab.isPrivate ? tab.privateAwakeHost == host : keepAwakeHosts.contains(host)
+    }
+
+    @MainActor public mutating func toggleKeepAwake(_ tab: BrowserTab) {
+        guard let host = tab.awakeSiteHost else { return }
+        if tab.isPrivate {
+            tab.privateAwakeHost = tab.privateAwakeHost == host ? nil : host
+        } else if !keepAwakeHosts.insert(host).inserted {
+            keepAwakeHosts.remove(host)
+        }
+    }
+
     /// Mac releases ready, inactive WebViews after this many minutes. Zero disables idle unloading.
     public var unloadIdlePagesAfterMinutes: Double = 30
     /// Block ads and trackers with the built-in content rule list.
@@ -426,7 +450,9 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         searchEngine = try c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine) ?? .google
         searchShortcuts = try c.decodeIfPresent([SearchShortcut].self, forKey: .searchShortcuts) ?? []
+        returnOpensTopPlace = try c.decodeIfPresent(Bool.self, forKey: .returnOpensTopPlace) ?? false
         remoteSuggestions = try c.decodeIfPresent(Bool.self, forKey: .remoteSuggestions) ?? true
+        keepAwakeHosts = try c.decodeIfPresent(Set<String>.self, forKey: .keepAwakeHosts) ?? []
         archiveAfterHours = try c.decodeIfPresent(Double.self, forKey: .archiveAfterHours) ?? 12
         unloadIdlePagesAfterMinutes = try c.decodeIfPresent(Double.self, forKey: .unloadIdlePagesAfterMinutes) ?? 30
         blockContent = try c.decodeIfPresent(Bool.self, forKey: .blockContent) ?? true

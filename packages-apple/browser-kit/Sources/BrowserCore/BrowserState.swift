@@ -432,6 +432,7 @@ public final class BrowserState {
             seeds: suggestionSeeds,
             searchEngine: settings.searchEngine,
             remoteSuggestionsEnabled: settings.remoteSuggestions,
+            returnOpensTopPlace: settings.returnOpensTopPlace,
             extraProviders: [
                 CommandProvider(commands: { [weak self] in
                     await MainActor.run { self?.availableCommands() ?? [] }

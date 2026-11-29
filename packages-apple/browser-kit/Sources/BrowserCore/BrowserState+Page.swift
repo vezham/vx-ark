@@ -166,6 +166,7 @@ extension BrowserState {
             let activePair = space.activeSplitMembers == nil ? nil : space.splitPair
             let stale = space.today.filter {
                 $0.id != space.selectedTabID && activePair?.contains($0.id) != true
+                    && !settings.keepsAwake($0)
                     && now.timeIntervalSince($0.lastActive) > settings.archiveAfterHours * 3600
             }
             guard !stale.isEmpty else { continue }

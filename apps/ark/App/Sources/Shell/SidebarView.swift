@@ -242,6 +242,13 @@ struct TabMenu: View {
 
     var body: some View {
         let space = browser.currentSpace
+        if tab.awakeSiteHost != nil {
+            Button(browser.settings.keepsAwake(tab) ? "Allow This Site to Sleep" : "Keep This Site Awake",
+                   systemImage: "moon") {
+                browser.settings.toggleKeepAwake(tab)
+                browser.scheduleSave()
+            }
+        }
         let adding = space.activeSplitMembers != nil
         let candidates = adding ? space.additionalSplitCandidates : space.splitCandidates
         if candidates.contains(where: { $0 === tab }) {

@@ -3,6 +3,15 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.3 · Site controls and Mac media
+
+- Turn on **Return opens the top matching place** in Settings to open a matching local result from the address field. Typed addresses and inline completions retain priority.
+- Use **Clear Cache** in Settings on Mac, iPhone and iPad to remove cached resources while keeping sign-ins.
+- Choose **Keep This Site Awake** from a tab’s menu to protect that site from automatic archiving and idle tab eviction.
+- On Mac, selecting a tab playing fullscreen video brings its video window forward. Floating video adapts to the player’s aspect ratio after layout settles.
+- On Mac, enable the global address field in General settings and press ⇧⌘Space from another app. Searches and addresses follow Ark’s external-link routing preference.
+- Mac link previews initially open on the right of the pointer’s display. Extension side panels load once and leave keyboard focus with the current page when WebKit supports it.
+
 ## 1.0.2 · Tab gallery and recent tabs
 
 - On Mac, iPhone, iPad and Duo, the Ads filter now includes Browsa’s YouTube player rules and scripts. They follow the Ads setting and site exceptions.

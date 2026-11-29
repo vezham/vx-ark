@@ -2,6 +2,7 @@ import AppKit
 import Observation
 import BrowserCore
 import BrowserEngine
+import WebKit
 import WebKitEngine
 import Suggest
 import SwiftUI
@@ -468,8 +469,35 @@ final class Browser {
     /// The tab this window shows (or last showed) in a space.
     func selectedTabID(in space: Space) -> UUID? { tabSelection[space.id] }
 
+    private var lastFullscreenReturn: TimeInterval = 0
+
+    private func frontFullscreenVideo(for tab: BrowserTab) -> Bool {
+        guard let view = library.existingController(for: tab)?.page.view as? WKWebView,
+              view.fullscreenState == .inFullscreen, let window = view.window,
+              window.isVisible, window !== NSApp.keyWindow,
+              !library.windows.contains(where: { $0.nsWindow === window }) else { return false }
+        window.makeKeyAndOrderFront(nil)
+        return true
+    }
+
+    func returnFromFullscreenPlaceholder() {
+        guard let window = nsWindow, window.isKeyWindow, NSApp.isActive else { return }
+        if let event = NSApp.currentEvent, event.window === window,
+           [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
+           ProcessInfo.processInfo.systemUptime - event.timestamp < 1 { return }
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window, window.isKeyWindow, NSApp.isActive, window.attachedSheet == nil,
+                  let tab = self.currentTab else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - self.lastFullscreenReturn > 1, self.frontFullscreenVideo(for: tab) {
+                self.lastFullscreenReturn = now
+            }
+        }
+    }
+
     /// Shows a tab. If another window already shows it, that window comes forward instead, like Arc.
     func select(_ tab: BrowserTab) {
+        if currentTab?.id == tab.id, frontFullscreenVideo(for: tab) { return }
         let previouslyVisible = currentTab
         selectedSidebarPinIDs.removeAll()
         sidebarPinSelectionAnchor = nil

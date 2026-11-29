@@ -43,7 +43,7 @@ struct NewTabSheet: View {
                                       onRename: { renameText = $0.displayName; editingFavorite = $0 },
                                       onRemove: { browser.removeFavorite($0) })
                         if model.isTyping {
-                            SuggestionList(results: model.results, highlightedID: model.highlightedSuggestion?.id) {
+                            SuggestionList(results: model.results, highlightedID: model.highlightedSuggestion?.id ?? model.results?.local.first { $0.action == model.results?.defaultAction }?.id) {
                                 browser.perform($0)
                             }
                         } else if let zero = model.zero {

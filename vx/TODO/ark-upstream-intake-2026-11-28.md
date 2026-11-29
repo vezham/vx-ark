@@ -1,5 +1,21 @@
 # Ark upstream intake — November 28, 2026
 
+## November 29 · Ark 1.0.3
+
+Local Search tag `v1.0.22` (`b1a13cb8`), incoming head `ac1ecd3`. Nine commits follow the previous intake at `ff2a51f`. Ark 1.0.3 built successfully with Nx for macOS Debug and generic iOS Simulator Debug. No tests or runtime checks were run for this checkpoint.
+
+| Search | Ark disposition |
+| --- | --- |
+| `193c923` | Upstream fixes a WebKit permission-state override. Ark delegates camera and microphone requests to its existing consent path and does not install that override. Meet compatibility remains unverified. |
+| `849e988` | Mac floating player updates video layout after its window settles. |
+| `1685c05` | Mac extension side panels suppress automatic WebKit focus when available. Removed a duplicate initial navigation. |
+| `64cb682` | Mac and iOS offer cache-only clearing for regular profiles and the shared URL cache. |
+| `ba554f4` | Mac link previews open on the pointer’s screen and remember their frame. Opt-in ⇧⌘Space opens a nonactivating address field and routes submitted URLs and searches using Ark’s existing external-link preferences. The launcher does not yet offer upstream’s inline suggestions or custom key binding. |
+| `c76a987`, `ac1ecd3` | Mac returns to the playing fullscreen window when reselecting its tab or landing on its placeholder via keyboard or Space navigation. |
+| `cc88ef4`, `64f34d1` | Upstream visibility and back-navigation test probes only. |
+
+Earlier items ported in this batch include a per-site keep-awake choice and opt-in Return-to-top-place (`51e206d`) on Mac and iOS. CloudKit/folder bridging still needs an Ark transport and provisioned iCloud container. Search’s downloadable developer tools depend on its native Mac plugin API and signed feed. No comparison-table rating advances from a build alone.
+
 At intake, Search's local `origin/main` was `cdb0e99`, 62 commits ahead of the pinned checkout
 `c92ea7c`. These are local refs; no network fetch or
 upstream checkout was performed. All 62 commits now have an initial disposition;

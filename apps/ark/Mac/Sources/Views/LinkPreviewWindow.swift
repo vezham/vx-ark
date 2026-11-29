@@ -35,7 +35,15 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
-        window.center()
+        if parent == nil, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
+            let bounds = screen.visibleFrame
+            let frame = window.frame
+            window.setFrameOrigin(NSPoint(x: max(bounds.minX, bounds.maxX - frame.width - 16),
+                                          y: max(bounds.minY, bounds.midY - frame.height / 2)))
+            window.setFrameAutosaveName("ArkLinkPreview")
+        } else {
+            window.center()
+        }
         window.contentView = NSHostingView(rootView: LinkPreviewContent(tab: tab, page: controller.page) { [weak self] in
             self?.keep()
         })
