@@ -19,12 +19,11 @@ Where things are:
 
 ## The fixes, and why
 
-1. **Missing Chrome APIs.** WebKit doesn't have `notifications`, `idle`, `management`, `privacy`,
-   `downloads`, `offscreen`, `sidePanel`, `identity`, `storage.managed` and some events
-   (`webNavigation.onCreatedNavigationTarget`, `webRequest.onAuthRequired`, …). Extensions that touch
-   them at startup throw and their background never runs. The compat script adds them as plain
-   objects: events that never fire, calls that answer the way a browser with nothing to report would,
-   or reject with "isn't supported". **Never wrap `chrome`/`browser` in a Proxy:** WebKit then stops
+1. **Chrome API compatibility.** WebKit does not provide every Chrome API or event. Ark's compat
+   script supplies native-backed bridges for selected operations, including downloads, notifications,
+   side panels, extension management and identity. Other operations and events remain stand-ins or
+   return an unsupported error; a namespace being present does not imply full Chrome compatibility.
+   **Never wrap `chrome`/`browser` in a Proxy:** WebKit then stops
    delivering `runtime.onMessage`. WebKit can also drop a namespace's JS wrapper (and anything added to
    it), so the script keeps references to what it patched.
 
@@ -138,9 +137,11 @@ Three stand-ins now do the real thing, through native messages answered in-proce
   of firing `action.onClicked`, as in Chrome (remembered per extension). Many AI-sidebar and notes
   extensions rely on this. An extension with a side panel and no popup also opens its panel from the
   button. WebKit has a `chrome.sidePanel` of its own that Ark can't show, so the compat script replaces it.
-- **`chrome.downloads.download({ url, filename })`** downloads through the tab in front with WebKit's own
+- **`chrome.downloads.download({ url, filename })`** downloads through a regular tab with WebKit's own
   download machinery (cookies, progress, the Downloads panel). `blob:` URLs are read by the compat script
-  and sent as `data:` (up to 50 MB). `filename` is honoured (its last part; no subfolders).
+  and sent as `data:` (up to 50 MB). Ark supports safe relative subfolders in `filename` when the
+  per-download destination chooser is off. A local MV3 fixture saved a nested file; traversal,
+  symlink and collision handling were checked separately.
 - **`chrome.permissions.contains/request`** answer yes for the permissions Ark bridges (`downloads`,
   `notifications`, `sidePanel`). WebKit throws on them as unknown, which stopped FireShot saving.
 
@@ -149,8 +150,11 @@ Three stand-ins now do the real thing, through native messages answered in-proce
 - **Desktop-app connections** (1Password's or Bitwarden's app unlock, native messaging in general).
   Those helpers only trust a signed list of known browsers. Extensions fall back to working on their
   own (1Password: sign in inside the extension).
-- APIs listed above as stand-ins don't do anything yet (notifications, downloads, side panels,
-  `identity.launchWebAuthFlow`). Each can become a real Ark feature when an extension needs it.
+- **Complete Chrome API coverage.** The bridged APIs above implement selected operations, not all
+  Chrome methods or events. For example, notification click and close events remain unavailable.
+  Ark also has an `identity.launchWebAuthFlow` bridge for Chrome Web Store extensions that declare
+  `identity`; a real provider sign-in still needs verification and depends on that provider's
+  accepted redirect and extension identity.
 
 ## Debugging
 
