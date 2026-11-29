@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @AppStorage(HTTPSFirst.preference) private var httpsFirst = true
     @AppStorage(Webmail.preference) private var webmail = Webmail.none
+    @AppStorage(PageZoom.preference) private var defaultZoom = 100
     @AppStorage(WebpageHandoff.preference) private var webpageHandoff = false
     @State private var showingResourceTiming = false
     @Environment(BrowserState.self) private var browser
@@ -115,6 +116,10 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Default page zoom", selection: $defaultZoom) {
+                        ForEach(PageZoom.percentages, id: \.self) { Text("\($0)%").tag($0) }
+                    }
+                    .onChange(of: defaultZoom) { browser.refreshPageZoom() }
                     Toggle("Offer the current page with Handoff", isOn: $webpageHandoff)
                     Picker("Email links open in", selection: $webmail) {
                         ForEach(Webmail.allCases) { Text($0.title).tag($0) }

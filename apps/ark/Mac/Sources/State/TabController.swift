@@ -94,7 +94,7 @@ final class TabController: EnginePageDelegate {
         page = makePage(self)
         page.delegate = self
         if tab.isAudioMuted, !setAudioMuted(true) { tab.isAudioMuted = false }
-        if let host = tab.url?.host() { setZoom(Preferences.zoom(for: host)) }
+        refreshZoom(for: tab.url)
         mirror()
     }
 
@@ -307,22 +307,17 @@ final class TabController: EnginePageDelegate {
         if tab.pageZoom != z { tab.pageZoom = z }
     }
 
-    private static let zoomSteps: [Double] = [0.5, 0.67, 0.75, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+    private var zoomPreference = PageZoom()
+
+    func refreshZoom(for url: URL?) {
+        let factor = zoomPreference.resolve(for: url)
+        if abs(page.zoom - factor) > 0.001 || tab.pageZoom != factor { setZoom(factor) }
+    }
 
     func zoom(by direction: Int) {
-        let current = page.zoom
-        let next: Double
-        if direction == 0 {
-            next = 1
-        } else if direction > 0 {
-            next = Self.zoomSteps.first { $0 > current + 0.001 } ?? Self.zoomSteps.last!
-        } else {
-            next = Self.zoomSteps.last { $0 < current - 0.001 } ?? Self.zoomSteps.first!
-        }
+        let next = zoomPreference.change(page.zoom, direction: direction, url: tab.url, isPrivate: tab.isPrivate)
         setZoom(next)
-        // Private tabs zoom for now only: the saved per-site zoom would record the host.
-        if !tab.isPrivate, let host = tab.url?.host() { Preferences.setZoom(next, for: host) }
-        window?.showToast(direction == 0 ? "Actual Size" : "Zoom \(Int((next * 100).rounded()))%")
+        window?.showToast(direction == 0 ? PageZoom.resetTitle : "Zoom \(Int((next * 100).rounded()))%")
     }
 
     // MARK: EnginePageDelegate
@@ -553,10 +548,7 @@ final class TabController: EnginePageDelegate {
             library?.discardSleepingScrollState(for: tab.id)
             Task { _ = try? await page.evaluate(Self.restoreInnerScroll(position), inWorld: "page") }
         }
-        if let host = url?.host() {
-            let z = Preferences.zoom(for: host)
-            if abs(page.zoom - z) > 0.001 { setZoom(z) }
-        }
+        refreshZoom(for: url)
         guard let library, !library.agents.isInAgentSpace(tab), let host = SiteStyles.host(of: url),
               let view = page.view as? WKWebView else { return }
         let styles = tab.isPrivate ? library.privateSiteShapes[tab.id] : library.siteStyles

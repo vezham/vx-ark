@@ -121,7 +121,7 @@ extension Browser {
                 out.append(BrowserCommand(id: "tab-window", title: "Move Tab to New Window", keywords: ["window", "detach"]))
                 out.append(BrowserCommand(id: "zoom-in", title: "Zoom In", keywords: ["bigger", "larger", "text size"]))
                 out.append(BrowserCommand(id: "zoom-out", title: "Zoom Out", keywords: ["smaller", "text size"]))
-                out.append(BrowserCommand(id: "zoom-reset", title: "Actual Size", keywords: ["zoom", "reset"]))
+                out.append(BrowserCommand(id: "zoom-reset", title: isReaderShowing ? "Actual Size" : PageZoom.resetTitle, keywords: ["zoom", "reset"]))
                 out.append(BrowserCommand(id: "blockers", title: blockingDisabledForCurrentSite ? "Turn Blockers On for This Site" : "Turn Blockers Off for This Site",
                                           keywords: ["ads", "adblock", "trackers", "content blocker"]))
                 out.append(BrowserCommand(id: "share", title: "Share…", keywords: ["send"]))

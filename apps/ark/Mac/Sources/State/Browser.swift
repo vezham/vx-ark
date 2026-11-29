@@ -1204,17 +1204,6 @@ enum Preferences {
         get { d.object(forKey: "readerScale") as? Double ?? 1 }
         set { d.set(newValue, forKey: "readerScale") }
     }
-
-    /// Page zoom per site, like Safari remembers it.
-    static func zoom(for host: String) -> Double {
-        (d.dictionary(forKey: "siteZoom")?[host] as? Double) ?? 1
-    }
-
-    static func setZoom(_ zoom: Double, for host: String) {
-        var all = d.dictionary(forKey: "siteZoom") ?? [:]
-        all[host] = abs(zoom - 1) < 0.01 ? nil : zoom
-        d.set(all, forKey: "siteZoom")
-    }
 }
 
 enum PinnedLinkAction: String, CaseIterable, Identifiable, Sendable {

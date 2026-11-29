@@ -246,6 +246,11 @@ struct PageMenu: View {
                         browser.toggleFavoriteForCurrentTab()
                     }
                     if ["http", "https"].contains(url.scheme?.lowercased()) {
+                        Menu("Page Zoom (\(Int((tab.pageZoom * 100).rounded()))%)", systemImage: "plus.magnifyingglass") {
+                            Button("Zoom In") { browser.session(for: tab).zoom(by: 1) }
+                            Button("Zoom Out") { browser.session(for: tab).zoom(by: -1) }
+                            Button(PageZoom.resetTitle) { browser.session(for: tab).zoom(by: 0) }
+                        }
                         Button("Translate Page…", systemImage: "translate") { presenting { browser.translationPresented = true } }
                     }
                     Button("Show Reader", systemImage: "doc.plaintext") { presenting { browser.showReader() } }

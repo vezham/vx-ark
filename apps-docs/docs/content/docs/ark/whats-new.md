@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.19 · Default page zoom
+
+Choose **Default page zoom** in Settings to size pages from 50% to 300% in 5% steps. Sites with their own zoom keep it. On Mac, **Actual Size** returns the current site to your default. On iPhone and iPad, the same controls are under **Page Zoom** in the page menu. Zoom changes in a private tab last only for that site in the live tab.
+
 ## 1.0.18 · Reader appearance
 
 Open **Reader Appearance** while reading an article on Mac, iPhone or iPad. Choose **Automatic** to follow the window, or **Light** or **Dark** to keep articles in that appearance. Ark remembers your choice for the next article on that device.

@@ -44,6 +44,7 @@ public final class TabSession: NSObject {
         refresh.addTarget(self, action: #selector(pulledToRefresh(_:)), for: .valueChanged)
         webView.scrollView.refreshControl = refresh
 
+        refreshZoom(for: tab.url)
         observe()
 
         if !loadInitial {
@@ -63,6 +64,20 @@ public final class TabSession: NSObject {
                 }
             }
         }
+    }
+
+    private var zoomPreference = PageZoom()
+
+    func refreshZoom(for url: URL?) {
+        let factor = zoomPreference.resolve(for: url)
+        if webView.pageZoom != factor { webView.pageZoom = factor }
+        tab.pageZoom = factor
+    }
+
+    public func zoom(by direction: Int) {
+        let next = zoomPreference.change(webView.pageZoom, direction: direction, url: webView.url ?? tab.url, isPrivate: tab.isPrivate)
+        webView.pageZoom = next
+        tab.pageZoom = next
     }
 
     private func observe() {
@@ -194,6 +209,7 @@ extension TabSession: WKNavigationDelegate {
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if #available(macOS 26, iOS 26, *) { ArkPageTranslation.existing(webView)?.navigationCommitted() }
+        refreshZoom(for: webView.url)
         expandChrome()   // new page: show the full bar
         tab.loadError = nil
         browser?.cancelPrompts(for: tab.id)   // dialogs from the previous page are moot

@@ -173,7 +173,7 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut("+")
             Button("Zoom Out") { browser?.zoom(-1) }
                 .keyboardShortcut("-")
-            Button("Actual Size") { browser?.zoom(0) }
+            Button(browser?.isReaderShowing == true ? "Actual Size" : PageZoom.resetTitle) { browser?.zoom(0) }
                 .keyboardShortcut("0")
             Divider()
             Button(browser?.blockingDisabledForCurrentSite == true ? "Turn Blockers On for This Site" : "Turn Blockers Off for This Site") {

@@ -177,6 +177,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.confirmQuit") private var confirmQuit = false
     @State private var mailHandlerStatus = ""
     @AppStorage(Webmail.preference) private var webmail = Webmail.none
+    @AppStorage(PageZoom.preference) private var defaultZoom = 100
     @AppStorage(WebpageHandoff.preference) private var webpageHandoff = false
     @Environment(Library.self) private var browser
     @Environment(Updates.self) private var updates
@@ -360,6 +361,10 @@ private struct GeneralSettings: View {
                 Text("Auto follows your Mac. A space can keep to Light or Dark in its colour settings.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Hide the page while editing an address", isOn: $hidePageDuringAddressEntry)
+                Picker("Default page zoom", selection: $defaultZoom) {
+                    ForEach(PageZoom.percentages, id: \.self) { Text("\($0)%").tag($0) }
+                }
+                .onChange(of: defaultZoom) { for controller in browser.controllers.values { controller.refreshZoom(for: controller.tab.url) } }
                 Toggle("Offer the current page with Handoff", isOn: $webpageHandoff)
                 Picker("Email links open in", selection: $webmail) {
                     ForEach(Webmail.allCases) { Text($0.title).tag($0) }

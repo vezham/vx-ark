@@ -252,7 +252,7 @@ struct AddressPill: View {
                     .help(Shortcuts.shared.help("Copy Link", .copyLink))
                     .transition(.opacity)
             }
-            if abs(zoom - 1) > 0.01 {
+            if abs(zoom - PageZoom.defaultFactor) > 0.01 {
                 Button("\(Int((zoom * 100).rounded()))%") { browser.zoom(0) }
                     .buttonStyle(.plain)
                     .font(.caption.monospacedDigit())
@@ -331,7 +331,7 @@ private struct SiteMenu: View {
             let zoomMenu = NSMenu()
             zoomMenu.addItem(actions.item("Zoom In") { browser.zoom(1) })
             zoomMenu.addItem(actions.item("Zoom Out") { browser.zoom(-1) })
-            zoomMenu.addItem(actions.item("Actual Size") { browser.zoom(0) })
+            zoomMenu.addItem(actions.item(PageZoom.resetTitle) { browser.zoom(0) })
             zoom.submenu = zoomMenu
             menu.addItem(zoom)
             let reader = actions.item(browser.isReaderShowing ? "Hide Reader" : "Reader") { browser.toggleReader() }

@@ -214,6 +214,10 @@ public final class BrowserState {
         scheduleSave()
     }
 
+    public func refreshPageZoom() {
+        for session in pool.sessions.values { session.refreshZoom(for: session.webView.url ?? session.tab.url) }
+    }
+
     public func session(for tab: BrowserTab) -> TabSession {
         pool.session(for: tab, browser: self)
     }
