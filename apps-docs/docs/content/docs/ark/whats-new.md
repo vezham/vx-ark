@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.86 · Bring Zen Space gradients
+
+Zen Space imports retain supported gradient colors, angle and texture on Mac.
+
 ## 1.0.85 · Keep older Zen session tabs
 
 When importing an older Zen profile, open tabs from unknown or missing Spaces are retained in the first imported Space.

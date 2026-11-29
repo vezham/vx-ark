@@ -8,6 +8,29 @@ enum GeckoSessionImport {
     /// a damaged one.
     static let limit = 160 << 20
 
+    /// Convert Zen's gradient dots to Ark's portable RGB gradient.
+    static func zenGradient(_ theme: [String: Any]) -> SpaceGradient? {
+        let dots = theme["gradientColors"] as? [[String: Any]] ?? []
+        let ordered = dots.filter { $0["isPrimary"] as? Bool == true } + dots.filter { $0["isPrimary"] as? Bool != true }
+        let colours: [String] = ordered.compactMap { dot in
+            let components: [Double]
+            if let list = dot["c"] as? [NSNumber], list.count == 3 {
+                components = list.map(\.doubleValue)
+            } else if let text = dot["c"] as? String, text.hasPrefix("#"), text.count == 7,
+                      let value = UInt32(text.dropFirst(), radix: 16) {
+                components = [Double(value >> 16), Double((value >> 8) & 255), Double(value & 255)]
+            } else if let text = dot["c"] as? String, text.lowercased().hasPrefix("rgb("), text.hasSuffix(")") {
+                components = text.dropFirst(4).dropLast().split(separator: ",", omittingEmptySubsequences: false)
+                    .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            } else { return nil }
+            guard components.count == 3, components.allSatisfy({ $0.isFinite && (0...255).contains($0) }) else { return nil }
+            return String(format: "#%02X%02X%02X", Int(components[0].rounded()), Int(components[1].rounded()), Int(components[2].rounded()))
+        }
+        let angle = (theme["rotation"] as? NSNumber)?.doubleValue ?? 135
+        let texture = (theme["texture"] as? NSNumber)?.doubleValue ?? 0
+        return SpaceGradient(colours: colours, angle: angle.isFinite ? angle : 135, grain: texture.isFinite && texture > 0)
+    }
+
     /// What a .jsonlz4 holds, or nil when it isn't one or doesn't unpack to
     /// the size it says.
     static func decode(_ data: Data, limit: Int = limit) -> Data? {
@@ -96,12 +119,20 @@ enum GeckoSessionImport {
                let data = try? Data(contentsOf: metadata),
                let legacy = (try? JSONSerialization.jsonObject(with: data)) as? Object {
                 for raw in legacy["workspaces"] as? [Object] ?? [] {
-                    if let id = raw["uuid"] as? String { add(id, name: raw["name"] as? String) }
+                    if let id = raw["uuid"] as? String {
+                        add(id, name: raw["name"] as? String)
+                        if let theme = raw["theme"] as? Object { spaces[id]?.gradient = zenGradient(theme) }
+                    }
                 }
             }
             for window in windows {
                 for raw in window["spaces"] as? [Object] ?? [] {
-                    if let id = raw["uuid"] as? String { add(id, name: raw["name"] as? String) }
+                    if let id = raw["uuid"] as? String {
+                        add(id, name: raw["name"] as? String)
+                        if source.id == "zen", let theme = raw["theme"] as? Object {
+                            spaces[id]?.gradient = zenGradient(theme)
+                        }
+                    }
                 }
             }
             var unnamedGroup = 0
