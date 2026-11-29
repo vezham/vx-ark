@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.62 · Preserve split order when moving pins
+
+Moving a saved split before another pin keeps its panes in their existing order.
+
 ## 1.0.61 · Preserve split pin order
 
 Moving a split keeps the order shown in its current sidebar list, including when that order differs from the panes’ split order.

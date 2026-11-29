@@ -1024,7 +1024,7 @@ final class Library {
             guard target.map({ target in !members.contains(where: { $0.id == target.id }) }) ?? true else { return }
             let ordered = members
             if let target {
-                for member in ordered.reversed() {
+                for member in ordered {
                     moveSingle(member, before: target, pinned: true, fallback: fallback, folderID: folderID)
                 }
             } else {
