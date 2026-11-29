@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.65 · Glance reload settings
+
+The per-site reload cache command now applies to the open Glance preview. Private previews keep their choice only while the preview is open.
+
 ## 1.0.64 · Reload Glance previews
 
 Reload and Reload Without Cache now refresh the open Glance preview instead of its source tab. Stop also targets the preview while it is open.

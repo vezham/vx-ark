@@ -93,6 +93,7 @@ extension Browser {
 
     func closeGlance() {
         guard let glance else { return }
+        clearGlanceReloadPreferences(glance)
         cancelPrompts(for: glance.id)
         glance.page.close()
         self.glance = nil
@@ -102,6 +103,7 @@ extension Browser {
     func expandGlance() {
         guard let glance else { return }
         guard let url = glance.url else { return closeGlance() }
+        clearGlanceReloadPreferences(glance)
         cancelPrompts(for: glance.id)
         self.glance = nil
         newTab(url: url, isPrivate: glance.isPrivate, source: .link, promoting: glance)
@@ -114,6 +116,7 @@ extension Browser {
 
     func expandGlanceInSplit() {
         guard canExpandGlanceInSplit, let glance, let url = glance.url else { return }
+        clearGlanceReloadPreferences(glance)
         cancelPrompts(for: glance.id)
         let addingPane = activeSplit != nil
         // Release the overlay's host as the pane takes over the same view.
@@ -128,6 +131,11 @@ extension Browser {
             if addingPane { addToSplit(tab) } else { splitWith(tab) }
             focusSplitPane(tab)
         }
+    }
+
+    private func clearGlanceReloadPreferences(_ glance: GlanceSession) {
+        let prefix = "\(glance.id.uuidString):"
+        library.privateReloadWithoutCacheSites = library.privateReloadWithoutCacheSites.filter { !$0.hasPrefix(prefix) }
     }
 }
 

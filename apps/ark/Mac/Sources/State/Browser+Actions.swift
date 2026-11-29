@@ -329,7 +329,11 @@ extension Browser {
     }
 
     func reload() {
-        if let glance { glance.page.reload(); return }
+        if let glance {
+            if reloadWithoutCacheForGlance { glance.page.reloadFromOrigin() }
+            else { glance.page.reload() }
+            return
+        }
         guard let c = currentController else { return }
         if let failedURL = c.tab.loadError?.url {
             c.load(failedURL, source: .typed)
@@ -349,6 +353,34 @@ extension Browser {
     var reloadWithoutCacheForCurrentSite: Bool {
         guard let tab = currentTab, let host = currentReloadHost else { return false }
         return tab.isPrivate ? library.privateReloadWithoutCacheSites.contains("\(tab.id.uuidString):\(host)") : library.reloadWithoutCacheHosts.contains(host)
+    }
+
+    private var glanceReloadHost: String? {
+        guard let url = glance?.url, let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
+        return host
+    }
+
+    var reloadWithoutCacheForGlance: Bool {
+        guard let glance, let host = glanceReloadHost else { return false }
+        return glance.isPrivate ? library.privateReloadWithoutCacheSites.contains("\(glance.id.uuidString):\(host)") : library.reloadWithoutCacheHosts.contains(host)
+    }
+
+    var canToggleReloadCache: Bool { glance == nil ? currentReloadHost != nil : glanceReloadHost != nil }
+
+    var reloadWithoutCacheForVisiblePage: Bool {
+        glance == nil ? reloadWithoutCacheForCurrentSite : reloadWithoutCacheForGlance
+    }
+
+    func toggleReloadWithoutCacheForVisiblePage() {
+        guard let glance else { toggleReloadWithoutCacheForCurrentSite(); return }
+        guard let host = glanceReloadHost else { return }
+        if glance.isPrivate {
+            let key = "\(glance.id.uuidString):\(host)"
+            if !library.privateReloadWithoutCacheSites.insert(key).inserted { library.privateReloadWithoutCacheSites.remove(key) }
+        } else if !library.reloadWithoutCacheHosts.insert(host).inserted {
+            library.reloadWithoutCacheHosts.remove(host)
+        }
     }
 
     var developerModeForCurrentSite: Bool {

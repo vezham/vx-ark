@@ -185,10 +185,10 @@ struct BrowserCommands: Commands {
             Button("Reload Without Cache") { browser?.reloadFromOrigin() }
                 .keyboardShortcut(keys.shortcut(.hardReload))
                 .disabled(browser?.glance.map { $0.url == nil } ?? !hasPage)
-            Button(browser?.reloadWithoutCacheForCurrentSite == true ? "Use Cache for Site Reloads" : "Reload This Site Without Cache") {
-                browser?.toggleReloadWithoutCacheForCurrentSite()
+            Button(browser?.reloadWithoutCacheForVisiblePage == true ? "Use Cache for Site Reloads" : "Reload This Site Without Cache") {
+                browser?.toggleReloadWithoutCacheForVisiblePage()
             }
-            .disabled(!hasPage)
+            .disabled(browser?.canToggleReloadCache != true)
             Button("Stop") { browser?.stopLoading() }
                 .keyboardShortcut(keys.shortcut(.stop))
                 .disabled(browser?.glance.map { !$0.page.state.isLoading } ?? (tab?.isLoading != true))
