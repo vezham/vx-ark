@@ -733,8 +733,7 @@ final class Library {
     }
 
     func cleanedNavigationURL(_ url: URL, isPrivate: Bool) -> URL? {
-        let fullCleaning = settings.cleanLinks && !settings.blockingDisabled(for: url.host())
-        return LinkCleaner.cleanNavigation(url, fullCleaning: fullCleaning, isPrivate: isPrivate)
+        settings.cleanedNavigationURL(url, isPrivate: isPrivate)
     }
 
     func engine(for tab: BrowserTab, url: URL?) -> any BrowserEngine {

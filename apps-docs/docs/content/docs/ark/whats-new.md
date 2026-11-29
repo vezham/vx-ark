@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.45 · Keep campaign tags when cleaning links
+
+In Privacy settings, enable **Remove tracking from links**, then **Remove only advertising click IDs**. Ark removes identifiers such as `fbclid` and `gclid` from links you open or copy while keeping campaign tags such as `utm_source`. Your existing cleaning preference carries forward. Private browsing continues to remove click IDs on navigation when regular link cleaning is off.
+
 ## 1.0.44 · Global Privacy Control in private tabs
 
 On Mac, iPhone and iPad with native WebKit support, private tabs send Global Privacy Control even when you turn it off for regular tabs. On iPhone and iPad, choose **Settings → Privacy → Ask sites not to sell or share my data** to change what regular tabs send on their next page load.

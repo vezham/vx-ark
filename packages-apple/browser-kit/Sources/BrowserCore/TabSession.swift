@@ -304,8 +304,7 @@ extension TabSession: WKNavigationDelegate {
             // navigations are rewritten, so form posts and redirects with bodies are untouched.
             if isMainFrame, let browser,
                navigationAction.request.httpMethod ?? "GET" == "GET",
-               let clean = LinkCleaner.cleanNavigation(url, fullCleaning: browser.settings.cleanLinks
-                    && !browser.settings.blockingDisabled(for: url.host()), isPrivate: tab.isPrivate) {
+               let clean = browser.settings.cleanedNavigationURL(url, isPrivate: tab.isPrivate) {
                 var request = navigationAction.request
                 request.url = clean
                 webView.load(request)

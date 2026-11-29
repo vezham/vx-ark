@@ -180,10 +180,13 @@ struct SettingsView: View {
                     }
                     Toggle("Try HTTPS first", isOn: $httpsFirst)
                     Toggle("Remove tracking from links", isOn: $browser.settings.cleanLinks)
+                    if browser.settings.cleanLinks {
+                        Toggle("Remove only advertising click IDs", isOn: $browser.settings.cleanClickIDsOnly)
+                    }
                 } header: {
                     Text("Privacy")
                 } footer: {
-                    Text("Uses AdGuard's filter lists, refreshed every few days, and DuckDuckGo's cookie-banner engine, which picks \"reject\" for you. Removing tracking strips tags like utm_source and fbclid from links you open and copy. Switch everything off for one site from its page menu.")
+                    Text("Uses AdGuard's filter lists, refreshed every few days, and DuckDuckGo's cookie-banner engine, which picks \"reject\" for you. Click-ID-only cleaning keeps campaign tags like utm_source on links you open and copy. Switch everything off for one site from its page menu.")
                 }
 
                 Section("Spaces") {

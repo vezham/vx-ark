@@ -437,7 +437,7 @@ extension Browser {
     }
 
     private func linkForCopy(_ url: URL) -> URL {
-        settings.cleanLinks ? LinkCleaner.cleaned(url) : url
+        settings.cleanedLinkForSharing(url)
     }
 
     /// ⌥⌘I. WebKit has no public call to open the inspector, so this uses the one Safari's

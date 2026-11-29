@@ -44,7 +44,7 @@ public enum LinkCleaner {
 
     public static func clean(_ url: URL) -> URL? { clean(url, clickIDsOnly: false) }
 
-    private static func clean(_ url: URL, clickIDsOnly: Bool) -> URL? {
+    fileprivate static func clean(_ url: URL, clickIDsOnly: Bool) -> URL? {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let query = parts.percentEncodedQuery, !query.isEmpty else { return nil }
@@ -79,4 +79,17 @@ public enum LinkCleaner {
 
     /// `clean(url)` if anything was removed, otherwise the URL itself.
     public static func cleaned(_ url: URL) -> URL { clean(url) ?? url }
+}
+
+extension BrowserSettings {
+    public func cleanedNavigationURL(_ url: URL, isPrivate: Bool) -> URL? {
+        let enabled = cleanLinks && !blockingDisabled(for: url.host())
+        guard enabled || isPrivate else { return nil }
+        return LinkCleaner.clean(url, clickIDsOnly: !enabled || cleanClickIDsOnly)
+    }
+
+    public func cleanedLinkForSharing(_ url: URL) -> URL {
+        guard cleanLinks else { return url }
+        return LinkCleaner.clean(url, clickIDsOnly: cleanClickIDsOnly) ?? url
+    }
 }

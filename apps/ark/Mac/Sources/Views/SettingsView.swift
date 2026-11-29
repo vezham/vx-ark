@@ -805,6 +805,9 @@ private struct PrivacySettings: View {
                 Toggle("Decline cookie banners", isOn: $browser.settings.declineCookieBanners)
                 Toggle("Try HTTPS first", isOn: $httpsFirst)
                 Toggle("Remove tracking from links", isOn: $browser.settings.cleanLinks)
+                if browser.settings.cleanLinks {
+                    Toggle("Remove only advertising click IDs", isOn: $browser.settings.cleanClickIDsOnly)
+                }
                 Toggle(isOn: $browser.globalPrivacyControl) {
                     VStack(alignment: .leading) {
                         Text("Ask sites not to sell or share my data")

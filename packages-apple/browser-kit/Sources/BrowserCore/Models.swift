@@ -501,6 +501,7 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
     public var declineCookieBanners = true
     /// Strip tracking parameters (utm_*, fbclid…) from links before they load.
     public var cleanLinks = true
+    public var cleanClickIDsOnly = false
     /// Which filter lists feed the ad/tracker blocker, when `blockContent` is on.
     public var filterGroups: Set<FilterGroup> = Set(FilterGroup.allCases)
     /// Sites where blocking (ads, trackers, cookie banners) is switched off. Hosts.
@@ -542,6 +543,7 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
         developerModeLocalSites = try c.decodeIfPresent(Bool.self, forKey: .developerModeLocalSites) ?? true
         declineCookieBanners = try c.decodeIfPresent(Bool.self, forKey: .declineCookieBanners) ?? true
         cleanLinks = try c.decodeIfPresent(Bool.self, forKey: .cleanLinks) ?? true
+        cleanClickIDsOnly = try c.decodeIfPresent(Bool.self, forKey: .cleanClickIDsOnly) ?? false
         filterGroups = try c.decodeIfPresent(Set<FilterGroup>.self, forKey: .filterGroups) ?? Set(FilterGroup.allCases)
         blockingDisabledHosts = try c.decodeIfPresent(Set<String>.self, forKey: .blockingDisabledHosts) ?? []
         automaticPiPDisabledHosts = try c.decodeIfPresent(Set<String>.self, forKey: .automaticPiPDisabledHosts) ?? []

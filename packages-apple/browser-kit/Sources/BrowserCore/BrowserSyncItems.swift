@@ -135,6 +135,7 @@ public enum BrowserSyncItems {
             encode(settings.linkRoutingRules, key: "setting:linkRoutingRules", into: &values)
             encode(settings.desktopSitesWhenUnfolded, key: "setting:desktopSitesWhenUnfolded", into: &values)
             encode(settings.declineCookieBanners, key: "setting:declineCookieBanners", into: &values)
+            encode(settings.cleanClickIDsOnly, key: "setting:cleanClickIDsOnly", into: &values)
             encode(settings.cleanLinks, key: "setting:cleanLinks", into: &values)
             encode(settings.siteDesktopOverrides, key: "setting:siteDesktopOverrides", into: &values)
             encode(settings.filterGroups.map(\.rawValue).sorted(), key: "setting:filterGroups", into: &values)
@@ -389,7 +390,7 @@ public enum BrowserSyncItems {
         switch key {
         case "setting:searchEngine": return BrowserSyncMerge.value(SearchEngine.self, from: value) != nil
         case "setting:remoteSuggestions", "setting:blockContent", "setting:linkRoutingEnabled",
-             "setting:desktopSitesWhenUnfolded", "setting:declineCookieBanners", "setting:cleanLinks":
+             "setting:desktopSitesWhenUnfolded", "setting:declineCookieBanners", "setting:cleanLinks", "setting:cleanClickIDsOnly":
             return BrowserSyncMerge.value(Bool.self, from: value) != nil
         case "setting:archiveAfterHours": return BrowserSyncMerge.value(Double.self, from: value) != nil
         case "setting:externalLinksSpaceID": return value == "null" || BrowserSyncMerge.value(UUID.self, from: value) != nil
@@ -416,6 +417,7 @@ public enum BrowserSyncItems {
         apply([RouteRule].self, key: "setting:linkRoutingRules", values: values) { settings.linkRoutingRules = $0 }
         apply(Bool.self, key: "setting:desktopSitesWhenUnfolded", values: values) { settings.desktopSitesWhenUnfolded = $0 }
         apply(Bool.self, key: "setting:declineCookieBanners", values: values) { settings.declineCookieBanners = $0 }
+        apply(Bool.self, key: "setting:cleanClickIDsOnly", values: values) { settings.cleanClickIDsOnly = $0 }
         apply(Bool.self, key: "setting:cleanLinks", values: values) { settings.cleanLinks = $0 }
         apply([String: Bool].self, key: "setting:siteDesktopOverrides", values: values) { settings.siteDesktopOverrides = $0 }
         apply([String].self, key: "setting:filterGroups", values: values) { raw in
