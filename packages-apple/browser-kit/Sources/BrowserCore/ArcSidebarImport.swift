@@ -1,0 +1,106 @@
+import Foundation
+
+/// Reads a transferred Arc StorableSidebar.json without importing browser state or credentials.
+public struct ArcSidebarImport: Sendable {
+    public struct Link: Sendable {
+        public let title: String
+        public let url: URL
+        public let folderID: String?
+    }
+    public struct Folder: Sendable {
+        public let id: String
+        public let name: String
+        public let parentID: String?
+        public let isExpanded: Bool?
+    }
+    public struct ImportedSpace: Sendable {
+        public let id: String
+        public let name: String
+        public let pins: [Link]
+        public let folders: [Folder]
+        public let tabs: [Link]
+    }
+    public enum ImportError: LocalizedError {
+        case tooLarge, invalidFile
+        public var errorDescription: String? {
+            switch self {
+            case .tooLarge: "The Arc sidebar file is too large or deeply nested to import."
+            case .invalidFile: "Choose an Arc StorableSidebar.json file containing Spaces or favourites."
+            }
+        }
+    }
+
+    public static let maximumBytes = 20 * 1_024 * 1_024
+    public let spaces: [ImportedSpace]
+    public let favorites: [Link]
+
+    public init(data: Data) throws {
+        guard data.count <= Self.maximumBytes else { throw ImportError.tooLarge }
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let containers = (root["sidebar"] as? [String: Any])?["containers"] as? [Any],
+              let main = containers.compactMap({ $0 as? [String: Any] }).first(where: { $0["spaces"] != nil }) else {
+            throw ImportError.invalidFile
+        }
+        let items = (main["items"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+        let byID = Dictionary(items.compactMap { item in (item["id"] as? String).map { ($0, item) } },
+                              uniquingKeysWith: { first, _ in first })
+        var budget = 5_000
+        func contents(_ rootID: String, keepFolders: Bool) throws -> (pins: [Link], folders: [Folder]) {
+            var pins: [Link] = [], folders: [Folder] = []
+            var visited = Set<String>()
+            func read(_ id: String, parent: String?, depth: Int) throws {
+                guard visited.insert(id).inserted, let item = byID[id] else { return }
+                guard depth < 64, budget > 0 else { throw ImportError.tooLarge }
+                budget -= 1
+                let payload = item["data"] as? [String: Any]
+                if let tab = payload?["tab"] as? [String: Any] {
+                    guard let address = tab["savedURL"] as? String, let url = URL(string: address),
+                          let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                          let host = url.host(), !host.isEmpty, url.user == nil, url.password == nil else { return }
+                    pins.append(Link(title: item["title"] as? String ?? tab["savedTitle"] as? String ?? "",
+                                     url: url, folderID: parent))
+                    return
+                }
+                var destination = parent
+                if keepFolders, depth > 0, payload?["list"] != nil {
+                    let title = (item["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    folders.append(Folder(id: id, name: title.flatMap { $0.isEmpty ? nil : $0 } ?? "Folder",
+                                          parentID: parent, isExpanded: item["isExpanded"] as? Bool))
+                    destination = id
+                }
+                for case let child as String in item["childrenIds"] as? [Any] ?? [] {
+                    try read(child, parent: destination, depth: depth + 1)
+                }
+            }
+            try read(rootID, parent: nil, depth: 0)
+            return (pins, folders)
+        }
+        func container(_ kind: String, in space: [String: Any]) -> String? {
+            for key in ["newContainerIDs", "containerIDs"] {
+                let ids = space[key] as? [Any] ?? []
+                for index in stride(from: 0, to: max(0, ids.count - 1), by: 2) {
+                    let marker = ids[index]
+                    if (marker as? String == kind || (marker as? [String: Any])?[kind] != nil),
+                       let id = ids[index + 1] as? String, byID[id] != nil { return id }
+                }
+            }
+            return nil
+        }
+        var result: [ImportedSpace] = []
+        for item in (main["spaces"] as? [Any] ?? []).compactMap({ $0 as? [String: Any] }) {
+            let pinned = try container("pinned", in: item).map { try contents($0, keepFolders: true) }
+            let tabs = try container("unpinned", in: item).map { try contents($0, keepFolders: false).pins } ?? []
+            let name = (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Space"
+            guard pinned?.pins.isEmpty == false || pinned?.folders.isEmpty == false || !tabs.isEmpty else { continue }
+            result.append(ImportedSpace(id: item["id"] as? String ?? name, name: name,
+                                        pins: pinned?.pins ?? [], folders: pinned?.folders ?? [], tabs: tabs))
+        }
+        var top: [Link] = []
+        for case let id as String in main["topAppsContainerIDs"] as? [Any] ?? [] {
+            top += try contents(id, keepFolders: false).pins
+        }
+        guard !result.isEmpty || !top.isEmpty else { throw ImportError.invalidFile }
+        spaces = result
+        favorites = top
+    }
+}

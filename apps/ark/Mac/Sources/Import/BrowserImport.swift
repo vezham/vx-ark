@@ -358,8 +358,8 @@ enum BrowserImport {
                         out.history = try chromiumHistory(historyFile, since: options.historyRange.since)
                     }
                 }
-                if source.isArc {
-                    let arc = arcSidebar()
+                if source.isArc, options.arcSpaces || options.bookmarks != .skip {
+                    let arc = try arcSidebar()
                     if options.arcSpaces { out.spaces = arc.spaces }
                     // Arc's bookmarks live in its sidebar, not a Bookmarks file: its pinned tabs
                     // and top apps are the closest thing.
@@ -686,76 +686,33 @@ enum BrowserImport {
     // MARK: Arc
 
     /// Arc's spaces with their pinned and unpinned tabs, and its top apps, from StorableSidebar.json.
-    static func arcSidebar() -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {
-        let file = support.appending(path: "Arc/StorableSidebar.json")
-        guard let data = try? Data(contentsOf: file) else { return ([], []) }
-        return arcSidebar(data)
+    static func arcSidebar() throws -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {
+        try arcSidebar(file: support.appending(path: "Arc/StorableSidebar.json"))
+    }
+
+    static func arcSidebar(file: URL) throws -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {
+        guard FileManager.default.fileExists(atPath: file.path) else { return ([], []) }
+        guard let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw ImportError.unreadable("Arc sidebar") }
+        guard bytes <= ArcSidebarImport.maximumBytes else { throw ArcSidebarImport.ImportError.tooLarge }
+        let data = try Data(contentsOf: file)
+        do { return arcSidebar(try ArcSidebarImport(data: data)) }
+        catch ArcSidebarImport.ImportError.tooLarge { throw ArcSidebarImport.ImportError.tooLarge }
+        catch { return ([], []) }
     }
 
     static func arcSidebar(_ data: Data) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let containers = (json["sidebar"] as? [String: Any])?["containers"] as? [Any],
-              let main = containers.compactMap({ $0 as? [String: Any] }).first(where: { $0["spaces"] != nil }) else { return ([], []) }
-        let items = (main["items"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
-        let byID = Dictionary(items.compactMap { i in (i["id"] as? String).map { ($0, i) } }, uniquingKeysWith: { a, _ in a })
+        guard let sidebar = try? ArcSidebarImport(data: data) else { return ([], []) }
+        return arcSidebar(sidebar)
+    }
 
-        var budget = 5_000
-        func contents(of root: String, keepFolders: Bool = false) -> (pins: [ImportedData.Space.Pin], folders: [ImportedData.Space.Folder]) {
-            var pins: [ImportedData.Space.Pin] = []
-            var folders: [ImportedData.Space.Folder] = []
-            var visited = Set<String>()
-            func read(_ id: String, parentID: String?, depth: Int) {
-                guard budget > 0, depth < 64, visited.insert(id).inserted, let item = byID[id] else { return }
-                budget -= 1
-                let payload = item["data"] as? [String: Any]
-                if let tab = payload?["tab"] as? [String: Any] {
-                    guard let address = tab["savedURL"] as? String, let url = URL(string: address),
-                          url.scheme == "http" || url.scheme == "https" else { return }
-                    let title = item["title"] as? String ?? tab["savedTitle"] as? String ?? ""
-                    pins.append(.init(title: title, url: url, folderID: parentID))
-                    return
-                }
-                var destination = parentID
-                if keepFolders, depth > 0, payload?["list"] != nil {
-                    let title = (item["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    folders.append(.init(sourceID: id, name: title.flatMap { $0.isEmpty ? nil : $0 } ?? "Folder",
-                                         parentID: parentID, isExpanded: item["isExpanded"] as? Bool))
-                    destination = id
-                }
-                for case let child as String in item["childrenIds"] as? [Any] ?? [] {
-                    read(child, parentID: destination, depth: depth + 1)
-                }
-            }
-            read(root, parentID: nil, depth: 0)
-            return (pins, folders)
+    private static func arcSidebar(_ sidebar: ArcSidebarImport) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {
+        let spaces = sidebar.spaces.map { source in
+            ImportedData.Space(sourceID: source.id, name: source.name,
+                               pinned: source.pins.map { .init(title: $0.title, url: $0.url, folderID: $0.folderID) },
+                               folders: source.folders.map { .init(sourceID: $0.id, name: $0.name, parentID: $0.parentID, isExpanded: $0.isExpanded) },
+                               open: source.tabs.map { (title: $0.title, url: $0.url) })
         }
-
-        func container(_ kind: String, in space: [String: Any]) -> String? {
-            for key in ["newContainerIDs", "containerIDs"] {
-                let ids = space[key] as? [Any] ?? []
-                for index in stride(from: 0, to: max(0, ids.count - 1), by: 2) {
-                    let marker = ids[index]
-                    let matches = marker as? String == kind || (marker as? [String: Any])?[kind] != nil
-                    if matches, let id = ids[index + 1] as? String, byID[id] != nil {
-                        return id
-                    }
-                }
-            }
-            return nil
-        }
-
-        let spaces: [ImportedData.Space] = (main["spaces"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }.compactMap { s in
-            let pinned = container("pinned", in: s).map { contents(of: $0, keepFolders: true) }
-            let open = container("unpinned", in: s).map { contents(of: $0).pins.map { (title: $0.title, url: $0.url) } } ?? []
-            let name = (s["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Space"
-            guard pinned?.pins.isEmpty == false || pinned?.folders.isEmpty == false || !open.isEmpty else { return nil }
-            return ImportedData.Space(sourceID: s["id"] as? String ?? name, name: name,
-                                      pinned: pinned?.pins ?? [], folders: pinned?.folders ?? [], open: open)
-        }
-
-        let topIDs = main["topAppsContainerIDs"] as? [Any] ?? []
-        let topApps = topIDs.compactMap { $0 as? String }.flatMap { contents(of: $0).pins.map { ($0.title, $0.url) } }
-        return (spaces, topApps)
+        return (spaces, sidebar.favorites.map { (title: $0.title, url: $0.url) })
     }
 
     // MARK: Safari

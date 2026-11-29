@@ -5,6 +5,37 @@ import WebKit
 import Suggest
 
 extension BrowserState {
+    /// Imports transferred Arc Spaces as new local Spaces and its top apps as default-profile favourites.
+    public func importArcSidebar(_ sidebar: ArcSidebarImport) {
+        var imported: [Space] = []
+        for source in sidebar.spaces {
+            let space = Space(name: source.name, colorIndex: regularSpaces.count + imported.count)
+            var folders: [String: UUID] = [:]
+            for folder in source.folders {
+                let parent = folder.parentID.flatMap { folders[$0] }
+                if let created = space.addPinFolder(named: folder.name, inside: parent) {
+                    folders[folder.id] = created.id
+                    if folder.isExpanded == false { space.togglePinFolder(created.id) }
+                } else {
+                    folders[folder.id] = parent
+                }
+            }
+            space.pinned = source.pins.map { link in
+                let tab = BrowserTab(url: link.url, title: link.title, isPinned: true)
+                tab.pinnedHomeURL = link.url
+                return tab
+            }
+            for (link, tab) in zip(source.pins, space.pinned) {
+                space.setPinFolder(link.folderID.flatMap { folders[$0] }, for: tab)
+            }
+            space.today = source.tabs.map { BrowserTab(url: $0.url, title: $0.title) }
+            imported.append(space)
+        }
+        spaces.insert(contentsOf: imported, at: regularSpaces.count)
+        for favorite in sidebar.favorites { addFavorite(url: favorite.url, title: favorite.title, profileID: nil) }
+        scheduleSave()
+    }
+
     /// Recent pages for a favourite, limited to the active non-private website profile.
     public func recentPages(forFavorite url: URL) async -> [HistoryEntry] {
         guard !currentSpace.isPrivate, currentTab?.isPrivate != true,

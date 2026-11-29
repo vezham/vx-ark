@@ -23,6 +23,7 @@ struct SettingsView: View {
     @State private var exportDocument: ArkSpaceLinkDocument?
     @State private var isExportingSpace = false
     @State private var isImportingSpace = false
+    @State private var isImportingArc = false
     @State private var importingBackup = false
     @State private var exportFilename = "Ark Space"
     @State private var confirmCloudErase = false
@@ -202,6 +203,9 @@ struct SettingsView: View {
                         importingBackup = true
                         isImportingSpace = true
                     }
+                    Button("Import Arc Sidebar…", systemImage: "square.and.arrow.down") { isImportingArc = true }
+                    Text("Transfer StorableSidebar.json from Arc’s Application Support folder on your Mac to Files on this device.")
+                        .font(.caption).foregroundStyle(.secondary)
                     Button("Export Spaces Backup…", systemImage: "square.and.arrow.up") {
                         do {
                             exportDocument = ArkSpaceLinkDocument(data: try browser.allSpacesBackupData())
@@ -358,6 +362,7 @@ struct SettingsView: View {
                 if case .brave(let key) = browser.settings.searchEngine { braveKey = key }
             }
             .fileImporter(isPresented: $isImportingSpace, allowedContentTypes: importingBackup ? [.json] : [.json, .html], onCompletion: importSpaceLinks)
+            .fileImporter(isPresented: $isImportingArc, allowedContentTypes: [.json], onCompletion: importArcSidebar)
             .fileImporter(isPresented: $isChoosingSyncFolder, allowedContentTypes: [.folder]) { result in
                 if case .failure(let error) = result, error is CancellationError { return }
                 do {
@@ -406,6 +411,33 @@ struct SettingsView: View {
             isExportingSpace = true
         } catch {
             spaceFileMessage = error.localizedDescription
+        }
+    }
+
+    private func importArcSidebar(_ result: Result<URL, any Error>) {
+        Task {
+            do {
+                let url = try result.get()
+                let sidebar = try await Task.detached(priority: .userInitiated) {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let file = try FileHandle(forReadingFrom: url)
+                    defer { try? file.close() }
+                    var data = Data()
+                    while data.count <= ArcSidebarImport.maximumBytes {
+                        let remaining = ArcSidebarImport.maximumBytes + 1 - data.count
+                        guard let chunk = try file.read(upToCount: min(65_536, remaining)), !chunk.isEmpty else { break }
+                        data.append(chunk)
+                    }
+                    return try ArcSidebarImport(data: data)
+                }.value
+                browser.importArcSidebar(sidebar)
+                spaceFileMessage = "Imported Arc Spaces and favourites."
+            } catch let error as ArcSidebarImport.ImportError {
+                spaceFileMessage = error.localizedDescription
+            } catch {
+                spaceFileMessage = "Couldn’t read the Arc sidebar file."
+            }
         }
     }
 
