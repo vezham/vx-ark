@@ -205,7 +205,7 @@ private struct GeneralSettings: View {
                         Button("Make Default") { makeDefault() }
                     }
                 }
-                Toggle("Open Ark’s address field from any app (⇧⌘Space)", isOn: $addressLauncher)
+                Toggle("Open Ark’s address field from any app", isOn: $addressLauncher)
                     .onChange(of: addressLauncher) { _, enabled in
                         if !AddressLauncher.shared.setEnabled(enabled) {
                             launcherShortcutUnavailable = true
@@ -214,10 +214,14 @@ private struct GeneralSettings: View {
                             launcherShortcutUnavailable = false
                         }
                     }
+                if addressLauncher {
+                    LauncherKeyRecorder { launcherShortcutUnavailable = !$0 }
+                }
                 if launcherShortcutUnavailable {
                     Text("The shortcut is already in use.").foregroundStyle(.secondary)
                 }
                 Toggle("Open links from other apps in a preview window", isOn: $externalLinksInPreview)
+                    .onChange(of: externalLinksInPreview) { AddressLauncher.shared.refreshRegistration() }
                 Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab)
                 Text("When a link from another app is already open in Ark, switch to that tab instead of opening another copy. Space routes take precedence.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -1173,6 +1177,37 @@ private struct ShortcutSettings: View {
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+private struct LauncherKeyRecorder: View {
+    let recorded: (Bool) -> Void
+    @State private var label = AddressLauncher.shared.shortcutLabel
+    @State private var monitor: Any?
+
+    var body: some View {
+        LabeledContent("Global shortcut") {
+            Button(monitor == nil ? label : "Type Shortcut") {
+                if monitor != nil { stop(); return }
+                AddressLauncher.shared.recording = true
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    if event.keyCode == 53 { stop(); return nil }
+                    guard let combo = KeyCombo(event: event), KeyCombo.reserved[combo] == nil,
+                          !combo.modifiers.isDisjoint(with: [.command, .control]) else { NSSound.beep(); return nil }
+                    recorded(AddressLauncher.shared.changeShortcut(code: event.keyCode, combo: combo))
+                    label = AddressLauncher.shared.shortcutLabel
+                    stop()
+                    return nil
+                }
+            }
+        }
+        .onDisappear(perform: stop)
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        AddressLauncher.shared.recording = false
     }
 }
 

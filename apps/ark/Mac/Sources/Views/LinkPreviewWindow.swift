@@ -37,9 +37,12 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         window.delegate = self
         if parent == nil, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
             let bounds = screen.visibleFrame
-            let frame = window.frame
-            window.setFrameOrigin(NSPoint(x: max(bounds.minX, bounds.maxX - frame.width - 16),
-                                          y: max(bounds.minY, bounds.midY - frame.height / 2)))
+            let inset: CGFloat = 24
+            let width = min(window.frame.width, max(1, bounds.width - 2 * inset))
+            let height = min(window.frame.height, max(1, bounds.height - 2 * inset))
+            window.setFrame(NSRect(x: bounds.maxX - inset - width,
+                                   y: bounds.minY + ((bounds.height - height) * 2 / 3).rounded(.down),
+                                   width: width, height: height), display: false)
             window.setFrameAutosaveName("ArkLinkPreview")
         } else {
             window.center()

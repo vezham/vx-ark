@@ -1,5 +1,9 @@
 # Ark incoming implementation review
 
+## Current Search checkpoint
+
+Ark 1.0.5 closes this build-only intake at Search `ac1ecd3`. All 343 commit IDs in `6f2b186..ac1ecd3` occur in the local Ark review records. Both the Mac Debug build and the generic iOS Simulator Debug build passed. Runtime checks were deferred. The comparison still tracks feature gaps independently. The [sync log](ark-sync-log.md#search) holds the full SHA for the next pull and the [intake](ark-upstream-intake-2026-11-28.md) records the latest batch.
+
 ## Goal and acceptance
 
 Preserve the full 42-row feature audit and all four platform columns. Prioritize Mac feature implementation and verification, then return to iPhone, iPad, and Duo, one simulator at a time. Arc is the UI/UX reference; visual refinement follows the feature implementation pass. Browsa and Search are implementation references.
@@ -9,7 +13,7 @@ Batch the remaining incoming changes: inspect the diffs, compare Ark behavior, a
 ## Upstream milestones
 
 1. See the [current Browsa marker](ark-sync-log.md#browsa).
-2. **Search — sync and verify by release tag.** Use release tags as checkpoints. The highest version tag in the local main history at planning time is `v1.0.22` (`b1a13cb817e1951e5cf6c99ad1a78df1cec7e1c8`). Reconcile earlier work against tag ancestry first. For each batch record the previous and target tag and SHA, applicable changes, Ark commits and runtime results. Advance the verified tag only after the applicable checks pass. Keep untagged main changes in the incoming queue.
+2. **Search — sync and verify by release tag.** Use release tags as checkpoints. The highest version tag in the local main history at planning time is `v1.0.22` (`b1a13cb817e1951e5cf6c99ad1a78df1cec7e1c8`). Reconcile earlier work against tag ancestry first. For each batch record the previous and target tag and SHA, applicable changes, Ark commits and runtime results. Advance the verified tag only after the applicable checks pass. For the requested untagged source checkpoint, carry outstanding runtime checks into the release-tag verification backlog.
 
 For each beta candidate, increment the patch version in `apps/ark/vx.app.yaml` and add the version, changes and testing scope to the [beta notes](../../apps-docs/docs/content/docs/ark/whats-new.md). Group related changes into one candidate. Track mobile verification separately after Mac.
 

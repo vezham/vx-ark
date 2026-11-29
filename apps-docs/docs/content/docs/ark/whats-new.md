@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.5 · Mac global shortcut
+
+Choose the address launcher’s key in Settings → General. The field can complete addresses from local suggestions. When Ark is in front, the shortcut stays available to the current page unless links are set to open in preview windows. New previews fit within the visible area of the pointer’s display.
+
 ## 1.0.4 · Developer tools catalog
 
 Choose **Audit current webpage** to inspect accessibility and page metadata on Mac and iOS. Settings can also list tools from the configured catalog. The beta uses an unpublished placeholder. See [how to publish the catalog](/docs/ark/developer-tools).

@@ -610,7 +610,7 @@ Next review candidates include upstream extension permission and redirect checks
 
 ## Search
 
-Local upstream `/Users/vezham-lab/Downloads/repo-oss/Search`. The latest reviewed head is `ac1ecd3`, after release `v1.0.22`. [Ark 1.0.3 intake and remaining ports](ark-upstream-intake-2026-11-28.md). Ark 1.0.4 adds a bundled page audit and catalog reader. [Publishing instructions and remaining plugin work](../../apps-docs/docs/content/docs/ark/developer-tools.md).
+Local upstream `/Users/vezham-lab/Downloads/repo-oss/Search`. Current source intake marker: `ac1ecd3bba4951d128e39b9519061ba395e66128` (63 commits after `v1.0.22`). Start the next incoming diff at `ac1ecd3..NEW_SHA`. Keep earlier open ports in the intake backlog. [Ark 1.0.3 intake and remaining ports](ark-upstream-intake-2026-11-28.md). Ark 1.0.4 adds a bundled page audit and catalog reader. [Publishing instructions and remaining plugin work](../../apps-docs/docs/content/docs/ark/developer-tools.md).
 
 | Field                  | Value                                                                                                                               |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |

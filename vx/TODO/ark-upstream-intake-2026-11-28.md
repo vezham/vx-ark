@@ -10,7 +10,7 @@ Local Search tag `v1.0.22` (`b1a13cb8`), incoming head `ac1ecd3`. Nine commits f
 | `849e988` | Mac floating player updates video layout after its window settles. |
 | `1685c05` | Mac extension side panels suppress automatic WebKit focus when available. Removed a duplicate initial navigation. |
 | `64cb682` | Mac and iOS offer cache-only clearing for regular profiles and the shared URL cache. |
-| `ba554f4` | Mac link previews open on the pointer’s screen and remember their frame. Opt-in ⇧⌘Space opens a nonactivating address field and routes submitted URLs and searches using Ark’s existing external-link preferences. The launcher does not yet offer upstream’s inline suggestions or custom key binding. |
+| `ba554f4` | Mac link previews open on the pointer’s screen and remember their frame. Opt-in ⇧⌘Space opens a nonactivating address field and routes submitted URLs and searches using Ark’s existing external-link preferences. Ark 1.0.5 adds local inline URL completion and a configurable global shortcut. With an ordinary Ark window in front, Ark releases the shortcut unless preview-window routing is enabled. |
 | `c76a987`, `ac1ecd3` | Mac returns to the playing fullscreen window when reselecting its tab or landing on its placeholder via keyboard or Space navigation. |
 | `cc88ef4`, `64f34d1` | Upstream visibility and back-navigation test probes only. |
 
