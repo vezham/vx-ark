@@ -218,7 +218,12 @@ struct TabRow: View {
             HStack(spacing: 10) {
                 if let url = tab.url { FaviconView(url: url, size: 20) }
                 else { Image(systemName: "globe").frame(width: 20) }
-                Text(tab.displayTitle).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(tab.displayTitle).lineLimit(1)
+                    if let group = tab.todayGroup {
+                        Text(group.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
                 if paneCount > 1 {
                     Text("\(paneCount)").font(.caption2.bold()).foregroundStyle(.secondary)
                 }
@@ -242,6 +247,7 @@ struct TabMenu: View {
 
     var body: some View {
         let space = browser.currentSpace
+        TodayGroupMenu(tab: tab, tabs: space.listedToday, select: { browser.select($0); browser.isTabSwitcherPresented = false }, save: browser.scheduleSave)
         if tab.awakeSiteHost != nil {
             Button(browser.settings.keepsAwake(tab) ? "Allow This Site to Sleep" : "Keep This Site Awake",
                    systemImage: "moon") {

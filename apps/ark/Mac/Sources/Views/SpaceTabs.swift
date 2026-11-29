@@ -399,9 +399,12 @@ struct TabRow: View {
                         // Renaming a tab that isn't the selected one: switching to any tab keeps the name too.
                         .onChange(of: browser.currentTab?.id) { commitRename() }
                 } else {
-                    Text(tab.displayTitle)
-                        .lineLimit(1)
-                        .foregroundStyle(.primary)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(tab.displayTitle).lineLimit(1).foregroundStyle(.primary)
+                        if let group = tab.todayGroup {
+                            Text(group.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
                 }
             }
             // Give the title the row's remaining width directly. A Spacer adds an HStack gap
@@ -645,6 +648,9 @@ struct TabMenu: View {
     var rename: (() -> Void)? = nil
 
     var body: some View {
+        if let space = browser.space(containing: tab) {
+            TodayGroupMenu(tab: tab, tabs: browser.listedToday(in: space), select: { browser.select($0) }, save: browser.scheduleSave)
+        }
         if tab.awakeSiteHost != nil {
             Button(browser.settings.keepsAwake(tab) ? "Allow This Site to Sleep" : "Keep This Site Awake",
                    systemImage: "moon") {

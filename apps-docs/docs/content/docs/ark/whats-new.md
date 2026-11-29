@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.14 · Today tab groups
+
+Mac imports named groups of open tabs from Search Spaces JSON. Group names appear beside their tabs on Mac and mobile. Open a tab’s **Tab Group** menu to move it into a group, leave a group, or switch to a member. Space exports preserve group membership in JSON and as folders under **Open Tabs** in bookmarks HTML.
+
+Importing Search backups with deeply nested folders is faster. Ark now checks each chain of parent folders once and still rejects circular folder references.
+
 ## 1.0.13 · Space gradients
 
 Choose a Space gradient on Mac, iPhone or iPad. Pick two or three colours, set their direction, and optionally add grain. On Mac, open the Space theme editor. On mobile, open Settings → Spaces, then choose **Edit Gradient** from the colour menu. Mac can also import gradients from Search Spaces JSON.

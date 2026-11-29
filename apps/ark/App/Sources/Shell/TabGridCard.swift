@@ -48,7 +48,12 @@ struct TabGridCard: View {
             .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
             HStack(spacing: 6) {
                 if let url = tab.url { FaviconView(url: url, size: 14) }
-                Text(tab.displayTitle).font(.caption).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(tab.displayTitle).font(.caption).lineLimit(1)
+                    if let group = tab.todayGroup {
+                        Text(group.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
             }
             .padding(.horizontal, 4)
         }
@@ -86,7 +91,7 @@ struct TabGridCard: View {
         .sensoryFeedback(.selection, trigger: isPastCloseLine)
         .contextMenu { TabMenu(tab: tab) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(tab.displayTitle)
+        .accessibilityLabel(tab.todayGroup.map { "\(tab.displayTitle), group \($0.name)" } ?? tab.displayTitle)
         .accessibilityIdentifier("tabCard")
         .accessibilityValue(selected ? "Current tab" : "")
         .accessibilityAddTraits(.isButton)

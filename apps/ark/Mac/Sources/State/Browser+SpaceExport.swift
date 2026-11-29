@@ -79,7 +79,8 @@ private struct SpacesBackup: Codable {
 
 /// Search's portable JSON contains links and local organization, never website data.
 private struct SearchSpacesBackup: Decodable {
-    struct Link: Decodable { let title: String; let url: String; let folder: String? }
+    struct Link: Decodable { let title: String; let url: String; let folder: String?; let group: String? }
+    struct Group: Decodable { let id: String; let name: String }
     struct Folder: Decodable { let id: String; let name: String; let parent: String?; let feed: String? }
     struct Space: Decodable {
         let name: String
@@ -89,8 +90,9 @@ private struct SearchSpacesBackup: Decodable {
         let pins: [Link]
         let folders: [Folder]
         let tabs: [Link]
+        let groups: [Group]
 
-        private enum CodingKeys: String, CodingKey { case name, colour, gradient, icon, pins, folders, tabs }
+        private enum CodingKeys: String, CodingKey { case name, colour, gradient, icon, pins, folders, tabs, groups }
         init(from decoder: Decoder) throws {
             let fields = try decoder.container(keyedBy: CodingKeys.self)
             name = try fields.decode(String.self, forKey: .name)
@@ -100,6 +102,7 @@ private struct SearchSpacesBackup: Decodable {
             pins = try fields.decode([Link].self, forKey: .pins)
             folders = try fields.decode([Folder].self, forKey: .folders)
             tabs = try fields.decode([Link].self, forKey: .tabs)
+            groups = try fields.decodeIfPresent([Group].self, forKey: .groups) ?? []
         }
     }
     struct Profile: Decodable { let name: String; let everySpace: [Link]; let spaces: [Space] }
@@ -129,7 +132,7 @@ private struct SearchSpacesBackup: Decodable {
             }
             var spaces: [[String: Any]] = []
             for space in profile.spaces {
-                guard space.folders.count <= 5000, space.pins.count + space.tabs.count <= 5000 else {
+                guard space.groups.count <= 5000, space.folders.count <= 5000, space.pins.count + space.tabs.count <= 5000 else {
                     throw SpaceLinkArchive.InvalidArchive.tooLarge
                 }
                 var ids: [String: String] = [:]
@@ -138,14 +141,16 @@ private struct SearchSpacesBackup: Decodable {
                     ids[folder.id] = UUID().uuidString
                 }
                 let parents = Dictionary(uniqueKeysWithValues: space.folders.map { ($0.id, $0.parent) })
+                var validatedAncestors = Set<String>()
                 var folders: [[String: Any]] = []
                 for folder in space.folders {
                     var visited: Set<String> = [folder.id]
                     var parent = folder.parent
-                    while let current = parent, ids[current] != nil {
+                    while let current = parent, ids[current] != nil, !validatedAncestors.contains(current) {
                         guard visited.insert(current).inserted else { throw SpaceLinkArchive.InvalidArchive.invalidLink }
                         parent = parents[current] ?? nil
                     }
+                    validatedAncestors.formUnion(visited)
                     guard let folderID = ids[folder.id] else { throw SpaceLinkArchive.InvalidArchive.invalidLink }
                     var record: [String: Any] = ["id": folderID, "name": folder.name, "isCollapsed": false]
                     if let id = folder.parent.flatMap({ ids[$0] }) { record["parentID"] = id }
@@ -156,9 +161,20 @@ private struct SearchSpacesBackup: Decodable {
                     }
                     folders.append(record)
                 }
+                var groups: [String: TodayTabGroup] = [:]
+                for group in space.groups where !group.id.isEmpty && groups[group.id] == nil {
+                    groups[group.id] = TodayTabGroup(name: group.name)
+                }
+                let tabs = space.tabs.compactMap { tab -> [String: Any]? in
+                    guard var result = link(tab) else { return nil }
+                    if let id = tab.group, let group = groups[id] {
+                        result["todayGroup"] = ["id": group.id.uuidString, "name": group.name]
+                    }
+                    return result
+                }
                 let archive: [String: Any] = ["version": 1, "name": space.name,
                     "pinned": space.pins.compactMap { link($0, folders: ids, pinned: true) },
-                    "today": space.tabs.compactMap { link($0) }, "pinFolders": folders]
+                    "today": tabs, "pinFolders": folders]
                 var entry: [String: Any] = ["links": archive, "colorIndex": max(-10000, min(10000, space.colour)), "order": order]
                 if let gradient = space.gradient {
                     entry["gradient"] = ["colours": gradient.colours, "angle": gradient.angle, "grain": gradient.grain] as [String: Any]

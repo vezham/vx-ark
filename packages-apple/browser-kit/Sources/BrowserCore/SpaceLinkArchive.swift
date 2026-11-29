@@ -19,6 +19,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
     public struct Link: Codable, Sendable {
         public let title: String
         public let url: URL
+        public let todayGroup: TodayTabGroup?
         public let pinFolderID: UUID?
         public let pinnedHomeURL: URL?
 
@@ -33,6 +34,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         }
 
         fileprivate init(bookmark: BookmarkHTML.Entry) {
+            todayGroup = nil
             title = bookmark.title
             url = bookmark.url
             pinFolderID = bookmark.folderID
@@ -42,6 +44,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         @MainActor
         fileprivate init?(_ tab: BrowserTab) {
             guard !tab.isPrivate, let url = tab.url else { return nil }
+            todayGroup = tab.isPinned ? nil : tab.todayGroup
             self.title = tab.displayTitle
             self.url = url
             pinFolderID = tab.isPinned ? tab.pinFolderID : nil
@@ -192,7 +195,16 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             if !archive.today.isEmpty {
                 line(2, "<DT><H3>Open Tabs</H3>")
                 line(2, "<DL><p>")
-                for tab in archive.today { link(tab, depth: 3, pinned: false) }
+                let members = Dictionary(grouping: archive.today, by: { $0.todayGroup?.id })
+                var written = Set<UUID>()
+                for tab in archive.today {
+                    guard let group = tab.todayGroup, written.insert(group.id).inserted else { continue }
+                    line(3, "<DT><H3>\(escape(group.name))</H3>")
+                    line(3, "<DL><p>")
+                    for member in members[group.id] ?? [] { link(member, depth: 4, pinned: false) }
+                    line(3, "</DL><p>")
+                }
+                for tab in members[nil] ?? [] { link(tab, depth: 3, pinned: false) }
                 line(2, "</DL><p>")
             }
             line(1, "</DL><p>")
@@ -253,6 +265,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             if record.feed != nil { folder.feedNeedsActivation = true }
             return folder
         }
+        var importedGroups: [UUID: TodayTabGroup] = [:]
         func tab(from link: Link, pinned: Bool) -> BrowserTab {
             let tab = BrowserTab(url: link.url, title: link.title, isPinned: pinned)
             tab.windowKey = windowKey
@@ -260,6 +273,9 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
                 tab.pinFolderID = link.pinFolderID.flatMap { folderIDs[$0] }
                 // Older portable files did not carry a separate home address.
                 tab.pinnedHomeURL = link.pinnedHomeURL ?? link.url
+            } else if let original = link.todayGroup {
+                if importedGroups[original.id] == nil { importedGroups[original.id] = TodayTabGroup(name: original.name) }
+                tab.todayGroup = importedGroups[original.id]
             }
             return tab
         }

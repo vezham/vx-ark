@@ -8,7 +8,10 @@ public final class BrowserTab: Identifiable {
     public let id: UUID
     public var url: URL?
     public var title: String
-    public var isPinned: Bool
+    public var isPinned: Bool {
+        didSet { if isPinned { todayGroup = nil } }
+    }
+    public var todayGroup: TodayTabGroup?
     /// The page a pinned tab returns to when its icon is clicked after it wanders elsewhere.
     public var pinnedHomeURL: URL? = nil
     public var lastActive: Date
@@ -582,6 +585,17 @@ public struct SavedSite: Codable, Identifiable, Equatable, Sendable {
 
 // MARK: - Codable snapshot for persistence
 
+public struct TodayTabGroup: Codable, Equatable, Identifiable, Sendable {
+    public let id: UUID
+    public let name: String
+
+    public init(name: String) {
+        id = UUID()
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.name = trimmed.isEmpty ? "Tab Group" : String(trimmed.prefix(200))
+    }
+}
+
 /// The saved form of a tab. Shared by the iOS and Mac apps, so the formats can sync later.
 public struct TabRecord: Codable, Sendable {
     public var id: UUID, url: URL?, title: String, isPinned: Bool, lastActive: Date, interactionState: Data?
@@ -595,6 +609,7 @@ public struct TabRecord: Codable, Sendable {
     public var windowKey: UUID? = nil
     /// Missing in state saved before tabs could be renamed.
     public var customTitle: String? = nil
+    public var todayGroup: TodayTabGroup? = nil
     public var pinFolderID: UUID? = nil
     public var websiteSessionProfileID: UUID? = nil
 }
@@ -723,7 +738,7 @@ extension BrowserTab {
                   interactionState: interactionState, favoriteID: favoriteID,
                   pinnedHomeURL: isPinned ? pinnedHomeURL : nil,
                   windowKey: isPinned || favoriteID != nil ? nil : windowKey, customTitle: customTitle,
-                  pinFolderID: isPinned ? pinFolderID : nil,
+                  todayGroup: isPinned ? nil : todayGroup, pinFolderID: isPinned ? pinFolderID : nil,
                   websiteSessionProfileID: websiteSessionProfileID)
     }
     public convenience init(_ r: TabRecord) {
@@ -732,6 +747,7 @@ extension BrowserTab {
         favoriteID = r.favoriteID
         windowKey = r.windowKey
         customTitle = r.customTitle
+        todayGroup = r.isPinned ? nil : r.todayGroup
         pinFolderID = r.isPinned ? r.pinFolderID : nil
         pinnedHomeURL = r.resolvedPinnedHomeURL
         websiteSessionProfileID = r.websiteSessionProfileID
