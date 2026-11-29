@@ -421,15 +421,24 @@ struct SettingsView: View {
                 let sidebar = try await Task.detached(priority: .userInitiated) {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    let file = try FileHandle(forReadingFrom: url)
-                    defer { try? file.close() }
-                    var data = Data()
-                    while data.count <= ArcSidebarImport.maximumBytes {
-                        let remaining = ArcSidebarImport.maximumBytes + 1 - data.count
-                        guard let chunk = try file.read(upToCount: min(65_536, remaining)), !chunk.isEmpty else { break }
-                        data.append(chunk)
+                    var coordinatedError: NSError?
+                    var imported: Result<ArcSidebarImport, any Error>?
+                    NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinatedError) { readableURL in
+                        imported = Result {
+                            let file = try FileHandle(forReadingFrom: readableURL)
+                            defer { try? file.close() }
+                            var data = Data()
+                            while data.count <= ArcSidebarImport.maximumBytes {
+                                let remaining = ArcSidebarImport.maximumBytes + 1 - data.count
+                                guard let chunk = try file.read(upToCount: min(65_536, remaining)), !chunk.isEmpty else { break }
+                                data.append(chunk)
+                            }
+                            return try ArcSidebarImport(data: data)
+                        }
                     }
-                    return try ArcSidebarImport(data: data)
+                    if let coordinatedError { throw coordinatedError }
+                    guard let imported else { throw CocoaError(.fileReadUnknown) }
+                    return try imported.get()
                 }.value
                 browser.importArcSidebar(sidebar)
                 spaceFileMessage = "Imported Arc Spaces and favourites."

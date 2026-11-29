@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.111 · Arc sidebar files on mobile
+
+Arc sidebar imports on iPhone and iPad now coordinate reads with the Files provider.
+
 ## 1.0.110 · Extension notification clearing
 
 On Mac, extension notification clearing now reports whether the notification existed.
