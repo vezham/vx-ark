@@ -1,4 +1,6 @@
 # yaml-language-server: $schema=../../vx/schemas/vx.deploy.apple.json
+# Publish the catalog and replace this URL as described in the Ark developer tools docs.
+developerToolsFeedUrl: https://ark-tools.invalid/catalog.json
 targets:
   ios:
     bundleIdentifier: app.vezham.ark

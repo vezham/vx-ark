@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.4 · Developer tools catalog
+
+Choose **Audit current webpage** to inspect accessibility and page metadata on Mac and iOS. Settings can also list tools from the configured catalog. The beta uses an unpublished placeholder. See [how to publish the catalog](/docs/ark/developer-tools).
+
 ## 1.0.3 · Site controls and Mac media
 
 - Turn on **Return opens the top matching place** in Settings to open a matching local result from the address field. Typed addresses and inline completions retain priority.

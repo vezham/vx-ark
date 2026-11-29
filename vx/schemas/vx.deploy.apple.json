@@ -4,6 +4,7 @@
   "title": "Vx Apple deployment configuration",
   "type": "object",
   "properties": {
+    "developerToolsFeedUrl": { "$ref": "#/definitions/httpsUrl" },
     "filterRulesUrl": { "$ref": "#/definitions/httpsUrl" },
     "targets": {
       "type": "object",

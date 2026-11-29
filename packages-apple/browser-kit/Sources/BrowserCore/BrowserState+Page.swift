@@ -52,6 +52,10 @@ extension BrowserState {
 
     // MARK: Current page actions
 
+    public var currentWebView: WKWebView? {
+        currentTab.flatMap { pool.existingSession(for: $0.id)?.webView }
+    }
+
     public func goBack() { currentTab.map { session(for: $0).webView.goBack() } }
     public func goForward() { currentTab.map { session(for: $0).webView.goForward() } }
     public func reload() { currentTab.map { session(for: $0).reloadOrLoad() } }

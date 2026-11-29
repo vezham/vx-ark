@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreAudio
+import WebKit
 import AppKit
 import BrowserCore
 import BrowserEngine
@@ -892,6 +893,10 @@ private struct EngineSettings: View {
     var body: some View {
         let info = browser.engine.info
         Form {
+            DeveloperToolsCatalogSection {
+                guard let tab = browser.activeWindow?.currentTab else { return nil }
+                return browser.existingController(for: tab)?.page.view as? WKWebView
+            }
             Section {
                 LabeledContent("Web engine", value: "\(info.name) (\(info.version))")
             }

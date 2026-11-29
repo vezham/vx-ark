@@ -37,6 +37,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: $(INFOPLIST_KEY_CFBundleDisplayName)
+        ArkDeveloperToolsFeedURL: $(VX_DEVELOPER_TOOLS_FEED_URL)
         ArkFilterRulesURL: $(VX_FILTER_RULES_URL)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -119,6 +120,7 @@ targets:
         # vx-bot/NOTE: Sparkle. Only builds from tools/release-mac.sh switch updates on (VX_SPARKLE_UPDATES=YES), so
         # vx-bot/NOTE: Xcode and install-mac.sh builds never replace themselves with a release.
         ArkUpdates: $(VX_SPARKLE_UPDATES)
+        ArkDeveloperToolsFeedURL: $(VX_DEVELOPER_TOOLS_FEED_URL)
         ArkFilterRulesURL: $(VX_FILTER_RULES_URL)
         SUFeedURL: $(VX_SPARKLE_FEED_URL)
         SUPublicEDKey: $(VX_SPARKLE_PUBLIC_KEY)

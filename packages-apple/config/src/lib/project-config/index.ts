@@ -38,6 +38,7 @@ export type AppleDeploymentConfig = {
     macos: AppleDeploymentTarget & { release?: MacReleaseConfig }
   }
   filterRulesUrl?: string
+  developerToolsFeedUrl?: string
 }
 
 export type AppleAppCore = {
@@ -304,7 +305,7 @@ export const readDeployConfig = (root: string): AppleDeploymentConfig => {
     file,
     'top level',
     ['targets'],
-    ['targets', 'filterRulesUrl']
+    ['targets', 'filterRulesUrl', 'developerToolsFeedUrl']
   )
   const targets = object(config.targets, file, 'targets')
   const platforms: ApplePlatform[] = ['ios', 'macos']
@@ -370,7 +371,10 @@ export const readDeployConfig = (root: string): AppleDeploymentConfig => {
       : undefined
   return {
     targets: validatedTargets,
-    ...(filterRulesUrl && { filterRulesUrl })
+    ...(filterRulesUrl && { filterRulesUrl }),
+    ...('developerToolsFeedUrl' in config && {
+      developerToolsFeedUrl: readHttpsUrl(config.developerToolsFeedUrl, file, 'developerToolsFeedUrl')
+    })
   }
 }
 
@@ -378,7 +382,8 @@ const getXcconfig = (
   platform: ApplePlatform,
   target: AppleDeploymentTarget & { release?: MacReleaseConfig },
   core: AppleAppCore,
-  filterRulesUrl?: string
+  filterRulesUrl?: string,
+  developerToolsFeedUrl?: string
 ): string => {
   const versionSetting =
     platform === 'ios'
@@ -403,7 +408,7 @@ const getXcconfig = (
   // vx-bot/NOTE: A literal // starts a comment in xcconfig files.
   const escapedUrl = (url: string): string =>
     url.replaceAll('//', '$(VX_URL_SLASH)$(VX_URL_SLASH)')
-  if (filterRulesUrl || target.release?.sparkle) settings.VX_URL_SLASH = '/'
+  if (filterRulesUrl || developerToolsFeedUrl || target.release?.sparkle) settings.VX_URL_SLASH = '/'
 
   if (target.release) {
     settings.VX_MAC_PRODUCT_NAME = target.release.productName
@@ -412,6 +417,9 @@ const getXcconfig = (
       settings.VX_SPARKLE_PUBLIC_KEY = target.release.sparkle.publicKey
       settings.VX_SPARKLE_FEED_URL = escapedUrl(target.release.sparkle.feedUrl)
     }
+  }
+  if (developerToolsFeedUrl) {
+    settings.VX_DEVELOPER_TOOLS_FEED_URL = escapedUrl(developerToolsFeedUrl)
   }
   if (filterRulesUrl) {
     settings.VX_FILTER_RULES_URL = escapedUrl(filterRulesUrl)
@@ -435,7 +443,8 @@ export const getProjectConfigFiles = (projectRoot: string): GeneratedFile[] => {
       platform,
       deployConfig.targets[platform],
       appConfig.core,
-      deployConfig.filterRulesUrl
+      deployConfig.filterRulesUrl,
+      deployConfig.developerToolsFeedUrl
     )
   }))
 }

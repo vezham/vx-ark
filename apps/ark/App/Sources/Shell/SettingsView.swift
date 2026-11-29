@@ -248,6 +248,8 @@ struct SettingsView: View {
                     Text("Clearing cookies and site data signs you out of websites.")
                 }
 
+                DeveloperToolsCatalogSection { browser.currentWebView }
+
                 Section("About") {
                     Link("Ark Website", destination: URL(string: "https://ark.vezham.com")!)
                     LabeledContent("Version", value: Self.version)
