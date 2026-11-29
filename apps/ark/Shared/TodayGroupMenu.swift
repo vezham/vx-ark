@@ -7,6 +7,7 @@ struct TodayGroupMenu: View {
     let select: (BrowserTab) -> Void
     let edit: (Bool) -> Void
     let save: () -> Void
+    var foldedGroups: Binding<Set<UUID>>? = nil
 
     var body: some View {
         if !tab.isPinned, tab.favoriteID == nil {
@@ -15,6 +16,13 @@ struct TodayGroupMenu: View {
                     Section(current.name) {
                         ForEach(tabs.filter { $0.todayGroup?.id == current.id }) { member in
                             Button(member.displayTitle) { select(member) }
+                        }
+                        if let foldedGroups {
+                            let folded = foldedGroups.wrappedValue.contains(current.id)
+                            Button(folded ? "Expand Group" : "Collapse Group") {
+                                if folded { foldedGroups.wrappedValue.remove(current.id) }
+                                else { foldedGroups.wrappedValue.insert(current.id) }
+                            }
                         }
                         Button("Edit Group…") { edit(false) }
                         Button("Remove from Group") { assign(nil) }

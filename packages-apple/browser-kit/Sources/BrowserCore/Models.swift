@@ -235,16 +235,27 @@ public final class Space: Identifiable {
     /// A folded group keeps its visible panes, or its first listed tab when it is in the background.
     public func sidebarTodayRows(_ list: [BrowserTab], foldedGroups: Set<UUID>, visibleTabs: Set<UUID>) -> [BrowserTab] {
         let rows = sidebarRowsCollapsingSplit(list)
-        guard !foldedGroups.isEmpty else { return rows }
         var visible = visibleTabs
+        guard !foldedGroups.isEmpty else { return rows }
         if let members = splitMembers(in: list), members.contains(where: { visible.contains($0.id) }) {
             visible.formUnion(members.map(\.id))
         }
-        let activeGroups = Set(rows.compactMap { visible.contains($0.id) ? $0.todayGroup?.id : nil })
+        return todayRows(rows, foldedGroups: foldedGroups, visibleTabs: visible)
+    }
+
+    /// Mobile shows split panes as individual cards, including when their group is folded.
+    public func mobileTodayRows(foldedGroups: Set<UUID>) -> [BrowserTab] {
+        guard !foldedGroups.isEmpty else { return today }
+        let visible = activeSplitMembers?.map(\.id) ?? selectedTabID.map { [$0] } ?? []
+        return todayRows(today, foldedGroups: foldedGroups, visibleTabs: Set(visible))
+    }
+
+    private func todayRows(_ rows: [BrowserTab], foldedGroups: Set<UUID>, visibleTabs: Set<UUID>) -> [BrowserTab] {
+        let activeGroups = Set(rows.compactMap { visibleTabs.contains($0.id) ? $0.todayGroup?.id : nil })
         var encountered = Set<UUID>()
         return rows.filter { tab in
             guard let id = tab.todayGroup?.id, foldedGroups.contains(id) else { return true }
-            if activeGroups.contains(id) { return visible.contains(tab.id) }
+            if activeGroups.contains(id) { return visibleTabs.contains(tab.id) }
             return encountered.insert(id).inserted
         }
     }

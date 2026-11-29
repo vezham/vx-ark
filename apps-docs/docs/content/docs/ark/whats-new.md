@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.17 · Fold Today tab groups on iPhone and iPad
+
+Touch and hold a grouped tab in the gallery or sidebar, then choose **Tab Group → Collapse Group**. Use **Expand Group** on a remaining member to show the group again. The sidebar and gallery share the choice when you fold or unfold iPhone Duo. Both panes of an active split stay available.
+
 ## 1.0.16 · Fold Today tab groups on Mac
 
 Click the chevron beside a group name in the sidebar to fold or expand it in that window. A folded group keeps its active page visible. A background group keeps its first tab visible so you can return to it.

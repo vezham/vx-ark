@@ -49,6 +49,7 @@ struct SidebarView: View {
     /// Everything that changes with the space.
     private func spaceTabs(_ space: Space) -> some View {
         let rootPins = space.rootPins
+        let rows = space.mobileTodayRows(foldedGroups: browser.foldedTodayGroupIDs)
         return VStack(alignment: .leading, spacing: 12) {
             PinFolderList(space: space, save: browser.scheduleSave,
                           openArticle: { browser.newTab(url: $0, in: space, source: .link) },
@@ -87,7 +88,7 @@ struct SidebarView: View {
             .padding(.horizontal, 10)
 
             List {
-                ForEach(space.today) { tab in
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, tab in
                     TabRow(tab: tab, selected: tab.id == space.selectedTabID)
                         .draggable(tab.id.uuidString) {
                             TabThumbnail(tab: tab, image: browser.thumbnails[tab.id], cornerRadius: 10)
@@ -97,7 +98,7 @@ struct SidebarView: View {
                                   browser.movePinnedTabToToday(pinID, in: space, before: tab.id) else { return false }
                             return true
                         }
-                        .spaceCascade(index: (space.today.firstIndex { $0.id == tab.id } ?? 0) + space.pinned.count,
+                        .spaceCascade(index: index + space.pinned.count,
                                       distance: Self.cascadeDistance, spaceSwitch: browser.lastSpaceSwitch)
                         .listRowInsets(.init(top: 1, leading: 0, bottom: 1, trailing: 0))
                         .listRowBackground(Color.clear)
@@ -105,7 +106,20 @@ struct SidebarView: View {
                         // Its own tint: the app-wide .primary is white in dark mode, under white text.
                         .swipeActions { Button("Close", systemImage: "xmark", role: .destructive) { browser.close(tab) }.tint(.red) }
                 }
-                .onMove { from, to in space.today.move(fromOffsets: from, toOffset: to); browser.scheduleSave() }
+                .onMove { from, to in
+                    // Resolve the visible offsets against the full list before moving anything.
+                    guard rows.map(\.id) == space.mobileTodayRows(foldedGroups: browser.foldedTodayGroupIDs).map(\.id),
+                          from.allSatisfy(rows.indices.contains), (0...rows.count).contains(to) else { return }
+                    var ordered = rows
+                    ordered.move(fromOffsets: from, toOffset: to)
+                    guard ordered.map(\.id) != rows.map(\.id) else { return }
+                    let moving = Set(from.map { rows[$0].id })
+                    let offsets = IndexSet(space.today.indices.filter { moving.contains(space.today[$0].id) })
+                    let anchor = to < rows.count ? rows[to].id : nil
+                    let destination = space.today.firstIndex { $0.id == anchor } ?? space.today.count
+                    space.today.move(fromOffsets: offsets, toOffset: destination)
+                    browser.scheduleSave()
+                }
             }
             .listStyle(.plain)
             // Pinned, so the selected tab's taller background never changes the spacing between tabs.
@@ -246,13 +260,14 @@ struct TabMenu: View {
     let tab: BrowserTab
 
     var body: some View {
+        @Bindable var browser = browser
         let space = browser.currentSpace
         TodayGroupMenu(tab: tab, tabs: space.listedToday, select: { member in
             browser.select(member)
             browser.isTabSwitcherPresented = false
         }, edit: { create in
             browser.groupEdit = TodayGroupEdit(space: space, tab: tab, createsGroup: create)
-        }, save: browser.scheduleSave)
+        }, save: browser.scheduleSave, foldedGroups: $browser.foldedTodayGroupIDs)
         if tab.awakeSiteHost != nil {
             Button(browser.settings.keepsAwake(tab) ? "Allow This Site to Sleep" : "Keep This Site Awake",
                    systemImage: "moon") {

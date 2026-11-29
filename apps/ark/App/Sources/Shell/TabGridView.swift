@@ -252,7 +252,7 @@ struct TabGridOverlay: View {
                         }
                     }
                     LazyVGrid(columns: columns, spacing: 18) {
-                        ForEach(Array(space.today.enumerated()), id: \.element.id) { i, tab in
+                        ForEach(Array(space.mobileTodayRows(foldedGroups: browser.foldedTodayGroupIDs).enumerated()), id: \.element.id) { i, tab in
                             card(tab)
                                 .spaceCascade(index: i, distance: 360, spaceSwitch: browser.lastSpaceSwitch)
                                 .id(tab.id)
