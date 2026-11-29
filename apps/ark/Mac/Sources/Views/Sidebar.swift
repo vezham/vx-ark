@@ -11,6 +11,7 @@ struct Sidebar: View {
     @Environment(Browser.self) private var browser
     /// Floating over the page (undocked), rather than beside it.
     var isFloating = false
+    @AppStorage(Preferences.alwaysShowDownloadsKey) private var alwaysShowDownloads = true
     @State private var dragging = SidebarDragging()
 
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
@@ -113,7 +114,9 @@ struct Sidebar: View {
 
     private var bottomRow: some View {
         HStack(spacing: 4) {
-            DownloadsButton()
+            if alwaysShowDownloads || browser.panel == "downloads" || browser.downloads.contains(where: { $0.status == .running }) {
+                DownloadsButton()
+            }
             Spacer(minLength: 0)
             SpaceSwitcher()
             Spacer(minLength: 0)

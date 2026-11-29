@@ -16,6 +16,10 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 | Gecko bookmarks, history and open tabs | Mac browser import reads places.sqlite and sessionstore for the selected profile | Verify imports from live profiles and compare remaining session and file formats. |
 | Bookmarks HTML import | Import Space Links or Bookmarks in Mac commands and iOS Settings; SpaceLinkArchive | Check a large exported collection with nested folders on device. |
 | Background link loading and recent-tab switcher options | Mac General Settings, Library.openInNewTab and Browser.controlTab | Check keyboard cycling and selection across windows. |
+| Prefer HTTPS (privacy.httpsFirst) | Both privacy settings and the main-frame navigation delegates in TabSession and WebKitPage | WebKit handles HTTP fallback. Local names and IP addresses are exempt. |
+| Clear history, cookies and cache (clear.history, clear.cookies, clear.cache) | Mac Settings → Privacy → Library.clearHistory/clearWebsiteData/clearCache; iOS Settings → BrowserState+Library | Both platforms expose separate operations. |
+| Download folder and controls | Mac General settings → WebKitEngine.rememberDownloadsDirectory; per-file directory choice in WKDownload delegate; sidebar visibility and ScreenshotMonitor | The per-file chooser preserves the suggested filename. Compare upstream filename editing and alternate Downloads presentations. |
+| Alternate search engine (search.shift) | Mac General settings and CommandField in the command bar | Build verification only; check Shift-Return with an inline completion. |
 | News and beta signup | Ark settings on both platforms, configured by `signupUrl` in `apps/ark/vx.deploy.yaml` | The reserved `.invalid` placeholder displays Coming soon. Supply a published Ark signup page to activate it. |
 
 ## Completion checklist

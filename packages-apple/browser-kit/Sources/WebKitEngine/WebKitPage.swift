@@ -711,6 +711,7 @@ extension WebKitPage: WKNavigationDelegate {
 
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                         preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        HTTPSFirst.apply(to: preferences, for: navigationAction)
         #if os(macOS)
         PrivacySwitches.globalPrivacyControl(engine?.sendsGlobalPrivacyControl ?? false, in: preferences)
         #endif
@@ -1182,7 +1183,24 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String) async -> URL? {
-        let dir = destinationFolders[ObjectIdentifier(download)] ?? engine?.downloadsDirectory ?? URL.downloadsDirectory
+        let key = ObjectIdentifier(download)
+        var dir = destinationFolders[key] ?? engine?.downloadsDirectory ?? URL.downloadsDirectory
+        if destinationFolders[key] == nil, UserDefaults.standard.bool(forKey: WebKitEngine.askDownloadFolderKey) {
+            let chooser = NSOpenPanel()
+            chooser.message = "Choose where to save " + ((requestedNames[key] ?? suggestedFilename) as NSString).lastPathComponent
+            chooser.prompt = "Save Here"
+            chooser.directoryURL = dir
+            chooser.canChooseFiles = false
+            chooser.canChooseDirectories = true
+            chooser.canCreateDirectories = true
+            let response = await chooser.begin()
+            guard items[key]?.status == .running, response == .OK, let folder = chooser.url else {
+                if items[key]?.status == .running { items[key]?.status = .cancelled }
+                finish(key)
+                return nil
+            }
+            dir = folder
+        }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // "folder/name.png" from an extension: just the name; folders inside Downloads aren't made.
         let asked = requestedNames.removeValue(forKey: ObjectIdentifier(download))
@@ -1221,7 +1239,8 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
             let entry = RefusedDownload(item: item, page: source, request: request, origin: origins[key],
                                         filename: item.filename, folder: folder)
             finish(key)
-            if let engine, engine.downloadsDirectory.standardizedFileURL != folder.standardizedFileURL {
+            if !UserDefaults.standard.bool(forKey: WebKitEngine.askDownloadFolderKey), let engine,
+               engine.downloadsDirectory.standardizedFileURL != folder.standardizedFileURL {
                 retry(entry, in: engine.downloadsDirectory)
                 return
             }

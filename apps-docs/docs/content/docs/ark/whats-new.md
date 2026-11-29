@@ -3,6 +3,14 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.10 · Search and secure browsing
+
+Choose an alternate engine in General settings. Shift-Return in the command bar searches the text you typed with that engine. Return continues to use your usual engine and suggestions.
+
+Ark tries HTTPS first when you open a public HTTP address on Mac or iOS. WebKit can fall back to HTTP. Local network names and IP addresses keep the requested scheme. The switch is in privacy settings.
+
+On Mac, choose a default download folder or pick a folder for each file. You can also hide the Downloads button while idle.
+
 ## 1.0.9 · Page translation and browser import
 
 - Choose **Translate Page** on Mac, iPhone or iPad to translate a webpage with Apple’s on-device language models. Choose a target language, prepare a language pair, or use **Show Original** to restore the page. Automatic translation choices made in private tabs apply only to that tab.

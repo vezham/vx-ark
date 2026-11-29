@@ -321,6 +321,18 @@ struct CommandBar: View {
                         return true
                     },
                     onSubmit: { text in submit(text) },
+                    onShiftSubmit: { typed in
+                        guard mode != .commands, !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                              let choice = UserDefaults.standard.string(forKey: Preferences.alternateSearchKey),
+                              !choice.isEmpty else { return false }
+                        let template = choice == "custom"
+                            ? UserDefaults.standard.string(forKey: Preferences.alternateCustomKey) ?? ""
+                            : choice
+                        guard let url = SearchShortcut(keyword: "search", template: template).url(forQuery: typed)
+                        else { return false }
+                        browser.perform(.open(url), mode: mode)
+                        return true
+                    },
                     onPasteAndGo: mode == .commands ? nil : { url in
                         browser.perform(.open(url), mode: mode, rememberTypedAddress: true)
                     },
@@ -835,6 +847,7 @@ struct CommandField: NSViewRepresentable {
     var onHorizontal: (Int) -> Bool = { _ in false }
     var onTabToTiles: () -> Bool = { false }
     let onSubmit: (String) -> Void
+    let onShiftSubmit: (String) -> Bool
     let onPasteAndGo: ((URL) -> Void)?
     let onPreview: (String) -> Bool
     let onCancel: () -> Void
@@ -966,6 +979,12 @@ struct CommandField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if let event = NSApp.currentEvent, [36, 76].contains(event.keyCode),
+               event.modifierFlags.intersection([.shift, .command, .option, .control]) == .shift,
+               !textView.hasMarkedText() {
+                if parent?.onShiftSubmit(typed) != true { parent?.onSubmit(textView.string) }
+                return true
+            }
             switch selector {
             case #selector(NSResponder.moveDown(_:)): parent?.onMove(1); return true
             case #selector(NSResponder.moveUp(_:)): parent?.onMove(-1); return true

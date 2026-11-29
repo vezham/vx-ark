@@ -199,11 +199,16 @@ private struct GeneralSettings: View {
     @AppStorage("ark.backspaceNavigation") private var backspaceNavigation = false
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePageDuringAddressEntry = false
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
+    @AppStorage(WebKitEngine.downloadsFolderKey) private var downloadsFolder = URL.downloadsDirectory.path
+    @AppStorage(WebKitEngine.askDownloadFolderKey) private var askDownloadFolder = false
+    @AppStorage(Preferences.alwaysShowDownloadsKey) private var alwaysShowDownloads = true
     @AppStorage(Library.openDownloadsOnFinishKey) private var openDownloadsOnFinish = false
     @AppStorage("ark.meetDocumentPiP") private var meetDocumentPiP = false
     @AppStorage("ark.darkPages") private var darkPages = false
     @AppStorage(ScreenshotMonitor.preferenceKey) private var screenshotsInDownloads = false
     @AppStorage("ark.newTabExtension") private var newTabExtension = ""
+    @AppStorage(Preferences.alternateSearchKey) private var alternateSearch = ""
+    @AppStorage(Preferences.alternateCustomKey) private var alternateCustom = ""
     @AppStorage(Preferences.switcherSkipPinsKey) private var switcherSkipPins = false
     @AppStorage(Preferences.switcherBackgroundFirstKey) private var switcherBackgroundFirst = false
     @AppStorage(Preferences.lazyBackgroundLinksKey) private var lazyBackgroundLinks = false
@@ -255,6 +260,24 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast)
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
+                if let engine = browser.engine as? WebKitEngine {
+                    LabeledContent("Download folder") {
+                        Button(URL(fileURLWithPath: downloadsFolder).lastPathComponent + "…") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseFiles = false
+                            panel.canChooseDirectories = true
+                            panel.canCreateDirectories = true
+                            panel.directoryURL = engine.downloadsDirectory
+                            panel.prompt = "Choose"
+                            panel.begin { response in
+                                if response == .OK, let folder = panel.url { engine.rememberDownloadsDirectory(folder) }
+                            }
+                        }
+                        .help(downloadsFolder)
+                    }
+                    Toggle("Choose a folder for each download", isOn: $askDownloadFolder)
+                }
+                Toggle("Always show the Downloads button", isOn: $alwaysShowDownloads)
                 Toggle("Open Downloads when a download finishes", isOn: $openDownloadsOnFinish)
                 Toggle("Show new system screenshots in Downloads", isOn: $screenshotsInDownloads)
                     .onChange(of: screenshotsInDownloads) { _, enabled in browser.screenshotMonitor.watch(enabled) }
@@ -362,6 +385,19 @@ private struct GeneralSettings: View {
                     }
                 }
                 CustomSearchEditor(engine: $browser.settings.searchEngine)
+                Picker("Shift-Return searches with", selection: $alternateSearch) {
+                    Text("Off").tag("")
+                    ForEach(Preferences.alternateSearchTemplates, id: \.0) { name, template in
+                        Text(name).tag(template)
+                    }
+                    Text("Custom").tag("custom")
+                }
+                if alternateSearch == "custom" {
+                    TextField("Alternate search URL containing %s", text: $alternateCustom)
+                    if !SearchShortcut(keyword: "search", template: alternateCustom).isValid {
+                        Text("Enter a search URL with a %s placeholder.").font(.caption)
+                    }
+                }
                 Toggle("Search suggestions as you type", isOn: $browser.settings.remoteSuggestions)
                 Toggle("Return opens the top matching place", isOn: $browser.settings.returnOpensTopPlace)
                 Text("Sends what you type to the search engine for suggestions. Private tabs never do.")
@@ -686,6 +722,7 @@ private struct SpaceIconPicker: View {
 }
 
 private struct PrivacySettings: View {
+    @AppStorage(HTTPSFirst.preference) private var httpsFirst = true
     @Environment(Library.self) private var browser
     @State private var clearing = false
     @State private var permissionSearch = ""
@@ -730,6 +767,7 @@ private struct PrivacySettings: View {
                     }
                 }
                 Toggle("Decline cookie banners", isOn: $browser.settings.declineCookieBanners)
+                Toggle("Try HTTPS first", isOn: $httpsFirst)
                 Toggle("Remove tracking from links", isOn: $browser.settings.cleanLinks)
                 Toggle(isOn: $browser.globalPrivacyControl) {
                     VStack(alignment: .leading) {

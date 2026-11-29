@@ -1077,6 +1077,20 @@ enum Preferences {
     }
     static let closeTabGoesBackKey = "closeTabGoesBack"
     static let newTabAfterLastKey = "newTabAfterLast"
+    static let alwaysShowDownloadsKey = "ark.downloads.alwaysShow"
+    static let alternateSearchKey = "ark.search.alternate"
+    static let alternateCustomKey = "ark.search.alternateCustom"
+    static let alternateSearchTemplates = [
+        ("Google", "https://www.google.com/search?q=%s"),
+        ("DuckDuckGo", "https://duckduckgo.com/?q=%s"),
+        ("Bing", "https://www.bing.com/search?q=%s"),
+        ("Ecosia", "https://www.ecosia.org/search?q=%s"),
+        ("Startpage", "https://www.startpage.com/sp/search?query=%s"),
+        ("Kagi", "https://kagi.com/search?q=%s"),
+        ("Brave Search", "https://search.brave.com/search?q=%s"),
+        ("Qwant", "https://www.qwant.com/?q=%s")
+    ]
+
     static let switcherSkipPinsKey = "ark.switcher.skipPins"
     static let switcherBackgroundFirstKey = "ark.switcher.backgroundFirst"
     static let lazyBackgroundLinksKey = "ark.tabs.lazyBackgroundLinks"

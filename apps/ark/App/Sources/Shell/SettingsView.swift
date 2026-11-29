@@ -4,6 +4,7 @@ import Suggest
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @AppStorage(HTTPSFirst.preference) private var httpsFirst = true
     @AppStorage(Webmail.preference) private var webmail = Webmail.none
     @AppStorage(WebpageHandoff.preference) private var webpageHandoff = false
     @State private var showingResourceTiming = false
@@ -155,6 +156,7 @@ struct SettingsView: View {
                         filterStatusRow
                     }
                     Toggle("Decline cookie banners", isOn: $browser.settings.declineCookieBanners)
+                    Toggle("Try HTTPS first", isOn: $httpsFirst)
                     Toggle("Remove tracking from links", isOn: $browser.settings.cleanLinks)
                 } header: {
                     Text("Privacy")

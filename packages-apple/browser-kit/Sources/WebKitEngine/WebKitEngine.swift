@@ -13,7 +13,8 @@ let engineLog = Logger(subsystem: "app.vezham.ark", category: "webkit")
 /// exactly like the iOS app.
 @MainActor
 public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotificationsConfigurable {
-    private static let downloadsFolderKey = "ark.downloads.folder"
+    public static let askDownloadFolderKey = "ark.downloads.askFolder"
+    public static let downloadsFolderKey = "ark.downloads.folder"
     public let info: EngineInfo
     public var notificationPermissions: [String: Bool] = [:]
     private let notificationControllers = NSHashTable<WKUserContentController>.weakObjects()
@@ -180,7 +181,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         downloads.engine = self
     }
 
-    func rememberDownloadsDirectory(_ folder: URL) {
+    public func rememberDownloadsDirectory(_ folder: URL) {
         downloadsDirectory = folder
         UserDefaults.standard.set(folder.path, forKey: Self.downloadsFolderKey)
     }
