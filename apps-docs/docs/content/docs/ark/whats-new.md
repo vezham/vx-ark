@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.46 · Preview a filtered download on Mac
+
+Select a file in Downloads and press **Space**, or choose **Quick Look** from its context menu. You can narrow the list by filename or source host before previewing.
+
 ## 1.0.45 · Keep campaign tags when cleaning links
 
 In Privacy settings, enable **Remove tracking from links**, then **Remove only advertising click IDs**. Ark removes identifiers such as `fbclid` and `gclid` from links you open or copy while keeping campaign tags such as `utm_source`. Your existing cleaning preference carries forward. Private browsing continues to remove click IDs on navigation when regular link cleaning is off.

@@ -1,4 +1,5 @@
 import SwiftUI
+import QuickLook
 import AppKit
 import BrowserCore
 import BrowserEngine
@@ -842,6 +843,7 @@ struct DownloadsButton: View {
 struct DownloadsPanel: View {
     @Environment(Browser.self) private var browser
     @State private var selection: UUID?
+    @State private var preview: URL?
 
     @State private var query = ""
 
@@ -873,11 +875,16 @@ struct DownloadsPanel: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .onKeyPress(.space) {
+                    guard let url = visible.first(where: { $0.id == selection })?.availableFile else { return .ignored }
+                    preview = url
+                    return .handled
+                }
                 .onDeleteCommand { if visible.contains(where: { $0.id == selection }) { remove(selection) } }
                 .contextMenu(forSelectionType: UUID.self) { ids in
-                    if let id = ids.first, let item = downloads.first(where: { $0.id == id }) { menu(for: item) }
+                    if let id = ids.first, let item = visible.first(where: { $0.id == id }) { menu(for: item) }
                 } primaryAction: { ids in
-                    if let id = ids.first, let item = downloads.first(where: { $0.id == id }) { open(item) }
+                    if let id = ids.first, let item = visible.first(where: { $0.id == id }) { open(item) }
                 }
             }
             if !downloads.isEmpty {
@@ -898,6 +905,7 @@ struct DownloadsPanel: View {
                 .frame(height: 36)
             }
         }
+        .quickLookPreview($preview)
     }
 
     private func openFolder() {
@@ -908,11 +916,13 @@ struct DownloadsPanel: View {
         if item.status == .running {
             Button("Cancel Download", systemImage: "xmark") { item.cancel() }
         } else {
-            Button("Open", systemImage: "arrow.up.forward.app") { open(item) }.disabled(item.status != .finished)
+            Button("Open", systemImage: "arrow.up.forward.app") { open(item) }.disabled(item.availableFile == nil)
+            Button("Quick Look", systemImage: "eye") { preview = item.availableFile }
+                .disabled(item.availableFile == nil)
             Button("Show in Finder", systemImage: "folder") {
-                if let url = item.fileURL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                if let url = item.availableFile { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
-            .disabled(item.fileURL == nil || item.status != .finished)
+            .disabled(item.availableFile == nil)
         }
         if let source = item.sourceURL {
             Button("Copy Download Address", systemImage: "link") {
@@ -927,7 +937,7 @@ struct DownloadsPanel: View {
     }
 
     private func open(_ item: EngineDownload) {
-        if let url = item.fileURL, item.status == .finished { NSWorkspace.shared.open(url) }
+        if let url = item.availableFile { NSWorkspace.shared.open(url) }
     }
 
     private func remove(_ id: UUID?) {
@@ -936,14 +946,22 @@ struct DownloadsPanel: View {
     }
 }
 
+private extension EngineDownload {
+    var availableFile: URL? {
+        guard status == .finished, let url = fileURL, url.isFileURL,
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
+    }
+}
+
 private struct DownloadRow: View {
     let item: EngineDownload
 
     var body: some View {
-        if let url = draggableFile {
+        if let url = item.availableFile {
             row.onDrag {
                 // A file can disappear between rendering the row and starting a drag.
-                guard let current = draggableFile else { return NSItemProvider() }
+                guard let current = item.availableFile else { return NSItemProvider() }
                 let provider = NSItemProvider(object: current as NSURL)
                 provider.suggestedName = item.filename
                 return provider
@@ -955,12 +973,6 @@ private struct DownloadRow: View {
         } else {
             row
         }
-    }
-
-    private var draggableFile: URL? {
-        guard item.status == .finished, let url = item.fileURL, url.isFileURL,
-              FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return url
     }
 
     private var row: some View {
