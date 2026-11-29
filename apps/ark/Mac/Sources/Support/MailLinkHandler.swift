@@ -2,6 +2,9 @@ import AppKit
 
 @MainActor
 enum MailLinkHandler {
+    static let canRegister = (Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] ?? [])
+        .contains { ($0["CFBundleURLSchemes"] as? [String])?.contains("mailto") == true }
+
     static func openInMailApp(_ url: URL) {
         let workspace = NSWorkspace.shared
         let candidates = [workspace.urlForApplication(toOpen: url)].compactMap { $0 }

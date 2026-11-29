@@ -329,7 +329,7 @@ private struct GeneralSettings: View {
                 Picker("Email links open in", selection: $webmail) {
                     ForEach(Webmail.allCases) { Text($0.title).tag($0) }
                 }
-                if webmail != .none {
+                if webmail != .none && MailLinkHandler.canRegister {
                     Button("Use Ark for email links from other apps…") {
                         NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "mailto") { error in
                             Task { @MainActor in
