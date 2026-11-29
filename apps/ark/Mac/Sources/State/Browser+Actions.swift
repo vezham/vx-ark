@@ -141,6 +141,12 @@ extension Browser {
         if today(in: currentSpace).count > 1 {
             out.append(BrowserCommand(id: "close-others", title: "Close Other Tabs", keywords: ["tabs", "clean"]))
         }
+        if canFoldAllTodayGroups {
+            out.append(BrowserCommand(id: "fold-all-groups", title: "Fold All Groups", keywords: ["collapse", "tabs"]))
+        }
+        if canUnfoldAllTodayGroups {
+            out.append(BrowserCommand(id: "unfold-all-groups", title: "Unfold All Groups", keywords: ["expand", "tabs"]))
+        }
         if lastUsedTab != nil {
             out.append(BrowserCommand(id: ShortcutAction.lastUsedTab.rawValue, title: ShortcutAction.lastUsedTab.title, keywords: ["previous", "recent", "switch"]))
         }
@@ -246,6 +252,8 @@ extension Browser {
         }
         switch id {
         case "panel": togglePanel()
+        case "fold-all-groups": setAllTodayGroupsFolded(true)
+        case "unfold-all-groups": setAllTodayGroupsFolded(false)
         case "pin": if let t = currentTab { pinTabs(from: t) }
         case "favourite": if let t = currentTab, let url = t.url { addFavorite(url: url, title: t.displayTitle) }
         case "close": if let t = currentTab { close(t) }

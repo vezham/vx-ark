@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.71 · Fold tab groups together
+
+Use **Fold All Groups** and **Unfold All Groups** from the View menu or command bar to change the current window's tab groups at once.
+
 ## 1.0.70 · Choose download filenames
 
 When Ark asks where to save a Mac download, the native Save dialog lets you choose a filename and confirm replacement of an existing file. Replaced files go to Trash.

@@ -147,6 +147,10 @@ struct BrowserCommands: Commands {
             Button("Notes") { browser?.showPanel("notes", toggles: true) }
                 .keyboardShortcut(keys.shortcut(.notes))
                 .disabled(browser == nil)
+            Button("Fold All Groups") { browser?.setAllTodayGroupsFolded(true) }
+                .disabled(browser?.canFoldAllTodayGroups != true)
+            Button("Unfold All Groups") { browser?.setAllTodayGroupsFolded(false) }
+                .disabled(browser?.canUnfoldAllTodayGroups != true)
         }
 
         CommandGroup(before: .toolbar) {

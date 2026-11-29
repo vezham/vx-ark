@@ -530,6 +530,20 @@ final class Browser {
         return sidebarRows(rows, split: split)
     }
 
+    var currentTodayGroupIDs: Set<UUID> {
+        Set(listedToday(in: currentSpace).compactMap { $0.todayGroup?.id })
+    }
+
+    var canFoldAllTodayGroups: Bool { !currentTodayGroupIDs.subtracting(foldedTodayGroupIDs).isEmpty }
+    var canUnfoldAllTodayGroups: Bool { !currentTodayGroupIDs.intersection(foldedTodayGroupIDs).isEmpty }
+
+    func setAllTodayGroupsFolded(_ folded: Bool) {
+        let ids = currentTodayGroupIDs
+        if folded { foldedTodayGroupIDs.formUnion(ids) }
+        else { foldedTodayGroupIDs.subtract(ids) }
+        selectedSidebarTodayIDs.formIntersection(visibleSidebarTodayTabs(in: currentSpace).map(\.id))
+    }
+
     func listedToday(in space: Space) -> [BrowserTab] { space.listedToday.filter(lists) }
 
     /// This window's Today tabs in a space, favourite tabs included.
