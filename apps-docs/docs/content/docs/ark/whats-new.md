@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.78 · More responsive Spaces imports
+
+On Mac, reading and validating a Spaces backup now happens in the background so the window can remain responsive during larger imports.
+
 ## 1.0.77 · Easels across windows
 
 When an Easel is deleted in another Mac window, the current window switches its controls to an available board.

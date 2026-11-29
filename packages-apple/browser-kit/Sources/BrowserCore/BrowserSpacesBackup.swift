@@ -251,6 +251,15 @@ public struct BrowserSpacesBackup: Sendable {
         return data
     }
 
+    /// Read and validate a selected backup without holding the UI thread.
+    public static func readSelectedFile(_ url: URL) async throws -> Self {
+        try await Task.detached(priority: .userInitiated) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            return try Self(data: read(url))
+        }.value
+    }
+
     public init(data: Data) throws {
         guard data.count <= 10 * 1024 * 1024 else { throw SpaceLinkArchive.InvalidArchive.tooLarge }
         let decoder = JSONDecoder()

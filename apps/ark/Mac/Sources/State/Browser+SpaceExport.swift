@@ -29,17 +29,23 @@ extension Browser {
         panel.allowedContentTypes = [.json]
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            do {
-                let data = try BrowserSpacesBackup.read(url)
-                try self.restoreAllSpacesBackup(data)
-                showToast("Spaces imported")
-            } catch { showToast("Couldn’t import Spaces") }
+            Task { @MainActor in
+                do {
+                    let backup = try await BrowserSpacesBackup.readSelectedFile(url)
+                    try self.restoreAllSpacesBackup(backup)
+                    showToast("Spaces imported")
+                } catch { showToast("Couldn’t import Spaces") }
+            }
         }
     }
 
     func restoreAllSpacesBackup(_ data: Data) throws {
-        let restored = try BrowserSpacesBackup(data: data).restore(existingProfiles: library.settings.websiteProfiles,
-                                                      spaceCount: library.regularSpaces.count, windowKey: windowKey)
+        try restoreAllSpacesBackup(BrowserSpacesBackup(data: data))
+    }
+
+    private func restoreAllSpacesBackup(_ backup: BrowserSpacesBackup) throws {
+        let restored = try backup.restore(existingProfiles: library.settings.websiteProfiles,
+                                          spaceCount: library.regularSpaces.count, windowKey: windowKey)
         library.settings.websiteProfiles = restored.profiles
         for favorite in restored.favorites {
             library.addFavorite(url: favorite.url, title: favorite.title, profileID: favorite.profileID)
