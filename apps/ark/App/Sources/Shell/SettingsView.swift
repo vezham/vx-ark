@@ -141,6 +141,7 @@ struct SettingsView: View {
                         Text("1 day").tag(24.0)
                         Text("2 days").tag(48.0)
                         Text("7 days").tag(168.0)
+                        Text("30 days").tag(720.0)
                         Text("Never").tag(Double.greatestFiniteMagnitude)
                     }
                     Picker("Links from other apps open in", selection: $browser.settings.externalLinksSpaceID) {

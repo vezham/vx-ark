@@ -1218,15 +1218,17 @@ final class Library {
 
     /// Today tabs left alone for longer than the setting go to the archive, like Arc.
     func archiveStaleTabs(now: Date = .now) {
+        guard settings.automaticArchiveInterval != nil else { return }
         let onScreen = Set(windows.flatMap(\.visibleTabIDs))
+        let prompts = Set(windows.compactMap { $0.activePrompt?.tabID })
         for space in spaces where !space.isPrivate {
-            let stale = space.today.filter {
-                !onScreen.contains($0.id) && $0.id != space.selectedTabID
-                    && !settings.keepsAwake($0)
-                    && now.timeIntervalSince($0.lastActive) > settings.archiveAfterHours * 3600
+            let splits = windows.compactMap { $0.splitBySpace[space.id]?.tabs }
+            let staleIDs = settings.archivableTabIDs(in: space, now: now, splits: splits) { tab in
+                onScreen.contains(tab.id) || prompts.contains(tab.id) || videoMiniPlayer.tabID == tab.id
+                    || videoPictureInPicture.isFloating(tab.id) || controllers[tab.id]?.page.state.isBusy == true
             }
-            guard !stale.isEmpty else { continue }
-            let staleIDs = Set(stale.map(\.id))
+            guard !staleIDs.isEmpty else { continue }
+            let stale = space.today.filter { staleIDs.contains($0.id) }
             for window in windows {
                 if let split = window.splitBySpace[space.id], split.tabs.contains(where: staleIDs.contains) {
                     window.splitBySpace[space.id] = nil

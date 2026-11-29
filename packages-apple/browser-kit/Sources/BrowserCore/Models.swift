@@ -424,6 +424,30 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
     public var returnOpensTopPlace = false
     /// Today tabs untouched for this many hours move to the archive.
     public var archiveAfterHours: Double = 12
+    public var automaticArchiveInterval: TimeInterval? {
+        let seconds = archiveAfterHours * 3600
+        return seconds.isFinite && seconds > 0 ? seconds : nil
+    }
+
+    /// A stored split may span pins and Today tabs, or overlap another window's split.
+    /// Remove a whole split from consideration if any member must stay.
+    @MainActor public func archivableTabIDs(in space: Space, now: Date, splits: [[UUID]],
+                                            isInUse: (BrowserTab) -> Bool) -> Set<UUID> {
+        guard let interval = automaticArchiveInterval, !space.isPrivate else { return [] }
+        var due = Set(space.today.filter { tab in
+            tab.id != space.selectedTabID && tab.url != nil && !tab.isPrivate && !tab.isPinned
+                && tab.favoriteID == nil && tab.customTitle?.isEmpty != false && tab.todayGroup == nil
+                && tab.call == nil && !tab.isPlayingAudio && !tab.isLoading && !self.keepsAwake(tab)
+                && now.timeIntervalSince(tab.lastActive) > interval && !isInUse(tab)
+        }.map(\.id))
+        var previousCount: Int
+        repeat {
+            previousCount = due.count
+            for split in splits where !split.allSatisfy(due.contains) { due.subtract(split) }
+        } while due.count != previousCount
+        return due
+    }
+
     public var keepAwakeHosts: Set<String> = []
 
     @MainActor public func keepsAwake(_ tab: BrowserTab) -> Bool {

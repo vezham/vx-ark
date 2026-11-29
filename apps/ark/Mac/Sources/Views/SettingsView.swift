@@ -445,6 +445,8 @@ private struct GeneralSettings: View {
             }
             Section {
                 Picker("Archive Today tabs after", selection: $browser.settings.archiveAfterHours) {
+                    Text("Never").tag(Double.greatestFiniteMagnitude)
+                    Text("6 hours").tag(6.0)
                     Text("12 hours").tag(12.0)
                     Text("24 hours").tag(24.0)
                     Text("48 hours").tag(48.0)

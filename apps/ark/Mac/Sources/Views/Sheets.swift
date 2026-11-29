@@ -168,7 +168,7 @@ struct ArchiveSheet: View {
             .padding(16)
             Divider()
             if browser.archive.isEmpty {
-                Text("Today tabs you haven't used for \(Int(browser.settings.archiveAfterHours)) hours move here.")
+                Text(browser.settings.automaticArchiveInterval == nil ? "Automatic archiving is off." : "Today tabs you haven't used for \(browser.settings.archiveAfterHours.formatted()) hours move here.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(30)

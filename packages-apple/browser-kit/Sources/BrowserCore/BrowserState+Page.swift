@@ -166,16 +166,18 @@ extension BrowserState {
 
     /// Call on launch and when returning to the foreground.
     public func archiveStaleTabs(now: Date = .now) {
+        guard settings.automaticArchiveInterval != nil else { return }
         for space in spaces where !space.isPrivate {
             let activePair = space.activeSplitMembers == nil ? nil : space.splitPair
-            let stale = space.today.filter {
-                $0.id != space.selectedTabID && activePair?.contains($0.id) != true
-                    && !settings.keepsAwake($0)
-                    && now.timeIntervalSince($0.lastActive) > settings.archiveAfterHours * 3600
+            let staleIDs = settings.archivableTabIDs(in: space, now: now, splits: space.splitPair.map { [$0.tabs] } ?? []) { tab in
+                if activePair?.contains(tab.id) == true || activePrompt?.tabID == tab.id { return true }
+                guard let web = pool.existingSession(for: tab.id)?.webView else { return false }
+                return web.cameraCaptureState != .none || web.microphoneCaptureState != .none
             }
-            guard !stale.isEmpty else { continue }
-            for tab in stale { _ = space.detachSplitMember(tab.id) }
-            space.today.removeAll { t in stale.contains { $0.id == t.id } }
+            guard !staleIDs.isEmpty else { continue }
+            let stale = space.today.filter { staleIDs.contains($0.id) }
+            if let pair = space.splitPair, staleIDs.contains(pair.first) { space.splitPair = nil }
+            space.today.removeAll { staleIDs.contains($0.id) }
             for tab in stale {
                 pool.existingSession(for: tab.id)?.freeze()
                 pool.remove(tab.id)

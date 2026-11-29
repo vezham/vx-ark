@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.32 · Keep organized tabs out of the automatic archive
+
+Named tabs, grouped tabs, and favorites stay in their Space. A split archives only when every pane is eligible. Mac also protects tabs holding unsaved input. Mac and mobile now offer the same archive intervals, from six hours to 30 days, plus **Never**.
+
 ## 1.0.31 · Sleeping tabs on Mac
 
 In General settings, enable **Dim sleeping tabs in the sidebar** to see which tabs have released their pages. Opening a large batch of tabs now queues only the page releases needed to return to the 24-page limit. Pages in use can stay open above that limit.
