@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.88 · Keep the last tab
+
+On Mac, an optional General setting keeps an empty tab when the last page closes.
+
 ## 1.0.87 · More Zen Space appearance
 
 Zen imports carry single-color Space hues and map supported Space icons to Ark symbols.

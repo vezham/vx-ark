@@ -1016,7 +1016,17 @@ final class Browser {
 
     // MARK: Closing
 
-    func close(_ tab: BrowserTab) { library.close(tab) }
+    func close(_ tab: BrowserTab) {
+        let space = currentSpace
+        let keepWindow = Preferences.keepWindowAfterLast && currentTab === tab && !tab.isPinned && !tab.isPrivate
+            && today(in: space).count == 1 && activeSplit == nil
+            && !space.pinned.contains { library.existingController(for: $0) != nil }
+        if keepWindow, tab.url == nil { return }
+        library.close(tab)
+        if keepWindow, library.space(containing: tab) == nil, currentTab == nil {
+            newTab(url: nil, in: space)
+        }
+    }
 
     func closeOtherTabs(than keep: BrowserTab) {
         for t in listedToday(in: currentSpace) where t.id != keep.id { close(t) }
@@ -1182,6 +1192,7 @@ enum Preferences {
     }
     static let closeTabGoesBackKey = "closeTabGoesBack"
     static let newTabAfterLastKey = "newTabAfterLast"
+    static let keepWindowAfterLastKey = "ark.tabs.keepWindowAfterLast"
     static let alwaysShowDownloadsKey = "ark.downloads.alwaysShow"
     static let alternateSearchKey = "ark.search.alternate"
     static let alternateCustomKey = "ark.search.alternateCustom"
@@ -1204,6 +1215,7 @@ enum Preferences {
     static let pinPreviewsKey = "ark.pins.previewOnHover"
     static let controlTabRecentOrderKey = "controlTabRecentOrder"
     static var newTabAfterLast: Bool { d.object(forKey: newTabAfterLastKey) as? Bool ?? true }
+    static var keepWindowAfterLast: Bool { d.bool(forKey: keepWindowAfterLastKey) }
     static var controlTabRecentOrder: Bool { d.object(forKey: controlTabRecentOrderKey) as? Bool ?? true }
     static var closeTabGoesBack: Bool {
         get { d.bool(forKey: closeTabGoesBackKey) }

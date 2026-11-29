@@ -212,6 +212,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.pinnedLinkActionKey) private var pinnedLinkAction = Preferences.pinnedLinkAction.rawValue
     @AppStorage(Preferences.closeTabGoesBackKey) private var closeTabGoesBack = false
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
+    @AppStorage(Preferences.keepWindowAfterLastKey) private var keepWindowAfterLast = false
     @AppStorage("ark.backspaceNavigation") private var backspaceNavigation = false
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePageDuringAddressEntry = false
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
@@ -282,6 +283,7 @@ private struct GeneralSettings: View {
                 Text("When off, Ark selects the tab beside the one you closed.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast)
+                Toggle("Keep the window when its last tab closes", isOn: $keepWindowAfterLast)
                 Toggle("Reduce Ark animations", isOn: $instantMotion)
                     .onChange(of: instantMotion) { _, enabled in Motion.instant = enabled }
                 Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
