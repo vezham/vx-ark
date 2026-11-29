@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.36 · Spaces backups on iPhone and iPad
+
+In **Settings → Spaces**, choose **Export Spaces Backup…** to save all regular Spaces and their profile favourites in one JSON file. **Import Spaces Backup…** accepts backups from Ark on Mac or mobile, and Search’s Spaces JSON. Import adds Spaces alongside existing ones and gives imported named profiles fresh identities. Cookies and sign-ins stay on the original device.
+
 ## 1.0.35 · Clear Ark’s iCloud copy
 
 In an iCloud-enabled build, **Settings → Sync → Delete Ark data from iCloud…** removes the synced browser data for your Apple account. Ark keeps your local Spaces, pins and shared-folder files. Devices running this version stop cloud sync when they next see the erasure. Reconnecting explicitly shares local data again.

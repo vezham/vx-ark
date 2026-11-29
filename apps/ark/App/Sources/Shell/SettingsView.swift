@@ -21,6 +21,8 @@ struct SettingsView: View {
     @State private var exportDocument: ArkSpaceLinkDocument?
     @State private var isExportingSpace = false
     @State private var isImportingSpace = false
+    @State private var importingBackup = false
+    @State private var exportFilename = "Ark Space"
     @State private var confirmCloudErase = false
     @State private var isChoosingSyncFolder = false
     @State private var spaceFileMessage: String?
@@ -179,8 +181,24 @@ struct SettingsView: View {
                         SpaceEditorRow(space: space)
                     }
                     Button("Add Space", systemImage: "plus") { browser.addSpace() }
-                    Button("Import Space Links or Bookmarks…", systemImage: "square.and.arrow.down") { isImportingSpace = true }
+                    Button("Import Space Links or Bookmarks…", systemImage: "square.and.arrow.down") {
+                        importingBackup = false
+                        isImportingSpace = true
+                    }
+                    Button("Import Spaces Backup…", systemImage: "square.and.arrow.down") {
+                        importingBackup = true
+                        isImportingSpace = true
+                    }
+                    Button("Export Spaces Backup…", systemImage: "square.and.arrow.up") {
+                        do {
+                            exportDocument = ArkSpaceLinkDocument(data: try browser.allSpacesBackupData())
+                            exportFilename = "Ark Spaces"
+                            spaceExportType = .json
+                            isExportingSpace = true
+                        } catch { spaceFileMessage = error.localizedDescription }
+                    }
                     Button("Export All Spaces as Bookmarks…", systemImage: "bookmark") {
+                        exportFilename = "Ark Spaces"
                         spaceExportType = .html
                         exportDocument = ArkSpaceLinkDocument(data: Data(browser.allSpacesBookmarksHTML().utf8))
                         isExportingSpace = true
@@ -326,7 +344,7 @@ struct SettingsView: View {
             .onAppear {
                 if case .brave(let key) = browser.settings.searchEngine { braveKey = key }
             }
-            .fileImporter(isPresented: $isImportingSpace, allowedContentTypes: [.json, .html], onCompletion: importSpaceLinks)
+            .fileImporter(isPresented: $isImportingSpace, allowedContentTypes: importingBackup ? [.json] : [.json, .html], onCompletion: importSpaceLinks)
             .fileImporter(isPresented: $isChoosingSyncFolder, allowedContentTypes: [.folder]) { result in
                 if case .failure(let error) = result, error is CancellationError { return }
                 do {
@@ -337,7 +355,7 @@ struct SettingsView: View {
                 }
             }
             .fileExporter(isPresented: $isExportingSpace, document: exportDocument, contentType: spaceExportType,
-                          defaultFilename: spaceExportType == .html ? "Ark Spaces" : "Ark Space") { result in
+                          defaultFilename: exportFilename) { result in
                 if case .failure = result { spaceFileMessage = "Couldn’t export Space links." }
                 exportDocument = nil
             }
@@ -369,6 +387,7 @@ struct SettingsView: View {
         guard let archive = SpaceLinkArchive(space: space,
                                              websiteProfileName: browser.websiteProfileName(for: space)) else { return }
         do {
+            exportFilename = "Ark Space"
             spaceExportType = .json
             exportDocument = ArkSpaceLinkDocument(data: try archive.encoded())
             isExportingSpace = true
@@ -378,9 +397,20 @@ struct SettingsView: View {
     }
 
     private func importSpaceLinks(_ result: Result<URL, any Error>) {
+        let isBackup = importingBackup
         Task {
             do {
                 let url = try result.get()
+                if isBackup {
+                    let backup = try await Task.detached(priority: .userInitiated) {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        return try BrowserSpacesBackup(data: BrowserSpacesBackup.read(url))
+                    }.value
+                    try browser.restoreAllSpacesBackup(backup)
+                    spaceFileMessage = "Imported Spaces backup."
+                    return
+                }
                 let archive = try await SpaceLinkArchive.readSelectedFile(url)
                 let space = browser.importSpaceLinks(archive)
                 spaceFileMessage = "Imported \(space.name)."

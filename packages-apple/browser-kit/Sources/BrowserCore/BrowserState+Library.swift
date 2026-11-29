@@ -209,10 +209,7 @@ extension BrowserState {
     }
 
     public func addFavorite(url: URL, title: String) {
-        guard !isFavorite(url) else { return }
-        favorites.append(Favorite(url: url, title: title, order: (favorites.map(\.order).max() ?? -1) + 1))
-        Task { await profileHistory.store(for: currentSpace.websiteProfileID).setBookmarked(url, true) }
-        scheduleSave()
+        addFavorite(url: url, title: title, profileID: currentSpace.websiteProfileID)
     }
 
     public func removeFavorite(_ fav: Favorite) {

@@ -22,6 +22,32 @@ public final class BrowserState {
                                       favoritesByProfile: profileFavorites)
     }
 
+    public func allSpacesBackupData() throws -> Data {
+        try BrowserSpacesBackup.encode(spaces: regularSpaces, websiteProfiles: settings.websiteProfiles,
+                                       favoritesByProfile: profileFavorites)
+    }
+
+    public func restoreAllSpacesBackup(_ backup: BrowserSpacesBackup) throws {
+        let restored = try backup.restore(existingProfiles: settings.websiteProfiles,
+                                                      spaceCount: regularSpaces.count)
+        settings.websiteProfiles = restored.profiles
+        for favorite in restored.favorites {
+            addFavorite(url: favorite.url, title: favorite.title, profileID: favorite.profileID)
+        }
+        spaces.insert(contentsOf: restored.spaces, at: regularSpaces.count)
+        scheduleSave()
+    }
+
+    func addFavorite(url: URL, title: String, profileID: UUID?) {
+        let key = FavoriteProfileKey.key(for: profileID)
+        let items = profileFavorites[key] ?? []
+        let normalized = URLNormalizer.key(for: url)
+        guard !items.contains(where: { URLNormalizer.key(for: $0.url) == normalized }) else { return }
+        profileFavorites[key, default: []].append(Favorite(url: url, title: title, order: (items.map(\.order).max() ?? -1) + 1))
+        Task { await profileHistory.store(for: profileID).setBookmarked(url, true) }
+        scheduleSave()
+    }
+
     func removeWebsiteProfileReferences(_ profileID: UUID) {
         profileFavorites.removeValue(forKey: FavoriteProfileKey.key(for: profileID))
         profileNewTabTiles.removeValue(forKey: FavoriteProfileKey.key(for: profileID))
