@@ -15,6 +15,7 @@ private let windowLog = Logger(subsystem: "app.vezham.ark", category: "windows")
 /// Engine-neutral: pages come from `engine`, and nothing here knows it's WebKit.
 @MainActor @Observable
 final class Library {
+    let pageTyping = PageTyping()
     static let openDownloadsOnFinishKey = "ark.openDownloadsOnFinish"
     @ObservationIgnored lazy var screenshotMonitor = ScreenshotMonitor(library: self)
 

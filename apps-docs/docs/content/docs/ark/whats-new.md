@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.40 · Typing in Mac webpages
+
+In **Edit → Spelling and Grammar**, you can turn **Correct Spelling Automatically** and **Show Inline Predictions** on or off independently. Both choices apply to the page you already have open.
+
 ## 1.0.39 · Start fresh on launch
 
 Enable **Start with a fresh window** in Mac General settings or **Start with a fresh session** in mobile Tabs settings to reopen Ark with a blank tab selection. Ark removes ordinary Today tabs from the saved session on launch. Your Spaces, pins, favorites, and named or grouped tabs stay available. Leave the setting off to restore the previous session.

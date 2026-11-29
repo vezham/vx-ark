@@ -17,6 +17,7 @@ struct BrowserCommands: Commands {
     private var keys: Shortcuts { Shortcuts.shared }
 
     var body: some Commands {
+        @Bindable var typing = library.pageTyping
         CommandGroup(replacing: .appTermination) {
             Button("Quit Ark") {
                 if UserDefaults.standard.bool(forKey: "ark.confirmQuit") {
@@ -98,6 +99,18 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(after: .textEditing) {
+            Menu("Spelling and Grammar") {
+                Toggle("Correct Spelling Automatically", isOn: Binding(
+                    get: { typing.correctSpelling },
+                    set: { enabled in
+                        let view = library.controllers.values.lazy.compactMap { $0.page?.view as? WKWebView }.first
+                        typing.setSpellingCorrection(enabled, in: view)
+                    }
+                ))
+                .id(typing.correctSpelling)
+                Toggle("Show Inline Predictions", isOn: $typing.showInlinePredictions)
+                    .id(typing.showInlinePredictions)
+            }
             Divider()
             Button("Find…") { browser?.showFind() }
                 .keyboardShortcut(keys.shortcut(.find))
@@ -297,5 +310,33 @@ struct BrowserCommands: Commands {
     /// Cmd-T and friends. With every window closed they open a fresh one.
     private func newTab(_ mode: CommandBarMode) {
         if let browser { browser.showCommandBar(mode) } else { library.openWindow() }
+    }
+}
+
+@MainActor
+@Observable final class PageTyping {
+    static let spellingKey = "WebAutomaticSpellingCorrectionEnabled"
+    static let predictionsKey = "NSAutomaticInlinePredictionEnabled"
+
+    private(set) var correctSpelling = UserDefaults.standard.object(forKey: PageTyping.spellingKey) as? Bool
+        ?? NSSpellChecker.isAutomaticSpellingCorrectionEnabled
+    var showInlinePredictions = UserDefaults.standard.object(forKey: predictionsKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showInlinePredictions, forKey: Self.predictionsKey) }
+    }
+
+    func setSpellingCorrection(_ enabled: Bool, in existingView: WKWebView?) {
+        let defaults = UserDefaults.standard
+        let view = existingView ?? WKWebView(frame: .zero)
+        let toggle = NSSelectorFromString("toggleAutomaticSpellingCorrection:")
+        if view.responds(to: toggle) {
+            // WebKit caches this setting. Its menu action writes the resulting value back.
+            defaults.removeObject(forKey: Self.spellingKey)
+            view.perform(toggle, with: nil)
+            if let current = defaults.object(forKey: Self.spellingKey) as? Bool, current != enabled {
+                view.perform(toggle, with: nil)
+            }
+        }
+        defaults.set(enabled, forKey: Self.spellingKey)
+        correctSpelling = enabled
     }
 }
