@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.76 · Delete an Easel
+
+Remove an Easel from its board menu after confirming. Images still used by another Easel are kept.
+
 ## 1.0.75 · Faster Boost updates
 
 Boosts now do less repeated work when guarded hidden elements are checked after page changes.

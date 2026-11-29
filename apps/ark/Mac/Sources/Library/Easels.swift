@@ -75,6 +75,22 @@ final class EaselStore {
         boards[i].name = String(name.prefix(80)); save()
     }
 
+    /// Persist the new board list before removing any now-unreferenced image assets.
+    @discardableResult func deleteBoard(_ id: UUID) -> UUID? {
+        guard let index = boards.firstIndex(where: { $0.id == id }) else { return nil }
+        let removed = boards[index]
+        var remaining = boards
+        remaining.remove(at: index)
+        if remaining.isEmpty { remaining = [EaselBoard(name: "Ideas")] }
+        guard persist(remaining) else { return nil }
+        boards = remaining
+        let stillUsed = Set(remaining.flatMap { $0.cards.compactMap(\.imageName) })
+        for name in Set(removed.cards.compactMap(\.imageName)).subtracting(stillUsed) {
+            if let url = imageURL(named: name) { try? FileManager.default.removeItem(at: url) }
+        }
+        return remaining[min(index, remaining.count - 1)].id
+    }
+
     @discardableResult func addPage(_ url: URL, title: String, to boardID: UUID) -> Bool {
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               url.host() != nil, url.user == nil, url.password == nil,
@@ -279,11 +295,16 @@ final class EaselStore {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(boards) else { return }
+        _ = persist(boards)
+    }
+
+    private func persist(_ boards: [EaselBoard]) -> Bool {
+        guard let data = try? JSONEncoder().encode(boards) else { return false }
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: fileURL, options: .atomic)
-        } catch { }
+            return true
+        } catch { return false }
     }
 }
 
@@ -320,6 +341,8 @@ struct EaselView: View {
     @Bindable var store: EaselStore
     @State private var boardID: UUID
     @State private var renaming = false
+    @State private var confirmingDelete = false
+    @State private var deletingBoardID: UUID?
     @State private var nameDraft = ""
 
     init(store: EaselStore) {
@@ -353,6 +376,16 @@ struct EaselView: View {
             Button("Cancel", role: .cancel) { }
             Button("Save") { store.renameBoard(boardID, to: nameDraft) }
         }
+        .confirmationDialog("Delete this Easel?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete Easel", role: .destructive) {
+                guard let id = deletingBoardID else { return }
+                if let next = store.deleteBoard(id) { boardID = next }
+                else { browser.showToast("Couldn’t delete the Easel") }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("This removes the Easel and its cards from this Mac.")
+        }
     }
 
     private var toolbar: some View {
@@ -364,6 +397,11 @@ struct EaselView: View {
                 Divider()
                 Button("New Easel", systemImage: "plus") { boardID = store.addBoard().id }
                 Button("Rename Easel…", systemImage: "pencil") { nameDraft = board?.name ?? ""; renaming = true }
+                Button("Delete Easel…", systemImage: "trash", role: .destructive) {
+                    deletingBoardID = board?.id
+                    confirmingDelete = deletingBoardID != nil
+                }
+                    .disabled(board == nil)
             } label: {
                 Label(board?.name ?? "Easel", systemImage: "rectangle.on.rectangle.angled").font(.system(size: 14, weight: .semibold))
             }.menuStyle(.button).buttonStyle(.plain)
