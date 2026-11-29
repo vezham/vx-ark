@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.74 · Reorder folded groups
+
+Dragging a folded tab-group row in the Mac sidebar now keeps that window's group members together. Dropping another tab before a folded group preserves its boundary.
+
 ## 1.0.73 · Keep folded groups after reopening
 
 The first Mac window now restores folded groups after a normal quit and reopen, including when macOS does not restore the previous window scene.

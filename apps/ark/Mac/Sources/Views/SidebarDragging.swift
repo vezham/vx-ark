@@ -19,6 +19,13 @@ final class SidebarDragging {
         browser?.visibleSidebarTodayTabs(in: space) ?? space.sidebarRowsCollapsingSplit(space.listedToday)
     }
 
+    /// A folded group's visible row stands for this window's members when it is reordered.
+    private func foldedGroupMembers(of tab: BrowserTab, in space: Space) -> [BrowserTab] {
+        guard let browser, !tab.isPinned, let id = tab.todayGroup?.id,
+              browser.foldedTodayGroupIDs.contains(id) else { return [] }
+        return browser.listedToday(in: space).filter { $0.todayGroup?.id == id }
+    }
+
     private func rootPins(in space: Space) -> [BrowserTab] {
         let pins = showPinnedRows ? space.rootPins : space.pinned
         if !showPinnedRows { return pins }
@@ -382,8 +389,24 @@ final class SidebarDragging {
             }
             return
         }
-        let others = (target.isPinned ? rootPins(in: space) : listedToday(in: space)).filter { $0.id != tab.id }
-        let before = target.index < others.count ? others[target.index] : nil
+        let moving = target.isToday ? foldedGroupMembers(of: tab, in: space) : []
+        let movingIDs = Set(moving.map(\.id)).union([tab.id])
+        let others = (target.isPinned ? rootPins(in: space) : listedToday(in: space)).filter { !movingIDs.contains($0.id) }
+        var before = target.index < others.count ? others[target.index] : nil
+        if target.isToday, let targetTab = before, let first = foldedGroupMembers(of: targetTab, in: space).first {
+            before = first
+        }
+        if target.isToday, moving.count > 1 {
+            // Move only tabs owned by this window; keep hidden group members in their saved order.
+            let remaining = space.today.filter { !movingIDs.contains($0.id) }
+            let index = before.flatMap { target in remaining.firstIndex { $0.id == target.id } } ?? remaining.endIndex
+            withTransaction(quiet) {
+                space.today = remaining
+                space.today.insert(contentsOf: moving, at: index)
+                browser.library.scheduleSave()
+            }
+            return
+        }
         withTransaction(quiet) { browser.move(tab, before: before, pinned: target.isPinned) }
     }
 
@@ -446,7 +469,8 @@ final class SidebarDragging {
                 return .folderSlot(folderID, index + (location.y >= frame.midY ? 1 : 0))
             }
         }
-        let others = (pinned ? rootPins(in: space) : listedToday(in: space)).filter { $0.id != tab.id }
+        let movingIDs = Set((pinned ? [] : foldedGroupMembers(of: tab, in: space)).map(\.id)).union([tab.id])
+        let others = (pinned ? rootPins(in: space) : listedToday(in: space)).filter { !movingIDs.contains($0.id) }
         let index = insertionIndex(in: others)
         return pinned ? .pinned(index) : .today(index)
     }
