@@ -52,17 +52,27 @@ private struct HistoryStep: Equatable {
 struct TabsButton: View {
     @Environment(BrowserState.self) private var browser
 
+    @Environment(\.duoToolbarVerticalEdge) private var verticalBarEdge
+
     var body: some View {
         let open = browser.isTabSwitcherPresented
-        Button {
-            browser.isTabSwitcherPresented.toggle()
-        } label: {
-            Label(open ? "Done" : "Tabs", systemImage: open ? "checkmark" : "square.on.square")
-                .contentTransition(.symbolEffect(.replace))
+        Group {
+            if verticalBarEdge != nil && !open {
+                Menu { RecentTabsMenu() } label: { label(open) } primaryAction: {
+                    browser.isTabSwitcherPresented = true
+                }
+            } else {
+                Button { browser.isTabSwitcherPresented.toggle() } label: { label(open) }
+                    .contextMenu { if !open { RecentTabsMenu() } }
+            }
         }
-        .contextMenu { if !open { RecentTabsMenu() } }
         .accessibilityValue(open ? "" : "\(browser.currentSpace.allTabs.count) open")
         .sensoryFeedback(.selection, trigger: open)
+    }
+
+    private func label(_ open: Bool) -> some View {
+        Label(open ? "Done" : "Tabs", systemImage: open ? "checkmark" : "square.on.square")
+            .contentTransition(.symbolEffect(.replace))
     }
 }
 

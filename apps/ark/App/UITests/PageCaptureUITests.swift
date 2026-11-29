@@ -1,11 +1,13 @@
 import XCTest
+import UIKit
 
 @MainActor
 final class PageCaptureUITests: XCTestCase {
     func testCopiesFullPageImage() throws {
         let app = launchPage()
+        let originalChangeCount = UIPasteboard.general.changeCount
         try selectPageCommand("Copy Full Page Image", in: app)
-        XCTAssertTrue(app.staticTexts["Full page image copied"].waitForExistence(timeout: 15))
+        assertImageCopied(since: originalChangeCount)
     }
 
     func testCopiesSelectedPageArea() throws {
@@ -20,8 +22,9 @@ final class PageCaptureUITests: XCTestCase {
         let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.55))
         start.press(forDuration: 0.1, thenDragTo: end)
         XCTAssertTrue(copy.isEnabled)
+        let originalChangeCount = UIPasteboard.general.changeCount
         copy.tap()
-        XCTAssertTrue(app.staticTexts["Page area copied"].waitForExistence(timeout: 15))
+        assertImageCopied(since: originalChangeCount)
         XCTAssertTrue(surface.waitForNonExistence(timeout: 5))
     }
 
@@ -36,9 +39,18 @@ final class PageCaptureUITests: XCTestCase {
         XCTAssertTrue(surface.waitForExistence(timeout: 10))
         let viewport = surface.frame
         XCTAssertTrue(viewport.contains(CGPoint(x: frame.midX, y: frame.midY)))
+        let originalChangeCount = UIPasteboard.general.changeCount
         surface.coordinate(withNormalizedOffset: CGVector(dx: (frame.midX - viewport.minX) / viewport.width,
                                                         dy: (frame.midY - viewport.minY) / viewport.height)).tap()
-        XCTAssertTrue(app.staticTexts["Page element copied"].waitForExistence(timeout: 15))
+        assertImageCopied(since: originalChangeCount)
+    }
+
+    private func assertImageCopied(since originalChangeCount: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let copied = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "changeCount > %d AND hasImages == YES", originalChangeCount),
+            object: UIPasteboard.general
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [copied], timeout: 30), .completed, file: file, line: line)
     }
 
     private func launchPage(captureFixture: Bool = false) -> XCUIApplication {
@@ -65,6 +77,10 @@ extension XCTestCase {
         XCTAssertTrue(more.waitForExistence(timeout: 10))
         more.tap()
         let capture = app.descendants(matching: .any)[title].firstMatch
+        let menu = app.collectionViews.firstMatch
+        if menu.waitForExistence(timeout: 2) {
+            for _ in 0..<4 where !capture.isHittable { menu.swipeUp() }
+        }
         XCTAssertTrue(capture.waitForExistence(timeout: 10))
         capture.tap()
     }

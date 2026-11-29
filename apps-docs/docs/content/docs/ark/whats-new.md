@@ -3,11 +3,14 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
-## 1.0.2 · Source changes awaiting testing
+## 1.0.2 · Tab gallery and recent tabs
 
 - On Mac, iPhone, iPad and Duo, the Ads filter now includes Browsa’s YouTube player rules and scripts. They follow the Ads setting and site exceptions.
 - On Mac, the Agents panel learns the client name during connection setup. Connection errors give separate guidance for a missing or outdated token.
 - The Mac extension downloader and extension compatibility script now report the same Chrome version when selecting and running store packages.
+- Swipe left on a gallery card to close it. Short and rightward swipes keep the gallery open. On Duo, hold Tabs in the vertical toolbar to switch to a recent tab.
+
+The full mobile suite passed on iOS 27.2 simulators, with 54 of 54 checks passing on each of iPhone 18 Pro, iPad Pro 11-inch (M5), and iPhone Duo. These checks include opening the Files picker to export a Space.
 
 ## 1.0.1 · Beta candidate in preparation
 

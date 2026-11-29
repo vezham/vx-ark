@@ -18,7 +18,9 @@ final class GalleryUITests: XCTestCase {
     }
 
     private func drag(_ card: XCUIElement, by dx: CGFloat, _ dy: CGFloat, velocity: XCUIGestureVelocity) {
-        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let frame = card.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let start = origin.withOffset(CGVector(dx: frame.midX - app.frame.minX, dy: frame.midY - app.frame.minY))
         let end = start.withOffset(CGVector(dx: dx, dy: dy))
         start.press(forDuration: 0.01, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0)
     }
@@ -34,9 +36,12 @@ final class GalleryUITests: XCTestCase {
     func testLeftSwipeClosesATab() {
         let before = cards.count
         // The right-hand column, which has room to travel left on screen.
-        drag(cards.element(boundBy: 1), by: -130, 0, velocity: .default)
-        sleep(1)
+        let target = cards.element(boundBy: 1)
+        let closedCard = cards.matching(NSPredicate(format: "label == %@", target.label)).firstMatch
+        drag(target, by: -130, 0, velocity: .default)
+        XCTAssertTrue(closedCard.waitForNonExistence(timeout: 5))
         XCTAssertEqual(cards.count, before - 1)
+        XCTAssertTrue(app.buttons["Done"].exists)
     }
 
     func testShortAndRightSwipesCloseNothing() {

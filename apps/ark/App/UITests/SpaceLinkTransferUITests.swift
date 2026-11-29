@@ -12,7 +12,14 @@ final class SpaceLinkTransferUITests: XCTestCase {
 
         let importButton = app.buttons["Import Space Links…"]
         let exportMenu = app.buttons["Export Space Links…"]
-        for _ in 0..<5 where !exportMenu.isHittable { app.swipeUp() }
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 10))
+        // Scroll the sheet in small increments so both adjacent rows stay on screen.
+        let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40))
+        for _ in 0..<24 where !importButton.isHittable || !exportMenu.isHittable {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
         XCTAssertTrue(importButton.isHittable)
         XCTAssertTrue(exportMenu.isHittable)
         exportMenu.staticTexts["Export Space Links…"].tap()
