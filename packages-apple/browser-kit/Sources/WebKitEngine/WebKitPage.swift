@@ -191,6 +191,9 @@ public final class WebKitPage: NSObject, EnginePage {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+        updateBackspaceNavigation()
+        NotificationCenter.default.addObserver(self, selector: #selector(updateBackspaceNavigation),
+                                               name: .init("ArkBackspaceNavigationChanged"), object: nil)
         webView.allowsMagnification = true
         webView.allowsLinkPreview = true
         if #available(macOS 13.3, *) { webView.isInspectable = true }
@@ -200,6 +203,15 @@ public final class WebKitPage: NSObject, EnginePage {
             self.webKitPlayingAudio = playing
             self.updateActivity()
         }
+    }
+
+    @objc private func updateBackspaceNavigation() {
+        let preferences = webView.configuration.preferences
+        let setter = NSSelectorFromString("_setBackspaceKeyNavigationEnabled:")
+        guard preferences.responds(to: setter) else { return }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(preferences.method(for: setter), to: Setter.self)(
+            preferences, setter, UserDefaults.standard.bool(forKey: "ark.backspaceNavigation"))
     }
 
     private func observe() {
@@ -658,6 +670,7 @@ public final class WebKitPage: NSObject, EnginePage {
     }
 
     public func close() {
+        NotificationCenter.default.removeObserver(self, name: .init("ArkBackspaceNavigationChanged"), object: nil)
         guard !isClosed else { return }
         handoffBackgroundPlayback()
         isClosed = true

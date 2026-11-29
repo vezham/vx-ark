@@ -209,12 +209,14 @@ struct ImportPanel: View {
         let c = model.counts
         let o = model.options
         return VStack(spacing: 0) {
-            CountRow(symbol: "bookmark", title: "Bookmarks", value: c?.bookmarks, on: o.importBookmarks, picked: model.choice != nil)
-            Divider()
-            CountRow(symbol: "star", title: "Favourites", value: o.bookmarks == .searchAndFavourites ? c?.favourites : 0,
-                     on: o.bookmarks == .searchAndFavourites, picked: model.choice != nil)
-            Divider()
-            CountRow(symbol: "clock", title: "History", unit: "pages", value: c?.history, on: o.history, picked: model.choice != nil)
+            if model.choice?.id != "zen" {
+                CountRow(symbol: "bookmark", title: "Bookmarks", value: c?.bookmarks, on: o.importBookmarks, picked: model.choice != nil)
+                Divider()
+                CountRow(symbol: "star", title: "Favourites", value: o.bookmarks == .searchAndFavourites ? c?.favourites : 0,
+                         on: o.bookmarks == .searchAndFavourites, picked: model.choice != nil)
+                Divider()
+                CountRow(symbol: "clock", title: "History", unit: "pages", value: c?.history, on: o.history, picked: model.choice != nil)
+            }
             if model.choice?.supportsSpaces == true {
                 Divider()
                 CountRow(symbol: "sidebar.squares.left", title: "Spaces", unit: model.choice?.id == "dia" ? nil : c.map { "· \($0.pinned) pinned, \($0.tabs - $0.pinned) open" }, value: model.choice?.id == "dia" ? nil : c?.spaces,
@@ -365,27 +367,29 @@ struct ImportSheet: View {
                     Section { access }
                 } else {
                     let c = model.counts
-                    Section {
-                        Toggle(isOn: $model.options.importBookmarks) {
-                            row("Bookmarks", "bookmark", count: c.map { "\($0.bookmarks.formatted())" })
-                        }
-                        if model.options.importBookmarks {
-                            ChoiceList(selection: $model.options.bookmarkMode,
-                                       options: [.searchAndFavourites, .searchOnly], label: \.label)
-                        }
-                    }
-                    Section {
-                        Toggle(isOn: $model.options.history) {
-                            row("History", "clock", count: c.map { "\($0.history.formatted()) pages" })
-                        }
-                        if model.options.history {
-                            LabeledContent("How far back") {
-                                GlassSegmented(selection: $model.options.historyRange,
-                                               options: ImportOptions.HistoryRange.allCases, label: \.label)
+                    if model.choice?.id != "zen" {
+                        Section {
+                            Toggle(isOn: $model.options.importBookmarks) {
+                                row("Bookmarks", "bookmark", count: c.map { "\($0.bookmarks.formatted())" })
+                            }
+                            if model.options.importBookmarks {
+                                ChoiceList(selection: $model.options.bookmarkMode,
+                                           options: [.searchAndFavourites, .searchOnly], label: \.label)
                             }
                         }
-                    } footer: {
-                        Text("History helps ⌘T suggest the sites you visit most.").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Section {
+                            Toggle(isOn: $model.options.history) {
+                                row("History", "clock", count: c.map { "\($0.history.formatted()) pages" })
+                            }
+                            if model.options.history {
+                                LabeledContent("How far back") {
+                                    GlassSegmented(selection: $model.options.historyRange,
+                                                   options: ImportOptions.HistoryRange.allCases, label: \.label)
+                                }
+                            }
+                        } footer: {
+                            Text("History helps ⌘T suggest the sites you visit most.").font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
                     }
                     if model.choice?.supportsSpaces == true {
                         Section {

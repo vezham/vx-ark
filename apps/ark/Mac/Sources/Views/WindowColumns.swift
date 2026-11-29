@@ -220,8 +220,16 @@ final class ColumnsSplitView: NSSplitView {
 private struct PageColumn: View {
     @Environment(Browser.self) private var browser
 
+    @AppStorage("ark.hidePageDuringAddressEntry") private var hidePage = false
+
     var body: some View {
         PageArea()
+            .overlay {
+                if hidePage, let mode = browser.commandBar, mode != .commands {
+                    Color(nsColor: .windowBackgroundColor)
+                        .onTapGesture { browser.commandBar = nil }
+                }
+            }
             .background(PageCardMarker(browser: browser))
             .padding(.vertical, PageCard.inset)
     }

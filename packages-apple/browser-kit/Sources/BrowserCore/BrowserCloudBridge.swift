@@ -29,10 +29,9 @@ public enum BrowserCloudBridge {
         guard !FileManager.default.fileExists(atPath: ownURL.path) else { return }
         guard try await self.account(in: container) == account else { throw BrowserSyncCoordinatorError.cloudAccountChanged }
         let db = CKContainer(identifier: container).privateCloudDatabase
-        let record: CKRecord
-        do { record = try await db.record(for: CKRecord.ID(recordName: "ark-browser-v1")) }
-        catch let error as CKError where error.code == .unknownItem { return }
-        let entries = try remoteEntries(record).filter(cloudEligible)
+        let records = try await fetchRecords(in: db)
+        guard !records.isEmpty else { return }
+        let entries = try BrowserSyncMerge.merge(records.values.map(remoteEntries)).filter(cloudEligible)
         let peerURL = BrowserSyncFolderTransport.fileURL(in: folder, scope: "browser", deviceID: peer)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try BrowserSyncFolderTransport.coordinatedWrite(try encoded(entries), to: peerURL)
@@ -67,37 +66,73 @@ public enum BrowserCloudBridge {
         let ownURL = BrowserSyncFolderTransport.fileURL(in: folder, scope: "browser", deviceID: deviceID)
         let local = try decode(BrowserSyncFolderTransport.coordinatedRead(ownURL), owner: deviceID)
         let database = CKContainer(identifier: container).privateCloudDatabase
-        let id = CKRecord.ID(recordName: "ark-browser-v1")
-
-        for attempt in 0..<3 {
-            let record: CKRecord
-            do {
-                record = try await database.record(for: id)
-            } catch let error as CKError where error.code == .unknownItem {
-                record = CKRecord(recordType: "ArkBrowserSnapshot", recordID: id)
-            }
-            let remote = record.recordChangeTag == nil ? [:] : try remoteEntries(record)
-            // Today tabs have separate folder-scoped sharing consent. Search engine settings may contain an API key.
-            let entries = BrowserSyncMerge.merge([local, remote]).filter(cloudEligible)
-            let data = try encoded(entries)
-            if entries != remote || record.recordChangeTag == nil {
-                let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-                try data.write(to: temp, options: .atomic)
-                defer { try? FileManager.default.removeItem(at: temp) }
-                record["snapshot"] = CKAsset(fileURL: temp)
-                do {
-                    let saved = try await database.modifyRecords(saving: [record], deleting: [],
-                                                                 savePolicy: .ifServerRecordUnchanged)
-                    guard let result = saved.saveResults[id] else { throw URLError(.badServerResponse) }
-                    _ = try result.get()
-                } catch let error as CKError where error.code == .serverRecordChanged && attempt < 2 {
-                    continue
-                }
-            }
-            let peerURL = BrowserSyncFolderTransport.fileURL(in: folder, scope: "browser", deviceID: peer)
-            try BrowserSyncFolderTransport.coordinatedWrite(data, to: peerURL)
-            return
+        var records = try await fetchRecords(in: database)
+        // The original snapshot remains readable, including changes from a 1.0.6 peer.
+        var candidates = local
+        if let legacy = records.removeValue(forKey: legacyID) {
+            candidates = try BrowserSyncMerge.merge([local, remoteEntries(legacy)])
         }
+        let buckets = Dictionary(grouping: candidates.filter(cloudEligible), by: { shardID(for: $0.key) })
+        var combined: [String: BrowserSyncEntry] = [:]
+        for id in shardIDs where buckets[id] != nil || records[id] != nil {
+            let localPart = Dictionary(uniqueKeysWithValues: (buckets[id] ?? []).map { ($0.key, $0.value) })
+            do {
+                let merged = try await saveShard(id, record: records[id], local: localPart, database: database)
+                combined.merge(merged) { old, new in BrowserSyncMerge.wins(new, over: old) ? new : old }
+            } catch { throw RecordFailure(id: id, reason: error.localizedDescription) }
+        }
+        let peerURL = BrowserSyncFolderTransport.fileURL(in: folder, scope: "browser", deviceID: peer)
+        try BrowserSyncFolderTransport.coordinatedWrite(try encoded(combined), to: peerURL)
+    }
+
+    private static let legacyID = CKRecord.ID(recordName: "ark-browser-v1")
+    private static let shardIDs = (0..<16).map { CKRecord.ID(recordName: "ark-browser-v2-" + String($0, radix: 16)) }
+
+    private static func shardID(for key: String) -> CKRecord.ID {
+        let bucket = SHA256.hash(data: Data(key.utf8)).withUnsafeBytes { Int($0[0] >> 4) }
+        return shardIDs[bucket]
+    }
+
+    private struct RecordFailure: LocalizedError {
+        let id: CKRecord.ID
+        let reason: String
+        var errorDescription: String? { "iCloud record " + id.recordName + ": " + reason }
+    }
+
+    private static func fetchRecords(in db: CKDatabase) async throws -> [CKRecord.ID: CKRecord] {
+        let results = try await db.records(for: [legacyID] + shardIDs)
+        var found: [CKRecord.ID: CKRecord] = [:]
+        for id in [legacyID] + shardIDs {
+            guard let result = results[id] else { throw RecordFailure(id: id, reason: "Missing server response") }
+            do { found[id] = try result.get() }
+            catch let error as CKError where error.code == .unknownItem { continue }
+            catch { throw RecordFailure(id: id, reason: error.localizedDescription) }
+        }
+        return found
+    }
+
+    private static func saveShard(_ id: CKRecord.ID, record initial: CKRecord?, local: [String: BrowserSyncEntry],
+                                  database: CKDatabase) async throws -> [String: BrowserSyncEntry] {
+        var record = initial ?? CKRecord(recordType: "ArkBrowserSnapshot", recordID: id)
+        for attempt in 0..<3 {
+            let remote = record.recordChangeTag == nil ? [:] : try remoteEntries(record)
+            let merged = BrowserSyncMerge.merge([local, remote]).filter(cloudEligible)
+            if merged == remote { return merged }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try encoded(merged).write(to: file, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: file) }
+            record["snapshot"] = CKAsset(fileURL: file)
+            do {
+                let saved = try await database.modifyRecords(saving: [record], deleting: [],
+                                                             savePolicy: .ifServerRecordUnchanged)
+                guard let result = saved.saveResults[id] else { throw URLError(.badServerResponse) }
+                _ = try result.get()
+                return merged
+            } catch let error as CKError where error.code == .serverRecordChanged && attempt < 2 {
+                record = try await database.record(for: id)
+            }
+        }
+        throw URLError(.cannotWriteToFile)
     }
 
     private static func decode(_ data: Data, owner: UUID) throws -> [String: BrowserSyncEntry] {

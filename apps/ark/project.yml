@@ -86,6 +86,7 @@ targets:
       Debug: Config/Generated/macos.xcconfig
       Release: Config/Generated/macos.xcconfig
     sources:
+      - Shared/CustomSearchEditor.swift
       - Mac/Sources
       - Mac/Resources
     dependencies:

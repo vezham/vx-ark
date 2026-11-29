@@ -1,0 +1,144 @@
+import Foundation
+import Compression
+
+enum ZenWorkspaceImport {
+    static let magic = Array("mozLz40\0".utf8)
+    /// No session is anywhere near this unpacked; a header claiming more is
+    /// a damaged one.
+    static let limit = 160 << 20
+
+    /// What a .jsonlz4 holds, or nil when it isn't one or doesn't unpack to
+    /// the size it says.
+    static func decode(_ data: Data, limit: Int = limit) -> Data? {
+        guard data.count > 12, Array(data.prefix(8)) == magic else { return nil }
+        let size = data.dropFirst(8).prefix(4).enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }
+        guard size > 0, size <= limit else { return nil }
+        var out = Data(count: size)
+        let written = out.withUnsafeMutableBytes { target -> Int in
+            data.withUnsafeBytes { source -> Int in
+                guard let to = target.bindMemory(to: UInt8.self).baseAddress,
+                      let from = source.bindMemory(to: UInt8.self).baseAddress
+                else { return 0 }
+                return compression_decode_buffer(to, size, from + 12, data.count - 12, nil, COMPRESSION_LZ4_RAW)
+            }
+        }
+        return written == size ? out : nil
+    }
+
+    private static func files(in folder: URL) -> [URL] {
+        let backups = folder.appending(path: "zen-sessions-backup")
+        let dated = ((try? FileManager.default.contentsOfDirectory(atPath: backups.path)) ?? [])
+            .filter { $0.hasPrefix("zen-sessions-") && $0.hasSuffix(".jsonlz4") }.sorted(by: >).prefix(5)
+        let zen = ["zen-sessions.jsonlz4", "zen-sessions-backup/clean.jsonlz4", "zen-sessions-backup/recovery.baklz4"]
+        let gecko = ["sessionstore-backups/recovery.jsonlz4", "sessionstore.jsonlz4", "sessionstore-backups/recovery.baklz4"]
+            .map { folder.appending(path: $0) }.sorted {
+                modificationDate($0) > modificationDate($1)
+            }
+        return zen.map { folder.appending(path: $0) } + dated.map { backups.appending(path: $0) } + gecko
+    }
+
+    private static func modificationDate(_ file: URL) -> Date {
+        (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+    }
+
+    static func hasSession(in folder: URL) -> Bool {
+        files(in: folder).contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    static func read(_ folder: URL) throws -> [ImportedData.Space] {
+        typealias Object = [String: Any]
+        var emptySpaces: [ImportedData.Space] = []
+        func flagged(_ value: Any?) -> Bool { value as? Bool == true || value as? String == "true" }
+        for file in files(in: folder) {
+            guard file.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(folder.resolvingSymlinksInPath().standardizedFileURL.path + "/"),
+                  let info = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), info.isRegularFile == true,
+                  let size = info.fileSize, size <= limit,
+                  let data = try? Data(contentsOf: file, options: .mappedIfSafe), let unpacked = decode(data),
+                  let top = (try? JSONSerialization.jsonObject(with: unpacked)) as? Object else { continue }
+            func normal(_ window: Object) -> Bool {
+                !["isPrivate", "isPopup", "isTaskbarTab"].contains { window[$0] as? Bool == true }
+            }
+            var windows = (top["windows"] as? [Object] ?? [top]).filter(normal)
+            if windows.allSatisfy({ ($0["tabs"] as? [Object] ?? []).isEmpty }),
+               let closed = (top["_closedWindows"] as? [Object])?.first(where: normal) { windows = [closed] }
+            var order: [String] = []
+            var spaces: [String: ImportedData.Space] = [:]
+            func add(_ id: String, name: String?) {
+                guard spaces[id] == nil else { return }
+                order.append(id)
+                spaces[id] = .init(sourceID: "zen/\(folder.lastPathComponent)/\(id)", name: name ?? "Zen", pinned: [], folders: [], open: [])
+            }
+            // Older Gecko sessions keep workspace names outside the window.
+            let metadata = folder.appending(path: "zen-workspaces.json")
+            if windows.allSatisfy({ ($0["spaces"] as? [Object] ?? []).isEmpty }),
+               metadata.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL == folder.resolvingSymlinksInPath().standardizedFileURL,
+               let info = try? metadata.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+               info.isRegularFile == true, let size = info.fileSize, size <= 2 << 20,
+               let data = try? Data(contentsOf: metadata),
+               let legacy = (try? JSONSerialization.jsonObject(with: data)) as? Object {
+                for raw in legacy["workspaces"] as? [Object] ?? [] {
+                    if let id = raw["uuid"] as? String { add(id, name: raw["name"] as? String) }
+                }
+            }
+            for window in windows {
+                for raw in window["spaces"] as? [Object] ?? [] {
+                    if let id = raw["uuid"] as? String { add(id, name: raw["name"] as? String) }
+                }
+            }
+            for window in windows {
+                var folders: [String: Object] = [:]
+                var placed: [String: Set<String>] = [:]
+                for folder in window["folders"] as? [Object] ?? [] {
+                    if let id = folder["id"] as? String { folders[id] = folder }
+                }
+                for tab in window["tabs"] as? [Object] ?? [] {
+                    guard !flagged(tab["zenIsGlance"]), !flagged(tab["zenIsEmpty"]),
+                          tab["isPrivate"] as? Bool != true else { continue }
+                    let history = tab["entries"] as? [Object] ?? []
+                    let position = max(1, min(tab["index"] as? Int ?? history.count, history.count))
+                    let current = history.isEmpty ? nil : history[position - 1]
+                    let essential = flagged(tab["zenEssential"])
+                    let pinned = flagged(tab["pinned"]) || essential
+                    let initial = (tab["_zenPinnedInitialState"] as? Object)?["entry"] as? Object
+                    let entry = (pinned ? initial : nil) ?? current
+                    guard let raw = entry?["url"] as? String, let url = URL(string: raw),
+                          ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil,
+                          url.user == nil, url.password == nil else { continue }
+                    let id = tab["zenWorkspace"] as? String ?? (tab["attributes"] as? Object)?["zen-workspace-id"] as? String ?? order.first ?? "default"
+                    add(id, name: nil)
+                    let title = tab["zenStaticLabel"] as? String ?? entry?["title"] as? String ?? url.host ?? raw
+                    if essential {
+                        spaces[id]?.favorites.append((title, url))
+                    } else if pinned {
+                        var chain: [String] = []
+                        var seen: Set<String> = []
+                        var cursor = tab["groupId"] as? String
+                        var live = false
+                        while let key = cursor, let folder = folders[key], seen.count < 64, seen.insert(key).inserted {
+                            if flagged(folder["isLiveFolder"]) { live = true; break }
+                            if !flagged(folder["splitViewGroup"]) { chain.append(key) }
+                            cursor = folder["parentId"] as? String
+                        }
+                        guard !live else { continue }
+                        var parent: String?
+                        for key in chain.reversed() {
+                            if placed[id, default: []].insert(key).inserted {
+                                spaces[id]?.folders.append(.init(sourceID: key, name: folders[key]?["name"] as? String ?? "Folder",
+                                                                parentID: parent, isExpanded: nil))
+                            }
+                            parent = key
+                        }
+                        spaces[id]?.pinned.append(.init(title: title, url: url, folderID: parent))
+                    } else {
+                        spaces[id]?.open.append((title, url))
+                    }
+                }
+            }
+            let imported = order.compactMap { spaces[$0] }
+            if imported.contains(where: { !$0.open.isEmpty || !$0.pinned.isEmpty || !$0.favorites.isEmpty }) { return imported }
+            if emptySpaces.isEmpty { emptySpaces = imported }
+        }
+        if !emptySpaces.isEmpty { return emptySpaces }
+        throw ImportError.unreadable("Zen workspace session")
+    }
+}

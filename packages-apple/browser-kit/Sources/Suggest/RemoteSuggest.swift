@@ -24,7 +24,7 @@ public enum RemoteSource: Hashable, Sendable {
         }
     }
 
-    func request(for query: String) -> URLRequest {
+    func request(for query: String) -> URLRequest? {
         switch self {
         case .engine(let e):
             return e.suggestRequest(for: query)
@@ -143,7 +143,8 @@ public struct RemoteSuggestAggregator: SuggestionProvider {
     private func fetch(_ source: RemoteSource, _ query: String) async -> [RemoteHit] {
         let key = "\(source.name)|\(query.lowercased())"
         if let hit = await cache.get(key) { return hit }
-        guard let (data, response) = try? await session.data(for: source.request(for: query)),
+        guard let request = source.request(for: query),
+              let (data, response) = try? await session.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
         let hits = source.parse(data)
         await cache.set(key, hits)

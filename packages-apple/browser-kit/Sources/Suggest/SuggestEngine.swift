@@ -81,6 +81,7 @@ public final class SuggestEngine: Sendable {
     /// user's language. Choosing DuckDuckGo or Brave never sends keystrokes to Google.
     public static func defaultSources(for engine: SearchEngine,
                                       language: String = Locale.current.language.languageCode?.identifier ?? "en") -> [RemoteSource] {
+        if case .custom(_, _, let suggestions) = engine { return suggestions == nil ? [] : [.engine(engine)] }
         var out: [RemoteSource] = [.engine(engine)]
         if engine == .google { out.append(.engine(.duckDuckGo)) }
         out.append(.wikipedia(language: language))

@@ -14,6 +14,7 @@ struct ImportSource: Identifiable, Hashable, Sendable {
     enum Kind: Hashable, Sendable {
         /// Chrome, Edge, Vivaldi, Brave and Arc keep Chromium's profile layout under this folder.
         case chromium(dataDir: URL)
+        case zen(profiles: URL)
         case safari
     }
 
@@ -29,7 +30,7 @@ struct ImportSource: Identifiable, Hashable, Sendable {
     let profiles: [Profile]
     /// Arc keeps its spaces, pinned tabs and open tabs in its own sidebar file.
     var isArc: Bool { id == "arc" }
-    var supportsSpaces: Bool { isArc || id == "ardia" || id == "yab" || id == "dia" }
+    var supportsSpaces: Bool { isArc || id == "zen" || id == "ardia" || id == "yab" || id == "dia" }
     var isSafari: Bool { kind == .safari }
 }
 
@@ -210,6 +211,16 @@ enum BrowserImport {
             guard !profiles.isEmpty else { return nil }
             return ImportSource(id: b.id, name: b.name, kind: .chromium(dataDir: dir), profiles: profiles)
         }
+        for path in ["zen/Profiles", "Zen/Profiles", "zen", "Zen"] {
+            let root = (supportRoot ?? support).appending(path: path, directoryHint: .isDirectory)
+            let profiles = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? []).sorted().filter {
+                validProfileFolder($0, in: root) && ZenWorkspaceImport.hasSession(in: root.appending(path: $0))
+            }.map { ImportSource.Profile(folder: $0, name: $0) }
+            if !profiles.isEmpty {
+                found.append(ImportSource(id: "zen", name: "Zen", kind: .zen(profiles: root), profiles: profiles))
+                break
+            }
+        }
         if FileManager.default.fileExists(atPath: "/Applications/Safari.app") || FileManager.default.fileExists(atPath: "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app") {
             found.append(ImportSource(id: "safari", name: "Safari", kind: .safari, profiles: []))
         }
@@ -327,6 +338,14 @@ enum BrowserImport {
                     out.spaces = yabSpaces(in: dir.deletingLastPathComponent(), profile: folder)
                 } else if source.id == "dia", options.arcSpaces {
                     out.spaces = try diaSpaces(in: profile, folder: folder)
+                }
+            case .zen(let root):
+                if options.arcSpaces {
+                    guard let folder = options.profile ?? source.profiles.first?.folder,
+                          source.profiles.contains(where: { $0.folder == folder }), validProfileFolder(folder, in: root) else {
+                        throw ImportError.unreadable("Zen profile")
+                    }
+                    out.spaces = try ZenWorkspaceImport.read(root.appending(path: folder))
                 }
             case .safari:
                 guard canReadSafari else { throw ImportError.needsFullDiskAccess }

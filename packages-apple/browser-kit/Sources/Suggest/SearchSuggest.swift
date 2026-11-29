@@ -10,6 +10,7 @@ public struct SearchShortcut: Codable, Hashable, Sendable, Identifiable {
         self.id = UUID()
         self.keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         let address = template.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "{searchTerms}", with: "%s")
         self.template = address.contains("://") ? address : "https://" + address
     }
 
@@ -32,6 +33,11 @@ public struct SearchShortcut: Codable, Hashable, Sendable, Identifiable {
               input[..<split].caseInsensitiveCompare(keyword) == .orderedSame else { return nil }
         let query = input[split...].trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return nil }
+        return url(forQuery: query)
+    }
+
+    public func url(forQuery query: String) -> URL? {
+        guard isValid else { return nil }
         let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         guard let encoded = query.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
         return URL(string: template.replacingOccurrences(of: "%s", with: encoded))
@@ -40,12 +46,14 @@ public struct SearchShortcut: Codable, Hashable, Sendable, Identifiable {
 
 public enum SearchEngine: Hashable, Sendable, Codable {
     case google
+    case custom(name: String, search: SearchShortcut, suggestions: SearchShortcut?)
     case duckDuckGo
     /// Brave Search Suggest API (official, needs a subscription token; free tier available).
     case brave(apiKey: String)
 
     public var name: String {
         switch self {
+        case .custom(let name, _, _): name
         case .google: "Google"
         case .duckDuckGo: "DuckDuckGo"
         case .brave: "Brave"
@@ -55,6 +63,7 @@ public enum SearchEngine: Hashable, Sendable, Codable {
     public func searchURL(for query: String) -> URL {
         var c: URLComponents
         switch self {
+        case .custom(_, let search, _): return search.url(forQuery: query) ?? URL(string: "about:blank")!
         case .google: c = URLComponents(string: "https://www.google.com/search")!
         case .duckDuckGo: c = URLComponents(string: "https://duckduckgo.com/")!
         case .brave: c = URLComponents(string: "https://search.brave.com/search")!
@@ -63,9 +72,13 @@ public enum SearchEngine: Hashable, Sendable, Codable {
         return c.url!
     }
 
-    func suggestRequest(for query: String) -> URLRequest {
+    func suggestRequest(for query: String) -> URLRequest? {
         var c: URLComponents
         switch self {
+        case .custom(_, _, let suggestions):
+            guard URLNormalizer.urlIfNavigable(query) == nil,
+                  let url = suggestions?.url(forQuery: query), url.scheme?.lowercased() == "https" else { return nil }
+            return URLRequest(url: url, timeoutInterval: 2)
         case .google:
             // Unofficial endpoint used by most third-party browsers. The "chrome" client adds
             // suggestion types (QUERY / NAVIGATION) and relevance scores to ["q", [s...]].
@@ -120,7 +133,7 @@ public enum SearchEngine: Hashable, Sendable, Codable {
 
     private func legacyParse(_ json: Any) -> [String] {
         switch self {
-        case .google, .duckDuckGo:
+        case .google, .duckDuckGo, .custom:
             guard let arr = json as? [Any], arr.count >= 2, let list = arr[1] as? [Any] else { return [] }
             return list.compactMap { $0 as? String }
         case .brave:

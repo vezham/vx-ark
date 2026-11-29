@@ -3,7 +3,7 @@ import Foundation
 /// Exchanges one device's merged view through a user-selected shared folder.
 /// The caller owns folder selection, security-scoped access and scheduling.
 public enum BrowserSyncFolderTransport {
-    public static let maximumFileSize = 4 * 1_024 * 1_024
+    public static let maximumFileSize = 32 * 1_024 * 1_024
     public static let maximumPeerFiles = 256
 
     public enum TransportError: Error, Equatable {
@@ -53,7 +53,8 @@ public enum BrowserSyncFolderTransport {
         guard files.count <= maximumPeerFiles else { throw TransportError.tooManyPeerFiles }
 
         var ownFile: BrowserSyncFile?
-        var peers: [[String: BrowserSyncEntry]] = []
+        var peerEntries: [String: BrowserSyncEntry] = [:]
+        var hasPeer = false
         for url in files {
             let resource = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             guard resource?.isRegularFile == true, resource?.isSymbolicLink != true else { continue }
@@ -73,7 +74,10 @@ public enum BrowserSyncFolderTransport {
                 guard url == ownURL else { continue }
                 ownFile = file
             } else {
-                peers.append(file.entries)
+                hasPeer = true
+                peerEntries.merge(file.entries) { existing, candidate in
+                    BrowserSyncMerge.wins(candidate, over: existing) ? candidate : existing
+                }
             }
         }
 
@@ -96,7 +100,7 @@ public enum BrowserSyncFolderTransport {
         let merged = BrowserSyncMerge.pass(
             current: current,
             base: ownFile?.entries,
-            peers: peers,
+            peers: hasPeer ? [peerEntries] : [],
             deviceID: deviceID.uuidString.lowercased(),
             now: now.timeIntervalSince1970,
             protectedPrefixes: protectedPrefixes,

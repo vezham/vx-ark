@@ -58,7 +58,7 @@ struct SettingsView: View {
     }
 
     private enum EngineChoice: String, CaseIterable, Identifiable {
-        case google = "Google", duckDuckGo = "DuckDuckGo", brave = "Brave"
+        case google = "Google", duckDuckGo = "DuckDuckGo", brave = "Brave", custom = "Custom"
         var id: String { rawValue }
     }
 
@@ -75,8 +75,9 @@ struct SettingsView: View {
             Form {
                 Section {
                     Picker("Search engine", selection: engineBinding) {
-                        ForEach(EngineChoice.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(EngineChoice.allCases.filter { $0 != .custom || engineBinding.wrappedValue == .custom }) { Text($0.rawValue).tag($0) }
                     }
+                    CustomSearchEditor(engine: $browser.settings.searchEngine)
                     if case .brave = browser.settings.searchEngine {
                         SecureField("Brave Search API key", text: $braveKey)
                             .onSubmit { browser.settings.searchEngine = .brave(apiKey: braveKey) }
@@ -361,12 +362,14 @@ struct SettingsView: View {
             switch browser.settings.searchEngine {
             case .google: .google
             case .duckDuckGo: .duckDuckGo
+            case .custom: .custom
             case .brave: .brave
             }
         } set: { choice in
             switch choice {
             case .google: browser.settings.searchEngine = .google
             case .duckDuckGo: browser.settings.searchEngine = .duckDuckGo
+            case .custom: break
             case .brave: browser.settings.searchEngine = .brave(apiKey: braveKey)
             }
         }

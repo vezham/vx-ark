@@ -192,6 +192,8 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.pinnedLinkActionKey) private var pinnedLinkAction = Preferences.pinnedLinkAction.rawValue
     @AppStorage(Preferences.closeTabGoesBackKey) private var closeTabGoesBack = false
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
+    @AppStorage("ark.backspaceNavigation") private var backspaceNavigation = false
+    @AppStorage("ark.hidePageDuringAddressEntry") private var hidePageDuringAddressEntry = false
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
     @AppStorage(Library.openDownloadsOnFinishKey) private var openDownloadsOnFinish = false
     @AppStorage("ark.meetDocumentPiP") private var meetDocumentPiP = false
@@ -318,15 +320,23 @@ private struct GeneralSettings: View {
                 }
                 Text("Auto follows your Mac. A space can keep to Light or Dark in its colour settings.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Hide the page while editing an address", isOn: $hidePageDuringAddressEntry)
+                Toggle("Backspace goes back a page", isOn: $backspaceNavigation)
+                    .onChange(of: backspaceNavigation) { NotificationCenter.default.post(name: .init("ArkBackspaceNavigationChanged"), object: nil) }
                 Toggle("Show loading line above pages", isOn: $showPageLoadingLine)
             }
             Section {
-                Picker("Search engine", selection: Binding(
-                    get: { browser.settings.searchEngine == .duckDuckGo ? 1 : 0 },
-                    set: { browser.settings.searchEngine = $0 == 1 ? .duckDuckGo : .google })) {
-                    Text("Google").tag(0)
-                    Text("DuckDuckGo").tag(1)
+                Picker("Search engine", selection: $browser.settings.searchEngine) {
+                    Text("Google").tag(SearchEngine.google)
+                    Text("DuckDuckGo").tag(SearchEngine.duckDuckGo)
+                    switch browser.settings.searchEngine {
+                    case .brave, .custom:
+                        Text(browser.settings.searchEngine.name).tag(browser.settings.searchEngine)
+                    default:
+                        EmptyView()
+                    }
                 }
+                CustomSearchEditor(engine: $browser.settings.searchEngine)
                 Toggle("Search suggestions as you type", isOn: $browser.settings.remoteSuggestions)
                 Toggle("Return opens the top matching place", isOn: $browser.settings.returnOpensTopPlace)
                 Text("Sends what you type to the search engine for suggestions. Private tabs never do.")

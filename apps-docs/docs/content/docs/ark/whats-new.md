@@ -3,6 +3,13 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.7 · Zen workspaces and search preferences
+
+- Import Zen session workspaces and their pinned and open tabs on Mac.
+- Configure a custom default search engine on Mac or iOS, with an optional HTTPS OpenSearch suggestions endpoint. Use `%s` for the search term.
+- On Mac, Settings can hide the current page during address entry and enable Backspace and Shift-Backspace for history navigation.
+- Private CloudKit sync distributes entries across 16 records and retries concurrent writes per record. Upgrade each client to receive changes written in this format. The per-device sync file can now hold up to 32 MiB, up from 4 MiB.
+
 ## 1.0.6 · Address editing, sync and developer tools
 
 - On Mac, click the docked address pill or press ⌘L to edit it in place with Ark’s existing suggestions. A hidden sidebar uses the floating command bar.
