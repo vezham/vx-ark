@@ -353,6 +353,7 @@ public final class BrowserState {
 
     public func close(_ tab: BrowserTab) {
         cancelPrompts(for: tab.id)
+        var closedPin = false
         if !tab.isPrivate, !tab.isPinned, tab.url != nil {
             pool.existingSession(for: tab.id)?.freeze()
             recentlyClosed.append(tab)
@@ -361,6 +362,7 @@ public final class BrowserState {
         for space in spaces {
             let index = space.today.firstIndex { $0.id == tab.id }
             guard index != nil || (tab.isPinned && space.pinned.contains { $0.id == tab.id }) else { continue }
+            if index == nil && tab.isPinned { closedPin = true }
             let splitPartner = space.detachSplitMember(tab.id)
             if let i = index {
                 space.today.remove(at: i)
@@ -373,7 +375,13 @@ public final class BrowserState {
                 space.selectedTabID = splitPartner
             }
         }
-        pool.remove(tab.id)
+        if closedPin { pool.resetSession(for: tab.id) }
+        else { pool.remove(tab.id) }
+        if closedPin, tab.canReturnToPinnedPage, let home = tab.pinnedHomeURL {
+            tab.url = home
+            tab.title = ""
+            tab.interactionState = nil
+        }
         discardTabThumbnail(tab.id)
         if let p = privateSpace, p.allTabs.isEmpty { closePrivateSpace() }
         scheduleSave()

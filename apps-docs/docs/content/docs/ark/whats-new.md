@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.106 · Keep quickly reopened pins live
+
+On Mac, reopening a pin while its close is finishing keeps its live page available.
+On Mac, a normal quit saves wandered pins at their pinned pages for the next launch.
+On iPhone, iPad and iPhone Duo, closing a pin that has wandered now returns it to its saved page.
+
 ## 1.0.105 · Return closed pins home
 
 On Mac, closing a pinned tab that has navigated away now returns it to its saved pinned page after unloading.

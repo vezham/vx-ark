@@ -199,6 +199,7 @@ final class Library {
     @ObservationIgnored private var capacityUnloads: Set<UUID> = []
     /// Unloads requested only because a Today tab was closed can be skipped if it is reopened.
     @ObservationIgnored private var closedTabUnloads: Set<UUID> = []
+    @ObservationIgnored private var pinnedCloseUnloads: Set<UUID> = []
     private(set) var startedFresh = false
     @ObservationIgnored private var didOpenFirstWindow = false
     @ObservationIgnored private let snapshotURL: URL?
@@ -882,9 +883,11 @@ final class Library {
     private func finishUnload(_ id: UUID) async {
         if let c = controllers[id] {
             guard !closedTabUnloads.contains(id) || space(containing: c.tab) == nil else { return }
+            guard !pinnedCloseUnloads.contains(id) || !windows.contains(where: { $0.visibleTabIDs.contains(id) }) else { return }
             let scrollState = await c.captureInnerScroll()
             guard controllers[id] === c else { return }
             guard !closedTabUnloads.contains(id) || space(containing: c.tab) == nil else { return }
+            guard !pinnedCloseUnloads.contains(id) || !windows.contains(where: { $0.visibleTabIDs.contains(id) }) else { return }
             if capacityUnloads.contains(id) {
                 guard lru.count > capacity, lru.last != id,
                       canEvict(c, visible: Set(windows.flatMap(\.visibleTabIDs))) else { return }
@@ -1015,12 +1018,17 @@ final class Library {
         for window in blankWindows { window.newTab(url: nil, in: space) }
         sleepingScrollStates[tab.id] = nil
         if space.selectedTabID == tab.id { space.selectedTabID = nil }
-        if index == nil, tab.isPinned, let home = tab.pinnedHomeURL, tab.canReturnToPinnedPage {
+        if index == nil, tab.isPinned {
             // Keep the pin and its identity, but let the live page finish unloading before
             // replacing its session. Do not overwrite a page reopened or navigated meanwhile.
+            let tabID = tab.id
+            let home = tab.canReturnToPinnedPage ? tab.pinnedHomeURL : nil
             let closedURL = tab.url
+            pinnedCloseUnloads.insert(tabID)
             unload(tab.id, then: { [weak self, weak tab] in
-                guard let self, let tab, tab.isPinned, tab.pinnedHomeURL == home,
+                guard let self else { return }
+                defer { self.pinnedCloseUnloads.remove(tabID) }
+                guard let tab, let home, tab.isPinned, tab.pinnedHomeURL == home,
                       tab.url == closedURL, self.space(containing: tab) != nil,
                       !self.windows.contains(where: { $0.visibleTabIDs.contains(tab.id) }),
                       self.controllers[tab.id] == nil else { return }
@@ -1447,7 +1455,20 @@ final class Library {
         let shown = activeWindow?.currentSpace
         let selected = shown.flatMap { $0.isPrivate ? nil : $0.id } ?? launchSpaceID
         launchSpaceID = selected
-        let snap = BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
+        let spaceRecords = regularSpaces.map { space in
+            var record = space.record
+            if isTerminating {
+                for index in record.pinned.indices {
+                    let pin = space.pinned[index]
+                    guard pin.canReturnToPinnedPage, let home = pin.pinnedHomeURL else { continue }
+                    record.pinned[index].url = home
+                    record.pinned[index].title = ""
+                    record.pinned[index].interactionState = nil
+                }
+            }
+            return record
+        }
+        let snap = BrowserSnapshot(spaces: spaceRecords, selectedSpaceID: selected,
                                    favorites: favorites(for: nil), archive: archive.map(\.record), settings: settings,
                                    saved: savedSites, profileFavorites: favoritesByProfile, profileNewTabTiles: newTabTilesByProfile)
         guard let data = try? JSONEncoder().encode(snap) else { return }

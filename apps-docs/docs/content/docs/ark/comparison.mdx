@@ -11,7 +11,7 @@ Ark uses [WebKit](/docs/ark/engines) across platforms. The migration counts use 
 
 ## Feature matrix
 
-On Mac, closing a wandered pin returns it to its saved home after unloading. An isolated check covered live-controller and unloaded pins, preserved their ID and folder, and avoided resetting an immediately reselected pin. Loaded-page and mobile behavior remain unverified.
+On Mac, closing a wandered pin returns it to its saved home after unloading. An isolated check covered live-controller and unloaded pins, preserved their ID and folder, and kept the live controller and URL of an immediately reselected pin. A loaded local WebKit page also returned home after close. Mobile model checks on iPhone, iPad and Duo verified close with and without a session, one simulator at a time; the touch flow and actual quit/relaunch remain open.
 
 The rebuilt Mac feature tour verified Today and Glance destinations from a pinned page, return-to-previous-tab behavior, split layouts, pin-folder moves, profile isolation, Boost persistence, and Easels capture. An isolated profile run also verified that a Space profile rebuilds its page on the named store, retains a page when moved between same-profile Spaces, and clears session state before a cross-profile rebuild. A loopback-only dynamic feed run verified Live Folder discovery, changed refresh with stable article IDs, cached-data retention after a failed refresh, and imported-folder resume. The Debug snapshot tour verified waking a sleeping page at its prior inner scroll offset. An idle Debug-app CPU/RSS baseline is recorded; representative workload performance is still unmeasured.
 
