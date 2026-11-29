@@ -5,6 +5,23 @@ import WebKit
 import Suggest
 
 extension BrowserState {
+    /// Recent pages for a favourite, limited to the active non-private website profile.
+    public func recentPages(forFavorite url: URL) async -> [HistoryEntry] {
+        guard !currentSpace.isPrivate, currentTab?.isPrivate != true,
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host()?.lowercased() else { return [] }
+        let spaceID = currentSpace.id
+        let profileID = currentSpace.websiteProfileID
+        let sharedHost = ["notion.so", "figma.com", "linear.app"].first {
+            host == $0 || host.hasSuffix("." + $0)
+        }
+        let pages = await profileHistory.store(for: profileID).recentVisits(
+            forHost: sharedHost ?? host, limit: 5, includingSubdomains: sharedHost != nil)
+        guard !Task.isCancelled, currentSpace.id == spaceID, !currentSpace.isPrivate,
+              currentTab?.isPrivate != true, currentSpace.websiteProfileID == profileID else { return [] }
+        return pages
+    }
+
     // MARK: Website data
 
     public func clearHistory() async {

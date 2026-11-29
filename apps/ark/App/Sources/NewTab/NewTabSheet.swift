@@ -164,6 +164,7 @@ struct NewTabSheet: View {
 // MARK: - Favourites
 
 struct FavoritesGrid: View {
+    @Environment(BrowserState.self) private var browser
     let favorites: [Favorite]
     /// One horizontal row while the user is typing; full grid otherwise.
     let compact: Bool
@@ -174,30 +175,41 @@ struct FavoritesGrid: View {
     private let columns = [GridItem(.adaptive(minimum: 64, maximum: 88), spacing: 12)]
     /// Tiles pop in one after another the first time the sheet opens.
     @State private var appeared = false
+    @State private var previewFavorite: Favorite?
 
     var body: some View {
-        if favorites.isEmpty {
-            EmptyView()
-        } else if compact {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) { ForEach(favorites) { tile($0, size: 36) } }
-            }
-            .transition(.opacity)
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Favourites").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(Array(favorites.prefix(12).enumerated()), id: \.element.id) { i, fav in
-                        tile(fav, size: 52)
-                            .scaleEffect(appeared || Motion.reduced ? 1 : 0.82)
-                            .opacity(appeared ? 1 : 0)
-                            // ~25 ms apart: reads as a ripple, done before the keyboard lands.
-                            .animation(Motion.bouncy.delay(Double(i) * 0.025), value: appeared)
+        Group {
+            if favorites.isEmpty {
+                EmptyView()
+            } else if compact {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) { ForEach(favorites) { tile($0, size: 36) } }
+                }
+                .transition(.opacity)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Favourites").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(Array(favorites.prefix(12).enumerated()), id: \.element.id) { i, fav in
+                            tile(fav, size: 52)
+                                .scaleEffect(appeared || Motion.reduced ? 1 : 0.82)
+                                .opacity(appeared ? 1 : 0)
+                                // ~25 ms apart: reads as a ripple, done before the keyboard lands.
+                                .animation(Motion.bouncy.delay(Double(i) * 0.025), value: appeared)
+                        }
                     }
                 }
+                .transition(.opacity)
+                .onAppear { appeared = true }
             }
-            .transition(.opacity)
-            .onAppear { appeared = true }
+        }
+        .sheet(item: $previewFavorite) { favorite in
+            FavoriteRecentPages(favorite: favorite)
+        }
+        .onChange(of: browser.selectedSpaceID) { _, _ in previewFavorite = nil }
+        .onChange(of: browser.currentSpace.websiteProfileID) { _, _ in previewFavorite = nil }
+        .onChange(of: browser.currentTab?.isPrivate) { _, isPrivate in
+            if isPrivate == true { previewFavorite = nil }
         }
     }
 
@@ -213,10 +225,50 @@ struct FavoritesGrid: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            if !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true {
+                Button("Recent Pages", systemImage: "clock") { previewFavorite = fav }
+            }
             Button("Rename", systemImage: "pencil") { onRename(fav) }
             Button("Remove", systemImage: "star.slash", role: .destructive) { onRemove(fav) }
         }
         .accessibilityLabel(fav.displayName)
+    }
+}
+
+private struct FavoriteRecentPages: View {
+    @Environment(BrowserState.self) private var browser
+    @Environment(\.dismiss) private var dismiss
+    let favorite: Favorite
+    @State private var pages: [HistoryEntry]?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let pages {
+                    if pages.isEmpty {
+                        ContentUnavailableView("No Recent Pages", systemImage: "clock", description: Text("Pages visited from this site will appear here."))
+                    } else {
+                        List(pages, id: \.url) { page in
+                            Button {
+                                dismiss()
+                                browser.openFavorite(page.url)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(page.title.isEmpty ? page.url.absoluteString : page.title).lineLimit(1)
+                                    Text(page.url.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ProgressView()
+                }
+            }
+            .navigationTitle(favorite.displayName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .task { pages = await browser.recentPages(forFavorite: favorite.url) }
+        }
     }
 }
 

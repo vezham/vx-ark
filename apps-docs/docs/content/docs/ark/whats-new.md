@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.102 · Recent pages for favourites
+
+On iPhone, iPad and iPhone Duo, touch and hold a favourite to open recent pages from that site in the current website profile.
+
 ## 1.0.101 · Protect unsaved Easel edits
 
 On Mac, Ark retries saving Easel edits when quitting and asks before discarding them if the save still fails.
