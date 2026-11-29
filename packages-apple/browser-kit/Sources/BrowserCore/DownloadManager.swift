@@ -56,6 +56,10 @@ public final class DownloadManager: NSObject {
         }
     }
 
+    func recordCapture(_ file: URL) {
+        items.insert(Item(filename: file.lastPathComponent, fileURL: file, progress: 1, state: .finished), at: 0)
+    }
+
     public func remove(_ item: Item) {
         if let url = item.fileURL { try? FileManager.default.removeItem(at: url) }
         items.removeAll { $0.id == item.id }

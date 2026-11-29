@@ -100,7 +100,12 @@ extension BrowserState {
                 return
             }
             UIPasteboard.general.setItems([[UTType.png.identifier: png]], options: [.localOnly: true])
-            showToast(capture.confirmation)
+            do {
+                if let file = try await PageCaptureImage.saveCopyIfEnabled(png, in: DownloadManager.directory, isPrivate: tab.isPrivate) {
+                    downloads.recordCapture(file)
+                    showToast("Image copied and saved to Downloads")
+                } else { showToast(capture.confirmation) }
+            } catch { showToast("Image copied. Couldn’t save the Downloads copy.") }
         }
     }
 }

@@ -177,6 +177,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.confirmQuit") private var confirmQuit = false
     @State private var mailHandlerStatus = ""
     @AppStorage(Webmail.preference) private var webmail = Webmail.none
+    @AppStorage(PageCaptureImage.saveCopiesKey) private var saveCaptureCopies = false
     @AppStorage(PageZoom.preference) private var defaultZoom = 100
     @AppStorage(WebpageHandoff.preference) private var webpageHandoff = false
     @Environment(Library.self) private var browser
@@ -284,6 +285,7 @@ private struct GeneralSettings: View {
                     }
                     Toggle("Choose a folder for each download", isOn: $askDownloadFolder)
                 }
+                Toggle("Save copied page captures to Downloads", isOn: $saveCaptureCopies)
                 Toggle("Always show the Downloads button", isOn: $alwaysShowDownloads)
                 Toggle("Open Downloads when a download finishes", isOn: $openDownloadsOnFinish)
                 Toggle("Show new system screenshots in Downloads", isOn: $screenshotsInDownloads)

@@ -4,6 +4,19 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum PageCaptureImage {
+    public static let saveCopiesKey = "ark.saveCaptureCopies"
+
+    /// A private capture stays on the local clipboard even when automatic saving is enabled.
+    public static func saveCopyIfEnabled(_ png: Data, in folder: URL, isPrivate: Bool) async throws -> URL? {
+        guard !isPrivate, UserDefaults.standard.bool(forKey: saveCopiesKey) else { return nil }
+        return try await Task.detached(priority: .userInitiated) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent("Page Capture " + UUID().uuidString + ".png")
+            try png.write(to: file, options: .atomic)
+            return file
+        }.value
+    }
+
     /// Rasterizes WebKit's full-page PDF away from the main actor.
     public static func png(from pdf: Data, backingScale: CGFloat) async -> Data? {
         await Task.detached(priority: .userInitiated) {

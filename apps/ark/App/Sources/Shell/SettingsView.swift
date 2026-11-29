@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @AppStorage(HTTPSFirst.preference) private var httpsFirst = true
     @AppStorage(Webmail.preference) private var webmail = Webmail.none
+    @AppStorage(PageCaptureImage.saveCopiesKey) private var saveCaptureCopies = false
     @AppStorage(PageZoom.preference) private var defaultZoom = 100
     @AppStorage(WebpageHandoff.preference) private var webpageHandoff = false
     @State private var showingResourceTiming = false
@@ -116,6 +117,7 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Save copied page captures to Downloads", isOn: $saveCaptureCopies)
                     Picker("Default page zoom", selection: $defaultZoom) {
                         ForEach(PageZoom.percentages, id: \.self) { Text("\($0)%").tag($0) }
                     }

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.20 · Save a copy of page captures
+
+Turn on **Save copied page captures to Downloads** in Settings to keep a PNG when you copy a full page, an area, or an element. Ark uses the configured downloads folder on Mac and its Downloads folder in Files on iPhone and iPad. Copying from a private tab skips automatic saving.
+
 ## 1.0.19 · Default page zoom
 
 Choose **Default page zoom** in Settings to size pages from 50% to 300% in 5% steps. Sites with their own zoom keep it. On Mac, **Actual Size** returns the current site to your default. On iPhone and iPad, the same controls are under **Page Zoom** in the page menu. Zoom changes in a private tab last only for that site in the live tab.

@@ -58,7 +58,7 @@ extension Browser {
                 return
             }
 
-            finishCapture(png, save: save, window: webView.window, isPrivate: tab.isPrivate, to: clipboard, confirmation: "Full page image copied")
+            await finishCapture(png, save: save, window: webView.window, isPrivate: tab.isPrivate, to: clipboard, confirmation: "Full page image copied")
         }
     }
 
@@ -118,7 +118,7 @@ extension Browser {
                     return
                 }
                 let confirmation = mode == .area ? "Page area copied" : "Page element copied"
-                finishCapture(png, save: save, window: webView.window, isPrivate: tab.isPrivate, to: clipboard, confirmation: confirmation)
+                await finishCapture(png, save: save, window: webView.window, isPrivate: tab.isPrivate, to: clipboard, confirmation: confirmation)
             }
         }
         if picker != nil {
@@ -127,9 +127,18 @@ extension Browser {
         return picker
     }
 
-    private func finishCapture(_ png: Data, save: Bool, window: NSWindow?, isPrivate: Bool, to clipboard: NSPasteboard, confirmation: String) {
+    private func finishCapture(_ png: Data, save: Bool, window: NSWindow?, isPrivate: Bool, to clipboard: NSPasteboard, confirmation: String) async {
         guard save else {
-            copyCapture(png, isPrivate: isPrivate, to: clipboard, confirmation: confirmation)
+            guard copyCapture(png, isPrivate: isPrivate, to: clipboard) else {
+                showToast("Couldn’t copy the page image")
+                return
+            }
+            do {
+                if let file = try await PageCaptureImage.saveCopyIfEnabled(png, in: engine.downloadsDirectory, isPrivate: isPrivate) {
+                    recordPageCapture(file)
+                    showToast("Image copied and saved to Downloads")
+                } else { showToast(confirmation) }
+            } catch { showToast("Image copied. Couldn’t save the Downloads copy.") }
             return
         }
         guard let window else { showToast("Couldn’t save the page image"); return }
@@ -150,6 +159,10 @@ extension Browser {
     func writePageCapture(_ png: Data, to url: URL, isPrivate: Bool) throws {
         try png.write(to: url, options: .atomic)
         guard !isPrivate else { return }
+        recordPageCapture(url)
+    }
+
+    private func recordPageCapture(_ url: URL) {
         let item = EngineDownload(filename: url.lastPathComponent, sourceURL: nil)
         item.fileURL = url
         item.progress = 1
@@ -157,13 +170,13 @@ extension Browser {
         library.downloads.append(item)
     }
 
-    private func copyCapture(_ png: Data, isPrivate: Bool, to clipboard: NSPasteboard, confirmation: String) {
+    private func copyCapture(_ png: Data, isPrivate: Bool, to clipboard: NSPasteboard) -> Bool {
         let item = NSPasteboardItem()
         item.setData(png, forType: .png)
         if isPrivate {
             item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         }
         clipboard.prepareForNewContents(with: .currentHostOnly)
-        showToast(clipboard.writeObjects([item]) ? confirmation : "Couldn’t copy the page image")
+        return clipboard.writeObjects([item])
     }
 }
