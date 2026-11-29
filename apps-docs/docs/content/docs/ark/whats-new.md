@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.87 · More Zen Space appearance
+
+Zen imports carry single-color Space hues and map supported Space icons to Ark symbols.
+
 ## 1.0.86 · Bring Zen Space gradients
 
 Zen Space imports retain supported gradient colors, angle and texture on Mac.

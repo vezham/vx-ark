@@ -9,10 +9,10 @@ enum GeckoSessionImport {
     static let limit = 160 << 20
 
     /// Convert Zen's gradient dots to Ark's portable RGB gradient.
-    static func zenGradient(_ theme: [String: Any]) -> SpaceGradient? {
+    static func zenColours(_ theme: [String: Any]) -> [String] {
         let dots = theme["gradientColors"] as? [[String: Any]] ?? []
         let ordered = dots.filter { $0["isPrimary"] as? Bool == true } + dots.filter { $0["isPrimary"] as? Bool != true }
-        let colours: [String] = ordered.compactMap { dot in
+        return ordered.compactMap { dot in
             let components: [Double]
             if let list = dot["c"] as? [NSNumber], list.count == 3 {
                 components = list.map(\.doubleValue)
@@ -26,9 +26,38 @@ enum GeckoSessionImport {
             guard components.count == 3, components.allSatisfy({ $0.isFinite && (0...255).contains($0) }) else { return nil }
             return String(format: "#%02X%02X%02X", Int(components[0].rounded()), Int(components[1].rounded()), Int(components[2].rounded()))
         }
+    }
+
+    static func zenGradient(_ theme: [String: Any]) -> SpaceGradient? {
         let angle = (theme["rotation"] as? NSNumber)?.doubleValue ?? 135
         let texture = (theme["texture"] as? NSNumber)?.doubleValue ?? 0
-        return SpaceGradient(colours: colours, angle: angle.isFinite ? angle : 135, grain: texture.isFinite && texture > 0)
+        return SpaceGradient(colours: zenColours(theme), angle: angle.isFinite ? angle : 135, grain: texture.isFinite && texture > 0)
+    }
+
+    static func zenHue(_ theme: [String: Any]) -> Double? {
+        guard let colour = zenColours(theme).first, let rgb = UInt32(colour.dropFirst(), radix: 16) else { return nil }
+        let r = Double(rgb >> 16), g = Double((rgb >> 8) & 255), b = Double(rgb & 255)
+        let high = max(r, g, b), low = min(r, g, b), delta = high - low
+        guard high > 0, delta >= 20.4, delta / high >= 0.2 else { return nil }
+        let component = high == r ? (g - b) / delta : high == g ? 2 + (b - r) / delta : 4 + (r - g) / delta
+        let degrees = (component * 60).truncatingRemainder(dividingBy: 360)
+        return degrees < 0 ? degrees + 360 : degrees
+    }
+
+    static func zenSymbol(_ icon: String?) -> String? {
+        guard let icon = icon?.trimmingCharacters(in: .whitespacesAndNewlines), !icon.isEmpty else { return nil }
+        let name = icon.hasSuffix(".svg") ? URL(string: icon)?.deletingPathExtension().lastPathComponent.lowercased() : icon
+        let symbols: [String: String] = [
+            "briefcase": "briefcase", "bed": "house", "book": "book", "bookmark": "book",
+            "game-controller": "gamecontroller", "code": "chevron.left.forwardslash.chevron.right",
+            "logo-github": "chevron.left.forwardslash.chevron.right", "terminal": "terminal",
+            "brush": "paintpalette", "palette": "paintpalette", "camera": "camera", "image": "camera",
+            "airplane": "airplane", "globe": "globe", "school": "graduationcap", "heart": "heart",
+            "leaf": "leaf", "music": "music.note", "video": "film", "star": "sparkles", "rocket": "sparkles",
+            "💼": "briefcase", "🏠": "house", "🏡": "house", "🎮": "gamecontroller", "📚": "book",
+            "💻": "laptopcomputer", "🎵": "music.note", "🎨": "paintpalette", "✨": "sparkles"
+        ]
+        return name.flatMap { symbols[$0] }
     }
 
     /// What a .jsonlz4 holds, or nil when it isn't one or doesn't unpack to
@@ -121,7 +150,10 @@ enum GeckoSessionImport {
                 for raw in legacy["workspaces"] as? [Object] ?? [] {
                     if let id = raw["uuid"] as? String {
                         add(id, name: raw["name"] as? String)
-                        if let theme = raw["theme"] as? Object { spaces[id]?.gradient = zenGradient(theme) }
+                        if let theme = raw["theme"] as? Object {
+                            spaces[id]?.gradient = zenGradient(theme); spaces[id]?.themeHue = zenHue(theme)
+                        }
+                        spaces[id]?.symbol = zenSymbol(raw["icon"] as? String)
                     }
                 }
             }
@@ -131,7 +163,9 @@ enum GeckoSessionImport {
                         add(id, name: raw["name"] as? String)
                         if source.id == "zen", let theme = raw["theme"] as? Object {
                             spaces[id]?.gradient = zenGradient(theme)
+                            spaces[id]?.themeHue = zenHue(theme)
                         }
+                        if source.id == "zen" { spaces[id]?.symbol = zenSymbol(raw["icon"] as? String) }
                     }
                 }
             }

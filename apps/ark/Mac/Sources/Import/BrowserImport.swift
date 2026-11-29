@@ -125,12 +125,16 @@ struct ImportedData: Sendable {
         var openGroups: [Int: TodayTabGroup] = [:]
         var foldedOpenGroupIDs: Set<UUID> = []
         var gradient: SpaceGradient?
+        var themeHue: Double?
+        var symbol: String?
 
         /// Imported open tabs belong to the importing window when there is one.  Without that
         /// ownership, a newly-created Space can look empty until Ark is restarted because the
         /// window deliberately only lists its own Today tabs.
         @MainActor func populate(_ space: BrowserCore.Space, windowKey: UUID? = nil) {
             space.gradient = gradient
+            if let themeHue { space.themeHue = themeHue }
+            if let symbol { space.symbol = symbol }
             var destinations: [String: UUID] = [:]
             // Ark allows three levels. Deeper Arc pins stay in the nearest created ancestor.
             for folder in folders {
@@ -830,7 +834,9 @@ enum BrowserImport {
                     "rotation": Double(row["theme_rotation"] ?? "") ?? 135,
                     "texture": Double(row["theme_texture"] ?? "") ?? 0]
                 spaces[spaces.count - 1].gradient = GeckoSessionImport.zenGradient(theme)
+                spaces[spaces.count - 1].themeHue = GeckoSessionImport.zenHue(theme)
             }
+            spaces[spaces.count - 1].symbol = GeckoSessionImport.zenSymbol(row["icon"])
         }
         guard !spaces.isEmpty else { return [] }
         var folderRows: [String: [String: String]] = [:]
