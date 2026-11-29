@@ -63,16 +63,23 @@ final class EaselStore {
         (190 + Double(count % 4) * 340, min(1650, 150 + Double(count / 4) * 240))
     }
 
-    @discardableResult func addBoard() -> EaselBoard {
+    @discardableResult func addBoard() -> EaselBoard? {
         let board = EaselBoard(name: "New Easel")
-        boards.append(board); save(); return board
+        let updated = boards + [board]
+        guard persist(updated) else { return nil }
+        boards = updated
+        return board
     }
 
-    func renameBoard(_ id: UUID, to name: String) {
-        guard let i = boards.firstIndex(where: { $0.id == id }) else { return }
+    @discardableResult func renameBoard(_ id: UUID, to name: String) -> Bool {
+        guard let i = boards.firstIndex(where: { $0.id == id }) else { return false }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        boards[i].name = String(name.prefix(80)); save()
+        guard !name.isEmpty else { return false }
+        var updated = boards
+        updated[i].name = String(name.prefix(80))
+        guard persist(updated) else { return false }
+        boards = updated
+        return true
     }
 
     /// Persist the new board list before removing any now-unreferenced image assets.
@@ -96,23 +103,34 @@ final class EaselStore {
               url.host() != nil, url.user == nil, url.password == nil,
               let i = boards.firstIndex(where: { $0.id == boardID }) else { return false }
         let (x, y) = placement(after: boards[i].cards.count)
-        boards[i].cards.append(EaselCard(kind: .page, x: x, y: y,
+        var updated = boards
+        updated[i].cards.append(EaselCard(kind: .page, x: x, y: y,
                                          title: title.isEmpty ? (url.host() ?? url.absoluteString) : title, url: url))
-        save(); return true
+        guard persist(updated) else { return false }
+        boards = updated
+        return true
     }
 
     @discardableResult func addNote(to boardID: UUID) -> UUID? {
         guard let i = boards.firstIndex(where: { $0.id == boardID }) else { return nil }
         let (x, y) = placement(after: boards[i].cards.count)
         let card = EaselCard(kind: .note, x: x, y: y, title: "Note")
-        boards[i].cards.append(card); save(); return card.id
+        var updated = boards
+        updated[i].cards.append(card)
+        guard persist(updated) else { return nil }
+        boards = updated
+        return card.id
     }
 
     @discardableResult func addDrawing(to boardID: UUID) -> UUID? {
         guard let i = boards.firstIndex(where: { $0.id == boardID }) else { return nil }
         let (x, y) = placement(after: boards[i].cards.count)
         let card = EaselCard(kind: .drawing, x: x, y: y, title: "Doodle", strokes: [])
-        boards[i].cards.append(card); save(); return card.id
+        var updated = boards
+        updated[i].cards.append(card)
+        guard persist(updated) else { return nil }
+        boards = updated
+        return card.id
     }
 
     @discardableResult func addClipboardImage(to boardID: UUID, pasteboard: NSPasteboard = .general) -> Bool {
@@ -385,7 +403,11 @@ struct EaselView: View {
         .alert("Rename Easel", isPresented: $renaming) {
             TextField("Name", text: $nameDraft)
             Button("Cancel", role: .cancel) { }
-            Button("Save") { if let id = renamingBoardID { store.renameBoard(id, to: nameDraft) } }
+            Button("Save") {
+                if let id = renamingBoardID, !store.renameBoard(id, to: nameDraft) {
+                    browser.showToast("Couldn’t rename the Easel")
+                }
+            }
         }
         .confirmationDialog("Delete this Easel?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete Easel", role: .destructive) {
@@ -406,7 +428,10 @@ struct EaselView: View {
             Menu {
                 ForEach(store.boards) { item in Button(item.name) { boardID = item.id } }
                 Divider()
-                Button("New Easel", systemImage: "plus") { boardID = store.addBoard().id }
+                Button("New Easel", systemImage: "plus") {
+                    if let board = store.addBoard() { boardID = board.id }
+                    else { browser.showToast("Couldn’t create the Easel") }
+                }
                 Button("Rename Easel…", systemImage: "pencil") {
                     renamingBoardID = board?.id
                     nameDraft = board?.name ?? ""
@@ -431,14 +456,18 @@ struct EaselView: View {
                 .buttonStyle(.plain)
                 .disabled(store.boards.isEmpty)
             Menu {
-                Button("Add Note", systemImage: "note.text") { _ = store.addNote(to: boardID) }
-                Button("Add Doodle", systemImage: "scribble") { _ = store.addDrawing(to: boardID) }
+                Button("Add Note", systemImage: "note.text") {
+                    if store.addNote(to: boardID) == nil { browser.showToast("Couldn’t add the note") }
+                }
+                Button("Add Doodle", systemImage: "scribble") {
+                    if store.addDrawing(to: boardID) == nil { browser.showToast("Couldn’t add the doodle") }
+                }
                 Button("Capture Current Page", systemImage: "viewfinder") {
                     browser.captureCurrentPage(toEasel: boardID)
                 }
                     .disabled(browser.currentTab?.isPrivate != false || browser.currentTab?.url == nil || browser.isCapturingPage)
                 Button("Add Clipboard Image", systemImage: "photo") {
-                    if !store.addClipboardImage(to: boardID) { browser.showToast("Image is too large to add") }
+                    if !store.addClipboardImage(to: boardID) { browser.showToast("Couldn’t add the clipboard image") }
                 }
                     .disabled(NSPasteboard.general.data(forType: .png) == nil)
                 Button("Add Image File…", systemImage: "photo.badge.plus") { addImageFile() }

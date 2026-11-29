@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.99 · Safer Easel changes
+
+On Mac, creating or renaming an Easel and adding a page, note, or doodle now reports a save failure instead of showing an unsaved change as complete.
+
 ## 1.0.98 · Safer Easel image changes
 
 On Mac, adding or removing an Easel image now checks that the board was saved before completing the change.

@@ -1134,7 +1134,7 @@ struct SnapshotTour {
             note("profile switch cancels pending capture: \(started && !browser.isCapturingPage && clipboard.string(forType: .string) == "unchanged" && clipboard.data(forType: .png) == nil); tab unchanged: \(browser.currentTab === tab)")
             browser.library.assignWebsiteProfile(nil, to: browser.currentSpace)
             await pause(2)
-            let board = browser.library.easels.addBoard()
+            guard let board = browser.library.easels.addBoard() else { note("Easel creation failed"); return }
             browser.captureCurrentPage(toEasel: board.id)
             let easelStarted = browser.isCapturingPage
             browser.library.assignWebsiteProfile(profile.id, to: browser.currentSpace)
@@ -1397,7 +1397,10 @@ struct SnapshotTour {
     }
 
     private func easelPreview(_ browser: Browser, window: NSWindow, page: URL) async {
-        let easelID = browser.library.easels.firstBoard?.id ?? browser.library.easels.addBoard().id
+        guard let easelID = browser.library.easels.firstBoard?.id ?? browser.library.easels.addBoard()?.id else {
+            note("Easel creation failed")
+            return
+        }
         let addedPage = browser.library.easels.addPage(page, title: "Atlas · Field Guide", to: easelID)
         let badEaselURLs = ["httpx://example.com/", "https://user:secret@example.com/", "https:///missing-host"]
         let rejectedUnsafeURLs = badEaselURLs.allSatisfy { value in

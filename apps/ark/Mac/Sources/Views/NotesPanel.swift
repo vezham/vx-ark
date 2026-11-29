@@ -57,8 +57,11 @@ final class NotesUI {
             let easel = ClosureMenuItem(title: "Add to Easel") {
                 Task { @MainActor in
                     guard let tab = browser.currentTab, let url = tab.url else { return }
-                    let boardID = library.easels.firstBoard?.id ?? library.easels.addBoard().id
-                    _ = library.easels.addPage(url, title: tab.title, to: boardID)
+                    guard let boardID = library.easels.firstBoard?.id ?? library.easels.addBoard()?.id,
+                          library.easels.addPage(url, title: tab.title, to: boardID) else {
+                        browser.showToast("Couldn’t add the page to an Easel")
+                        return
+                    }
                     browser.openLibrary("easels")
                 }
             }
