@@ -185,6 +185,7 @@ final class Browser {
         get { library.settings }
         set { library.settings = newValue }
     }
+    var downloadsPopoverVisible = false
     var downloads: [EngineDownload] { library.downloads }
     var filterStatus: FilterStatus { library.filterStatus }
     var recentlyClosed: [BrowserTab] { library.recentlyClosed }
@@ -1206,6 +1207,24 @@ enum Preferences {
     }
 }
 
+enum DownloadsPresentation: String, CaseIterable {
+    case sidePanel, popover, tab
+
+    static let preference = "ark.downloads.presentation"
+    static let tabURL = URL(string: "ark://downloads")!
+    static var preferred: Self {
+        UserDefaults.standard.string(forKey: preference).flatMap(Self.init(rawValue:)) ?? .sidePanel
+    }
+
+    var title: String {
+        switch self {
+        case .sidePanel: "Side Panel"
+        case .popover: "Popover"
+        case .tab: "Tab"
+        }
+    }
+}
+
 enum PinnedLinkAction: String, CaseIterable, Identifiable, Sendable {
     case stayInPin
     case today
@@ -1237,6 +1256,36 @@ extension Browser {
     func togglePanel() {
         withAnimation(Motion.dock) {
             panel = panel == nil ? (library.workbench.tool(Preferences.lastPanelTool)?.id ?? "notes") : nil
+        }
+    }
+
+    var isShowingDownloads: Bool {
+        panel == "downloads" || downloadsPopoverVisible || currentTab?.url == DownloadsPresentation.tabURL
+    }
+
+    func openDownloads(toggles: Bool = false) {
+        switch DownloadsPresentation.preferred {
+        case .sidePanel:
+            downloadsPopoverVisible = false
+            showPanel("downloads", toggles: toggles)
+        case .popover:
+            if panel == "downloads" { panel = nil }
+            downloadsPopoverVisible = toggles ? !downloadsPopoverVisible : true
+        case .tab:
+            openDownloadsTab()
+        }
+    }
+
+    func openDownloadsTab() {
+        downloadsPopoverVisible = false
+        if panel == "downloads" { panel = nil }
+        let space = currentSpace
+        if let tab = space.allTabs.first(where: { lists($0) && $0.url == DownloadsPresentation.tabURL }) {
+            select(tab)
+        } else {
+            let tab = library.insertTab(url: DownloadsPresentation.tabURL, in: space, for: self, deferLoad: true)
+            tab.title = "Downloads"
+            select(tab)
         }
     }
 

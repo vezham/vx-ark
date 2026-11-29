@@ -114,7 +114,7 @@ struct Sidebar: View {
 
     private var bottomRow: some View {
         HStack(spacing: 4) {
-            if alwaysShowDownloads || browser.panel == "downloads" || browser.downloads.contains(where: { $0.status == .running }) {
+            if alwaysShowDownloads || browser.isShowingDownloads || browser.downloads.contains(where: { $0.status == .running }) {
                 DownloadsButton()
             }
             Spacer(minLength: 0)
@@ -240,7 +240,7 @@ struct AddressPill: View {
                 Image(systemName: "arrow.triangle.branch").font(.system(size: 10)).foregroundStyle(.secondary)
                     .help(Text(verbatim: "Worktree of \(devServer.project), on localhost:\(devServer.port)"))
             }
-            Text(LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? tab?.url.map(URLNormalizer.displayHost) ?? "Search or enter address")
+            Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? tab?.url.map(URLNormalizer.displayHost) ?? "Search or enter address")
                 .lineLimit(1)
                 .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
                 .foregroundStyle(tab?.url == nil ? .secondary : .primary)

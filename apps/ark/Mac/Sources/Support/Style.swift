@@ -360,8 +360,8 @@ struct TabIcon: View {
     var size: CGFloat = 16
 
     var body: some View {
-        if LibraryPage.isLibrary(tab.url) {
-            Image(systemName: "square.grid.2x2.fill")
+        if LibraryPage.isLibrary(tab.url) || tab.url == DownloadsPresentation.tabURL {
+            Image(systemName: tab.url == DownloadsPresentation.tabURL ? "arrow.down.circle" : "square.grid.2x2.fill")
                 .font(.system(size: size * 0.75))
                 .foregroundStyle(.secondary)
                 .frame(width: size, height: size)

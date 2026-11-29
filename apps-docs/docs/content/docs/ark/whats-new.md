@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.23 · Choose how Downloads opens on Mac
+
+In **Settings → General → Open Downloads in**, choose **Side Panel**, **Popover**, or **Tab**. Each shows the same files and search controls. Opening Downloads again in tab mode selects the existing Downloads tab in that Space and window.
+
 ## 1.0.22 · Name Mac downloads before saving
 
 Enable **Choose a folder and filename for each download** in Mac Settings. The chooser starts with the suggested filename. Edit it or keep it as shown. If the name is already taken, Ark adds a number and keeps the existing file.

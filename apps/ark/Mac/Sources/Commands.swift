@@ -287,7 +287,7 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(before: .windowList) {
-            Button("Downloads") { browser?.showPanel("downloads", toggles: true) }
+            Button("Downloads") { browser?.openDownloads(toggles: true) }
                 .keyboardShortcut(keys.shortcut(.downloads))
                 .disabled(browser == nil)
             Divider()

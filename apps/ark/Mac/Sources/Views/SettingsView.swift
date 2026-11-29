@@ -205,6 +205,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
     @AppStorage(WebKitEngine.downloadsFolderKey) private var downloadsFolder = URL.downloadsDirectory.path
     @AppStorage(WebKitEngine.askDownloadFolderKey) private var askDownloadFolder = false
+    @AppStorage(DownloadsPresentation.preference) private var downloadsPresentation = DownloadsPresentation.sidePanel
     @AppStorage(Preferences.alwaysShowDownloadsKey) private var alwaysShowDownloads = true
     @AppStorage(Library.openDownloadsOnFinishKey) private var openDownloadsOnFinish = false
     @AppStorage("ark.meetDocumentPiP") private var meetDocumentPiP = false
@@ -286,6 +287,9 @@ private struct GeneralSettings: View {
                     Toggle("Choose a folder and filename for each download", isOn: $askDownloadFolder)
                 }
                 Toggle("Save copied page captures to Downloads", isOn: $saveCaptureCopies)
+                Picker("Open Downloads in", selection: $downloadsPresentation) {
+                    ForEach(DownloadsPresentation.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
                 Toggle("Always show the Downloads button", isOn: $alwaysShowDownloads)
                 Toggle("Open Downloads when a download finishes", isOn: $openDownloadsOnFinish)
                 Toggle("Show new system screenshots in Downloads", isOn: $screenshotsInDownloads)

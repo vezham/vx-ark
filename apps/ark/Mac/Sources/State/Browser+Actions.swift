@@ -68,6 +68,7 @@ extension Browser {
     @discardableResult
     func navigate(to url: URL, replacing: Bool, source: Frecency.VisitSource, rememberTypedAddress: Bool = false,
                   guessedAddress: Bool = false) -> BrowserTab? {
+        if url == DownloadsPresentation.tabURL { openDownloadsTab(); return nil }
         if LibraryPage.isLibrary(url) { openLibrary(LibraryPage.target(url)); return nil }
         if replacing, let tab = currentTab {
             if isReaderShowing { closeReader() }
@@ -286,7 +287,7 @@ extension Browser {
         case "private": newTab(url: nil, isPrivate: true); showCommandBar(.editCurrent)
         case "close-private": closePrivateSpace()
         case "new-space": addSpace()
-        case "downloads": showPanel("downloads")
+        case "downloads": openDownloads()
         case "archive": isArchivePresented = true
         case "library": openLibrary()
         case "settings": library.openSettings()
@@ -484,7 +485,7 @@ extension Browser {
         case .sidebar: toggleSidebar()
         case .panel: togglePanel()
         case .notes: showPanel("notes", toggles: true)
-        case .downloads: showPanel("downloads", toggles: true)
+        case .downloads: openDownloads(toggles: true)
         case .back: goBack()
         case .forward: goForward()
         case .reload: reload()

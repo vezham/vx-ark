@@ -807,8 +807,8 @@ struct DownloadsButton: View {
 
     var body: some View {
         let running = browser.downloads.filter { $0.status == .running }
-        let showing = browser.panel == "downloads"
-        Button { browser.showPanel("downloads", toggles: true) } label: {
+        let showing = browser.isShowingDownloads
+        Button { browser.openDownloads(toggles: true) } label: {
             ZStack {
                 if !running.isEmpty {
                     Circle().stroke(.quaternary, lineWidth: 2)
@@ -829,7 +829,7 @@ struct DownloadsButton: View {
         .foregroundStyle(showing ? .primary : .secondary)
         .opacity(browser.downloads.isEmpty && !showing ? 0.5 : 1)
         .onHover { hovering = $0 }
-        .help(Shortcuts.shared.help(showing ? "Hide Downloads" : "Downloads", .downloads))
+        .help(Shortcuts.shared.help(showing && DownloadsPresentation.preferred != .tab ? "Hide Downloads" : "Downloads", .downloads))
     }
 }
 

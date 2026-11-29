@@ -14,6 +14,8 @@ struct PageArea: View {
             if let pair = browser.activeSplit,
                let tabs = browser.splitMembers(of: pair, in: browser.currentSpace) {
                 SplitPageView(split: pair, tabs: tabs)
+            } else if browser.currentTab?.url == DownloadsPresentation.tabURL {
+                DownloadsPanel()
             } else if browser.currentTab.map({ Welcome.isWelcome($0.url) }) == true {
                 WelcomePage()
             } else if browser.currentTab.map({ LibraryPage.isLibrary($0.url) }) == true {

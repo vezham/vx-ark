@@ -43,6 +43,14 @@ struct BrowserWindow: View {
         .overlay(SidebarPeekOverlay(docked: docked), alignment: .leading)
         .overlay(BrowserCommandBarOverlay(browser: browser))
         .overlay(BrowserIntroOverlay(browser: browser))
+        .overlay(alignment: .bottomLeading) {
+            Color.clear.frame(width: 1, height: 1)
+                .popover(isPresented: $browser.downloadsPopoverVisible, arrowEdge: .top) {
+                    DownloadsPanel().environment(browser).frame(width: 360, height: 420)
+                }
+                .padding(.leading, 26)
+                .padding(.bottom, 32)
+        }
         .animation(Motion.snappy, value: browser.commandBar)
         .animation(Motion.dock, value: browser.isSidebarDocked)
         .ignoresSafeArea()

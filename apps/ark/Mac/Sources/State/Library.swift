@@ -32,12 +32,12 @@ final class Library {
                     guard let target = window.flatMap({ candidate in
                         self.windows.contains(where: { $0 === candidate }) ? candidate : nil
                     }) ?? self.activeWindow else { return }
-                    guard target.panel != "downloads" else { return }
+                    guard !target.isShowingDownloads else { return }
                     if UserDefaults.standard.bool(forKey: Self.openDownloadsOnFinishKey), target.panel == nil {
-                        target.showPanel("downloads")
+                        target.openDownloads()
                     } else {
                         target.showToast("Downloaded \(download.filename)", actions: [ToastAction(title: "Show") { [weak target] in
-                            target?.showPanel("downloads")
+                            target?.openDownloads()
                         }])
                     }
                 case .failed, .cancelled: break
@@ -694,7 +694,7 @@ final class Library {
         _ = pageSwaps
         touch(tab.id)
         if let c = controllers[tab.id] { return c }
-        let native = Welcome.isWelcome(tab.url) || LibraryPage.isLibrary(tab.url)
+        let native = Welcome.isWelcome(tab.url) || LibraryPage.isLibrary(tab.url) || tab.url == DownloadsPresentation.tabURL
         let pageEngine = native ? engine : engine(for: tab, url: tab.url)
         if tab.websiteSessionProfileID != space(containing: tab)?.websiteProfileID {
             tab.interactionState = nil
@@ -703,7 +703,7 @@ final class Library {
                               usesExtensionConfiguration: tab.url?.scheme == "webkit-extension") { delegate in
             pageEngine.makePage(options: PageOptions(profile: browsingProfile(for: tab),
                                                  // The welcome tab is native; its page starts blank.
-                                                 url: Welcome.isWelcome(tab.url) || LibraryPage.isLibrary(tab.url) ? nil : tab.url,
+                                                 url: native ? nil : tab.url,
                                                  sessionState: tab.interactionState),
                             delegate: delegate)
         }
