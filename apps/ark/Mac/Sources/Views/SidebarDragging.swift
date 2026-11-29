@@ -269,8 +269,18 @@ final class SidebarDragging {
         guard !space.isPrivate else { return nil }
         let pinned = location.y < newTabFrame.midY
         let others = pinned ? rootPins(in: space) : listedToday(in: space)
-        let index = others.filter { (rowFrames[$0.id]?.midY ?? .infinity) < location.y }.count
+        let index = insertionIndex(in: others)
         return pinned ? .pinned(index) : .today(index)
+    }
+
+    private func insertionIndex(in tabs: [BrowserTab]) -> Int {
+        tabs.filter { tab in
+            guard let frame = rowFrames[tab.id] else { return false }
+            if tab.isPinned && tab.pinAsRow == false && tab.pinFolderID == nil {
+                return frame.maxY <= location.y || (frame.minY <= location.y && frame.midX < location.x)
+            }
+            return frame.midY < location.y
+        }.count
     }
 
     // MARK: Ending a tab's drag
@@ -412,7 +422,7 @@ final class SidebarDragging {
             }
         }
         let others = (pinned ? rootPins(in: space) : listedToday(in: space)).filter { $0.id != tab.id }
-        let index = others.filter { (rowFrames[$0.id]?.midY ?? .infinity) < location.y }.count
+        let index = insertionIndex(in: others)
         return pinned ? .pinned(index) : .today(index)
     }
 }

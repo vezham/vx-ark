@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.48 · Choose how a pinned tab appears
+
+Right-click a top-level pin on Mac, or touch and hold it on iPhone or iPad. Choose **Show Pin as Row** for a visible title or **Show Pin as Tile** for a compact icon. Importing Search Spaces brings that choice across for each Space’s pins. Existing Ark pins keep their current appearance.
+
 ## 1.0.47 · Downloads moved in Finder or Files
 
 You can still find a download in Ark’s history after moving or deleting its file. On Mac, the row shows its Finder button only while the file is available. On iPhone and iPad, Quick Look and sharing check that the file still exists.

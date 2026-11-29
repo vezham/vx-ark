@@ -1449,6 +1449,7 @@ final class Library {
             result.title = record.title
             result.isPinned = record.isPinned
             result.pinnedHomeURL = record.resolvedPinnedHomeURL
+            result.pinAsRow = record.isPinned ? record.pinAsRow : nil
             result.lastActive = record.lastActive
             result.interactionState = profileChanged ? nil : record.interactionState
             result.isPrivate = false

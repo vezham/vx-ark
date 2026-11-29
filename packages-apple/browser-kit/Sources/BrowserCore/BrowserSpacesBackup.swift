@@ -78,7 +78,7 @@ private struct SpacesBackup: Codable {
 
 /// Search's portable JSON contains links and local organization, never website data.
 private struct SearchSpacesBackup: Decodable {
-    struct Link: Decodable { let title: String; let url: String; let folder: String?; let group: String? }
+    struct Link: Decodable { let title: String; let url: String; let folder: String?; let group: String?; let listed: Bool? }
     struct Group: Decodable { let id: String; let name: String }
     struct Folder: Decodable { let id: String; let name: String; let parent: String?; let feed: String?; let items: [Link]? }
     struct Space: Decodable {
@@ -120,7 +120,10 @@ private struct SearchSpacesBackup: Decodable {
                   let host = url.host(), !host.isEmpty, url.user == nil, url.password == nil else { return nil }
             var result: [String: Any] = ["title": value.title, "url": url.absoluteString]
             if let folder = value.folder.flatMap({ folders[$0] }) { result["pinFolderID"] = folder }
-            if pinned { result["pinnedHomeURL"] = url.absoluteString }
+            if pinned {
+                result["pinnedHomeURL"] = url.absoluteString
+                result["pinAsRow"] = value.listed
+            }
             return result
         }
         var output: [[String: Any]] = []

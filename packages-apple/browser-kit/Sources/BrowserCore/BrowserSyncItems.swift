@@ -45,6 +45,7 @@ public enum BrowserSyncItems {
         var customTitle: String?
         var favoriteID: UUID?
         var folderID: UUID?
+        var pinAsRow: Bool?
         var websiteProfileID: UUID?
     }
 
@@ -90,7 +91,7 @@ public enum BrowserSyncItems {
             for pin in pins {
                 let item = SyncedPin(id: pin.id, url: pin.url, homeURL: pin.pinnedHomeURL.flatMap(safeWebURL), title: pin.title,
                                      customTitle: pin.customTitle, favoriteID: pin.favoriteID,
-                                     folderID: pin.pinFolderID, websiteProfileID: pin.websiteSessionProfileID)
+                                     folderID: pin.pinFolderID, pinAsRow: pin.pinAsRow, websiteProfileID: pin.websiteSessionProfileID)
                 values["pin:\(id):\(pin.id.uuidString)"] = BrowserSyncMerge.text(item)
             }
 
@@ -232,7 +233,7 @@ public enum BrowserSyncItems {
                                      interactionState: samePage ? previous?.interactionState : nil,
                                      archiveTimerStartedAt: previous?.archiveTimerStartedAt, favoriteID: pin.favoriteID,
                                      pinnedHomeURL: pin.homeURL.flatMap(safeWebURL) ?? previous?.pinnedHomeURL,
-                                     windowKey: nil, customTitle: pin.customTitle, pinFolderID: pin.folderID,
+                                     pinAsRow: pin.pinAsRow, windowKey: nil, customTitle: pin.customTitle, pinFolderID: pin.folderID,
                                      websiteSessionProfileID: pin.websiteProfileID)
                 }
             let pins = sharedPins + localOnlyPins
@@ -290,6 +291,7 @@ public enum BrowserSyncItems {
                 tab.pinnedHomeURL = nil
                 tab.favoriteID = nil
                 tab.pinFolderID = nil
+                tab.pinAsRow = nil
                 return tab
             }
             let todayIDs = Set(local.today.map(\.id))

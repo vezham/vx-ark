@@ -222,6 +222,9 @@ struct TabGridOverlay: View {
     private var grid: some View {
         let space = browser.currentSpace
         let rootPins = space.rootPins
+        let pins = space.sidebarRowsCollapsingSplit(rootPins)
+        let compactPins = pins.filter { $0.pinAsRow != true }
+        let split = space.splitMembers(in: rootPins) ?? []
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -240,17 +243,29 @@ struct TabGridOverlay: View {
                         pinnedChip(tab, paneCount: paneCount)
                     }
                     .padding(.horizontal, 16)
-                    if !rootPins.isEmpty {
+                    if !compactPins.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
-                                ForEach(space.sidebarRowsCollapsingSplit(rootPins)) { tab in
-                                    let splitMembers = space.splitMembers(in: rootPins)
-                                    let paneCount = splitMembers?.contains(where: { $0.id == tab.id }) == true ? (splitMembers?.count ?? 1) : 1
-                                    pinnedChip(tab, paneCount: paneCount).pinnedTabDragDrop(tab, in: space, browser: browser, save: browser.scheduleSave)
+                                ForEach(compactPins) { tab in
+                                    let paneCount = split.contains(where: { $0.id == tab.id }) ? split.count : 1
+                                    Group {
+                                        if tab.pinAsRow == false {
+                                            PinnedTile(tab: tab, selected: tab.id == space.selectedTabID, paneCount: paneCount) { close(into: tab) }
+                                                .frame(width: 48)
+                                        } else {
+                                            pinnedChip(tab, paneCount: paneCount)
+                                        }
+                                    }.pinnedTabDragDrop(tab, in: space, browser: browser, save: browser.scheduleSave)
                                 }
                             }
                                 .padding(.horizontal, 16)
                         }
+                    }
+                    ForEach(pins.filter { $0.pinAsRow == true }) { tab in
+                        TabRow(tab: tab, selected: tab.id == space.selectedTabID,
+                               paneCount: split.contains(where: { $0.id == tab.id }) ? split.count : 1) { close(into: tab) }
+                            .pinnedTabDragDrop(tab, in: space, browser: browser, save: browser.scheduleSave)
+                            .padding(.horizontal, 16)
                     }
                     LazyVGrid(columns: columns, spacing: 18) {
                         ForEach(Array(space.mobileTodayRows(foldedGroups: browser.foldedTodayGroupIDs).enumerated()), id: \.element.id) { i, tab in

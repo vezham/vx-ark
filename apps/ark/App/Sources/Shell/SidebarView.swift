@@ -49,6 +49,9 @@ struct SidebarView: View {
     /// Everything that changes with the space.
     private func spaceTabs(_ space: Space) -> some View {
         let rootPins = space.rootPins
+        let pins = space.sidebarRowsCollapsingSplit(rootPins)
+        let tiles = pins.filter { $0.pinAsRow != true }
+        let split = space.splitMembers(in: rootPins) ?? []
         let rows = space.mobileTodayRows(foldedGroups: browser.foldedTodayGroupIDs)
         return VStack(alignment: .leading, spacing: 12) {
             PinFolderList(space: space, save: browser.scheduleSave,
@@ -65,12 +68,11 @@ struct SidebarView: View {
                           moveTodayTab: { browser.moveTodayTabToPinned($0, in: space, into: $1, relativeTo: $2, after: $3) }) { tab, paneCount in
                 TabRow(tab: tab, selected: tab.id == space.selectedTabID, paneCount: paneCount)
             }
-            if !rootPins.isEmpty {
+            if !tiles.isEmpty {
                 LazyVGrid(columns: pinnedColumns, spacing: 8) {
-                    ForEach(Array(space.sidebarRowsCollapsingSplit(rootPins).enumerated()), id: \.element.id) { i, tab in
-                        let splitMembers = space.splitMembers(in: rootPins)
-                        pinnedTile(tab, selected: tab.id == space.selectedTabID,
-                                   paneCount: splitMembers?.contains(where: { $0.id == tab.id }) == true ? (splitMembers?.count ?? 1) : 1)
+                    ForEach(Array(tiles.enumerated()), id: \.element.id) { i, tab in
+                        PinnedTile(tab: tab, selected: tab.id == space.selectedTabID,
+                                   paneCount: split.contains(where: { $0.id == tab.id }) ? split.count : 1) { browser.select(tab) }
                             .pinnedTabDragDrop(tab, in: space, browser: browser, save: browser.scheduleSave)
                             .spaceCascade(index: i, distance: Self.cascadeDistance, spaceSwitch: browser.lastSpaceSwitch)
                     }
@@ -78,6 +80,12 @@ struct SidebarView: View {
                 // Leaves with the list below, rather than vanishing while the rows slide away.
                 .id(space.id)
                 .transition(.spaceListChange(forward: browser.lastSpaceSwitch?.forward ?? true))
+            }
+
+            ForEach(pins.filter { $0.pinAsRow == true }) { tab in
+                TabRow(tab: tab, selected: tab.id == space.selectedTabID,
+                       paneCount: split.contains(where: { $0.id == tab.id }) ? split.count : 1)
+                    .pinnedTabDragDrop(tab, in: space, browser: browser, save: browser.scheduleSave)
             }
 
             Button { browser.presentNewTab() } label: {
@@ -162,27 +170,6 @@ struct SidebarView: View {
         .buttonStyle(.plain)
     }
 
-    private func pinnedTile(_ tab: BrowserTab, selected: Bool, paneCount: Int = 1) -> some View {
-        Button { browser.select(tab) } label: {
-            ZStack(alignment: .bottomTrailing) {
-                Group {
-                    if let url = tab.url { FaviconView(url: url, size: 28) }
-                    else { Image(systemName: "globe") }
-                }
-                if paneCount > 1 {
-                    Text("\(paneCount)").font(.system(size: 9, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white).padding(3).background(Color.accentColor, in: Circle())
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(selected ? AnyShapeStyle(TabRow.selectedFill) : AnyShapeStyle(.thinMaterial),
-                        in: .rect(cornerRadius: 12, style: .continuous))
-            .shadow(color: .black.opacity(selected ? TabRow.selectedShadow : 0), radius: 3, y: 1)
-        }
-        .buttonStyle(.plain)
-        .contextMenu { TabMenu(tab: tab) }
-    }
-
     private var spaceSwitcher: some View {
         HStack(spacing: 14) {
             ForEach(browser.spaces) { s in
@@ -214,11 +201,41 @@ struct SidebarView: View {
     }
 }
 
+struct PinnedTile: View {
+    let tab: BrowserTab
+    let selected: Bool
+    let paneCount: Int
+    let select: () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if let url = tab.url { FaviconView(url: url, size: 28) }
+                    else { Image(systemName: "globe") }
+                }
+                if paneCount > 1 {
+                    Text("\(paneCount)").font(.system(size: 9, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white).padding(3).background(Color.accentColor, in: Circle())
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(selected ? AnyShapeStyle(TabRow.selectedFill) : AnyShapeStyle(.thinMaterial),
+                        in: .rect(cornerRadius: 12, style: .continuous))
+            .shadow(color: .black.opacity(selected ? TabRow.selectedShadow : 0), radius: 3, y: 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.displayTitle)
+        .contextMenu { TabMenu(tab: tab) }
+    }
+}
+
 struct TabRow: View {
     @Environment(BrowserState.self) private var browser
     let tab: BrowserTab
     let selected: Bool
     var paneCount = 1
+    var select: (() -> Void)?
 
     /// One tab's slot in the list: the same spacing as before.
     static let pitch: CGFloat = 44
@@ -229,7 +246,7 @@ struct TabRow: View {
     static let selectedShadow = 0.08
 
     var body: some View {
-        Button { browser.select(tab) } label: {
+        Button(action: select ?? { browser.select(tab) }) {
             HStack(spacing: 10) {
                 if let url = tab.url { FaviconView(url: url, size: 20) }
                 else { Image(systemName: "globe").frame(width: 20) }
@@ -284,6 +301,13 @@ struct TabMenu: View {
                     browser.isTabSwitcherPresented = false
                     browser.scheduleSave()
                 }
+            }
+        }
+        if tab.isPinned, tab.pinFolderID == nil {
+            Button(tab.pinAsRow == true ? "Show Pin as Tile" : "Show Pin as Row",
+                   systemImage: tab.pinAsRow == true ? "square.grid.2x2" : "list.bullet") {
+                tab.pinAsRow = tab.pinAsRow != true
+                browser.scheduleSave()
             }
         }
         if !tab.isPrivate {

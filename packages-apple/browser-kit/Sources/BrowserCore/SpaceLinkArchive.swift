@@ -22,6 +22,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         public let todayGroup: TodayTabGroup?
         public let pinFolderID: UUID?
         public let pinnedHomeURL: URL?
+        public let pinAsRow: Bool?
 
         fileprivate var isWebLink: Bool {
             Self.isSafeWebURL(url)
@@ -39,6 +40,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             url = bookmark.url
             pinFolderID = bookmark.folderID
             pinnedHomeURL = bookmark.url
+            pinAsRow = nil
         }
 
         @MainActor
@@ -48,6 +50,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             self.title = tab.displayTitle
             self.url = url
             pinFolderID = tab.isPinned ? tab.pinFolderID : nil
+            pinAsRow = tab.isPinned ? tab.pinAsRow : nil
             pinnedHomeURL = tab.isPinned ? tab.pinnedHomeURL.flatMap { Self.isSafeWebURL($0) ? $0 : nil } : nil
             guard isWebLink else { return nil }
         }
@@ -290,6 +293,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
                 tab.pinFolderID = link.pinFolderID.flatMap { folderIDs[$0] }
                 // Older portable files did not carry a separate home address.
                 tab.pinnedHomeURL = link.pinnedHomeURL ?? link.url
+                tab.pinAsRow = link.pinAsRow
             } else if let original = link.todayGroup {
                 if importedGroups[original.id] == nil { importedGroups[original.id] = TodayTabGroup(name: original.name, colour: original.colour) }
                 tab.todayGroup = importedGroups[original.id]

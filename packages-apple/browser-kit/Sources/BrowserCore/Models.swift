@@ -11,7 +11,7 @@ public final class BrowserTab: Identifiable {
     public var isPinned: Bool {
         didSet {
             if isPinned { todayGroup = nil }
-            else if oldValue { restartArchiveTimer() }
+            else if oldValue { pinAsRow = nil; restartArchiveTimer() }
         }
     }
     public var todayGroup: TodayTabGroup? {
@@ -19,6 +19,8 @@ public final class BrowserTab: Identifiable {
     }
     /// The page a pinned tab returns to when its icon is clicked after it wanders elsewhere.
     public var pinnedHomeURL: URL? = nil
+    /// Nil uses the platform’s default layout for pins.
+    public var pinAsRow: Bool? = nil
     public var lastActive: Date
     /// Separate from recent-tab ordering. Older snapshots use lastActive.
     public var archiveTimerStartedAt: Date?
@@ -716,6 +718,8 @@ public struct TabRecord: Codable, Sendable {
     public var favoriteID: UUID? = nil
     /// The original URL a pinned tab can return to; absent in older snapshots.
     public var pinnedHomeURL: URL? = nil
+    /// Nil uses the platform’s default layout for pins.
+    public var pinAsRow: Bool? = nil
     /// Older snapshots have no separate home; their current address is the best available value.
     public var resolvedPinnedHomeURL: URL? { isPinned ? (pinnedHomeURL ?? url) : nil }
     /// Missing in state saved before each Mac window had its own Today tabs.
@@ -849,7 +853,7 @@ extension BrowserTab {
     public var record: TabRecord {
         TabRecord(id: id, url: url, title: title, isPinned: isPinned, lastActive: lastActive,
                   interactionState: interactionState, archiveTimerStartedAt: archiveTimerStartedAt, favoriteID: favoriteID,
-                  pinnedHomeURL: isPinned ? pinnedHomeURL : nil,
+                  pinnedHomeURL: isPinned ? pinnedHomeURL : nil, pinAsRow: isPinned ? pinAsRow : nil,
                   windowKey: isPinned || favoriteID != nil ? nil : windowKey, customTitle: customTitle,
                   todayGroup: isPinned ? nil : todayGroup, pinFolderID: isPinned ? pinFolderID : nil,
                   websiteSessionProfileID: websiteSessionProfileID)
@@ -863,6 +867,7 @@ extension BrowserTab {
         todayGroup = r.isPinned ? nil : r.todayGroup
         pinFolderID = r.isPinned ? r.pinFolderID : nil
         pinnedHomeURL = r.resolvedPinnedHomeURL
+        pinAsRow = r.isPinned ? r.pinAsRow : nil
         archiveTimerStartedAt = r.archiveTimerStartedAt
         websiteSessionProfileID = r.websiteSessionProfileID
     }

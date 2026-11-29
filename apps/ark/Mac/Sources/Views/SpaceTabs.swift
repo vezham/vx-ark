@@ -50,8 +50,12 @@ struct SpaceTabs: View {
     var body: some View {
         let space = browser.currentSpace
         // Dragging with nothing else pinned: a zone to drop on stands in for the Pinned section.
-        let rootPins = space.sidebarRowsCollapsingSplit(space.rootPins)
-        let todayTabs = browser.visibleSidebarTodayTabs(in: space)
+        let allRootPins = space.rootPins
+        let rootPins = space.sidebarRowsCollapsingSplit(allRootPins)
+        let pinnedSplit = space.splitMembers(in: allRootPins) ?? []
+        let listedToday = browser.listedToday(in: space)
+        let todaySplit = space.splitMembers(in: listedToday) ?? []
+        let todayTabs = space.sidebarTodayRows(listedToday, foldedGroups: browser.foldedTodayGroupIDs, visibleTabs: Set(browser.visibleTabIDs))
         let groupHeaders = firstGroupMembers(in: todayTabs)
         let pinZone = dragging.lift != nil && !space.isPrivate && !rootPins.contains { !dragging.isLifted($0.id) }
         let pinned = slots(rootPins, pinned: true, gapAllowed: !pinZone)
@@ -102,9 +106,17 @@ struct SpaceTabs: View {
                             .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                     }
 
-                    ForEach(Array(pinned.enumerated()), id: \.element.id) { i, slot in
-                        row(slot, in: space)
-                            .spaceCascade(index: i, distance: slideDistance, spaceSwitch: browser.lastSpaceSwitch)
+                    if !pinned.isEmpty {
+                        let squareLayout = rootPins.contains { $0.pinAsRow == false }
+                        let layout = squareLayout ? AnyLayout(PinLayout()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                        let squareGap = dragging.lift.flatMap { lift in rootPins.first { $0.id == lift.tabID } }?.pinAsRow == false
+                        layout {
+                            ForEach(Array(pinned.enumerated()), id: \.element.id) { i, slot in
+                                row(slot, in: space, split: pinnedSplit)
+                                    .spaceCascade(index: i, distance: slideDistance, spaceSwitch: browser.lastSpaceSwitch)
+                                    .layoutValue(key: SquarePin.self, value: slot.tab.map { $0.pinAsRow == false } ?? squareGap)
+                            }
+                        }
                     }
 
                     // A little air between pinned and Today, rather than a rule.
@@ -136,7 +148,7 @@ struct SpaceTabs: View {
                             .accessibilityLabel("\(folded ? "Expand" : "Collapse") \(group.name)")
                             .disabled(dragging.lift != nil)
                         }
-                        row(slot, in: space)
+                        row(slot, in: space, split: todaySplit)
                             .spaceCascade(index: i + pinned.count + 1, distance: slideDistance, spaceSwitch: browser.lastSpaceSwitch)
                     }
 
@@ -195,11 +207,9 @@ struct SpaceTabs: View {
         })
     }
 
-    @ViewBuilder private func row(_ slot: Slot, in space: Space) -> some View {
+    @ViewBuilder private func row(_ slot: Slot, in space: Space, split: [BrowserTab]) -> some View {
         if let tab = slot.tab {
-            let list = tab.isPinned ? space.rootPins : browser.listedToday(in: space)
-            let members = space.splitMembers(in: list)
-            let count = members?.contains(where: { $0.id == tab.id }) == true ? (members?.count ?? 1) : 1
+            let count = split.contains(where: { $0.id == tab.id }) ? split.count : 1
             DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count)
         } else {
             SunkenSlot(cornerRadius: 9, active: true)
@@ -208,6 +218,42 @@ struct SpaceTabs: View {
                     dragging.gapFrame = $0
                 }
                 .transition(.opacity)
+        }
+    }
+}
+
+private enum SquarePin: LayoutValueKey {
+    static let defaultValue = false
+}
+
+/// Keep the same view identity while dragging a pin between rows of tiles.
+private struct PinLayout: Layout {
+    private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
+        let side = min(width, 48)
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        return subviews.map { view in
+            let tile = view[SquarePin.self]
+            let itemWidth = tile ? side : width
+            let size = view.sizeThatFits(.init(width: itemWidth, height: nil))
+            guard size.height > 0 else { return CGRect(x: x, y: y, width: itemWidth, height: 0) }
+            if x > 0 && (!tile || x + side > width) { x = 0; y += side + 2 }
+            let frame = CGRect(x: x, y: y, width: itemWidth, height: tile ? side : size.height)
+            if tile { x += side + 4 } else { y = frame.maxY + 2 }
+            return frame
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 260
+        let last = frames(width: width, subviews: subviews).last { $0.height > 0 }
+        return CGSize(width: width, height: last?.maxY ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                       anchor: .topLeading, proposal: ProposedViewSize(frame.size))
         }
     }
 }
@@ -384,7 +430,8 @@ struct TabRow: View {
     var body: some View {
         let dimmed = dimSleepingTabs && !selected && !bulkSelected && !hovering && !isLifted && draft == nil
             && !tab.hasLiveMacPage && tab.url != nil && !browser.isShowing(tab.id)
-        HStack(spacing: 10) {
+        let square = tab.isPinned && tab.pinFolderID == nil && tab.pinAsRow == false
+        HStack(spacing: square ? 0 : 10) {
             ZStack {
                 if tab.canReturnToPinnedPage {
                     Button { browser.returnToPinnedPage(tab) } label: {
@@ -418,76 +465,80 @@ struct TabRow: View {
             }
             .frame(width: 16, height: 16)
             .opacity(dimmed ? 0.55 : 1)
-            Group {
-                if draft != nil {
-                    TextField("Tab Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }),
-                              prompt: Text(tab.title.isEmpty ? "Tab Name" : tab.title))
-                        .textFieldStyle(.plain)
-                        .focused($nameFocused)
-                        .onSubmit(commitRename)
-                        .onExitCommand { draft = nil }
-                        .onChange(of: nameFocused) { if !nameFocused { commitRename() } }
-                        // Renaming a tab that isn't the selected one: switching to any tab keeps the name too.
-                        .onChange(of: browser.currentTab?.id) { commitRename() }
-                } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(tab.displayTitle).lineLimit(1).foregroundStyle(.primary)
-                        if let group = tab.todayGroup {
-                            TodayGroupLabel(group: group)
+            if !square {
+                Group {
+                    if draft != nil {
+                        TextField("Tab Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }),
+                                  prompt: Text(tab.title.isEmpty ? "Tab Name" : tab.title))
+                            .textFieldStyle(.plain)
+                            .focused($nameFocused)
+                            .onSubmit(commitRename)
+                            .onExitCommand { draft = nil }
+                            .onChange(of: nameFocused) { if !nameFocused { commitRename() } }
+                            // Renaming a tab that isn't the selected one: switching to any tab keeps the name too.
+                            .onChange(of: browser.currentTab?.id) { commitRename() }
+                    } else {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(tab.displayTitle).lineLimit(1).foregroundStyle(.primary)
+                            if let group = tab.todayGroup {
+                                TodayGroupLabel(group: group)
+                            }
                         }
                     }
                 }
-            }
-            .opacity(dimmed ? 0.55 : 1)
-            // Give the title the row's remaining width directly. A Spacer adds an HStack gap
-            // before itself, which needlessly shortens long titles before trailing badges/buttons.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if tab.isPlayingAudio || tab.isAudioMuted {
-                TabAudioButton(tab: tab)
-            }
-            if let call = tab.call {
-                CallBadge(call: call)
+                .opacity(dimmed ? 0.55 : 1)
+                // Give the title the row's remaining width directly. A Spacer adds an HStack gap
+                // before itself, which needlessly shortens long titles before trailing badges/buttons.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if tab.isPlayingAudio || tab.isAudioMuted {
+                    TabAudioButton(tab: tab)
+                }
+                if let call = tab.call {
+                    CallBadge(call: call)
+                        .transition(.scale.combined(with: .opacity))
+                }
+                let notes = openNoteCount(tab.url, in: browser.library)
+                if notes > 0 {
+                    // Stays put and slides left when the close button comes in on hover. A click opens
+                    // this tab's notes.
+                    Button {
+                        browser.select(tab)
+                        if browser.panel != "notes" { browser.showPanel("notes") }
+                    } label: {
+                        Text(verbatim: "\(notes)")
+                            .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(NoteColor.ink)
+                            .padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16)
+                            .background(NoteColor.pin.opacity(0.85), in: .capsule)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .help(notes == 1 ? "1 open note. Click to show it." : "\(notes) open notes. Click to show them.")
                     .transition(.scale.combined(with: .opacity))
-            }
-            let notes = openNoteCount(tab.url, in: browser.library)
-            if notes > 0 {
-                // Stays put and slides left when the close button comes in on hover. A click opens
-                // this tab's notes.
-                Button {
-                    browser.select(tab)
-                    if browser.panel != "notes" { browser.showPanel("notes") }
-                } label: {
-                    Text(verbatim: "\(notes)")
-                        .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(NoteColor.ink)
-                        .padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16)
-                        .background(NoteColor.pin.opacity(0.85), in: .capsule)
-                        .contentShape(.capsule)
                 }
-                .buttonStyle(.plain)
-                .help(notes == 1 ? "1 open note. Click to show it." : "\(notes) open notes. Click to show them.")
-                .transition(.scale.combined(with: .opacity))
-            }
-            if hovering, !isLifted {
-                Button { withAnimation(Motion.snappy) { browser.close(tab) } } label: {
-                    Image(systemName: tab.isPinned ? "minus" : "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .frame(width: 18, height: 18)
-                        .background(.primary.opacity(0.08), in: .rect(cornerRadius: 5, style: .continuous))
+                if hovering, !isLifted {
+                    Button { withAnimation(Motion.snappy) { browser.close(tab) } } label: {
+                        Image(systemName: tab.isPinned ? "minus" : "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(width: 18, height: 18)
+                            .background(.primary.opacity(0.08), in: .rect(cornerRadius: 5, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help(Shortcuts.shared.help(tab.isPinned ? "Unload Tab" : "Close Tab", .close))
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help(Shortcuts.shared.help(tab.isPinned ? "Unload Tab" : "Close Tab", .close))
-                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
+
         }
         .font(.system(size: 13))
         .padding(.horizontal, 8)
-        .frame(height: 34)
+        .frame(maxWidth: square ? .infinity : nil)
+        .frame(height: square ? 48 : 34)
         .background {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(selected ? AnyShapeStyle(SelectedFill())
-                    : AnyShapeStyle(bulkSelected ? Color.accentColor.opacity(0.14) : .primary.opacity(hovering ? 0.06 : 0)))
+                    : AnyShapeStyle(bulkSelected ? Color.accentColor.opacity(0.14) : .primary.opacity(hovering || square ? 0.06 : 0)))
         }
         .overlay {
             if bulkSelected && !selected {
@@ -534,6 +585,14 @@ struct TabRow: View {
                 }
             }
             .padding(12).frame(width: 264, alignment: .leading)
+        }
+        .accessibilityLabel(Text(tab.displayTitle), isEnabled: square)
+        .popover(isPresented: Binding(get: { square && draft != nil }, set: { if !$0 { commitRename() } })) {
+            TextField("Tab Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }))
+                .focused($nameFocused)
+                .onSubmit(commitRename)
+                .onExitCommand { draft = nil }
+                .padding(8).frame(width: 200)
         }
         .contextMenu { TabMenu(tab: tab, rename: startRename) }
         .help(tab.url?.absoluteString ?? tab.displayTitle)
@@ -693,6 +752,13 @@ struct TabMenu: View {
             }
         }
         let selectedPins = browser.selectedSidebarPins(for: tab)
+        if tab.isPinned, tab.pinFolderID == nil {
+            Button(tab.pinAsRow == false ? "Show Pin as Row" : "Show Pin as Tile",
+                   systemImage: tab.pinAsRow == false ? "list.bullet" : "square.grid.2x2") {
+                tab.pinAsRow = tab.pinAsRow == false
+                browser.library.scheduleSave()
+            }
+        }
         if let rename {
             Button("Rename Tab…", systemImage: "pencil", action: rename)
         }
