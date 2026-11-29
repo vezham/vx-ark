@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.57 · Move split pins to Today
+
+Dragging a pinned split to Today moves both panes together and keeps the split open.
+
 ## 1.0.56 · Reorder split pins in folders
 
 Move a split row and other pins within a folder while keeping the split panes together.
