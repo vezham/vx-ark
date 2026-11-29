@@ -111,6 +111,7 @@ enum PageCard {
 
 /// Reader's text size and a way out, floating over the article.
 private struct ReaderControls: View {
+    @AppStorage(ReaderAppearance.key) private var appearance = ReaderAppearance.automatic
     @Environment(Browser.self) private var browser
 
     var body: some View {
@@ -119,6 +120,13 @@ private struct ReaderControls: View {
                 .help("Smaller Text (⌘-)")
             Button { browser.zoom(1) } label: { Image(systemName: "textformat.size.larger") }
                 .help("Larger Text (⌘+)")
+            ReaderAppearanceMenu(appearance: $appearance)
+                .labelStyle(.iconOnly)
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .onChange(of: appearance, initial: true) {
+                    browser.reader?.page.view.appearance = appearance.viewAppearance
+                }
             Divider().frame(height: 14)
             Button { browser.closeReader() } label: { Image(systemName: "doc.plaintext.fill") }
                 .help(Shortcuts.shared.help("Hide Reader", .reader))

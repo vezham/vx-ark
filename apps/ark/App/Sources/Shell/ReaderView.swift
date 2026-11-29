@@ -9,6 +9,7 @@ struct ReaderView: View {
     @Environment(BrowserState.self) private var browser
     @Environment(\.dismiss) private var dismiss
     let article: ReaderArticle
+    @AppStorage(ReaderAppearance.key) private var appearance = ReaderAppearance.automatic
     @AppStorage("reader.textScale") private var textScale = 1.0
     /// Reader fills the screen instead of sitting in a sheet. Remembered for next time.
     @AppStorage(ReaderView.fullScreenKey) private var fullScreen = false
@@ -16,7 +17,7 @@ struct ReaderView: View {
 
     var body: some View {
         NavigationStack {
-            ReaderWebView(article: article, scale: textScale)
+            ReaderWebView(article: article, scale: textScale, appearance: appearance)
                 .ignoresSafeArea(edges: .bottom)
                 .navigationTitle(article.siteName ?? URLNormalizer.displayHost(article.url))
                 .navigationBarTitleDisplayMode(.inline)
@@ -28,6 +29,7 @@ struct ReaderView: View {
                         }
                     }
                     ToolbarItemGroup(placement: .primaryAction) {
+                        ReaderAppearanceMenu(appearance: $appearance)
                         Button("Smaller Text", systemImage: "textformat.size.smaller") {
                             textScale = max(0.7, (textScale * 10 - 1).rounded() / 10)
                         }
@@ -85,6 +87,7 @@ struct ReaderView: View {
 private struct ReaderWebView: UIViewRepresentable {
     let article: ReaderArticle
     let scale: Double
+    let appearance: ReaderAppearance
     @Environment(BrowserState.self) private var browser
 
     func makeCoordinator() -> Coordinator { Coordinator(browser: browser) }
@@ -94,6 +97,7 @@ private struct ReaderWebView: UIViewRepresentable {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.websiteDataStore = .nonPersistent()
         let wv = WKWebView(frame: .zero, configuration: config)
+        wv.overrideUserInterfaceStyle = appearance.interfaceStyle
         wv.navigationDelegate = context.coordinator
         wv.isOpaque = false
         wv.backgroundColor = .systemBackground
@@ -103,6 +107,9 @@ private struct ReaderWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ wv: WKWebView, context: Context) {
+        if wv.overrideUserInterfaceStyle != appearance.interfaceStyle {
+            wv.overrideUserInterfaceStyle = appearance.interfaceStyle
+        }
         let c = context.coordinator
         guard c.loadedScale != scale else { return }
         c.loadedScale = scale

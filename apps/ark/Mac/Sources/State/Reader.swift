@@ -17,6 +17,8 @@ final class ReaderSession: EnginePageDelegate {
         self.tabID = tabID
         self.browser = browser
         page = browser.engine.makePage(options: PageOptions(profile: .ephemeral, allowsJavaScript: false), delegate: self)
+        let saved = UserDefaults.standard.string(forKey: ReaderAppearance.key) ?? ""
+        page.view.appearance = (ReaderAppearance(rawValue: saved) ?? .automatic).viewAppearance
         page.zoom = Preferences.readerScale
         page.loadHTML(Self.html(for: article), baseURL: article.url)
     }

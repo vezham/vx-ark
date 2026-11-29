@@ -91,6 +91,7 @@ targets:
       - Shared/WebpageHandoff.swift
       - Shared/PageTranslationSheet.swift
       - Shared/SpaceGradientEditor.swift
+      - Shared/ReaderAppearanceMenu.swift
       - Shared/TodayGroupMenu.swift
       - Shared/ArkSignupLink.swift
       - Mac/Sources

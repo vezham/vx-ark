@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.18 · Reader appearance
+
+Open **Reader Appearance** while reading an article on Mac, iPhone or iPad. Choose **Automatic** to follow the window, or **Light** or **Dark** to keep articles in that appearance. Ark remembers your choice for the next article on that device.
+
 ## 1.0.17 · Fold Today tab groups on iPhone and iPad
 
 Touch and hold a grouped tab in the gallery or sidebar, then choose **Tab Group → Collapse Group**. Use **Expand Group** on a remaining member to show the group again. The sidebar and gallery share the choice when you fold or unfold iPhone Duo. Both panes of an active split stay available.
