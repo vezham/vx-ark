@@ -294,6 +294,7 @@ extension TabSession: WKNavigationDelegate {
 
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                         preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        GlobalPrivacyControl.apply(tab.isPrivate || GlobalPrivacyControl.enabled, in: preferences)
         HTTPSFirst.apply(to: preferences, for: navigationAction)
         if navigationAction.shouldPerformDownload { return (.download, preferences) }
         guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else { return (.allow, preferences) }

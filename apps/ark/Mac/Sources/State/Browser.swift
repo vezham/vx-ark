@@ -1187,8 +1187,8 @@ enum Preferences {
 
     /// On by default: asking sites not to sell or share your data costs nothing.
     static var globalPrivacyControl: Bool {
-        get { d.object(forKey: "globalPrivacyControl") as? Bool ?? true }
-        set { d.set(newValue, forKey: "globalPrivacyControl") }
+        get { GlobalPrivacyControl.enabled }
+        set { d.set(newValue, forKey: GlobalPrivacyControl.preference) }
     }
 
     static var clearDataOnQuit: Bool {

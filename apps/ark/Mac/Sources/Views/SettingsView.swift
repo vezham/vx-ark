@@ -808,7 +808,7 @@ private struct PrivacySettings: View {
                 Toggle(isOn: $browser.globalPrivacyControl) {
                     VStack(alignment: .leading) {
                         Text("Ask sites not to sell or share my data")
-                        Text("Sends Global Privacy Control, which sites in California, Colorado and elsewhere must honour.")
+                        Text("Private tabs always request Global Privacy Control. Changes apply on the next page load.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

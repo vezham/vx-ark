@@ -712,9 +712,7 @@ extension WebKitPage: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                         preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
         HTTPSFirst.apply(to: preferences, for: navigationAction)
-        #if os(macOS)
-        PrivacySwitches.globalPrivacyControl(engine?.sendsGlobalPrivacyControl ?? false, in: preferences)
-        #endif
+        GlobalPrivacyControl.apply(engine?.sendsGlobalPrivacyControl == true || !webView.configuration.websiteDataStore.isPersistent, in: preferences)
         // The configured modified click opens a Glance before WebKit handles the same modifiers.
         if navigationAction.navigationType == .linkActivated,
            engine?.shouldPreviewLink(on: navigationAction.modifierFlags) == true, let url = navigationAction.request.url,

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
+    @AppStorage(GlobalPrivacyControl.preference) private var sendsPrivacySignal = true
     @AppStorage(HTTPSFirst.preference) private var httpsFirst = true
     @AppStorage(Webmail.preference) private var webmail = Webmail.none
     @AppStorage(PageCaptureImage.saveCopiesKey) private var saveCaptureCopies = false
@@ -172,6 +173,11 @@ struct SettingsView: View {
                         filterStatusRow
                     }
                     Toggle("Decline cookie banners", isOn: $browser.settings.declineCookieBanners)
+                    if GlobalPrivacyControl.available {
+                        Toggle("Ask sites not to sell or share my data", isOn: $sendsPrivacySignal)
+                        Text("Private tabs always send Global Privacy Control. Changes apply on the next page load.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Toggle("Try HTTPS first", isOn: $httpsFirst)
                     Toggle("Remove tracking from links", isOn: $browser.settings.cleanLinks)
                 } header: {

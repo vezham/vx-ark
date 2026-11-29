@@ -469,7 +469,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             YouTubeAds.scripts(skipping: blocking.allowlist).forEach(controller.addUserScript)
         }
         if let fixes = SiteOptimisations.script { controller.addUserScript(fixes) }
-        if blocking.globalPrivacyControl {
+        if !GlobalPrivacyControl.available, blocking.globalPrivacyControl || controller === ephemeralConfiguration.userContentController {
             controller.addUserScript(WKUserScript(source: Self.globalPrivacyControlScript, injectionTime: .atDocumentStart,
                                                   forMainFrameOnly: false, in: .page))
         }

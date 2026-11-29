@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.44 · Global Privacy Control in private tabs
+
+On Mac, iPhone and iPad with native WebKit support, private tabs send Global Privacy Control even when you turn it off for regular tabs. On iPhone and iPad, choose **Settings → Privacy → Ask sites not to sell or share my data** to change what regular tabs send on their next page load.
+
 ## 1.0.43 · Move Mac Easel cards with the keyboard
 
 Focus a card title and use the arrow keys to move it 20 points at a time. The title exposes the card’s name, coordinates, and four move actions to assistive technology. When editing a note, the arrow keys still move the text cursor.

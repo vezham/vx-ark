@@ -27,6 +27,7 @@ final class WebViewPool {
     static func makeConfiguration(store: WKWebsiteDataStore) -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
         c.websiteDataStore = store
+        GlobalPrivacyControl.apply(!store.isPersistent || GlobalPrivacyControl.enabled, in: c.defaultWebpagePreferences)
         c.userContentController.addUserScript(PageActivity.script)
         c.userContentController.add(PageActivity.Handler { view, _, report in
             (view.navigationDelegate as? TabSession)?.updateActivity(report)
