@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.101 · Protect unsaved Easel edits
+
+On Mac, Ark retries saving Easel edits when quitting and asks before discarding them if the save still fails.
+
 ## 1.0.100 · Retry Easel saves
 
 On Mac, Easels now warn when edited notes, drawings or card positions could not be saved, and offer a retry while keeping those changes open.
