@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.84 · Import older Zen Spaces
+
+Mac imports can now read Spaces, folders, pins and favorites from older Zen profile databases.
+
 ## 1.0.83 · Zen import refinement
 
 Zen imports leave Live Folder items out of ordinary pins and place pins with unknown Spaces in the first imported Space.

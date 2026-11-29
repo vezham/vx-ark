@@ -415,7 +415,21 @@ enum BrowserImport {
                     }
                 }
                 if options.arcSpaces, GeckoSessionImport.hasSession(in: profile, zen: source.id == "zen") {
-                    out.spaces = try GeckoSessionImport.read(profile, source: source)
+                    if source.id == "zen" { out.spaces = (try? GeckoSessionImport.read(profile, source: source)) ?? [] }
+                    else { out.spaces = try GeckoSessionImport.read(profile, source: source) }
+                }
+                if options.arcSpaces, source.id == "zen", !GeckoSessionImport.hasModernZenSession(in: profile),
+                   let legacy = try? zenDatabaseSpaces(places, source: source, profile: folder), !legacy.isEmpty {
+                    let sessions = Dictionary(out.spaces.map { ($0.sourceID, $0) }, uniquingKeysWith: { first, _ in first })
+                    out.spaces = legacy.map { space in
+                        var space = space
+                        if let session = sessions[space.sourceID] {
+                            space.open = session.open
+                            space.openGroups = session.openGroups
+                            space.foldedOpenGroupIDs = session.foldedOpenGroupIDs
+                        }
+                        return space
+                    }
                 }
             case .safari:
                 guard canReadSafari else { throw ImportError.needsFullDiskAccess }
@@ -778,6 +792,59 @@ enum BrowserImport {
         func text(_ i: Int32) -> String { sqlite3_column_text(stmt, i).map { String(cString: $0) } ?? "" }
         func int(_ i: Int32) -> Int64 { sqlite3_column_int64(stmt, i) }
         func double(_ i: Int32) -> Double { sqlite3_column_double(stmt, i) }
+        var fields: [String: String] {
+            var result: [String: String] = [:]
+            for index in 0..<sqlite3_column_count(stmt) {
+                guard let name = sqlite3_column_name(stmt, index), let value = sqlite3_column_text(stmt, index) else { continue }
+                result[String(cString: name)] = String(cString: value)
+            }
+            return result
+        }
+    }
+
+    /// Zen versions before window sync kept their sidebar in places.sqlite.
+    static func zenDatabaseSpaces(_ file: URL, source: ImportSource, profile: String) throws -> [ImportedData.Space] {
+        let workspaceRows = try query(file, sql: "SELECT * FROM zen_workspaces ORDER BY position, created_at LIMIT 200") { $0.fields }
+        let pinRows = try query(file, sql: "SELECT * FROM zen_pins ORDER BY position LIMIT 10000") { $0.fields }
+        var spaces: [ImportedData.Space] = []
+        var indices: [String: Int] = [:]
+        for row in workspaceRows {
+            guard let id = row["uuid"], !id.isEmpty, indices[id] == nil else { continue }
+            indices[id] = spaces.count
+            spaces.append(.init(sourceID: "\(source.id)/\(profile)/\(id)", name: row["name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Space", pinned: [], folders: [], open: []))
+        }
+        guard !spaces.isEmpty else { return [] }
+        var folderRows: [String: [String: String]] = [:]
+        for row in pinRows where (Int(row["is_group"] ?? "0") ?? 0) != 0 {
+            if let id = row["uuid"], !id.isEmpty { folderRows[id] = row }
+        }
+        var placed: [Int: Set<String>] = [:]
+        var imported = 0
+        for row in pinRows where (Int(row["is_group"] ?? "0") ?? 0) == 0 {
+            guard imported < 5000, let url = importableWebURL(row["url"] ?? "") else { continue }
+            let title = row["title"].flatMap { $0.isEmpty ? nil : $0 } ?? url.host() ?? url.absoluteString
+            if (Int(row["is_essential"] ?? "0") ?? 0) != 0 {
+                if !spaces[0].favorites.contains(where: { $0.url == url }) { spaces[0].favorites.append((title, url)); imported += 1 }
+                continue
+            }
+            let index = row["workspace_uuid"].flatMap { indices[$0] } ?? 0
+            var chain: [String] = [], seen = Set<String>()
+            var cursor = row["folder_parent_uuid"]
+            while let id = cursor, let folder = folderRows[id], seen.count < 64, seen.insert(id).inserted {
+                chain.append(id)
+                cursor = folder["folder_parent_uuid"]
+            }
+            var parent: String?
+            for id in chain.reversed() {
+                if placed[index, default: []].insert(id).inserted {
+                    spaces[index].folders.append(.init(sourceID: id, name: folderRows[id]?["title"] ?? "Folder", parentID: parent, isExpanded: nil))
+                }
+                parent = id
+            }
+            spaces[index].pinned.append(.init(title: title, url: url, folderID: parent))
+            imported += 1
+        }
+        return spaces
     }
 
     /// Runs a query on a copy of a browser's database: the browser may be running and holding a lock.

@@ -47,6 +47,23 @@ enum GeckoSessionImport {
         files(in: folder, zen: zen).contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 
+    static func hasModernZenSession(in folder: URL) -> Bool {
+        let backups = folder.appending(path: "zen-sessions-backup")
+        let dated = ((try? FileManager.default.contentsOfDirectory(atPath: backups.path)) ?? [])
+            .filter { $0.hasPrefix("zen-sessions-") && $0.hasSuffix(".jsonlz4") }.sorted(by: >).prefix(5)
+        let candidates = [folder.appending(path: "zen-sessions.jsonlz4"), backups.appending(path: "clean.jsonlz4"),
+                          backups.appending(path: "recovery.baklz4")] + dated.map { backups.appending(path: $0) }
+        let root = folder.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        return candidates.contains { file in
+            guard file.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(root),
+                  let info = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), info.isRegularFile == true,
+                  let size = info.fileSize, size <= limit, let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+                  let unpacked = decode(data), let top = (try? JSONSerialization.jsonObject(with: unpacked)) as? [String: Any],
+                  let spaces = top["spaces"] as? [Any] else { return false }
+            return !spaces.isEmpty
+        }
+    }
+
     static func read(_ folder: URL, source: ImportSource) throws -> [ImportedData.Space] {
         typealias Object = [String: Any]
         var emptySpaces: [ImportedData.Space] = []
