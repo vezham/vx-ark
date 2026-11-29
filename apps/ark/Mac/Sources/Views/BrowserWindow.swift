@@ -76,6 +76,9 @@ struct BrowserWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             fullScreenChanged(note, to: false)
         }
+        .sheet(item: $browser.groupEdit) { request in
+            TodayGroupEditor(request: request, save: browser.scheduleSave)
+        }
         .sheet(isPresented: $browser.translationPresented) {
             if let web = browser.currentController?.page.view as? WKWebView, let state = ArkPageTranslation.existing(web) {
                 PageTranslationSheet(page: state).frame(minWidth: 320, minHeight: 180)

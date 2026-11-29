@@ -63,6 +63,7 @@ final class Browser {
     // MARK: Transient UI state
 
     /// The floating command bar, when it's open.
+    var groupEdit: TodayGroupEdit?
     var translationPresented = false
     var commandBar: CommandBarMode? {
         didSet { if commandBar != .editCurrent { inlineAddressRequested = false } }

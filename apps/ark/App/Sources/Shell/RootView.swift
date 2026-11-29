@@ -31,6 +31,9 @@ struct RootView: View {
                         morphFrom: browser.newTabSheetEditsCurrentTab ? browser.currentTab?.url : nil,
                         showsPageActions: verticalBarEdge == nil)
         }
+        .sheet(item: $browser.groupEdit) { request in
+            TodayGroupEditor(request: request, save: browser.scheduleSave)
+        }
         .sheet(isPresented: $browser.translationPresented) {
             if let web = browser.currentWebView, let state = ArkPageTranslation.existing(web) {
                 PageTranslationSheet(page: state)

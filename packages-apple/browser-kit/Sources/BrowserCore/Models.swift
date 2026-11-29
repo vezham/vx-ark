@@ -586,13 +586,54 @@ public struct SavedSite: Codable, Identifiable, Equatable, Sendable {
 // MARK: - Codable snapshot for persistence
 
 public struct TodayTabGroup: Codable, Equatable, Identifiable, Sendable {
+    public enum Colour: String, Codable, CaseIterable, Sendable { case blue, green, orange, pink, purple, red, teal }
     public let id: UUID
     public let name: String
+    public let colour: Colour?
 
-    public init(name: String) {
-        id = UUID()
+    public init(id: UUID = UUID(), name: String, colour: Colour? = nil) {
+        self.id = id
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         self.name = trimmed.isEmpty ? "Tab Group" : String(trimmed.prefix(200))
+        self.colour = colour
+    }
+}
+
+/// Captures which Space and tab opened the editor, even if another window moves a tab.
+@MainActor public struct TodayGroupEdit: Identifiable {
+    public let id = UUID()
+    public let space: Space
+    public let tab: BrowserTab
+    public let original: TodayTabGroup?
+    public let createsGroup: Bool
+
+    public init(space: Space, tab: BrowserTab, createsGroup: Bool) {
+        self.space = space
+        self.tab = tab
+        self.original = tab.todayGroup
+        self.createsGroup = createsGroup
+    }
+
+    private var isCurrent: Bool {
+        !tab.isPinned && tab.favoriteID == nil && space.today.contains(where: { $0 === tab }) && tab.todayGroup == original
+    }
+
+    @discardableResult public func ungroup() -> Bool {
+        guard !createsGroup, let original, isCurrent else { return false }
+        for member in space.today where member.todayGroup?.id == original.id { member.todayGroup = nil }
+        return true
+    }
+
+    @discardableResult public func apply(name: String, colour: TodayTabGroup.Colour?) -> Bool {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              isCurrent else { return false }
+        if createsGroup {
+            tab.todayGroup = TodayTabGroup(name: name, colour: colour)
+        } else if let original {
+            let group = TodayTabGroup(id: original.id, name: name, colour: colour)
+            for member in space.today where member.todayGroup?.id == original.id { member.todayGroup = group }
+        } else { return false }
+        return true
     }
 }
 

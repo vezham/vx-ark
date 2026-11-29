@@ -51,7 +51,7 @@ struct TabGridCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(tab.displayTitle).font(.caption).lineLimit(1)
                     if let group = tab.todayGroup {
-                        Text(group.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        TodayGroupLabel(group: group)
                     }
                 }
             }

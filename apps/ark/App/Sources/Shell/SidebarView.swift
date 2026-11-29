@@ -221,7 +221,7 @@ struct TabRow: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(tab.displayTitle).lineLimit(1)
                     if let group = tab.todayGroup {
-                        Text(group.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        TodayGroupLabel(group: group)
                     }
                 }
                 if paneCount > 1 {
@@ -247,7 +247,12 @@ struct TabMenu: View {
 
     var body: some View {
         let space = browser.currentSpace
-        TodayGroupMenu(tab: tab, tabs: space.listedToday, select: { browser.select($0); browser.isTabSwitcherPresented = false }, save: browser.scheduleSave)
+        TodayGroupMenu(tab: tab, tabs: space.listedToday, select: { member in
+            browser.select(member)
+            browser.isTabSwitcherPresented = false
+        }, edit: { create in
+            browser.groupEdit = TodayGroupEdit(space: space, tab: tab, createsGroup: create)
+        }, save: browser.scheduleSave)
         if tab.awakeSiteHost != nil {
             Button(browser.settings.keepsAwake(tab) ? "Allow This Site to Sleep" : "Keep This Site Awake",
                    systemImage: "moon") {

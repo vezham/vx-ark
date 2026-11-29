@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.15 · Name and colour tab groups
+
+On Mac and iOS, choose **Tab Group → Edit Group** to rename a group or give it a colour. Changes apply to every member in the Space. Choose **Ungroup Tabs** to remove the group and keep its pages open. New groups open the same editor before they are created.
+
 ## 1.0.14 · Today tab groups
 
 Mac imports named groups of open tabs from Search Spaces JSON. Group names appear beside their tabs on Mac and mobile. Open a tab’s **Tab Group** menu to move it into a group, leave a group, or switch to a member. Space exports preserve group membership in JSON and as folders under **Open Tabs** in bookmarks HTML.

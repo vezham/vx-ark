@@ -38,6 +38,7 @@ public final class BrowserState {
     /// When the sheet is opened from the address pill to edit the current URL rather than for a new tab.
     public var newTabSheetEditsCurrentTab = false
     public var isTabSwitcherPresented = false
+    public var groupEdit: TodayGroupEdit?
     public var translationPresented = false
     public var isSettingsPresented = false
     /// Direction of the last swipe between tabs, for push transitions (nil = not a swipe).

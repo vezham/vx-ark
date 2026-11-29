@@ -274,7 +274,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
                 // Older portable files did not carry a separate home address.
                 tab.pinnedHomeURL = link.pinnedHomeURL ?? link.url
             } else if let original = link.todayGroup {
-                if importedGroups[original.id] == nil { importedGroups[original.id] = TodayTabGroup(name: original.name) }
+                if importedGroups[original.id] == nil { importedGroups[original.id] = TodayTabGroup(name: original.name, colour: original.colour) }
                 tab.todayGroup = importedGroups[original.id]
             }
             return tab
