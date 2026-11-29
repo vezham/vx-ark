@@ -959,7 +959,7 @@ private struct DownloadRow: View {
 
     var body: some View {
         if let url = item.availableFile {
-            row.onDrag {
+            row(file: url).onDrag {
                 // A file can disappear between rendering the row and starting a drag.
                 guard let current = item.availableFile else { return NSItemProvider() }
                 let provider = NSItemProvider(object: current as NSURL)
@@ -971,11 +971,11 @@ private struct DownloadRow: View {
                     .frame(width: 32, height: 32)
             }
         } else {
-            row
+            row(file: nil)
         }
     }
 
-    private var row: some View {
+    private func row(file: URL?) -> some View {
         HStack(spacing: 10) {
             Image(nsImage: item.fileURL.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .data))
                 .resizable()
@@ -993,8 +993,10 @@ private struct DownloadRow: View {
             if item.status == .running {
                 Button { item.cancel() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Cancel")
-            } else if let url = item.fileURL, item.status == .finished {
-                Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: { Image(systemName: "magnifyingglass.circle.fill") }
+            } else if file != nil {
+                Button {
+                    if let url = item.availableFile { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                } label: { Image(systemName: "magnifyingglass.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Show in Finder")
             }
         }

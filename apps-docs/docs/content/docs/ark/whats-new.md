@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.47 · Downloads moved in Finder or Files
+
+You can still find a download in Ark’s history after moving or deleting its file. On Mac, the row shows its Finder button only while the file is available. On iPhone and iPad, Quick Look and sharing check that the file still exists.
+
 ## 1.0.46 · Preview a filtered download on Mac
 
 Select a file in Downloads and press **Space**, or choose **Quick Look** from its context menu. You can narrow the list by filename or source host before previewing.

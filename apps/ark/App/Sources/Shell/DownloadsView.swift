@@ -46,7 +46,7 @@ struct DownloadsView: View {
 
     private func row(_ item: DownloadManager.Item) -> some View {
         Button {
-            if item.state == .finished { preview = item.fileURL }
+            preview = item.availableFile
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon(for: item))
@@ -71,8 +71,8 @@ struct DownloadsView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            if let url = item.fileURL, item.state == .finished {
-                ShareLink(item: url)
+            if let url = item.availableFile { ShareLink(item: url) }
+            if item.state == .finished {
                 Button("Delete", systemImage: "trash", role: .destructive) { browser.downloads.remove(item) }
             }
         }
@@ -85,5 +85,13 @@ struct DownloadsView: View {
         case .finished: "doc.fill"
         case .failed: "exclamationmark.circle"
         }
+    }
+}
+
+private extension DownloadManager.Item {
+    var availableFile: URL? {
+        guard state == .finished, let url = fileURL, url.isFileURL,
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
     }
 }
