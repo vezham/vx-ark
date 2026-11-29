@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.112 · Remember folded tab groups
+
+On iPhone and iPad, regular tab groups now keep their folded state when Ark reopens.
+
 ## 1.0.111 · Arc sidebar files on mobile
 
 Arc sidebar imports on iPhone and iPad now coordinate reads with the Files provider.

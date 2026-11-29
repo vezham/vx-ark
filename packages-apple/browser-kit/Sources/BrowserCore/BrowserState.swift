@@ -64,7 +64,9 @@ public final class BrowserState {
     /// When the sheet is opened from the address pill to edit the current URL rather than for a new tab.
     public var newTabSheetEditsCurrentTab = false
     public var isTabSwitcherPresented = false
-    public var foldedTodayGroupIDs: Set<UUID> = []
+    public var foldedTodayGroupIDs: Set<UUID> = [] {
+        didSet { if foldedTodayGroupIDs != oldValue { scheduleSave() } }
+    }
     public var groupEdit: TodayGroupEdit?
     public var translationPresented = false
     public var isSettingsPresented = false
@@ -166,6 +168,8 @@ public final class BrowserState {
             profileNewTabTiles = snap.profileNewTabTiles ?? [:]
             archive = snap.archive.map(BrowserTab.init)
             saved = snap.saved ?? []
+            let savedGroups = Set(spaces.filter { !$0.isPrivate }.flatMap(\.today).compactMap { $0.todayGroup?.id })
+            foldedTodayGroupIDs = (snap.foldedTodayGroupIDs ?? []).intersection(savedGroups)
             if let s = snap.settings { settings = s }
         } else {
             let personal = Space(name: "Personal", symbol: "house.fill", colorIndex: 0)
@@ -522,7 +526,8 @@ public final class BrowserState {
         let selected = currentSpace.isPrivate ? (spaceBeforePrivate ?? regularSpaces.first?.id) : selectedSpaceID
         let snap = BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
                                    favorites: profileFavorites[FavoriteProfileKey.default] ?? [], archive: archive.map(\.record), settings: settings,
-                                   saved: saved, profileFavorites: profileFavorites, profileNewTabTiles: profileNewTabTiles)
+                                   saved: saved, profileFavorites: profileFavorites, profileNewTabTiles: profileNewTabTiles,
+                                   foldedTodayGroupIDs: foldedTodayGroupIDs.intersection(Set(regularSpaces.flatMap(\.today).compactMap { $0.todayGroup?.id })))
         guard let data = try? JSONEncoder().encode(snap) else { return }
         try? FileManager.default.createDirectory(at: snapshotURL.deletingLastPathComponent(),
                                                  withIntermediateDirectories: true)

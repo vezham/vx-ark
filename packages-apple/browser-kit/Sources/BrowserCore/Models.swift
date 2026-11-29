@@ -828,10 +828,12 @@ public struct BrowserSnapshot: Codable, Sendable {
     public var settings: BrowserSettings?
     /// Missing in state saved before Saved Sites existed.
     public var saved: [SavedSite]?
+    /// Per-device mobile sidebar state; absent in older snapshots and omitted from sync.
+    public var foldedTodayGroupIDs: Set<UUID>?
 
     public init(spaces: [SpaceRecord], selectedSpaceID: UUID?, favorites: [Favorite], archive: [TabRecord],
                 settings: BrowserSettings?, saved: [SavedSite]?, profileFavorites: [String: [Favorite]]? = nil,
-                profileNewTabTiles: [String: [NewTabTile]]? = nil) {
+                profileNewTabTiles: [String: [NewTabTile]]? = nil, foldedTodayGroupIDs: Set<UUID>? = nil) {
         self.spaces = spaces
         self.selectedSpaceID = selectedSpaceID
         self.favorites = favorites
@@ -840,6 +842,7 @@ public struct BrowserSnapshot: Codable, Sendable {
         self.archive = archive
         self.settings = settings
         self.saved = saved
+        self.foldedTodayGroupIDs = foldedTodayGroupIDs
     }
 }
 
