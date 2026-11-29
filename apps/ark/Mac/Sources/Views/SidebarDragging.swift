@@ -17,7 +17,9 @@ final class SidebarDragging {
     }
 
     private func rootPins(in space: Space) -> [BrowserTab] {
-        space.sidebarRowsCollapsingSplit(space.rootPins)
+        let pins = space.rootPins
+        guard let browser else { return pins }
+        return browser.sidebarRows(pins, split: browser.sidebarSplitMembers(in: pins, space: space))
     }
 
     /// Where a dragged tab would land: a slot among the other tabs of a section, or among the

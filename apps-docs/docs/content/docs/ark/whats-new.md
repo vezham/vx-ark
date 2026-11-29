@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.53 · Split pins in each Mac window
+
+Pinned panes in a split share one sidebar row in the window showing the split. Other windows retain their own sidebar view.
+
 ## 1.0.52 · Keep split pins in rows
 
 Pins in an active split stay in rows so the split can remain visible together.

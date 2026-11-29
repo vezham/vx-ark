@@ -51,8 +51,8 @@ struct SpaceTabs: View {
         let space = browser.currentSpace
         // Dragging with nothing else pinned: a zone to drop on stands in for the Pinned section.
         let allRootPins = space.rootPins
-        let rootPins = space.sidebarRowsCollapsingSplit(allRootPins)
-        let pinnedSplit = space.splitMembers(in: allRootPins) ?? []
+        let pinnedSplit = browser.sidebarSplitMembers(in: allRootPins, space: space)
+        let rootPins = browser.sidebarRows(allRootPins, split: pinnedSplit)
         let listedToday = browser.listedToday(in: space)
         let todaySplit = space.splitMembers(in: listedToday) ?? []
         let todayTabs = space.sidebarTodayRows(listedToday, foldedGroups: browser.foldedTodayGroupIDs, visibleTabs: Set(browser.visibleTabIDs))

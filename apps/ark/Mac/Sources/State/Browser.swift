@@ -338,6 +338,21 @@ final class Browser {
         return visibleSidebarPinnedTabs(in: currentSpace).filter { selectedSidebarPinIDs.contains($0.id) }
     }
 
+    func sidebarSplitMembers(in tabs: [BrowserTab], space: Space) -> [BrowserTab] {
+        guard let split = splitBySpace[space.id], let members = splitMembers(of: split, in: space),
+              let first = members.first, members.allSatisfy({ member in
+                  tabs.contains { $0.id == member.id } && member.isPinned == first.isPinned
+                      && (!member.isPinned || member.pinFolderID == first.pinFolderID)
+              }) else { return [] }
+        return members
+    }
+
+    func sidebarRows(_ tabs: [BrowserTab], split: [BrowserTab]) -> [BrowserTab] {
+        guard let first = tabs.first(where: { tab in split.contains { $0.id == tab.id } }) else { return tabs }
+        let ids = Set(split.map(\.id))
+        return tabs.filter { !ids.contains($0.id) || $0.id == first.id }
+    }
+
     private func visibleSidebarPinnedTabs(in space: Space) -> [BrowserTab] {
         let folders = Dictionary(grouping: space.pinFolders, by: \.parentID)
         var visible: [BrowserTab] = []
@@ -349,7 +364,8 @@ final class Browser {
             }
         }
         appendFolders(inside: nil)
-        visible.append(contentsOf: space.sidebarRowsCollapsingSplit(space.rootPins))
+        let rootPins = space.rootPins
+        visible.append(contentsOf: sidebarRows(rootPins, split: sidebarSplitMembers(in: rootPins, space: space)))
         return visible
     }
 
