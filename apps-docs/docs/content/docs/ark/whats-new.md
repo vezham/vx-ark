@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.72 · Remember folded groups
+
+Mac windows now save their folded tab-group state for window restoration. Private groups are excluded.
+
 ## 1.0.71 · Fold tab groups together
 
 Use **Fold All Groups** and **Unfold All Groups** from the View menu or command bar to change the current window's tab groups at once.

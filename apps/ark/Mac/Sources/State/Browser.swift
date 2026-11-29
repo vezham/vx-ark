@@ -24,8 +24,9 @@ final class Browser {
     /// Pins selected with Command-click or Shift-click in the Mac sidebar.
     var selectedSidebarPinIDs: Set<UUID> = []
     @ObservationIgnored private var sidebarPinSelectionAnchor: UUID?
-    /// Today tabs selected for a bulk action in this window.
+    /// Today group fold state belongs to this window; private groups are never restored.
     var foldedTodayGroupIDs: Set<UUID> = []
+    /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []
     @ObservationIgnored private var sidebarTodaySelectionAnchor: UUID?
     var newPinFolderName = ""
@@ -130,11 +131,13 @@ final class Browser {
     @ObservationIgnored var lastCookieToastURL: URL?
 
     init(library: Library, windowKey: UUID = UUID(), isNewWindow: Bool = true, splits: [UUID: TabSplit] = [:],
-         splitSpace: UUID? = nil) {
+         splitSpace: UUID? = nil, foldedGroups: Set<UUID> = []) {
         self.library = library
         self.windowKey = windowKey
         self.isNewWindow = isNewWindow
         splitBySpace = splits
+        let savedGroupIDs = Set(library.regularSpaces.flatMap { $0.today.compactMap { $0.todayGroup?.id } })
+        foldedTodayGroupIDs = foldedGroups.intersection(savedGroupIDs)
         isSidebarDocked = Preferences.sidebarDocked
         sidebarWidth = max(Preferences.sidebarWidth, Sidebar.minimumWidth)
         panelWidth = Preferences.panelWidth
@@ -532,6 +535,11 @@ final class Browser {
 
     var currentTodayGroupIDs: Set<UUID> {
         Set(listedToday(in: currentSpace).compactMap { $0.todayGroup?.id })
+    }
+
+    var restorableFoldedTodayGroupIDs: Set<UUID> {
+        let savedGroupIDs = Set(library.regularSpaces.flatMap { $0.today.compactMap { $0.todayGroup?.id } })
+        return foldedTodayGroupIDs.intersection(savedGroupIDs)
     }
 
     var canFoldAllTodayGroups: Bool { !currentTodayGroupIDs.subtracting(foldedTodayGroupIDs).isEmpty }

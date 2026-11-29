@@ -58,6 +58,7 @@ private struct WindowRoot: View {
     @SceneStorage("windowKey") private var windowKey = ""
     @SceneStorage("splitView") private var savedSplits = Data()
     @SceneStorage("splitViewSpace") private var splitSpace = ""
+    @SceneStorage("foldedTodayGroups") private var savedFoldedGroups = Data()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openSettings) private var openSettings
@@ -85,12 +86,16 @@ private struct WindowRoot: View {
                 let key = saved ?? UUID()
                 windowKey = key.uuidString
                 let splits = saved == nil ? [:] : (try? JSONDecoder().decode([UUID: TabSplit].self, from: savedSplits)) ?? [:]
+                let folded = saved == nil ? [] : (try? JSONDecoder().decode(Set<UUID>.self, from: savedFoldedGroups)) ?? []
                 browser = Browser(library: library, windowKey: key, isNewWindow: saved == nil,
-                                  splits: splits, splitSpace: UUID(uuidString: splitSpace))
+                                  splits: splits, splitSpace: UUID(uuidString: splitSpace), foldedGroups: folded)
             }
         }
         .onChange(of: browser?.splitBySpace) { _, splits in
             savedSplits = (try? JSONEncoder().encode(splits ?? [:])) ?? Data()
+        }
+        .onChange(of: browser?.foldedTodayGroupIDs) { _, _ in
+            savedFoldedGroups = (try? JSONEncoder().encode(browser?.restorableFoldedTodayGroupIDs ?? [])) ?? Data()
         }
         .onChange(of: browser?.selectedSpaceID) { _, id in splitSpace = id?.uuidString ?? "" }
         .onDisappear {
