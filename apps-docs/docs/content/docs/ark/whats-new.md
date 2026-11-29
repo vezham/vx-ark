@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.113 · Sleeping tabs on mobile
+
+On iPhone and iPad, an optional setting dims the labels and icons of sleeping tabs.
+
 ## 1.0.112 · Remember folded tab groups
 
 On iPhone and iPad, regular tab groups now keep their folded state when Ark reopens.

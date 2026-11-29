@@ -10,6 +10,7 @@ import BrowserCore
 /// One card: the page picture with a close button, and the title underneath.
 struct TabGridCard: View {
     @Environment(BrowserState.self) private var browser
+    @AppStorage(BrowserState.dimSleepingTabsPreference) private var dimSleepingTabs = false
     let tab: BrowserTab
     let selected: Bool
     let aspect: CGFloat
@@ -55,6 +56,7 @@ struct TabGridCard: View {
                     }
                 }
             }
+            .opacity(dimSleepingTabs && !selected && !tab.hasLiveMobilePage && tab.url != nil ? 0.5 : 1)
             .padding(.horizontal, 4)
         }
         .offset(x: dragX)

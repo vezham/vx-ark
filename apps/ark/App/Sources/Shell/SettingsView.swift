@@ -4,6 +4,7 @@ import Suggest
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @AppStorage(BrowserState.dimSleepingTabsPreference) private var dimSleepingTabs = false
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage(GlobalPrivacyControl.preference) private var sendsPrivacySignal = true
     @AppStorage(HTTPSFirst.preference) private var httpsFirst = true
@@ -141,6 +142,7 @@ struct SettingsView: View {
                 }
 
                 Section("Tabs") {
+                    Toggle("Dim sleeping tabs", isOn: $dimSleepingTabs)
                     Toggle("Start with a fresh session", isOn: $startsFresh)
                     Text("When Ark launches again, keep pins, favourites, groups and named tabs. Other Today tabs close.")
                         .font(.caption).foregroundStyle(.secondary)

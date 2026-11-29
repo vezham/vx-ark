@@ -8,6 +8,7 @@ import Suggest
 /// the layout view only, so tabs and their web views survive untouched.
 @MainActor @Observable
 public final class BrowserState {
+    public static let dimSleepingTabsPreference = "ark.tabs.dimSleeping"
     public var spaces: [Space]
     public var selectedSpaceID: UUID
     private var profileFavorites: [String: [Favorite]]

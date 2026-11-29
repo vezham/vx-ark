@@ -55,6 +55,10 @@ public final class BrowserTab: Identifiable {
     /// True while the Mac browser owns a page controller for this tab. Never persisted.
     public var hasLiveMacPage = false
     #endif
+    #if os(iOS)
+    /// True while the mobile WebView pool owns this tab's session. Never persisted.
+    public internal(set) var hasLiveMobilePage = false
+    #endif
 
     // Live state mirrored from the web view (not persisted).
     public var estimatedProgress: Double = 0

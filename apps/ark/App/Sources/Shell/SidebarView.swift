@@ -202,6 +202,7 @@ struct SidebarView: View {
 }
 
 struct PinnedTile: View {
+    @AppStorage(BrowserState.dimSleepingTabsPreference) private var dimSleepingTabs = false
     let tab: BrowserTab
     let selected: Bool
     let paneCount: Int
@@ -214,6 +215,7 @@ struct PinnedTile: View {
                     if let url = tab.url { FaviconView(url: url, size: 28) }
                     else { Image(systemName: "globe") }
                 }
+                .opacity(dimSleepingTabs && !selected && !tab.hasLiveMobilePage && tab.url != nil ? 0.5 : 1)
                 if paneCount > 1 {
                     Text("\(paneCount)").font(.system(size: 9, weight: .bold, design: .rounded))
                         .foregroundStyle(.white).padding(3).background(Color.accentColor, in: Circle())
@@ -232,6 +234,7 @@ struct PinnedTile: View {
 
 struct TabRow: View {
     @Environment(BrowserState.self) private var browser
+    @AppStorage(BrowserState.dimSleepingTabsPreference) private var dimSleepingTabs = false
     let tab: BrowserTab
     let selected: Bool
     var paneCount = 1
@@ -261,6 +264,7 @@ struct TabRow: View {
                 }
                 Spacer(minLength: 0)
             }
+            .opacity(dimSleepingTabs && !selected && !tab.hasLiveMobilePage && tab.url != nil ? 0.5 : 1)
             .padding(.horizontal, 10)
             .frame(minHeight: Self.height)
             .background(selected ? AnyShapeStyle(Self.selectedFill) : AnyShapeStyle(.clear),

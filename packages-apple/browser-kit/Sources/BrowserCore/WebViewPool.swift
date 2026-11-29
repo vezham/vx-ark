@@ -64,6 +64,7 @@ final class WebViewPool {
         let s = TabSession(tab: tab, configuration: config,
                            browser: browser)
         sessions[tab.id] = s
+        tab.hasLiveMobilePage = true
         evictIfNeeded(keeping: tab.id, settings: browser.settings, split: browser.currentSpace.activeSplitMembers == nil ? nil : browser.currentSpace.splitPair)
         return s
     }
@@ -104,6 +105,7 @@ final class WebViewPool {
     /// Registers a session created by WebKit for a popup (window.open).
     func adopt(_ session: TabSession, settings: BrowserSettings, keeping split: TabSplitPair?) {
         sessions[session.tab.id] = session
+        session.tab.hasLiveMobilePage = true
         touch(session.tab.id)
         evictIfNeeded(keeping: session.tab.id, settings: settings, split: split)
     }
@@ -112,6 +114,7 @@ final class WebViewPool {
 
     func remove(_ id: UUID) {
         sessions[id]?.webView.stopLoading()
+        sessions[id]?.tab.hasLiveMobilePage = false
         sessions[id] = nil
         lru.removeAll { $0 == id }
     }
