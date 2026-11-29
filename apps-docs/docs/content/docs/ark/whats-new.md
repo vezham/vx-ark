@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.80 · Restore pin previews
+
+Turning pinned-tab hover previews back on now restores the preview when the pointer is already over a pin.
+
 ## 1.0.79 · Control pinned-tab previews
 
 On Mac, turn pinned-tab hover previews on or off in General settings. Turning them off also closes an open preview.

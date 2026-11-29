@@ -578,7 +578,7 @@ struct TabRow: View {
             if !pinned { updatePinPreview(hovered: false) }
         }
         .onChange(of: pinPreviews) { _, enabled in
-            if !enabled { updatePinPreview(hovered: false) }
+            updatePinPreview(hovered: enabled && hovering)
         }
         .onChange(of: tab.isPrivate) { _, isPrivate in
             if isPrivate { updatePinPreview(hovered: false) }
