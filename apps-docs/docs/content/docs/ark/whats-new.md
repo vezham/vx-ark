@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.96 · Recover Zen session backups
+
+Mac imports skip incomplete Zen session files and continue to a usable backup or older profile data.
+
 ## 1.0.95 · Consistent Zen imports
 
 Older Zen Spaces and pins are read from the same database copy during a Mac import.

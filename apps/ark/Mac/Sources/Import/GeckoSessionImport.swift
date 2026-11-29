@@ -112,7 +112,7 @@ enum GeckoSessionImport {
                   let size = info.fileSize, size <= limit, let data = try? Data(contentsOf: file, options: .mappedIfSafe),
                   let unpacked = decode(data), let top = (try? JSONSerialization.jsonObject(with: unpacked)) as? [String: Any],
                   let spaces = top["spaces"] as? [Any] else { return false }
-            return !spaces.isEmpty
+            return spaces.compactMap { $0 as? [String: Any] }.contains { !($0["uuid"] as? String ?? "").isEmpty }
         }
     }
 
@@ -126,6 +126,12 @@ enum GeckoSessionImport {
                   let size = info.fileSize, size <= limit,
                   let data = try? Data(contentsOf: file, options: .mappedIfSafe), let unpacked = decode(data),
                   let top = (try? JSONSerialization.jsonObject(with: unpacked)) as? Object else { continue }
+            let modernZen = source.id == "zen" && (file.lastPathComponent == "zen-sessions.jsonlz4"
+                || file.deletingLastPathComponent().lastPathComponent == "zen-sessions-backup")
+            if modernZen {
+                let spaces = (top["spaces"] as? [Any] ?? []).compactMap { $0 as? Object }
+                guard spaces.contains(where: { !($0["uuid"] as? String ?? "").isEmpty }) else { continue }
+            }
             func normal(_ window: Object) -> Bool {
                 !["isPrivate", "isPopup", "isTaskbarTab"].contains { window[$0] as? Bool == true }
             }
@@ -158,8 +164,8 @@ enum GeckoSessionImport {
                 }
             }
             for window in windows {
-                for raw in window["spaces"] as? [Object] ?? [] {
-                    if let id = raw["uuid"] as? String {
+                for raw in (window["spaces"] as? [Any] ?? []).compactMap({ $0 as? Object }) {
+                    if let id = raw["uuid"] as? String, !id.isEmpty {
                         add(id, name: raw["name"] as? String)
                         if source.id == "zen", let theme = raw["theme"] as? Object {
                             spaces[id]?.gradient = zenGradient(theme)
