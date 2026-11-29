@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.97 · Clearer Boost restore controls
+
+On Mac, each changed element’s Restore button now identifies that element to VoiceOver.
+
 ## 1.0.96 · Recover Zen session backups
 
 Mac imports skip incomplete Zen session files and continue to a usable backup or older profile data.

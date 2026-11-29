@@ -68,6 +68,7 @@ struct SiteStyleEditor: View {
                                     saveFailed = false
                                 } catch { saveFailed = true }
                             }
+                            .accessibilityLabel("Restore \(element.label)")
                         }
                         .onHover { browser.previewSiteElement($0 ? element.selector : nil) }
                     }
