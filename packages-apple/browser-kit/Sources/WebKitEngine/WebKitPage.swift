@@ -1185,36 +1185,30 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
         var dir = destinationFolders[key] ?? engine?.downloadsDirectory ?? URL.downloadsDirectory
         var name = Self.downloadName(requestedNames[key] ?? suggestedFilename)
         let asksForFolder = UserDefaults.standard.bool(forKey: WebKitEngine.askDownloadFolderKey)
+        var chosenFile: URL?
         if destinationFolders[key] == nil, asksForFolder {
-            let chooser = NSOpenPanel()
-            let field = NSTextField(string: name)
-            field.setAccessibilityLabel("Filename")
-            field.widthAnchor.constraint(equalToConstant: 280).isActive = true
-            let accessory = NSStackView(views: [NSTextField(labelWithString: "Filename"), field])
-            chooser.accessoryView = accessory
-            chooser.isAccessoryViewDisclosed = true
-            chooser.message = "Choose a folder and filename for this download."
-            chooser.prompt = "Save Here"
+            let chooser = NSSavePanel()
+            chooser.nameFieldStringValue = name
+            chooser.message = "Choose where to save this download."
             chooser.directoryURL = dir
-            chooser.canChooseFiles = false
-            chooser.canChooseDirectories = true
             chooser.canCreateDirectories = true
             let response = await chooser.begin()
-            guard items[key]?.status == .running, response == .OK, let folder = chooser.url else {
+            guard items[key]?.status == .running, response == .OK, let file = chooser.url else {
                 if items[key]?.status == .running { items[key]?.status = .cancelled }
                 finish(key)
                 return nil
             }
-            dir = folder
-            let entered = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !entered.isEmpty { name = Self.downloadName(entered) }
+            dir = file.deletingLastPathComponent()
+            name = Self.downloadName(file.lastPathComponent)
+            chosenFile = file
         } else if destinationFolders[key] == nil, let requested = requestedNames[key] {
             dir = Self.extensionDownloadFolder(requested, in: dir)
         }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         requestedNames[key] = name
         let reserved = Set(items.values.compactMap { $0.fileURL?.standardizedFileURL.path })
-        let dest = Self.uniqueDestination(for: name, in: dir, reserved: reserved)
+        let dest = chosenFile.map { Self.confirmedDestination($0, reserved: reserved) }
+            ?? Self.uniqueDestination(for: name, in: dir, reserved: reserved)
         if let item = items[ObjectIdentifier(download)] {
             item.filename = dest.lastPathComponent
             item.fileURL = dest
@@ -1364,6 +1358,18 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
     nonisolated static func downloadName(_ proposed: String) -> String {
         let name = (proposed as NSString).lastPathComponent
         return ["", ".", "..", "/"].contains(name) ? "Download" : name
+    }
+
+    /// The save panel has already confirmed replacement. Keep the old file recoverable in Trash;
+    /// if it cannot be moved, or another download reserved the name, use a numbered destination.
+    nonisolated static func confirmedDestination(_ file: URL, reserved: Set<String>) -> URL {
+        let fm = FileManager.default
+        guard !reserved.contains(file.standardizedFileURL.path) else {
+            return uniqueDestination(for: file.lastPathComponent, in: file.deletingLastPathComponent(), reserved: reserved)
+        }
+        guard fm.fileExists(atPath: file.path) else { return file }
+        if (try? fm.trashItem(at: file, resultingItemURL: nil)) != nil, !fm.fileExists(atPath: file.path) { return file }
+        return uniqueDestination(for: file.lastPathComponent, in: file.deletingLastPathComponent(), reserved: reserved)
     }
 
     /// Extension-supplied paths are relative to Downloads. Reject traversal and symlinked

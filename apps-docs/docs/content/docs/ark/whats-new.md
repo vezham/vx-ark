@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.70 · Choose download filenames
+
+When Ark asks where to save a Mac download, the native Save dialog lets you choose a filename and confirm replacement of an existing file. Replaced files go to Trash.
+
 ## 1.0.69 · Extension download folders
 
 Mac extensions can save downloads in requested subfolders inside the downloads folder. Unsafe paths fall back to the downloads folder.
