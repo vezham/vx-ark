@@ -538,6 +538,7 @@ final class Browser {
         guard let space = space(containing: tab) else { return }
         // A Today tab no open window owns becomes this window's.
         if !tab.isPinned, tab.favoriteID == nil, tab.windowKey != windowKey { tab.windowKey = windowKey }
+        if previouslyVisible !== tab { previouslyVisible?.restartArchiveTimer() }
         if space.id != selectedSpaceID { selectSpace(space, resolving: false) }
         backgroundLinksBySpace[space.id]?.removeAll { $0 == tab.id }
         setSelection(tab, in: space)
@@ -569,7 +570,10 @@ final class Browser {
             lastSpaceSwitch = SpaceSwitch(at: .now, forward: to > from)
         }
         selectedSpaceID = space.id
-        if resolving { resolveSelection(in: space) }
+        if resolving {
+            previouslyVisible?.restartArchiveTimer()
+            resolveSelection(in: space)
+        }
         if let tab = currentTab { library.existingController(for: tab)?.page.handoffBackgroundPlayback() }
         if resolving { documentPiPSwitched(from: previouslyVisible) }
         dismissFind()

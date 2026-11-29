@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.33 · A full archive interval after leaving a tab
+
+Leaving the focused tab starts a fresh archive interval. Removing its pin, custom name, group, or favorite status also restarts that interval. Ark remembers the time after you quit and keeps your Recent Tabs order intact.
+
 ## 1.0.32 · Keep organized tabs out of the automatic archive
 
 Named tabs, grouped tabs, and favorites stay in their Space. A split archives only when every pane is eligible. Mac also protects tabs holding unsaved input. Mac and mobile now offer the same archive intervals, from six hours to 30 days, plus **Never**.

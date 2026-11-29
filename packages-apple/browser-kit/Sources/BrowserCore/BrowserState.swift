@@ -224,7 +224,10 @@ public final class BrowserState {
 
     public func select(_ tab: BrowserTab) {
         // Picture the page we're leaving while it's still on screen.
-        if let leaving = currentTab, leaving.id != tab.id { captureThumbnail(of: leaving) }
+        if let leaving = currentTab, leaving.id != tab.id {
+            leaving.restartArchiveTimer()
+            captureThumbnail(of: leaving)
+        }
         if let space = spaces.first(where: { $0.allTabs.contains { $0.id == tab.id } }) {
             if currentSpace.websiteProfileID != space.websiteProfileID || currentSpace.isPrivate != space.isPrivate {
                 isNewTabSheetPresented = false
@@ -243,6 +246,7 @@ public final class BrowserState {
     }
 
     public func selectSpace(_ space: Space) {
+        if selectedSpaceID != space.id { currentTab?.restartArchiveTimer() }
         if currentSpace.websiteProfileID != space.websiteProfileID || currentSpace.isPrivate != space.isPrivate {
             isNewTabSheetPresented = false
         }
@@ -549,6 +553,10 @@ public final class BrowserState {
             result.favoriteID = record.favoriteID
             result.windowKey = record.windowKey
             result.customTitle = record.customTitle
+            result.todayGroup = record.isPinned ? nil : record.todayGroup
+            if let started = record.archiveTimerStartedAt, started > (result.archiveTimerStartedAt ?? .distantPast) {
+                result.archiveTimerStartedAt = started
+            }
             result.pinFolderID = record.isPinned ? record.pinFolderID : nil
             result.websiteSessionProfileID = profileChanged ? nil : record.websiteSessionProfileID
             if profileChanged {

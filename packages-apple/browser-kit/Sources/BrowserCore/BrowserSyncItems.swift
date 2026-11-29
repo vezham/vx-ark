@@ -229,7 +229,7 @@ public enum BrowserSyncItems {
                     return TabRecord(id: pin.id, url: pin.url, title: pin.title, isPinned: true,
                                      lastActive: previous?.lastActive ?? .distantPast,
                                      interactionState: samePage ? previous?.interactionState : nil,
-                                     favoriteID: pin.favoriteID,
+                                     archiveTimerStartedAt: previous?.archiveTimerStartedAt, favoriteID: pin.favoriteID,
                                      pinnedHomeURL: pin.homeURL.flatMap(safeWebURL) ?? previous?.pinnedHomeURL,
                                      windowKey: nil, customTitle: pin.customTitle, pinFolderID: pin.folderID,
                                      websiteSessionProfileID: pin.websiteProfileID)

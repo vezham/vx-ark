@@ -1445,6 +1445,10 @@ final class Library {
             result.favoriteID = record.favoriteID
             result.windowKey = record.windowKey
             result.customTitle = record.customTitle
+            result.todayGroup = record.isPinned ? nil : record.todayGroup
+            if let started = record.archiveTimerStartedAt, started > (result.archiveTimerStartedAt ?? .distantPast) {
+                result.archiveTimerStartedAt = started
+            }
             result.websiteSessionProfileID = profileChanged ? nil : record.websiteSessionProfileID
             return result
         }

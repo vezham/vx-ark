@@ -9,25 +9,37 @@ public final class BrowserTab: Identifiable {
     public var url: URL?
     public var title: String
     public var isPinned: Bool {
-        didSet { if isPinned { todayGroup = nil } }
+        didSet {
+            if isPinned { todayGroup = nil }
+            else if oldValue { restartArchiveTimer() }
+        }
     }
-    public var todayGroup: TodayTabGroup?
+    public var todayGroup: TodayTabGroup? {
+        didSet { if oldValue != nil && todayGroup == nil { restartArchiveTimer() } }
+    }
     /// The page a pinned tab returns to when its icon is clicked after it wanders elsewhere.
     public var pinnedHomeURL: URL? = nil
     public var lastActive: Date
+    /// Separate from recent-tab ordering. Older snapshots use lastActive.
+    public var archiveTimerStartedAt: Date?
+    public func restartArchiveTimer() { archiveTimerStartedAt = .now }
     /// WKWebView.interactionState (back/forward list + scroll), saved when the web view is evicted.
     public var interactionState: Data?
     public var websiteSessionProfileID: UUID?
     public var isPrivate: Bool
     /// Set when the tab was opened from a favourite: it belongs to that favourite's tile and stays
     /// out of the Today list.
-    public var favoriteID: UUID?
+    public var favoriteID: UUID? {
+        didSet { if oldValue != nil && favoriteID == nil { restartArchiveTimer() } }
+    }
     /// The Mac window this Today tab belongs to, so each window keeps its own Today list (like Arc).
     /// Pinned and favourite tabs ignore it: every window shares those. Nil, or a window that isn't
     /// open, means any window may take the tab. iOS has one window and ignores it.
     public var windowKey: UUID?
     /// A name you gave the tab (double-click it in the sidebar). Shown instead of the page's title.
-    public var customTitle: String?
+    public var customTitle: String? {
+        didSet { if oldValue?.isEmpty == false && customTitle?.isEmpty != false { restartArchiveTimer() } }
+    }
     /// A private tab’s keep-awake choice never enters a snapshot.
     public var privateAwakeHost: String?
 
@@ -438,7 +450,7 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
             tab.id != space.selectedTabID && tab.url != nil && !tab.isPrivate && !tab.isPinned
                 && tab.favoriteID == nil && tab.customTitle?.isEmpty != false && tab.todayGroup == nil
                 && tab.call == nil && !tab.isPlayingAudio && !tab.isLoading && !self.keepsAwake(tab)
-                && now.timeIntervalSince(tab.lastActive) > interval && !isInUse(tab)
+                && now.timeIntervalSince(max(tab.lastActive, tab.archiveTimerStartedAt ?? tab.lastActive)) > interval && !isInUse(tab)
         }.map(\.id))
         var previousCount: Int
         repeat {
@@ -697,6 +709,7 @@ public struct TodayTabGroup: Codable, Equatable, Identifiable, Sendable {
 /// The saved form of a tab. Shared by the iOS and Mac apps, so the formats can sync later.
 public struct TabRecord: Codable, Sendable {
     public var id: UUID, url: URL?, title: String, isPinned: Bool, lastActive: Date, interactionState: Data?
+    public var archiveTimerStartedAt: Date? = nil
     /// Missing in state saved before favourites owned their tabs.
     public var favoriteID: UUID? = nil
     /// The original URL a pinned tab can return to; absent in older snapshots.
@@ -833,7 +846,7 @@ public enum FavoriteProfileKey {
 extension BrowserTab {
     public var record: TabRecord {
         TabRecord(id: id, url: url, title: title, isPinned: isPinned, lastActive: lastActive,
-                  interactionState: interactionState, favoriteID: favoriteID,
+                  interactionState: interactionState, archiveTimerStartedAt: archiveTimerStartedAt, favoriteID: favoriteID,
                   pinnedHomeURL: isPinned ? pinnedHomeURL : nil,
                   windowKey: isPinned || favoriteID != nil ? nil : windowKey, customTitle: customTitle,
                   todayGroup: isPinned ? nil : todayGroup, pinFolderID: isPinned ? pinFolderID : nil,
@@ -848,6 +861,7 @@ extension BrowserTab {
         todayGroup = r.isPinned ? nil : r.todayGroup
         pinFolderID = r.isPinned ? r.pinFolderID : nil
         pinnedHomeURL = r.resolvedPinnedHomeURL
+        archiveTimerStartedAt = r.archiveTimerStartedAt
         websiteSessionProfileID = r.websiteSessionProfileID
     }
 }
