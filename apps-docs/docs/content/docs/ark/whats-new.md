@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.95 · Consistent Zen imports
+
+Older Zen Spaces and pins are read from the same database copy during a Mac import.
+
 ## 1.0.94 · Lighter Zen imports
 
 Older Zen profile imports skip unrelated binary database fields while reading Spaces and pins.

@@ -822,8 +822,12 @@ enum BrowserImport {
 
     /// Zen versions before window sync kept their sidebar in places.sqlite.
     static func zenDatabaseSpaces(_ file: URL, source: ImportSource, profile: String) throws -> [ImportedData.Space] {
-        let workspaceRows = try query(file, sql: "SELECT * FROM zen_workspaces ORDER BY position, created_at LIMIT 200") { $0.fields }
-        let pinRows = try query(file, sql: "SELECT * FROM zen_pins ORDER BY position LIMIT 10000") { $0.fields }
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        let (workspaceRows, pinRows) = try withDatabaseCopy(file) { db in
+            let workspaces = try query(db, sql: "SELECT * FROM zen_workspaces ORDER BY position, created_at LIMIT 200") { $0.fields }
+            let pins = try query(db, sql: "SELECT * FROM zen_pins ORDER BY position LIMIT 10000") { $0.fields }
+            return (workspaces, pins)
+        }
         var spaces: [ImportedData.Space] = []
         var indices: [String: Int] = [:]
         for row in workspaceRows {
@@ -876,8 +880,12 @@ enum BrowserImport {
 
     /// Runs a query on a copy of a browser's database: the browser may be running and holding a lock.
     private static func query<T>(_ file: URL, sql: String, map: (Row) -> T?) throws -> [T] {
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        return try withDatabaseCopy(file) { try query($0, sql: sql, map: map) }
+    }
+
+    private static func withDatabaseCopy<T>(_ file: URL, body: (OpaquePointer) throws -> T) throws -> T {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: file.path) else { return [] }
         let tmp = fm.temporaryDirectory.appending(path: "ark-import-\(UUID().uuidString)", directoryHint: .isDirectory)
         try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tmp) }
@@ -885,18 +893,23 @@ enum BrowserImport {
         do {
             try fm.copyItem(at: file, to: copy)
             for suffix in ["-wal", "-shm"] where fm.fileExists(atPath: file.path + suffix) {
-                try? fm.copyItem(atPath: file.path + suffix, toPath: copy.path + suffix)
+                try fm.copyItem(atPath: file.path + suffix, toPath: copy.path + suffix)
             }
         } catch {
             throw file.path.hasPrefix(safariFolder.path) ? ImportError.needsFullDiskAccess : ImportError.unreadable(file.lastPathComponent)
         }
         var db: OpaquePointer?
         guard sqlite3_open_v2(copy.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
+            sqlite3_close(db)
             throw ImportError.unreadable(file.lastPathComponent)
         }
         defer { sqlite3_close(db) }
+        return try body(db)
+    }
+
+    private static func query<T>(_ db: OpaquePointer, sql: String, map: (Row) -> T?) throws -> [T] {
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { throw ImportError.unreadable(file.lastPathComponent) }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { throw ImportError.unreadable("browser database") }
         defer { sqlite3_finalize(stmt) }
         var out: [T] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
