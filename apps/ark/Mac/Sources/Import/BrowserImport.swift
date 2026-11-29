@@ -127,6 +127,8 @@ struct ImportedData: Sendable {
         var gradient: SpaceGradient?
         var themeHue: Double?
         var symbol: String?
+        /// Arc custom-profile identity; nil means the default profile.
+        var profileKey: String?
 
         /// Imported open tabs belong to the importing window when there is one.  Without that
         /// ownership, a newly-created Space can look empty until Ark is restarted because the
@@ -168,6 +170,8 @@ struct ImportedData: Sendable {
     var bar: [(title: String, url: URL)] = []
     var history: [HistoryStore.ImportedVisit] = []
     var spaces: [Space] = []
+    var arcFavoritesByProfile: [String: [(title: String, url: URL)]] = [:]
+    var sourceProfileKey: String?
 }
 
 enum ImportError: LocalizedError {
@@ -334,6 +338,7 @@ enum BrowserImport {
                 guard (folder == "." || validProfileFolder(folder, in: dir)), source.profiles.contains(where: { $0.folder == folder }) else {
                     throw ImportError.unreadable("browser profile")
                 }
+                if source.isArc { out.sourceProfileKey = folder == "Default" || folder == "." ? nil : folder }
                 let profile = folder == "." ? dir : dir.appending(path: folder, directoryHint: .isDirectory)
                 func checkedFile(_ name: String) throws -> URL {
                     let file = profile.appending(path: name)
@@ -359,8 +364,11 @@ enum BrowserImport {
                     }
                 }
                 if source.isArc, options.arcSpaces || options.bookmarks != .skip {
-                    let arc = try arcSidebar()
-                    if options.arcSpaces { out.spaces = arc.spaces }
+                    let arc = try arcSidebar(profile: folder)
+                    if options.arcSpaces {
+                        out.spaces = arc.spaces
+                        out.arcFavoritesByProfile = arc.favoritesByProfile
+                    }
                     // Arc's bookmarks live in its sidebar, not a Bookmarks file: its pinned tabs
                     // and top apps are the closest thing.
                     if options.bookmarks != .skip {
@@ -686,31 +694,38 @@ enum BrowserImport {
     // MARK: Arc
 
     /// Arc's spaces with their pinned and unpinned tabs, and its top apps, from StorableSidebar.json.
-    static func arcSidebar() throws -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {
-        try arcSidebar(file: support.appending(path: "Arc/StorableSidebar.json"))
+    static func arcSidebar(profile: String? = nil) throws -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
+        try arcSidebar(file: support.appending(path: "Arc/StorableSidebar.json"), profile: profile)
     }
 
-    static func arcSidebar(file: URL) throws -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {
-        guard FileManager.default.fileExists(atPath: file.path) else { return ([], []) }
+    static func arcSidebar(file: URL, profile: String? = nil) throws -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
+        guard FileManager.default.fileExists(atPath: file.path) else { return ([], [], [:]) }
         guard let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw ImportError.unreadable("Arc sidebar") }
         guard bytes <= ArcSidebarImport.maximumBytes else { throw ArcSidebarImport.ImportError.tooLarge }
         let data = try Data(contentsOf: file)
-        return arcSidebar(try ArcSidebarImport(data: data, allowEmpty: true))
+        return arcSidebar(try ArcSidebarImport(data: data, allowEmpty: true), profile: profile)
     }
 
-    static func arcSidebar(_ data: Data) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {
-        guard let sidebar = try? ArcSidebarImport(data: data) else { return ([], []) }
-        return arcSidebar(sidebar)
+    static func arcSidebar(_ data: Data, profile: String? = nil) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
+        guard let sidebar = try? ArcSidebarImport(data: data) else { return ([], [], [:]) }
+        return arcSidebar(sidebar, profile: profile)
     }
 
-    private static func arcSidebar(_ sidebar: ArcSidebarImport) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {
-        let spaces = sidebar.spaces.map { source in
-            ImportedData.Space(sourceID: source.id, name: source.name,
+    private static func arcSidebar(_ sidebar: ArcSidebarImport, profile: String?) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
+        let selectedKey = profile.map { $0 == "Default" || $0 == "." ? "" : $0 }
+        let spaces = sidebar.spaces.filter { selectedKey == nil || ($0.profileKey ?? "") == selectedKey }.map { source in
+            var space = ImportedData.Space(sourceID: source.id, name: source.name,
                                pinned: source.pins.map { .init(title: $0.title, url: $0.url, folderID: $0.folderID) },
                                folders: source.folders.map { .init(sourceID: $0.id, name: $0.name, parentID: $0.parentID, isExpanded: $0.isExpanded) },
                                open: source.tabs.map { (title: $0.title, url: $0.url) })
+            space.profileKey = source.profileKey
+            space.favorites = (sidebar.favoritesByProfile[source.profileKey ?? ""] ?? []).map { (title: $0.title, url: $0.url) }
+            return space
         }
-        return (spaces, sidebar.favorites.map { (title: $0.title, url: $0.url) })
+        let favorites = sidebar.favoritesByProfile.filter { selectedKey == nil || $0.key == selectedKey }
+            .mapValues { $0.map { (title: $0.title, url: $0.url) } }
+        let topApps = selectedKey.map { favorites[$0] ?? [] } ?? sidebar.favorites.map { (title: $0.title, url: $0.url) }
+        return (spaces, topApps, favorites)
     }
 
     // MARK: Safari
@@ -883,21 +898,36 @@ extension Library {
     func land(_ data: ImportedData, from source: ImportSource, options: ImportOptions) async -> ImportResult {
         var result = ImportResult()
         let now = Date.now
+        let profileMapKey = "ark.importedProfileIDs"
+        var profileMap = UserDefaults.standard.dictionary(forKey: profileMapKey) as? [String: String] ?? [:]
+        func destinationProfile(_ key: String?) -> UUID? {
+            guard let key, !key.isEmpty else { return nil }
+            let mapKey = "\(source.id):\(key)"
+            if let savedID = profileMap[mapKey].flatMap(UUID.init(uuidString:)),
+               settings.websiteProfiles.contains(where: { $0.id == savedID }) { return savedID }
+            guard let profile = WebsiteProfile(name: "\(source.name) \(key)") else { return nil }
+            settings.websiteProfiles.append(profile)
+            profileMap[mapKey] = profile.id.uuidString
+            return profile.id
+        }
+        let importedProfile = (options.bookmarks != .skip || options.history) ? destinationProfile(data.sourceProfileKey) : nil
+        let importedHistory = profileHistory.store(for: importedProfile)
         if options.bookmarks != .skip {
             var seen = Set<String>()
             let marks = data.bookmarks.filter { seen.insert(URLNormalizer.key(for: $0.url)).inserted }
-            _ = await history.importVisits(marks.map { .init(url: $0.url, title: $0.title, visitCount: 1, lastVisit: now, isBookmark: true) })
+            _ = await importedHistory.importVisits(marks.map { .init(url: $0.url, title: $0.title, visitCount: 1, lastVisit: now, isBookmark: true) })
             result.bookmarks = marks.count
             if options.bookmarks == .searchAndFavourites {
-                let room = max(0, options.favouriteCount - favorites(for: nil).count)
-                for b in data.bar.filter({ $0.url.scheme?.hasPrefix("http") == true }).prefix(room) where !isFavorite(b.url) {
-                    addFavorite(url: b.url, title: b.title)
+                let profile = importedProfile
+                let room = max(0, options.favouriteCount - favorites(for: profile).count)
+                for b in data.bar.filter({ $0.url.scheme?.hasPrefix("http") == true }).prefix(room) where !isFavorite(b.url, profileID: profile) {
+                    addFavorite(url: b.url, title: b.title, profileID: profile)
                     result.favourites += 1
                 }
             }
         }
         if options.history {
-            await history.importVisits(data.history)
+            await importedHistory.importVisits(data.history)
             result.history = data.history.count
         }
         let importedKey = "importedSpaces"
@@ -908,6 +938,7 @@ extension Library {
             let name = taken.contains(imported.name) ? "\(imported.name) (\(source.name))" : imported.name
             let space = addSpace()
             space.name = name
+            space.websiteProfileID = destinationProfile(imported.profileKey)
             let window = activeWindow
             imported.populate(space, windowKey: window?.windowKey)
             window?.foldedTodayGroupIDs.formUnion(imported.foldedOpenGroupIDs)
@@ -918,7 +949,17 @@ extension Library {
             result.spaces += 1
             result.tabs += imported.pinned.count + imported.open.count
         }
+        if options.arcSpaces {
+            for (key, favorites) in data.arcFavoritesByProfile where !favorites.isEmpty {
+                let profile = destinationProfile(key.isEmpty ? nil : key)
+                for favorite in favorites where !isFavorite(favorite.url, profileID: profile) {
+                    addFavorite(url: favorite.url, title: favorite.title, profileID: profile)
+                    result.favourites += 1
+                }
+            }
+        }
         UserDefaults.standard.set(Array(already), forKey: importedKey)
+        UserDefaults.standard.set(profileMap, forKey: profileMapKey)
         scheduleSave()
         return result
     }

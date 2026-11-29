@@ -5,11 +5,21 @@ import WebKit
 import Suggest
 
 extension BrowserState {
-    /// Imports transferred Arc Spaces as new local Spaces and its top apps as default-profile favourites.
+    /// Imports Arc Spaces and top apps into fresh local profiles for Arc's custom profiles.
     public func importArcSidebar(_ sidebar: ArcSidebarImport) {
         var imported: [Space] = []
+        var profiles: [String: UUID] = [:]
+        func destinationProfile(_ key: String?) -> UUID? {
+            guard let key, !key.isEmpty else { return nil }
+            if let existing = profiles[key] { return existing }
+            guard let profile = WebsiteProfile(name: "Arc \(key)") else { return nil }
+            settings.websiteProfiles.append(profile)
+            profiles[key] = profile.id
+            return profile.id
+        }
         for source in sidebar.spaces {
             let space = Space(name: source.name, colorIndex: regularSpaces.count + imported.count)
+            space.websiteProfileID = destinationProfile(source.profileKey)
             var folders: [String: UUID] = [:]
             for folder in source.folders {
                 let parent = folder.parentID.flatMap { folders[$0] }
@@ -32,7 +42,10 @@ extension BrowserState {
             imported.append(space)
         }
         spaces.insert(contentsOf: imported, at: regularSpaces.count)
-        for favorite in sidebar.favorites { addFavorite(url: favorite.url, title: favorite.title, profileID: nil) }
+        for (key, favorites) in sidebar.favoritesByProfile {
+            let profile = destinationProfile(key.isEmpty ? nil : key)
+            for favorite in favorites { addFavorite(url: favorite.url, title: favorite.title, profileID: profile) }
+        }
         scheduleSave()
     }
 

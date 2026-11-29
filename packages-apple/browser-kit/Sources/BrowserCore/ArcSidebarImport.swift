@@ -16,6 +16,8 @@ public struct ArcSidebarImport: Sendable {
     public struct ImportedSpace: Sendable {
         public let id: String
         public let name: String
+        /// Arc's custom profile directory identifier; nil denotes its default profile.
+        public let profileKey: String?
         public let pins: [Link]
         public let folders: [Folder]
         public let tabs: [Link]
@@ -33,6 +35,8 @@ public struct ArcSidebarImport: Sendable {
     public static let maximumBytes = 20 * 1_024 * 1_024
     public let spaces: [ImportedSpace]
     public let favorites: [Link]
+    /// Top apps grouped by Arc profile. The empty key denotes the default profile.
+    public let favoritesByProfile: [String: [Link]]
 
     public init(data: Data, allowEmpty: Bool = false) throws {
         guard data.count <= Self.maximumBytes else { throw ImportError.tooLarge }
@@ -43,6 +47,12 @@ public struct ArcSidebarImport: Sendable {
             throw ImportError.invalidFile
         }
         let items = (main["items"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+        func profileKey(_ value: Any?) -> String? {
+            guard let custom = (value as? [String: Any])?["custom"] as? [String: Any] else { return nil }
+            let inner = custom["_0"] as? [String: Any] ?? custom
+            guard let raw = inner["directoryBasename"] as? String else { return nil }
+            return raw.isEmpty ? nil : raw
+        }
         let byID = Dictionary(items.compactMap { item in (item["id"] as? String).map { ($0, item) } },
                               uniquingKeysWith: { first, _ in first })
         var budget = 5_000
@@ -94,17 +104,24 @@ public struct ArcSidebarImport: Sendable {
             let tabs = try container("unpinned", in: item).map { try contents($0, keepFolders: false).pins } ?? []
             let name = (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Space"
             result.append(ImportedSpace(id: item["id"] as? String ?? name, name: name,
+                                        profileKey: profileKey(item["profile"]),
                                         pins: pinned?.pins ?? [], folders: pinned?.folders ?? [], tabs: tabs))
         }
         var top: [Link] = []
+        var grouped: [String: [Link]] = [:]
         let topIDs = main["topAppsContainerIDs"] as? [Any] ?? []
-        for case let id as String in topIDs {
-            top += try contents(id, keepFolders: false).pins
+        for (index, entry) in topIDs.enumerated() {
+            guard let id = entry as? String else { continue }
+            let links = try contents(id, keepFolders: false).pins
+            top += links
+            let key = index > 0 ? (profileKey(topIDs[index - 1]) ?? "") : ""
+            grouped[key, default: []] += links
         }
         guard !result.isEmpty || !top.isEmpty || (allowEmpty && rawSpaces.isEmpty && topIDs.isEmpty) else {
             throw ImportError.invalidFile
         }
         spaces = result
         favorites = top
+        favoritesByProfile = grouped
     }
 }

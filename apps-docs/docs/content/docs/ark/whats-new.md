@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.116 · Arc profile-aware import
+
+Newly imported Arc Spaces and favourites keep their profile separation. On Mac, imports use the selected Arc profile for bookmarks and history as well.
+
 ## 1.0.115 · More Zen workspace icons
 
 On Mac, Zen workspace import now recognizes more built-in icons and emoji variants.
