@@ -175,7 +175,7 @@ final class TabController: EnginePageDelegate {
         guessedAddressHost = guessed ? url.host()?.lowercased() : nil
         guard !tab.isPrivate, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               url.host() != nil, url.user == nil, url.password == nil else { return }
-        typedRedirectSource = (library?.cleanedNavigationURL(url) ?? url, .now, false)
+        typedRedirectSource = (library?.cleanedNavigationURL(url, isPrivate: tab.isPrivate) ?? url, .now, false)
     }
 
     func stopLoading() {
@@ -404,7 +404,7 @@ final class TabController: EnginePageDelegate {
             library.swapEngine(of: tab, to: request.url)
             return .cancel
         }
-        if request.isMainFrame, request.method == "GET", let clean = library.cleanedNavigationURL(request.url) {
+        if request.isMainFrame, request.method == "GET", let clean = library.cleanedNavigationURL(request.url, isPrivate: tab.isPrivate) {
             return .redirect(clean)
         }
         return .allow

@@ -363,7 +363,8 @@ final class Library {
     func unloadIdlePages(after override: TimeInterval? = nil, now: Date = .now) async {
         let configured = min(12.0 * 60 * 60, max(0.0, settings.unloadIdlePagesAfterMinutes * 60))
         guard override != nil || configured > 0 else { return }
-        let wait = max(0, override ?? configured)
+        let idleInterval = Motion.savingPower ? min(configured, 10 * 60) : configured
+        let wait = max(0, override ?? idleInterval)
         let visible = Set(windows.flatMap(\.visibleTabIDs))
         let activeDownload = downloads.contains { $0.status == .running }
         let candidates = lru.sorted { id1, id2 in
@@ -718,9 +719,9 @@ final class Library {
         sleepingScrollStates[tabID] = nil
     }
 
-    func cleanedNavigationURL(_ url: URL) -> URL? {
-        guard settings.cleanLinks, !settings.blockingDisabled(for: url.host()) else { return nil }
-        return LinkCleaner.clean(url)
+    func cleanedNavigationURL(_ url: URL, isPrivate: Bool) -> URL? {
+        let fullCleaning = settings.cleanLinks && !settings.blockingDisabled(for: url.host())
+        return LinkCleaner.cleanNavigation(url, fullCleaning: fullCleaning, isPrivate: isPrivate)
     }
 
     func engine(for tab: BrowserTab, url: URL?) -> any BrowserEngine {
@@ -877,7 +878,7 @@ final class Library {
         target.today.insert(tab, at: min(index, target.today.count))
         if let url, let glance, glance.loadedURL == url, !glance.page.state.isLoading,
            glance.profile == browsingProfile(for: tab), engine(for: tab, url: url).info.id == engine.info.id,
-           cleanedNavigationURL(url) == nil {
+           cleanedNavigationURL(url, isPrivate: tab.isPrivate) == nil {
             let controller = TabController(tab: tab, library: self) { _ in glance.page }
             adopt(controller)
             controller.registerPromotedPage(url: url, source: source)

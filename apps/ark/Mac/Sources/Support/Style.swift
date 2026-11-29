@@ -103,14 +103,22 @@ enum SpacePalette {
 
 /// One motion vocabulary, shared with the iPhone app. Reduce Motion turns springs into short eases.
 enum Motion {
-    @MainActor static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    private static let calm = Animation.easeInOut(duration: 0.18)
+    static let instantKey = "ark.motion.instant"
+    static let conserveKey = "ark.motion.conserve"
+    @MainActor static var instant = UserDefaults.standard.bool(forKey: instantKey)
+    @MainActor static var conserve = UserDefaults.standard.object(forKey: conserveKey) as? Bool ?? true
+    @MainActor static var savingPower: Bool { conserve && ProcessInfo.processInfo.isLowPowerModeEnabled }
+    @MainActor static var reduced: Bool {
+        instant || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || savingPower
+            || (conserve && ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue)
+    }
+    @MainActor private static var calm: Animation { .easeInOut(duration: instant ? 0 : 0.18) }
 
     @MainActor static var spring: Animation { reduced ? calm : .interpolatingSpring(mass: 1, stiffness: 320, damping: 30) }
     @MainActor static var snappy: Animation { reduced ? calm : .snappy(duration: 0.26) }
     @MainActor static var bouncy: Animation { reduced ? calm : .bouncy(duration: 0.35, extraBounce: 0.08) }
     /// The sidebar docking or hiding. No overshoot: the page edge follows it and must not bounce.
-    static let dockDuration = 0.3
+    @MainActor static var dockDuration: Double { instant ? 0 : reduced ? 0.18 : 0.3 }
     @MainActor static var dock: Animation { reduced ? calm : .smooth(duration: dockDuration) }
     /// The undocked sidebar sliding over the page.
     @MainActor static var peek: Animation { reduced ? calm : .interpolatingSpring(mass: 1, stiffness: 380, damping: 34) }
@@ -140,6 +148,7 @@ private struct SpaceCascade: ViewModifier {
             .opacity(arrived ? 1 : 0)
             .onAppear {
                 guard !arrived else { return }
+                if Motion.instant { arrived = true; return }
                 withAnimation(Motion.spring.delay(Double(min(index, 8)) * 0.035)) { arrived = true }
             }
     }

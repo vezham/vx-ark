@@ -9,21 +9,31 @@ struct DownloadsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var preview: URL?
 
+    @State private var query = ""
+
     var body: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let visible = browser.downloads.items.filter {
+            term.isEmpty || $0.filename.localizedCaseInsensitiveContains(term)
+                || $0.sourceURL?.host()?.localizedCaseInsensitiveContains(term) == true
+        }
         NavigationStack {
             Group {
                 if browser.downloads.items.isEmpty {
                     ContentUnavailableView("No downloads", systemImage: "arrow.down.circle",
                                            description: Text("Files you download appear here and in the Files app."))
+                } else if visible.isEmpty {
+                    ContentUnavailableView.search(text: term)
                 } else {
                     List {
-                        ForEach(browser.downloads.items) { item in row(item) }
+                        ForEach(visible) { item in row(item) }
                             .onDelete { idx in
-                                idx.map { browser.downloads.items[$0] }.forEach(browser.downloads.remove)
+                                idx.map { visible[$0] }.forEach(browser.downloads.remove)
                             }
                     }
                 }
             }
+            .searchable(text: $query, prompt: "Find a download")
             .navigationTitle("Downloads")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

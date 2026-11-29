@@ -18,6 +18,10 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 | Background link loading and recent-tab switcher options | Mac General Settings, Library.openInNewTab and Browser.controlTab | Check keyboard cycling and selection across windows. |
 | Prefer HTTPS (privacy.httpsFirst) | Both privacy settings and the main-frame navigation delegates in TabSession and WebKitPage | WebKit handles HTTP fallback. Local names and IP addresses are exempt. |
 | Clear history, cookies and cache (clear.history, clear.cookies, clear.cache) | Mac Settings → Privacy → Library.clearHistory/clearWebsiteData/clearCache; iOS Settings → BrowserState+Library | Both platforms expose separate operations. |
+| Advertising click IDs (privacy.clickIDs) | Mac TabController and iOS TabSession → LinkCleaner.cleanNavigation | Both strip ad click identifiers in private tabs even with full cleaning off. Signed queries remain intact. |
+| Motion and power (motion.light, motion.instant) | Mac General settings → Motion and Library.unloadIdlePages | System Reduce Motion remains effective. Confirm power and thermal transitions on hardware. |
+| Search downloads, as described in the upstream README | Mac DownloadsPanel and iOS DownloadsView filter by name or source host | Confirm Finder and Quick Look operations on filtered lists. |
+| Keep selected sites awake | Tab menus on both platforms → BrowserSettings.keepsAwake, Library.unloadIdlePages, WebViewPool and archive filters | Private choices are scoped to each tab. The pinned Search preference is always enabled and its settings entry is informational. |
 | Download folder and controls | Mac General settings → WebKitEngine.rememberDownloadsDirectory; per-file directory choice in WKDownload delegate; sidebar visibility and ScreenshotMonitor | The per-file chooser preserves the suggested filename. Compare upstream filename editing and alternate Downloads presentations. |
 | Alternate search engine (search.shift) | Mac General settings and CommandField in the command bar | Build verification only; check Shift-Return with an inline completion. |
 | News and beta signup | Ark settings on both platforms, configured by `signupUrl` in `apps/ark/vx.deploy.yaml` | The reserved `.invalid` placeholder displays Coming soon. Supply a published Ark signup page to activate it. |
@@ -32,7 +36,7 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 
 ## Settings inventory for reconciliation
 
-The identifiers below come from Search’s pinned settings index. Inspector settings, the developer section and informational notes are omitted here. Each identifier still needs an Ark implementation reference or a documented platform dependency.
+The pinned settings index declares 194 grouped entries. The table includes informational entries because several point to actions available only in menus. The developer section is listed so that inspector exclusions remain visible. An identifier records inventory, not implementation.
 
 | Upstream group | Identifiers |
 | --- | --- |
@@ -69,3 +73,5 @@ The identifiers below come from Search’s pinned settings index. Inspector sett
 | Updates | `updates.version`, `updates.auto`, `updates.notice`, `about.feedback`, `about.notes` |
 | News by email | `news.updates`, `news.iphone` |
 | Installed | `extensions.sites`, `extensions.safariApps` |
+| Informational entries | `note.split`, `note.groups`, `note.panel`, `note.translate`, `note.awake`, `note.sitesearch`, `note.spaceGradient`, `note.sharedpins`, `note.pinback`, `note.switcher`, `note.links`, `note.flick` |
+| Inspectors and developer section | `inspector.colors`, `inspector.chrome`, `inspector.dark`, `devtools`, `developer.local`, `bench`, `agents` |

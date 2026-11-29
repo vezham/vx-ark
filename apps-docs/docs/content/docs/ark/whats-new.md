@@ -3,6 +3,14 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.11 · Mac motion and energy settings
+
+General settings can reduce Ark’s tab, Space and panel animations. Low Power Mode and serious thermal pressure shorten interface animations by default. In Low Power Mode, eligible idle tabs can sleep after ten minutes or the configured interval, whichever comes first. Disabling idle unloading still applies.
+
+Private tabs on Mac and iOS remove advertising click identifiers even when full link cleaning is off. Signed URLs retain their original query.
+
+Search Downloads by filename or source site on Mac, iPhone or iPad.
+
 ## 1.0.10 · Search and secure browsing
 
 Choose an alternate engine in General settings. Shift-Return in the command bar searches the text you typed with that engine. Return continues to use your usual engine and suggestions.

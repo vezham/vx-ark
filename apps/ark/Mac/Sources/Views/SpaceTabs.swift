@@ -804,23 +804,37 @@ struct DownloadsPanel: View {
     @Environment(Browser.self) private var browser
     @State private var selection: UUID?
 
+    @State private var query = ""
+
     var body: some View {
         let downloads = browser.downloads
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let visible = downloads.filter {
+            term.isEmpty || $0.filename.localizedCaseInsensitiveContains(term)
+                || $0.sourceURL?.host()?.localizedCaseInsensitiveContains(term) == true
+        }
         VStack(spacing: 0) {
+            if !downloads.isEmpty {
+                TextField("Find a download", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .padding(8)
+            }
             if downloads.isEmpty {
                 PanelEmptyState(title: "No Downloads", symbol: "arrow.down.circle",
                                 message: "Files you download in Ark appear here, newest first.") {
                     Button("Open Downloads Folder", action: openFolder)
                 }
+            } else if visible.isEmpty {
+                ContentUnavailableView.search(text: term)
             } else {
                 List(selection: $selection) {
-                    ForEach(downloads.reversed()) { item in
+                    ForEach(visible.reversed()) { item in
                         DownloadRow(item: item).tag(item.id)
                     }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .onDeleteCommand { remove(selection) }
+                .onDeleteCommand { if visible.contains(where: { $0.id == selection }) { remove(selection) } }
                 .contextMenu(forSelectionType: UUID.self) { ids in
                     if let id = ids.first, let item = downloads.first(where: { $0.id == id }) { menu(for: item) }
                 } primaryAction: { ids in
@@ -832,8 +846,11 @@ struct DownloadsPanel: View {
                 HStack {
                     Button("Open Downloads Folder", systemImage: "folder", action: openFolder)
                     Spacer()
-                    Button("Clear") { browser.library.downloads.removeAll { $0.status != .running } }
-                        .disabled(!downloads.contains { $0.status != .running })
+                    Button(term.isEmpty ? "Clear" : "Clear Matches") {
+                        let finished = Set(visible.filter { $0.status != .running }.map(\.id))
+                        browser.library.downloads.removeAll { finished.contains($0.id) }
+                    }
+                        .disabled(!visible.contains { $0.status != .running })
                         .help("Remove finished downloads from the list. The files stay.")
                 }
                 .buttonStyle(.borderless)

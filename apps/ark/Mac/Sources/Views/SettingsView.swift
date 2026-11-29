@@ -184,6 +184,8 @@ private struct GeneralSettings: View {
     @State private var importing = false
     @State private var shortcutKeyword = ""
     @State private var shortcutTemplate = ""
+    @AppStorage(Motion.instantKey) private var instantMotion = false
+    @AppStorage(Motion.conserveKey) private var conservePower = true
     @AppStorage(ArkAppearance.key) private var appearance = ""
     @AppStorage(Preferences.showPageLoadingLineKey) private var showPageLoadingLine = true
     @State private var launcherShortcutUnavailable = false
@@ -259,6 +261,10 @@ private struct GeneralSettings: View {
                 Text("When off, Ark selects the tab beside the one you closed.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast)
+                Toggle("Reduce Ark animations", isOn: $instantMotion)
+                    .onChange(of: instantMotion) { _, enabled in Motion.instant = enabled }
+                Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
+                    .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
                 if let engine = browser.engine as? WebKitEngine {
                     LabeledContent("Download folder") {

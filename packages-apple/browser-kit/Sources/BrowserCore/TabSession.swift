@@ -275,10 +275,10 @@ extension TabSession: WKNavigationDelegate {
             let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
             // Tracking parameters come off before the page ever sees them. Only plain GET
             // navigations are rewritten, so form posts and redirects with bodies are untouched.
-            if isMainFrame, let browser, browser.settings.cleanLinks,
+            if isMainFrame, let browser,
                navigationAction.request.httpMethod ?? "GET" == "GET",
-               !browser.settings.blockingDisabled(for: url.host()),
-               let clean = LinkCleaner.clean(url) {
+               let clean = LinkCleaner.cleanNavigation(url, fullCleaning: browser.settings.cleanLinks
+                    && !browser.settings.blockingDisabled(for: url.host()), isPrivate: tab.isPrivate) {
                 var request = navigationAction.request
                 request.url = clean
                 webView.load(request)
