@@ -237,7 +237,9 @@ final class Browser {
            members.allSatisfy({ $0.isPinned == tab.isPinned && $0.pinFolderID == tab.pinFolderID && $0.favoriteID == nil }) {
             guard target.map({ target in !members.contains(where: { $0.id == target.id }) }) ?? true else { return }
             let pinningSplit = pinned && !tab.isPinned
-            for member in members {
+            let memberIDs = Set(members.map(\.id))
+            let ordered = (tab.isPinned ? space.pinned : space.today).filter { memberIDs.contains($0.id) }
+            for member in ordered {
                 library.move(member, before: target, pinned: pinned, fallback: space, folderID: folderID)
                 if pinningSplit && member.isPinned { member.pinAsRow = true }
             }

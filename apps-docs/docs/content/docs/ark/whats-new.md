@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.61 · Preserve split pin order
+
+Moving a split keeps the order shown in its current sidebar list, including when that order differs from the panes’ split order.
+
 ## 1.0.60 · Keep split pin styles across devices
 
 Dragging a Today split into pinned tabs saves each pane as a row, so its presentation carries across Ark backups and sync.
