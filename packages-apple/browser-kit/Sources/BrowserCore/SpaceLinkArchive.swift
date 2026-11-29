@@ -103,6 +103,14 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         .suggestedFileName("Ark Collection.json")
     }
 
+    public static func readSelectedFile(_ url: URL) async throws -> Self {
+        try await Task.detached(priority: .userInitiated) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            return try Self(contentsOf: url)
+        }.value
+    }
+
     public init(contentsOf url: URL) throws {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }

@@ -368,18 +368,20 @@ extension Browser {
         panel.allowsMultipleSelection = false
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            do {
-                let archive = try SpaceLinkArchive(contentsOf: url)
-                let profileID = archive.makeImportedWebsiteProfile(in: &library.settings.websiteProfiles)
-                let space = archive.makeSpace(colorIndex: library.regularSpaces.count,
-                                              websiteProfileID: profileID, windowKey: windowKey)
-                library.spaces.insert(space, at: library.regularSpaces.count)
-                library.scheduleSave()
-                showToast("Imported \(space.name)")
-            } catch let error as SpaceLinkArchive.InvalidArchive {
-                showToast(error.localizedDescription)
-            } catch {
-                showToast("Couldn’t read the Ark Space file")
+            Task { @MainActor in
+                do {
+                    let archive = try await SpaceLinkArchive.readSelectedFile(url)
+                    let profileID = archive.makeImportedWebsiteProfile(in: &library.settings.websiteProfiles)
+                    let space = archive.makeSpace(colorIndex: library.regularSpaces.count,
+                                                  websiteProfileID: profileID, windowKey: windowKey)
+                    library.spaces.insert(space, at: library.regularSpaces.count)
+                    library.scheduleSave()
+                    showToast("Imported \(space.name)")
+                } catch let error as SpaceLinkArchive.InvalidArchive {
+                    showToast(error.localizedDescription)
+                } catch {
+                    showToast("Couldn’t read the Ark Space file")
+                }
             }
         }
     }

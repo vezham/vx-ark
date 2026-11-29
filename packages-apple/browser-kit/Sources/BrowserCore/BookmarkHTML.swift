@@ -14,7 +14,7 @@ enum BookmarkHTML {
         let html = text as NSString
         var links: [Entry] = []
         var folders: [PinFolder] = []
-        var stack: [UUID?] = []
+        var stack: [(folder: UUID?, depth: Int)] = []
         var heading: String?
         var exceeded = false
         tagExpression.enumerateMatches(in: text, range: NSRange(location: 0, length: html.length)) { match, _, stop in
@@ -27,14 +27,14 @@ enum BookmarkHTML {
                     heading = attribute(toolbarExpression, in: attrs)?.lowercased() == "true" ? nil : title
                 } else if let href = attribute(hrefExpression, in: attrs), let url = URL(string: href),
                           ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil, url.user == nil, url.password == nil {
-                    links.append(.init(title: title.isEmpty ? url.host ?? href : title, url: url, folderID: stack.last ?? nil))
+                    links.append(.init(title: title.isEmpty ? url.host ?? href : title, url: url, folderID: stack.last?.folder))
                 }
             } else if html.substring(with: match.range(at: 4)).isEmpty {
-                let parent = stack.last ?? nil
-                if let name = heading, stack.count <= 3 {
-                    let folder = PinFolder(id: UUID(), name: name.isEmpty ? "Folder" : name, parentID: parent, isCollapsed: false)
+                let parent = stack.last ?? (folder: nil, depth: 0)
+                if let name = heading, parent.depth < PinFolder.maxDepth {
+                    let folder = PinFolder(id: UUID(), name: name.isEmpty ? "Folder" : name, parentID: parent.folder, isCollapsed: false)
                     folders.append(folder)
-                    stack.append(folder.id)
+                    stack.append((folder.id, parent.depth + 1))
                 } else { stack.append(parent) }
                 heading = nil
             } else {
@@ -52,7 +52,9 @@ enum BookmarkHTML {
         pattern: #"<(H3|A)\b([^>]*)>(.*?)</\1\s*>|<(/?)DL\b[^>]*>"#, options: [.caseInsensitive, .dotMatchesLineSeparators])
     private static let hrefExpression = attributeExpression("HREF")
     private static let toolbarExpression = attributeExpression("PERSONAL_TOOLBAR_FOLDER")
-    private static let numberedEntityExpression = try! NSRegularExpression(pattern: #"&#(x?)([0-9a-fA-F]+);"#)
+    private static let entityExpression = try! NSRegularExpression(
+        pattern: #"&(amp|lt|gt|quot|apos|nbsp|#[0-9]+|#x[0-9a-f]+);"#, options: .caseInsensitive)
+    private static let namedEntities = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " "]
 
     private static func attributeExpression(_ name: String) -> NSRegularExpression {
         try! NSRegularExpression(pattern: #"(?<![a-zA-Z0-9_:-])"# + name + #"\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))"#, options: .caseInsensitive)
@@ -69,25 +71,33 @@ enum BookmarkHTML {
 
     /// A title without any markup left in it, its entities decoded.
     private static func clean(_ text: String) -> String {
-        let bare = text.replacingOccurrences(of: #"<[^>]*>"#, with: "", options: .regularExpression)
+        let bare = text.contains("<") ? text.replacingOccurrences(of: #"<[^>]*>"#, with: "", options: .regularExpression) : text
         return decode(bare).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func decode(_ text: String) -> String {
         guard text.contains("&") else { return text }
-        var out = text
-        for (entity, character) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&nbsp;", " ")] {
-            out = out.replacingOccurrences(of: entity, with: character, options: .caseInsensitive)
-        }
-        // Numbered ones, then the ampersand itself last, so "&amp;lt;" stays "&lt;".
-        let ns = out as NSString
-        for match in numberedEntityExpression.matches(in: out, range: NSRange(location: 0, length: ns.length)).reversed() {
-            let hex = ns.substring(with: match.range(at: 1)) == "x"
-            let digits = ns.substring(with: match.range(at: 2))
-            if let code = UInt32(digits, radix: hex ? 16 : 10), let scalar = Unicode.Scalar(code) {
-                out = (out as NSString).replacingCharacters(in: match.range, with: String(Character(scalar)))
+        let source = text as NSString
+        var output = ""
+        var cursor = 0
+        entityExpression.enumerateMatches(in: text, range: NSRange(location: 0, length: source.length)) { match, _, _ in
+            guard let match else { return }
+            let name = source.substring(with: match.range(at: 1)).lowercased()
+            let value: String?
+            if name.hasPrefix("#") {
+                let hex = name.hasPrefix("#x")
+                let code = UInt32(name.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10)
+                value = code.flatMap(Unicode.Scalar.init).map(String.init)
+            } else {
+                value = namedEntities[name]
             }
+            guard let value else { return }
+            output += source.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            output += value
+            cursor = NSMaxRange(match.range)
         }
-        return out.replacingOccurrences(of: "&amp;", with: "&", options: .caseInsensitive)
+        if cursor == 0 { return text }
+        output += source.substring(from: cursor)
+        return output
     }
 }

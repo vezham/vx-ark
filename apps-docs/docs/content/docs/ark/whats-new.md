@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.21 · Bookmark import fixes
+
+Ark reads and parses selected import files in the background. Importing bookmarks HTML now preserves three levels of folders beneath a browser’s bookmarks bar. Links in deeper folders stay in the third-level folder. Titles and addresses decode HTML escapes once, preserving deliberately escaped text and recognizing uppercase hexadecimal character references.
+
 ## 1.0.20 · Save a copy of page captures
 
 Turn on **Save copied page captures to Downloads** in Settings to keep a PNG when you copy a full page, an area, or an element. Ark uses the configured downloads folder on Mac and its Downloads folder in Files on iPhone and iPad. Copying from a private tab skips automatic saving.

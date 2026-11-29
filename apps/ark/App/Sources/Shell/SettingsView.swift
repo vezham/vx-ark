@@ -366,17 +366,17 @@ struct SettingsView: View {
     }
 
     private func importSpaceLinks(_ result: Result<URL, any Error>) {
-        do {
-            let url = try result.get()
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let archive = try SpaceLinkArchive(contentsOf: url)
-            let space = browser.importSpaceLinks(archive)
-            spaceFileMessage = "Imported \(space.name)."
-        } catch let error as SpaceLinkArchive.InvalidArchive {
-            spaceFileMessage = error.localizedDescription
-        } catch {
-            spaceFileMessage = "Couldn’t read the Ark Space file."
+        Task {
+            do {
+                let url = try result.get()
+                let archive = try await SpaceLinkArchive.readSelectedFile(url)
+                let space = browser.importSpaceLinks(archive)
+                spaceFileMessage = "Imported \(space.name)."
+            } catch let error as SpaceLinkArchive.InvalidArchive {
+                spaceFileMessage = error.localizedDescription
+            } catch {
+                spaceFileMessage = "Couldn’t read the Ark Space file."
+            }
         }
     }
 
