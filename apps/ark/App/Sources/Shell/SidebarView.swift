@@ -314,6 +314,12 @@ struct TabMenu: View {
             Button(tab.isPinned ? "Unpin" : "Pin", systemImage: tab.isPinned ? "pin.slash" : "pin") {
                 browser.togglePinned(tab)
             }
+            if !tab.isPinned {
+                Button("Pin as Row", systemImage: "list.bullet") {
+                    browser.togglePinned(tab)
+                    if tab.isPinned { tab.pinAsRow = true; browser.scheduleSave() }
+                }
+            }
             MovePinMenu(tab: tab, space: browser.currentSpace, save: browser.scheduleSave)
         }
         if let url = tab.url {

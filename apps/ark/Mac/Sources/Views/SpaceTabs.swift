@@ -774,6 +774,15 @@ struct TabMenu: View {
                    systemImage: tab.isPinned ? "pin.slash" : "pin") {
                 withAnimation(Motion.snappy) { browser.pinTabs(from: tab) }
             }
+            if !tab.isPinned {
+                Button(pinTargets.count > 1 ? "Pin \(pinTargets.count) Tabs as Rows" : "Pin Tab as Row", systemImage: "list.bullet") {
+                    withAnimation(Motion.snappy) {
+                        browser.pinTabs(from: tab)
+                        for target in pinTargets where target.isPinned { target.pinAsRow = true }
+                        browser.library.scheduleSave()
+                    }
+                }
+            }
             if let space = browser.space(containing: tab) {
                 MovePinMenu(tab: tab, space: space, save: browser.library.scheduleSave)
                 if tab.isPinned, selectedPins.count > 1 {

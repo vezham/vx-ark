@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.49 · Pin a tab as a row
+
+Use **Pin Tab as Row** in the Mac tab menu, or **Pin as Row** in the iPhone and iPad tab menu. On Mac, the action also works for multiple selected tabs.
+
 ## 1.0.48 · Choose how a pinned tab appears
 
 Right-click a top-level pin on Mac, or touch and hold it on iPhone or iPad. Choose **Show Pin as Row** for a visible title or **Show Pin as Tile** for a compact icon. Importing Search Spaces brings that choice across for each Space’s pins. Existing Ark pins keep their current appearance.
