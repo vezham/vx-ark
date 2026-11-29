@@ -228,7 +228,8 @@ struct TabGridOverlay: View {
                     PinFolderList(space: space, save: browser.scheduleSave, openArticle: { url in
                         browser.newTab(url: url, in: space, source: .link)
                         browser.isTabSwitcherPresented = false
-                    }, refreshGitHub: { folderID in
+                    }, openAllFolderTabs: { browser.openAllPinnedTabs(in: $0, space: space) },
+                          refreshGitHub: { folderID in
                         let profileID = space.websiteProfileID
                         let profileRevision = space.websiteProfileRevision
                         let cookies = await browser.cookies(for: space)

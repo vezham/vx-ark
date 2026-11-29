@@ -20,6 +20,15 @@ extension BrowserState {
         scheduleSave()
     }
 
+    public func openAllPinnedTabs(in folder: PinFolder, space: Space) {
+        let tabs = space.pinnedAddresses(inFolder: folder.id).map { BrowserTab(url: $0) }
+        guard !tabs.isEmpty else { return }
+        // A folder can hold many pages. Each gets a WebView when it is selected.
+        space.today.insert(contentsOf: tabs, at: 0)
+        showToast(tabs.count == 1 ? "Opened 1 tab in background" : "Opened \(tabs.count) tabs in background")
+        scheduleSave()
+    }
+
     public func showToast(_ text: String) {
         toastTask?.cancel()
         toast = text

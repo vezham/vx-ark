@@ -53,6 +53,7 @@ struct SidebarView: View {
         return VStack(alignment: .leading, spacing: 12) {
             PinFolderList(space: space, save: browser.scheduleSave,
                           openArticle: { browser.newTab(url: $0, in: space, source: .link) },
+                          openAllFolderTabs: { browser.openAllPinnedTabs(in: $0, space: space) },
                           refreshGitHub: { folderID in
                               let profileID = space.websiteProfileID
                               let profileRevision = space.websiteProfileRevision

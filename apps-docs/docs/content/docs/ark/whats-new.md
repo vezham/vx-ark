@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.38 · Open a pin folder in the background
+
+Choose **Open All Tabs in Folder** from a folder menu on Mac, iPhone or iPad. Ark adds the pins from that folder and its nested folders to Today in sidebar order. Each opens at its saved address, even if you’ve navigated elsewhere in the pinned tab. Your current tab stays selected. Mobile loads the pages as you select them. Mac follows your background-tab loading setting.
+
 ## 1.0.37 · Recent articles in imported Search feeds
 
 When you import a Search Spaces backup, expand a live folder to see the article titles and links saved in that backup. They remain available after restarting Ark. Choose **Resume Feed** when you want Ark to fetch updates.

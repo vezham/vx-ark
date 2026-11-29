@@ -42,6 +42,24 @@ public struct PinFolder: Codable, Equatable, Identifiable, Sendable {
 }
 
 extension Space {
+    /// Saved addresses in sidebar order, including pins in collapsed descendants.
+    public func pinnedAddresses(inFolder id: UUID) -> [URL] {
+        guard !isPrivate, pinFolders.contains(where: { $0.id == id && $0.feed == nil }) else { return [] }
+        let children = Dictionary(grouping: pinFolders, by: \.parentID)
+        let pins = Dictionary(grouping: pinned, by: \.pinFolderID)
+        var addresses: [URL] = []
+        var visited = Set<UUID>()
+        func collect(_ folder: UUID) {
+            guard visited.insert(folder).inserted else { return }
+            for child in children[folder] ?? [] { collect(child.id) }
+            for pin in pins[folder] ?? [] where !pin.isPrivate {
+                if let address = pin.pinnedHomeURL ?? pin.url { addresses.append(address) }
+            }
+        }
+        collect(id)
+        return addresses
+    }
+
     /// GitHub feed content and owner choices belong to the profile that fetched them.
     public func clearGitHubFoldersForProfileChange() {
         for index in pinFolders.indices {
