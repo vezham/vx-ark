@@ -1016,20 +1016,21 @@ final class Browser {
 
     // MARK: Closing
 
-    func close(_ tab: BrowserTab) {
+    func close(_ tab: BrowserTab, batchID: UUID? = nil) {
         let space = currentSpace
         let keepWindow = Preferences.keepWindowAfterLast && currentTab === tab && !tab.isPinned && !tab.isPrivate
             && today(in: space).count == 1 && activeSplit == nil
             && !space.pinned.contains { library.existingController(for: $0) != nil }
         if keepWindow, tab.url == nil { return }
-        library.close(tab)
+        library.close(tab, batchID: batchID)
         if keepWindow, library.space(containing: tab) == nil, currentTab == nil {
             newTab(url: nil, in: space)
         }
     }
 
     func closeOtherTabs(than keep: BrowserTab) {
-        for t in listedToday(in: currentSpace) where t.id != keep.id { close(t) }
+        let batch = UUID()
+        for t in listedToday(in: currentSpace) where t.id != keep.id { close(t, batchID: batch) }
     }
 
     func clearableTodayTabs(in space: Space) -> [BrowserTab] {
@@ -1039,18 +1040,25 @@ final class Browser {
 
     /// Clears Today in the current Space while keeping its visible tabs.
     func clearToday() {
-        for tab in clearableTodayTabs(in: currentSpace) { close(tab) }
+        let batch = UUID()
+        for tab in clearableTodayTabs(in: currentSpace) { close(tab, batchID: batch) }
     }
 
     func reopenClosedTab() {
         guard let closed = library.popRecentlyClosed() else { return }
-        let tab = closed.tab
-        tab.lastActive = .now
-        let target = regularSpaces.first { $0.id == closed.spaceID }
-            ?? (currentSpace.isPrivate ? regularSpaces[0] : currentSpace)
-        tab.windowKey = windowKey
-        target.today.insert(tab, at: min(max(0, closed.index ?? 0), target.today.count))
-        select(tab)
+        for entry in closed.tabs {
+            let tab = entry.tab
+            let target = regularSpaces.first { $0.id == entry.spaceID }
+                ?? (currentSpace.isPrivate ? regularSpaces[0] : currentSpace)
+            tab.windowKey = windowKey
+            target.today.insert(tab, at: min(max(0, entry.index ?? 0), target.today.count))
+        }
+        if !closed.isBatch, let tab = closed.tabs.first?.tab {
+            tab.lastActive = .now
+            select(tab)
+        } else {
+            library.scheduleSave()
+        }
     }
 
     // MARK: Spaces

@@ -159,7 +159,7 @@ final class Library {
     /// Tabs closed this session, newest last, for Shift-Cmd-T. Never private tabs.
     private(set) var recentlyClosed: [BrowserTab] = []
     /// Original placement for restoring a closed tab. This stays in memory with the tab.
-    private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int)] = [:]
+    private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int, batchID: UUID?)] = [:]
     /// The open windows, most recently active first.
     private(set) var windows: [Browser] = []
     /// Open windows, oldest first. The oldest one lists Today tabs that no open window owns.
@@ -967,13 +967,13 @@ final class Library {
 
     // MARK: Closing
 
-    func close(_ tab: BrowserTab) {
+    func close(_ tab: BrowserTab, batchID: UUID? = nil) {
         if let closeGuard, !closeGuard(tab) { return }
         guard let space = space(containing: tab) else { return }
         for w in windows { w.cancelPrompts(for: tab.id) }
         if !tab.isPrivate, !tab.isPinned, tab.url != nil {
             controllers[tab.id]?.freeze()
-            recentlyClosedPositions[tab.id] = (space.id, space.today.firstIndex { $0.id == tab.id } ?? space.today.count)
+            recentlyClosedPositions[tab.id] = (space.id, space.today.firstIndex { $0.id == tab.id } ?? space.today.count, batchID)
             recentlyClosed.append(tab)
             if recentlyClosed.count > 30 { recentlyClosedPositions[recentlyClosed.removeFirst().id] = nil }
         }
@@ -1005,10 +1005,17 @@ final class Library {
         scheduleSave()
     }
 
-    func popRecentlyClosed() -> (tab: BrowserTab, spaceID: UUID?, index: Int?)? {
-        guard let tab = recentlyClosed.popLast() else { return nil }
-        let position = recentlyClosedPositions.removeValue(forKey: tab.id)
-        return (tab, position?.spaceID, position?.index)
+    func popRecentlyClosed() -> (tabs: [(tab: BrowserTab, spaceID: UUID?, index: Int?)], isBatch: Bool)? {
+        guard let latest = recentlyClosed.last else { return nil }
+        let batch = recentlyClosedPositions[latest.id]?.batchID
+        var restored: [(tab: BrowserTab, spaceID: UUID?, index: Int?)] = []
+        while let next = recentlyClosed.last {
+            if !restored.isEmpty, batch == nil || recentlyClosedPositions[next.id]?.batchID != batch { break }
+            let tab = recentlyClosed.removeLast()
+            let position = recentlyClosedPositions.removeValue(forKey: tab.id)
+            restored.append((tab, position?.spaceID, position?.index))
+        }
+        return (restored, batch != nil)
     }
 
     // MARK: Organising

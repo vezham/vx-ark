@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.91 · Restore closed tab batches
+
+On Mac, Reopen Closed Tab restores tabs closed together by Close Other Tabs or Clear Today in one step.
+
 ## 1.0.90 · Reopen tabs reliably
 
 Reopening a just-closed Mac tab no longer lets its pending close unload the restored page.
