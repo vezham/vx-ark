@@ -17,6 +17,11 @@ public final class BrowserState {
         set { profileFavorites[FavoriteProfileKey.key(for: currentSpace.websiteProfileID)] = newValue }
     }
 
+    public func allSpacesBookmarksHTML() -> String {
+        SpaceLinkArchive.bookmarksHTML(spaces: regularSpaces, websiteProfiles: settings.websiteProfiles,
+                                      favoritesByProfile: profileFavorites)
+    }
+
     func removeWebsiteProfileReferences(_ profileID: UUID) {
         profileFavorites.removeValue(forKey: FavoriteProfileKey.key(for: profileID))
         profileNewTabTiles.removeValue(forKey: FavoriteProfileKey.key(for: profileID))

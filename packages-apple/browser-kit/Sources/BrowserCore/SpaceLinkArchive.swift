@@ -1,3 +1,4 @@
+import Suggest
 import CoreTransferable
 import Foundation
 import UniformTypeIdentifiers
@@ -136,6 +137,68 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         pinFolders = try values.decodeIfPresent([PinFolder].self, forKey: .pinFolders)?.map(Self.portableFolder)
         websiteProfileName = Self.portableProfileName(try values.decodeIfPresent(String.self, forKey: .websiteProfileName))
         try validate()
+    }
+
+    @MainActor public static func bookmarksHTML(spaces: [Space], websiteProfiles: [WebsiteProfile],
+                                                favoritesByProfile: [String: [Favorite]]) -> String {
+        func escape(_ value: String) -> String {
+            value.replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+                .replacingOccurrences(of: "\"", with: "&quot;")
+        }
+        var output = "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Ark Spaces</TITLE>\n<H1>Ark Spaces</H1>\n<DL><p>\n"
+        func line(_ depth: Int, _ value: String) { output += String(repeating: "    ", count: depth) + value + "\n" }
+        func link(_ entry: SpaceLinkArchive.Link, depth: Int, pinned: Bool) {
+            let url = pinned ? (entry.pinnedHomeURL ?? entry.url) : entry.url
+            line(depth, "<DT><A HREF=\"\(escape(url.absoluteString))\">\(escape(entry.title.isEmpty ? url.absoluteString : entry.title))</A>")
+        }
+        let profiles: [(UUID?, String)] = [(nil, "Default")] + websiteProfiles.map { ($0.id, $0.name) }
+        for (profileID, profile) in profiles {
+            let favorites = (favoritesByProfile[FavoriteProfileKey.key(for: profileID)] ?? []).sorted { $0.order < $1.order }.filter { favorite in
+                guard let scheme = favorite.url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                      let host = favorite.url.host(), !host.isEmpty else { return false }
+                return favorite.url.user == nil && favorite.url.password == nil
+            }
+            guard !favorites.isEmpty else { continue }
+            line(1, "<DT><H3>\(escape("Favorites (\(profile))"))</H3>")
+            line(1, "<DL><p>")
+            for favorite in favorites {
+                let title = favorite.customName ?? (favorite.title.isEmpty ? favorite.url.absoluteString : favorite.title)
+                line(2, "<DT><A HREF=\"\(escape(favorite.url.absoluteString))\">\(escape(title))</A>")
+            }
+            line(1, "</DL><p>")
+        }
+        for space in spaces {
+            guard let archive = SpaceLinkArchive(space: space) else { continue }
+            line(1, "<DT><H3>\(escape(archive.name))</H3>")
+            line(1, "<DL><p>")
+            let folders = archive.pinFolders ?? []
+            let ids = Set(folders.map(\.id))
+            let children = Dictionary(grouping: folders) { $0.parentID.flatMap { ids.contains($0) ? $0 : nil } }
+            let pins = Dictionary(grouping: archive.pinned) { $0.pinFolderID.flatMap { ids.contains($0) ? $0 : nil } }
+            func contents(_ parent: UUID?, depth: Int, seen: Set<UUID>) {
+                for folder in children[parent] ?? [] where !seen.contains(folder.id) {
+                    line(depth, "<DT><H3>\(escape(folder.name))</H3>")
+                    line(depth, "<DL><p>")
+                    contents(folder.id, depth: depth + 1, seen: seen.union([folder.id]))
+                    line(depth, "</DL><p>")
+                }
+                for pin in pins[parent] ?? [] {
+                    link(pin, depth: depth, pinned: true)
+                }
+            }
+            contents(nil, depth: 2, seen: [])
+            if !archive.today.isEmpty {
+                line(2, "<DT><H3>Open Tabs</H3>")
+                line(2, "<DL><p>")
+                for tab in archive.today { link(tab, depth: 3, pinned: false) }
+                line(2, "</DL><p>")
+            }
+            line(1, "</DL><p>")
+        }
+        output += "</DL><p>\n"
+        return output
     }
 
     public func encoded() throws -> Data {

@@ -15,6 +15,7 @@ struct SettingsView: View {
     @State private var shortcutTemplate = ""
     @State private var confirmClearHistory = false
     @State private var confirmClearWebsiteData = false
+    @State private var spaceExportType: UTType = .json
     @State private var exportDocument: ArkSpaceLinkDocument?
     @State private var isExportingSpace = false
     @State private var isImportingSpace = false
@@ -170,6 +171,11 @@ struct SettingsView: View {
                     }
                     Button("Add Space", systemImage: "plus") { browser.addSpace() }
                     Button("Import Space Links or Bookmarks…", systemImage: "square.and.arrow.down") { isImportingSpace = true }
+                    Button("Export All Spaces as Bookmarks…", systemImage: "bookmark") {
+                        spaceExportType = .html
+                        exportDocument = ArkSpaceLinkDocument(data: Data(browser.allSpacesBookmarksHTML().utf8))
+                        isExportingSpace = true
+                    }
                     Menu("Share Space Links…", systemImage: "square.and.arrow.up") {
                         ForEach(browser.regularSpaces) { space in
                             if let archive = SpaceLinkArchive(space: space,
@@ -311,8 +317,8 @@ struct SettingsView: View {
                     spaceFileMessage = error.localizedDescription
                 }
             }
-            .fileExporter(isPresented: $isExportingSpace, document: exportDocument, contentType: .json,
-                          defaultFilename: "Ark Space") { result in
+            .fileExporter(isPresented: $isExportingSpace, document: exportDocument, contentType: spaceExportType,
+                          defaultFilename: spaceExportType == .html ? "Ark Spaces" : "Ark Space") { result in
                 if case .failure = result { spaceFileMessage = "Couldn’t export Space links." }
                 exportDocument = nil
             }
@@ -344,6 +350,7 @@ struct SettingsView: View {
         guard let archive = SpaceLinkArchive(space: space,
                                              websiteProfileName: browser.websiteProfileName(for: space)) else { return }
         do {
+            spaceExportType = .json
             exportDocument = ArkSpaceLinkDocument(data: try archive.encoded())
             isExportingSpace = true
         } catch {
@@ -386,7 +393,7 @@ struct SettingsView: View {
 }
 
 private struct ArkSpaceLinkDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
+    static var readableContentTypes: [UTType] { [.json, .html] }
     let data: Data
 
     init(data: Data) { self.data = data }

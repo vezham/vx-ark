@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.12 · Export bookmarks on iPhone and iPad
+
+In Settings → Spaces, choose **Export All Spaces as Bookmarks** to save an HTML bookmarks file. It includes profile favourites, folders, pins and open tabs from regular Spaces. Mac uses the same export format.
+
 ## 1.0.11 · Mac motion and energy settings
 
 General settings can reduce Ark’s tab, Space and panel animations. Low Power Mode and serious thermal pressure shorten interface animations by default. In Low Power Mode, eligible idle tabs can sleep after ten minutes or the configured interval, whichever comes first. Disabling idle unloading still applies.

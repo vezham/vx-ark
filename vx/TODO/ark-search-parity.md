@@ -14,6 +14,7 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 | Confirm an explicit Quit command | Mac General settings and Quit Ark | System termination and updater handling use the existing delegate. |
 | Translate Page and automatic language choices | Mac commands and iOS Page menu; PageTranslationSheet and BrowserCore/PageTranslation | Check installed and downloadable language pairs, changing documents and cross-origin frames on devices. |
 | Gecko bookmarks, history and open tabs | Mac browser import reads places.sqlite and sessionstore for the selected profile | Verify imports from live profiles and compare remaining session and file formats. |
+| All-Spaces bookmarks HTML export | Mac File menu and iOS Settings → Spaces use SpaceLinkArchive.bookmarksHTML | A Mac direct-file round trip exercised the shared implementation. Mobile file picker and independent browser imports remain unverified. |
 | Bookmarks HTML import | Import Space Links or Bookmarks in Mac commands and iOS Settings; SpaceLinkArchive | Check a large exported collection with nested folders on device. |
 | Background link loading and recent-tab switcher options | Mac General Settings, Library.openInNewTab and Browser.controlTab | Check keyboard cycling and selection across windows. |
 | Prefer HTTPS (privacy.httpsFirst) | Both privacy settings and the main-frame navigation delegates in TabSession and WebKitPage | WebKit handles HTTP fallback. Local names and IP addresses are exempt. |
