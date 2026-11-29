@@ -44,20 +44,66 @@ enum GeckoSessionImport {
         return degrees < 0 ? degrees + 360 : degrees
     }
 
+    /// Zen's built-in picture names and emoji map to Ark's existing SF Symbols.
+    private static let zenSymbols: [String: String] = {
+        let groups: [(String, [String])] = [
+            ("airplane", ["airplane", "map", "location", "navigate", "planet"]),
+            ("globe", ["globe", "globe-1"]),
+            ("dumbbell", ["american-football", "baseball", "weight"]),
+            ("cart", ["basket", "card", "wallet", "coins", "logo-usd", "shirt", "present"]),
+            ("house", ["bed"]),
+            ("book", ["book", "bookmark", "page", "logo-rss"]),
+            ("briefcase", ["briefcase", "inbox", "mail", "stats-chart", "time", "call", "chat"]),
+            ("paintpalette", ["brush", "palette", "shapes"]),
+            ("camera", ["camera", "image"]),
+            ("chevron.left.forwardslash.chevron.right", ["bug", "code", "logo-github", "extension-puzzle", "build", "construct"]),
+            ("terminal", ["terminal"]),
+            ("cup.and.saucer", ["cafe", "cutlery", "fast-food", "pizza", "egg", "ice-cream"]),
+            ("gamecontroller", ["game-controller"]),
+            ("heart", ["heart", "people"]),
+            ("leaf", ["leaf", "water", "paw", "fish"]),
+            ("lightbulb", ["lightning", "flame"]),
+            ("brain.head.profile", ["flask", "nuclear"]),
+            ("graduationcap", ["school"]),
+            ("music.note", ["music", "volume-high"]),
+            ("film", ["video", "ticket"]),
+            ("sparkles", ["star", "star-1", "tada", "rocket"]),
+            ("beach.umbrella", ["sun"]),
+            ("briefcase", ["💼", "👔", "📊", "📈", "🗂"]),
+            ("building.2", ["🏢", "🏛", "🏙"]),
+            ("house", ["🏠", "🏡", "🛋"]),
+            ("desktopcomputer", ["🖥"]), ("laptopcomputer", ["💻"]),
+            ("terminal", ["⌨", "🧑‍💻", "👨‍💻", "👩‍💻"]),
+            ("chevron.left.forwardslash.chevron.right", ["🧑‍🔧", "🛠", "🔧", "⚙"]),
+            ("sparkles", ["✨", "🤖", "🪄", "⭐", "🌟"]),
+            ("brain.head.profile", ["🧠"]), ("lightbulb", ["💡"]),
+            ("gamecontroller", ["🎮", "🕹", "👾"]),
+            ("beach.umbrella", ["🏖", "🌴", "⛱", "🏝"]),
+            ("cup.and.saucer", ["☕", "🍵", "🫖"]),
+            ("music.note", ["🎵", "🎶", "🎧", "🎸", "🎹"]),
+            ("film", ["🎬", "🍿", "📺", "🎥"]),
+            ("paintpalette", ["🎨", "🖌", "🖍", "✏"]),
+            ("camera", ["📷", "📸"]),
+            ("book", ["📚", "📖", "📕", "📘", "📰"]),
+            ("graduationcap", ["🎓", "🏫", "✍"]),
+            ("cart", ["🛒", "🛍", "💸", "💰", "💳"]),
+            ("airplane", ["✈", "🧳", "🌍", "🌎", "🌏", "🗺"]),
+            ("dumbbell", ["🏋", "💪", "🏃", "⚽", "🏀"]),
+            ("leaf", ["🌿", "🌱", "🍃", "🦋", "🌸", "🌳"]),
+            ("heart", ["❤", "💖", "💕", "🥰", "😍"]),
+        ]
+        var result: [String: String] = [:]
+        for (symbol, names) in groups { for name in names { result[name] = symbol } }
+        return result
+    }()
+
     static func zenSymbol(_ icon: String?) -> String? {
         guard let icon = icon?.trimmingCharacters(in: .whitespacesAndNewlines), !icon.isEmpty else { return nil }
-        let name = icon.hasSuffix(".svg") ? URL(string: icon)?.deletingPathExtension().lastPathComponent.lowercased() : icon
-        let symbols: [String: String] = [
-            "briefcase": "briefcase", "bed": "house", "book": "book", "bookmark": "book",
-            "game-controller": "gamecontroller", "code": "chevron.left.forwardslash.chevron.right",
-            "logo-github": "chevron.left.forwardslash.chevron.right", "terminal": "terminal",
-            "brush": "paintpalette", "palette": "paintpalette", "camera": "camera", "image": "camera",
-            "airplane": "airplane", "globe": "globe", "school": "graduationcap", "heart": "heart",
-            "leaf": "leaf", "music": "music.note", "video": "film", "star": "sparkles", "rocket": "sparkles",
-            "💼": "briefcase", "🏠": "house", "🏡": "house", "🎮": "gamecontroller", "📚": "book",
-            "💻": "laptopcomputer", "🎵": "music.note", "🎨": "paintpalette", "✨": "sparkles"
-        ]
-        return name.flatMap { symbols[$0] }
+        let normalized = String(String.UnicodeScalarView(icon.unicodeScalars.filter { $0.value != 0xFE0F }))
+        if let url = URL(string: normalized), url.pathExtension.lowercased() == "svg" {
+            return zenSymbols[url.deletingPathExtension().lastPathComponent.lowercased()]
+        }
+        return zenSymbols[normalized.lowercased()]
     }
 
     /// What a .jsonlz4 holds, or nil when it isn't one or doesn't unpack to

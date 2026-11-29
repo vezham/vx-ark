@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.115 · More Zen workspace icons
+
+On Mac, Zen workspace import now recognizes more built-in icons and emoji variants.
+
 ## 1.0.114 · Download cleanup
 
 On mobile, Ark now releases its active-download tracking when a download finishes or fails.
