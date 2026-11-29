@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.98 · Safer Easel image changes
+
+On Mac, adding or removing an Easel image now checks that the board was saved before completing the change.
+
 ## 1.0.97 · Clearer Boost restore controls
 
 On Mac, each changed element’s Restore button now identifies that element to VoiceOver.

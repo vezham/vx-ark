@@ -146,10 +146,14 @@ final class EaselStore {
         do {
             try FileManager.default.createDirectory(at: imageDirectory, withIntermediateDirectories: true)
             let name = "\(UUID().uuidString).png"
-            try data.write(to: imageDirectory.appending(path: name), options: .atomic)
+            let image = imageDirectory.appending(path: name)
+            try data.write(to: image, options: .atomic)
             let (x, y) = placement(after: boards[i].cards.count)
-            boards[i].cards.append(EaselCard(kind: .image, x: x, y: y, title: title, imageName: name))
-            save(); return true
+            var updated = boards
+            updated[i].cards.append(EaselCard(kind: .image, x: x, y: y, title: title, imageName: name))
+            guard persist(updated) else { try? FileManager.default.removeItem(at: image); return false }
+            boards = updated
+            return true
         } catch { return false }
     }
 
@@ -169,16 +173,19 @@ final class EaselStore {
         }
     }
 
-    func remove(_ cardID: UUID, from boardID: UUID) {
+    @discardableResult func remove(_ cardID: UUID, from boardID: UUID) -> Bool {
         guard let b = boards.firstIndex(where: { $0.id == boardID }),
-              let c = boards[b].cards.firstIndex(where: { $0.id == cardID }) else { return }
-        let card = boards[b].cards.remove(at: c)
+              let c = boards[b].cards.firstIndex(where: { $0.id == cardID }) else { return false }
+        var updated = boards
+        let card = updated[b].cards.remove(at: c)
+        guard persist(updated) else { return false }
+        boards = updated
         if let name = card.imageName,
            !boards.contains(where: { $0.cards.contains(where: { $0.imageName == name }) }),
            let url = imageURL(named: name) {
             try? FileManager.default.removeItem(at: url)
         }
-        save()
+        return true
     }
 
     func imageURL(named name: String?) -> URL? {
@@ -590,6 +597,7 @@ private struct EaselImageStrokes: View {
 }
 
 private struct EaselCardView: View {
+    @Environment(Browser.self) private var browser
     let card: EaselCard
     let boardID: UUID
     let store: EaselStore
@@ -659,7 +667,9 @@ private struct EaselCardView: View {
                         Image(systemName: "trash")
                     }.buttonStyle(.plain).accessibilityLabel("Clear drawing").help("Clear drawing")
                 }
-                Button { store.remove(card.id, from: boardID) } label: {
+                Button {
+                    if !store.remove(card.id, from: boardID) { browser.showToast("Couldn’t remove the card") }
+                } label: {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                 }.buttonStyle(.plain).accessibilityLabel("Remove \(card.title) from Easel").help("Remove from Easel")
             }
