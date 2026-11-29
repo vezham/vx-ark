@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.29 · Cycle through Link Preview windows on Mac
+
+Use your Next Tab and Previous Tab shortcuts inside a Link Preview to move between open previews in opening order. Cycling wraps at either end and preserves your selection in the main window.
+
 ## 1.0.28 · Hold Control to choose a recent tab on Mac
 
 With recent-tab switching enabled, hold Control and press Tab to move through the list. Add Shift to move backward. Release Control to open the highlighted tab, or press Escape to stay on the current page.

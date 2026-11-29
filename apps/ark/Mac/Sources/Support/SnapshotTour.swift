@@ -638,11 +638,21 @@ struct SnapshotTour {
             let firstTab = browser.newTab(url: first)
             let secondTab = browser.newTab(url: second)
             browser.select(firstTab)
-            browser.controlTab(1)
-            let goesBack = browser.currentTab === secondTab
-            browser.controlTab(-1)
-            let reverses = browser.currentTab === firstTab
-            note("Control-Tab cycles recent tabs and reverses within one held walk: \(goesBack && reverses)")
+            await pause(0.3)
+            func post(_ type: NSEvent.EventType, _ key: UInt16, _ flags: NSEvent.ModifierFlags, _ characters: String) {
+                guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                   context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                                                   isARepeat: false, keyCode: key) else { return }
+                NSApp.postEvent(event, atStart: true)
+            }
+            post(.keyDown, 48, .control, "\t")
+            await pause(0.25)
+            let cycle = browser.recentTabCycle
+            let highlights = cycle.map { $0.tabs[$0.index] === secondTab } == true && browser.currentTab === firstTab
+            post(.flagsChanged, 59, [], "")
+            await pause(0.25)
+            note("Control-Tab through the browser window highlights the previous tab and selects it on release: \(highlights && browser.currentTab === secondTab && browser.recentTabCycle == nil)")
             return
         }
         if ProcessInfo.processInfo.environment["ARK_PRIVATE_SHAPE_CHECK_ONLY"] == "1" {

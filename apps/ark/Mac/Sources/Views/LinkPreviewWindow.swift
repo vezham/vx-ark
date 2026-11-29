@@ -10,6 +10,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
     private weak var library: Library?
     private let destination: UUID
     let profile: BrowsingProfile
+    private let openedAt = ContinuousClock.now
     private var kept = false
     private var keyMonitor: Any?
 
@@ -75,8 +76,20 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         library?.linkWindows[tab.id] = nil
     }
 
+    private func step(by offset: Int) {
+        guard let library else { return }
+        let previews = library.linkWindows.values.sorted { $0.openedAt < $1.openedAt }
+        guard previews.count > 1, let index = previews.firstIndex(where: { $0 === self }) else { return }
+        previews[(index + offset + previews.count) % previews.count].window?.makeKeyAndOrderFront(nil)
+    }
+
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let window, event.window === window, window.attachedSheet == nil else { return false }
+        switch Shortcuts.shared.action(for: event) {
+        case .nextTab: step(by: 1); return true
+        case .previousTab: step(by: -1); return true
+        default: break
+        }
         if event.keyCode == 53 { close(); return true }
         if event.keyCode == 36, event.modifierFlags.contains(.command) { keep(); return true }
         return false
