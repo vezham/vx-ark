@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.109 · Import empty Arc Spaces
+
+Arc sidebar imports now retain empty Spaces and report malformed sidebar files on Mac.
+
 ## 1.0.108 · Import Arc Spaces on mobile
 
 On iPhone, iPad and iPhone Duo, choose a transferred Arc `StorableSidebar.json` in Settings to import Spaces, pinned folders, tabs and favourites.

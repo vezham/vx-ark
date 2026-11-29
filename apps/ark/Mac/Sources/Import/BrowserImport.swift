@@ -695,9 +695,7 @@ enum BrowserImport {
         guard let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw ImportError.unreadable("Arc sidebar") }
         guard bytes <= ArcSidebarImport.maximumBytes else { throw ArcSidebarImport.ImportError.tooLarge }
         let data = try Data(contentsOf: file)
-        do { return arcSidebar(try ArcSidebarImport(data: data)) }
-        catch ArcSidebarImport.ImportError.tooLarge { throw ArcSidebarImport.ImportError.tooLarge }
-        catch { return ([], []) }
+        return arcSidebar(try ArcSidebarImport(data: data, allowEmpty: true))
     }
 
     static func arcSidebar(_ data: Data) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)]) {

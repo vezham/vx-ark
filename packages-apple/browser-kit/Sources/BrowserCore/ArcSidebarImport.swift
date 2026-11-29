@@ -34,11 +34,12 @@ public struct ArcSidebarImport: Sendable {
     public let spaces: [ImportedSpace]
     public let favorites: [Link]
 
-    public init(data: Data) throws {
+    public init(data: Data, allowEmpty: Bool = false) throws {
         guard data.count <= Self.maximumBytes else { throw ImportError.tooLarge }
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let containers = (root["sidebar"] as? [String: Any])?["containers"] as? [Any],
-              let main = containers.compactMap({ $0 as? [String: Any] }).first(where: { $0["spaces"] != nil }) else {
+              let main = containers.compactMap({ $0 as? [String: Any] }).first(where: { $0["spaces"] is [Any] }),
+              let rawSpaces = main["spaces"] as? [Any] else {
             throw ImportError.invalidFile
         }
         let items = (main["items"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
@@ -87,19 +88,22 @@ public struct ArcSidebarImport: Sendable {
             return nil
         }
         var result: [ImportedSpace] = []
-        for item in (main["spaces"] as? [Any] ?? []).compactMap({ $0 as? [String: Any] }) {
+        for item in rawSpaces.compactMap({ $0 as? [String: Any] }) {
+            guard item["id"] as? String != nil || item["title"] as? String != nil else { continue }
             let pinned = try container("pinned", in: item).map { try contents($0, keepFolders: true) }
             let tabs = try container("unpinned", in: item).map { try contents($0, keepFolders: false).pins } ?? []
             let name = (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Space"
-            guard pinned?.pins.isEmpty == false || pinned?.folders.isEmpty == false || !tabs.isEmpty else { continue }
             result.append(ImportedSpace(id: item["id"] as? String ?? name, name: name,
                                         pins: pinned?.pins ?? [], folders: pinned?.folders ?? [], tabs: tabs))
         }
         var top: [Link] = []
-        for case let id as String in main["topAppsContainerIDs"] as? [Any] ?? [] {
+        let topIDs = main["topAppsContainerIDs"] as? [Any] ?? []
+        for case let id as String in topIDs {
             top += try contents(id, keepFolders: false).pins
         }
-        guard !result.isEmpty || !top.isEmpty else { throw ImportError.invalidFile }
+        guard !result.isEmpty || !top.isEmpty || (allowEmpty && rawSpaces.isEmpty && topIDs.isEmpty) else {
+            throw ImportError.invalidFile
+        }
         spaces = result
         favorites = top
     }
