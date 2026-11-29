@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.110 · Extension notification clearing
+
+On Mac, extension notification clearing now reports whether the notification existed.
+
 ## 1.0.109 · Import empty Arc Spaces
 
 Arc sidebar imports now retain empty Spaces and report malformed sidebar files on Mac.

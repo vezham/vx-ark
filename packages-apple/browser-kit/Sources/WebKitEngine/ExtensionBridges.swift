@@ -45,9 +45,15 @@ enum ExtensionBridges {
                 reply(allowed ? "granted" : "denied", nil)
             }
         case "clear":
-            center.removeDeliveredNotifications(withIdentifiers: [id])
-            center.removePendingNotificationRequests(withIdentifiers: [id])
-            reply(true, nil)
+            Task { @MainActor in
+                let delivered = await center.deliveredNotifications()
+                let pending = await center.pendingNotificationRequests()
+                let existed = delivered.contains { $0.request.identifier == id }
+                    || pending.contains { $0.identifier == id }
+                center.removeDeliveredNotifications(withIdentifiers: [id])
+                center.removePendingNotificationRequests(withIdentifiers: [id])
+                reply(existed, nil)
+            }
         case "create":
             let content = UNMutableNotificationContent()
             content.title = (body["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name

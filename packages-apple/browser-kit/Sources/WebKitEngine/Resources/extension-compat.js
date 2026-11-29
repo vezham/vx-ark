@@ -118,7 +118,7 @@
         return bridge('ark.notifications', body).then(() => id);
       },
       update: resolves(false),
-      clear: (id, cb) => { const p = bridge('ark.notifications', { action: 'clear', id }).then(() => true, () => false); if (cb) p.then(cb); return p; },
+      clear: (id, cb) => { const p = bridge('ark.notifications', { action: 'clear', id }).then(Boolean, () => false); if (cb) p.then(cb); return p; },
       getAll: (cb) => { const p = Promise.resolve({}); if (cb) p.then(cb); return p; },
       getPermissionLevel: (cb) => {
         if (typeof cb === 'function') { chrome.runtime.sendNativeMessage('ark.notifications', { action: 'permission' }, cb); return; }

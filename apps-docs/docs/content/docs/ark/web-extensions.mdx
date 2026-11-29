@@ -130,7 +130,9 @@ after 8 s on the first run, fine on the next).
 Three stand-ins now do the real thing, through native messages answered in-process
 (`packages-apple/browser-kit/Sources/WebKitEngine/ExtensionBridges.swift`):
 
-- **`chrome.notifications.create/clear`** post macOS notifications (Ark asks for permission once).
+- **`chrome.notifications.create/clear`** post and remove macOS notifications (Ark asks for permission once).
+  `clear` reports whether the extension's notification was found among delivered or pending requests.
+  The Mac build and JavaScript return values have been checked; a live notification-centre check remains.
   `onClicked`/`onClosed` don't fire yet; clicking brings Ark forward.
 - **`chrome.sidePanel.open()`** shows the extension's page in the right panel, and
   **`setPanelBehavior({ openPanelOnActionClick: true })`** makes its toolbar button open the panel instead
