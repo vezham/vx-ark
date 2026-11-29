@@ -16,6 +16,20 @@ struct BrowserCommands: Commands {
     private var keys: Shortcuts { Shortcuts.shared }
 
     var body: some Commands {
+        CommandGroup(replacing: .appTermination) {
+            Button("Quit Ark") {
+                if UserDefaults.standard.bool(forKey: "ark.confirmQuit") {
+                    let alert = NSAlert()
+                    alert.messageText = "Quit Ark?"
+                    alert.informativeText = "Your browser windows will close."
+                    alert.addButton(withTitle: "Cancel")
+                    alert.addButton(withTitle: "Quit")
+                    guard alert.runModal() == .alertSecondButtonReturn else { return }
+                }
+                NSApplication.shared.terminate(nil)
+            }
+            .keyboardShortcut("q", modifiers: .command)
+        }
         CommandGroup(after: .appInfo) {
             if Updates.isEnabled {
                 Button("Check for Updates…") { updates.checkForUpdates() }

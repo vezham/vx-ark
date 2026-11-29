@@ -4,6 +4,8 @@ import Suggest
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @AppStorage(Webmail.preference) private var webmail = Webmail.none
+    @AppStorage(WebpageHandoff.preference) private var webpageHandoff = false
     @State private var showingResourceTiming = false
     @Environment(BrowserState.self) private var browser
     @Environment(\.dismiss) private var dismiss
@@ -111,6 +113,10 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Offer the current page with Handoff", isOn: $webpageHandoff)
+                    Picker("Email links open in", selection: $webmail) {
+                        ForEach(Webmail.allCases) { Text($0.title).tag($0) }
+                    }
                     Toggle("Desktop sites when unfolded", isOn: $browser.settings.desktopSitesWhenUnfolded)
                     NavigationLink("Website settings") { WebsiteSettingsView() }
                 } header: {

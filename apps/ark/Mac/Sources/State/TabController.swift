@@ -447,6 +447,14 @@ final class TabController: EnginePageDelegate {
         let url = request.url
         let scheme = url.scheme?.lowercased() ?? ""
         guard request.sourceIsMainFrame || request.kind == .link || request.permitsFrameHandoff else { return }
+        if scheme == "mailto" {
+            if request.kind == .link, let compose = Webmail.composeURL(for: url), let window {
+                window.newTab(url: compose, source: .link)
+            } else {
+                MailLinkHandler.openInMailApp(url)
+            }
+            return
+        }
         guard let appURL = NSWorkspace.shared.urlForApplication(toOpen: url) else {
             window?.showToast("No app on this Mac opens \(scheme): links")
             return
@@ -454,7 +462,7 @@ final class TabController: EnginePageDelegate {
         // Contact links clicked by the user can open directly; script-driven calls and messages
         // use the site's normal permission prompt instead.
         let clickedContact = ["tel", "facetime", "facetime-audio", "sms"].contains(scheme) && request.kind == .link
-        guard scheme != "mailto", !clickedContact, let host = page.state.url?.host() ?? tab.url?.host(), let library else {
+        guard !clickedContact, let host = page.state.url?.host() ?? tab.url?.host(), let library else {
             NSWorkspace.shared.open(url)
             return
         }

@@ -21,6 +21,7 @@ struct BrowserWindow: View {
             spaceID: backgroundSpaceID, isIntroHoldingSidebar: isIntroHoldingSidebar
         )
         WindowColumns(browser: browser, sidebarDocked: docked, panelOpen: browser.panel != nil)
+        .modifier(WebpageHandoff(tab: browser.currentTab, space: browser.currentSpace))
         .background(windowBackground)
         .overlay(alignment: .bottomTrailing) {
             if browser.developerModeForCurrentSite, let url = browser.currentTab?.url {

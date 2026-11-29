@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.8 · Continue a webpage on another device
+
+Enable **Offer the current page with Handoff** on Mac, iPhone or iPad to offer a regular web tab to another device on your Apple Account. Private tabs, local-only Spaces and separate browsing profiles stay on the originating device.
+
+Mac and iOS can open clicked email links as drafts in Gmail, Outlook.com, Fastmail or Proton Mail. Mac also has an optional confirmation for the Quit Ark command.
+
 ## 1.0.7 · Zen workspaces and search preferences
 
 - Import Zen session workspaces and their pinned and open tabs on Mac.

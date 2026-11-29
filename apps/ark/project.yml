@@ -87,6 +87,7 @@ targets:
       Release: Config/Generated/macos.xcconfig
     sources:
       - Shared/CustomSearchEditor.swift
+      - Shared/WebpageHandoff.swift
       - Mac/Sources
       - Mac/Resources
     dependencies:
@@ -139,6 +140,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: Web
             CFBundleURLSchemes: [http, https]
+          - CFBundleURLName: Email
+            CFBundleURLSchemes: [mailto]
         CFBundleDocumentTypes:
           - CFBundleTypeName: HTML document
             CFBundleTypeRole: Viewer

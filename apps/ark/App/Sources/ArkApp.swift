@@ -24,6 +24,10 @@ struct ArkApp: App {
         WindowGroup {
             RootView()
                 .environment(browser)
+                .modifier(WebpageHandoff(tab: browser.currentTab, space: browser.currentSpace))
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL, WebpageHandoff.accepts(url) { browser.openExternal(url) }
+                }
                 .onAppear { browser.archiveStaleTabs() }
                 // Links opened from other apps once this is the default browser.
                 .onOpenURL { url in browser.openExternal(url) }

@@ -293,6 +293,10 @@ extension TabSession: WKNavigationDelegate {
             return (.allow, preferences)
         }
         // tel:, mailto:, App Store links, universal app schemes -> hand to the system.
+        if navigationAction.navigationType == .linkActivated, let compose = Webmail.composeURL(for: url), let browser {
+            browser.newTab(url: compose, isPrivate: tab.isPrivate)
+            return (.cancel, preferences)
+        }
         _ = await UIApplication.shared.open(url)
         return (.cancel, preferences)
     }

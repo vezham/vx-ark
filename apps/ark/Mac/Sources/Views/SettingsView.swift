@@ -174,6 +174,10 @@ private struct SyncSettings: View {
 }
 
 private struct GeneralSettings: View {
+    @AppStorage("ark.confirmQuit") private var confirmQuit = false
+    @State private var mailHandlerStatus = ""
+    @AppStorage(Webmail.preference) private var webmail = Webmail.none
+    @AppStorage(WebpageHandoff.preference) private var webpageHandoff = false
     @Environment(Library.self) private var browser
     @Environment(Updates.self) private var updates
     @State private var isDefault = false
@@ -321,6 +325,21 @@ private struct GeneralSettings: View {
                 Text("Auto follows your Mac. A space can keep to Light or Dark in its colour settings.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Hide the page while editing an address", isOn: $hidePageDuringAddressEntry)
+                Toggle("Offer the current page with Handoff", isOn: $webpageHandoff)
+                Picker("Email links open in", selection: $webmail) {
+                    ForEach(Webmail.allCases) { Text($0.title).tag($0) }
+                }
+                if webmail != .none {
+                    Button("Use Ark for email links from other apps…") {
+                        NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "mailto") { error in
+                            Task { @MainActor in
+                                mailHandlerStatus = error?.localizedDescription ?? "Ark is your default email link handler."
+                            }
+                        }
+                    }
+                    if !mailHandlerStatus.isEmpty { Text(mailHandlerStatus).font(.caption) }
+                }
+                Toggle("Confirm before quitting Ark", isOn: $confirmQuit)
                 Toggle("Backspace goes back a page", isOn: $backspaceNavigation)
                     .onChange(of: backspaceNavigation) { NotificationCenter.default.post(name: .init("ArkBackspaceNavigationChanged"), object: nil) }
                 Toggle("Show loading line above pages", isOn: $showPageLoadingLine)
