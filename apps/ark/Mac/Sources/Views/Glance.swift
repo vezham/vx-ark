@@ -182,6 +182,12 @@ struct GlanceOverlay: View {
 
     private var header: some View {
         HStack(spacing: 8) {
+            Button { glance.page.goBack() } label: { Image(systemName: "chevron.left") }
+                .disabled(!glance.page.state.canGoBack)
+                .help("Back")
+            Button { glance.page.goForward() } label: { Image(systemName: "chevron.right") }
+                .disabled(!glance.page.state.canGoForward)
+                .help("Forward")
             if let url = glance.url { FaviconView(url: url, size: 14) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(glance.page.state.title.isEmpty ? "Loading…" : glance.page.state.title)

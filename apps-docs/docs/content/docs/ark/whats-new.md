@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.63 · Navigate inside Glance
+
+Use Back and Forward in the Glance header or History menu to navigate preview history while keeping the source tab in place.
+
 ## 1.0.62 · Preserve split order when moving pins
 
 Moving a saved split before another pin keeps its panes in their existing order.

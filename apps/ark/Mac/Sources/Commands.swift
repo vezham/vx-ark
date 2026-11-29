@@ -217,10 +217,10 @@ struct BrowserCommands: Commands {
         CommandMenu("History") {
             Button("Back") { browser?.goBack() }
                 .keyboardShortcut(keys.shortcut(.back))
-                .disabled(tab?.canGoBack != true && browser?.isReaderShowing != true)
+                .disabled(browser?.glance.map { !$0.page.state.canGoBack } ?? (tab?.canGoBack != true && browser?.isReaderShowing != true))
             Button("Forward") { browser?.goForward() }
                 .keyboardShortcut(keys.shortcut(.forward))
-                .disabled(tab?.canGoForward != true)
+                .disabled(browser?.glance.map { !$0.page.state.canGoForward } ?? (tab?.canGoForward != true))
             Divider()
             Button("Reopen Closed Tab") { browser?.reopenClosedTab() }
                 .disabled(browser == nil || library.recentlyClosed.isEmpty)

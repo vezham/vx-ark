@@ -319,10 +319,14 @@ extension Browser {
     }
 
     func goBack() {
+        if let glance { glance.page.goBack(); return }
         if isReaderShowing { closeReader(); return }
         currentController?.page.goBack()
     }
-    func goForward() { currentController?.page.goForward() }
+    func goForward() {
+        if let glance { glance.page.goForward(); return }
+        currentController?.page.goForward()
+    }
 
     func reload() {
         guard let c = currentController else { return }
