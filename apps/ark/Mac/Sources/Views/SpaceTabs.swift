@@ -862,7 +862,7 @@ struct DownloadsPanel: View {
                 ContentUnavailableView.search(text: term)
             } else {
                 List(selection: $selection) {
-                    ForEach(visible.reversed()) { item in
+                    ForEach(visible) { item in
                         DownloadRow(item: item).tag(item.id)
                     }
                 }

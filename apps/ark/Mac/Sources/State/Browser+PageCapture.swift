@@ -167,7 +167,7 @@ extension Browser {
         item.fileURL = url
         item.progress = 1
         item.status = .finished
-        library.downloads.append(item)
+        library.downloads.insert(item, at: 0)
     }
 
     private func copyCapture(_ png: Data, isPrivate: Bool, to clipboard: NSPasteboard) -> Bool {

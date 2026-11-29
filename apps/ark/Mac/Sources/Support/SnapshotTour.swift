@@ -877,7 +877,7 @@ struct SnapshotTour {
             let before = browser.library.downloads.count
             do {
                 try browser.writePageCapture(data, to: regular, isPrivate: false)
-                let entry = browser.library.downloads.last
+                let entry = browser.library.downloads.first
                 let listed = browser.library.downloads.count == before + 1 && entry?.fileURL == regular && entry?.status == .finished
                 try browser.writePageCapture(data, to: privateFile, isPrivate: true)
                 let privateUnlisted = browser.library.downloads.count == before + 1

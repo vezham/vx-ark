@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.24 · Newest Mac downloads first
+
+The Downloads panel, popover, and tab now show the latest download or saved page capture first.
+
 ## 1.0.23 · Choose how Downloads opens on Mac
 
 In **Settings → General → Open Downloads in**, choose **Side Panel**, **Popover**, or **Tab**. Each shows the same files and search controls. Opening Downloads again in tab mode selects the existing Downloads tab in that Space and window.
