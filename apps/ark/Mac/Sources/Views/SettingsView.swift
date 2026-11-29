@@ -404,6 +404,7 @@ private struct GeneralSettings: View {
                     ForEach(browser.regularSpaces) { s in Text(s.name).tag(UUID?.some(s.id)) }
                 }
             }
+            ArkSignupLink()
             if Updates.isEnabled {
                 @Bindable var updates = updates
                 Section {

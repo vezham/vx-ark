@@ -37,6 +37,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: $(INFOPLIST_KEY_CFBundleDisplayName)
+        ArkSignupURL: $(VX_SIGNUP_URL)
         ArkCloudContainer: $(ARK_CLOUD_CONTAINER)
         ArkDeveloperToolsFeedURL: $(VX_DEVELOPER_TOOLS_FEED_URL)
         ArkFilterRulesURL: $(VX_FILTER_RULES_URL)
@@ -88,6 +89,7 @@ targets:
     sources:
       - Shared/CustomSearchEditor.swift
       - Shared/WebpageHandoff.swift
+      - Shared/ArkSignupLink.swift
       - Mac/Sources
       - Mac/Resources
     dependencies:
@@ -125,6 +127,7 @@ targets:
         # vx-bot/NOTE: Xcode and install-mac.sh builds never replace themselves with a release.
         ArkDeveloperToolsPublicKey: $(VX_DEVELOPER_TOOLS_PUBLIC_KEY)
         ArkUpdates: $(VX_SPARKLE_UPDATES)
+        ArkSignupURL: $(VX_SIGNUP_URL)
         ArkCloudContainer: $(ARK_CLOUD_CONTAINER)
         ArkDeveloperToolsFeedURL: $(VX_DEVELOPER_TOOLS_FEED_URL)
         ArkFilterRulesURL: $(VX_FILTER_RULES_URL)

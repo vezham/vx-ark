@@ -39,6 +39,7 @@ export type AppleDeploymentConfig = {
   }
   filterRulesUrl?: string
   developerToolsFeedUrl?: string
+  signupUrl?: string
   developerToolsPublicKey?: string
   cloudKitContainer?: string
 }
@@ -307,7 +308,7 @@ export const readDeployConfig = (root: string): AppleDeploymentConfig => {
     file,
     'top level',
     ['targets'],
-    ['targets', 'filterRulesUrl', 'developerToolsFeedUrl', 'developerToolsPublicKey', 'cloudKitContainer']
+    ['targets', 'signupUrl', 'filterRulesUrl', 'developerToolsFeedUrl', 'developerToolsPublicKey', 'cloudKitContainer']
   )
   const targets = object(config.targets, file, 'targets')
   const platforms: ApplePlatform[] = ['ios', 'macos']
@@ -383,6 +384,7 @@ export const readDeployConfig = (root: string): AppleDeploymentConfig => {
     throw new Error(`${file}: developerToolsPublicKey must be a base64 Ed25519 public key`)
   return {
     targets: validatedTargets,
+    ...('signupUrl' in config && { signupUrl: readHttpsUrl(config.signupUrl, file, 'signupUrl') }),
     ...(cloudKitContainer && { cloudKitContainer }),
     ...(developerToolsPublicKey && { developerToolsPublicKey }),
     ...(filterRulesUrl && { filterRulesUrl }),
@@ -399,7 +401,8 @@ const getXcconfig = (
   filterRulesUrl?: string,
   developerToolsFeedUrl?: string,
   developerToolsPublicKey?: string,
-  cloudKitContainer?: string
+  cloudKitContainer?: string,
+  signupUrl?: string
 ): string => {
   const versionSetting =
     platform === 'ios'
@@ -424,8 +427,9 @@ const getXcconfig = (
   // vx-bot/NOTE: A literal // starts a comment in xcconfig files.
   const escapedUrl = (url: string): string =>
     url.replaceAll('//', '$(VX_URL_SLASH)$(VX_URL_SLASH)')
-  if (filterRulesUrl || developerToolsFeedUrl || target.release?.sparkle) settings.VX_URL_SLASH = '/'
+  if (signupUrl || filterRulesUrl || developerToolsFeedUrl || target.release?.sparkle) settings.VX_URL_SLASH = '/'
 
+  if (signupUrl) settings.VX_SIGNUP_URL = escapedUrl(signupUrl)
   if (target.release) {
     settings.VX_MAC_PRODUCT_NAME = target.release.productName
     if (target.release.teamId) settings.DEVELOPMENT_TEAM = target.release.teamId
@@ -467,7 +471,8 @@ export const getProjectConfigFiles = (projectRoot: string): GeneratedFile[] => {
       deployConfig.filterRulesUrl,
       deployConfig.developerToolsFeedUrl,
       deployConfig.developerToolsPublicKey,
-      deployConfig.cloudKitContainer
+      deployConfig.cloudKitContainer,
+      deployConfig.signupUrl
     )
   }))
 }

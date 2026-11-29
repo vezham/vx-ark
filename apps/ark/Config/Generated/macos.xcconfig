@@ -9,5 +9,6 @@ VX_APP_NAME = Vezham Ark
 VX_APP_VERSION = 1.0.8
 VX_DISTRIBUTION_METHOD = developer-id
 VX_URL_SLASH = /
+VX_SIGNUP_URL = https:$(VX_URL_SLASH)$(VX_URL_SLASH)ark-signup.invalid/join
 VX_MAC_PRODUCT_NAME = Ark
 VX_DEVELOPER_TOOLS_FEED_URL = https:$(VX_URL_SLASH)$(VX_URL_SLASH)ark-tools.invalid/catalog.json

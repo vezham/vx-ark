@@ -278,6 +278,7 @@ struct SettingsView: View {
                     }
 
                 Section("About") {
+                    ArkSignupLink()
                     Link("Ark Website", destination: URL(string: "https://ark.vezham.com")!)
                     LabeledContent("Version", value: Self.version)
                 }

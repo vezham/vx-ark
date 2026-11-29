@@ -1,5 +1,7 @@
 # yaml-language-server: $schema=../../vx/schemas/vx.deploy.apple.json
 # Publish the catalog and replace this URL as described in the Ark developer tools docs.
+# Replace the reserved placeholder when the Ark signup page is published.
+signupUrl: https://ark-signup.invalid/join
 developerToolsFeedUrl: https://ark-tools.invalid/catalog.json
 # Set cloudKitContainer and developerToolsPublicKey when the container and signing key are ready.
 targets:

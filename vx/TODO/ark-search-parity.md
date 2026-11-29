@@ -12,6 +12,7 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 | Handoff of the active webpage | General settings on Mac and browser settings on iOS; WebpageHandoff on each browser window | Check real-device continuity and withdrawal when switching to a private tab. |
 | Compose email links in webmail | Email links open in, on Mac and iOS | Mac also registers the mailto scheme and offers an explicit system default-handler request. Verify with a signed installation. |
 | Confirm an explicit Quit command | Mac General settings and Quit Ark | System termination and updater handling use the existing delegate. |
+| News and beta signup | Ark settings on both platforms, configured by `signupUrl` in `apps/ark/vx.deploy.yaml` | The reserved `.invalid` placeholder displays Coming soon. Supply a published Ark signup page to activate it. |
 
 ## Completion checklist
 
@@ -20,3 +21,43 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 - [ ] Cover browsing, sidebar and tab lifecycle, Spaces and profiles, downloads, bookmarks, reading, media, accessibility, privacy, platform password and passkey integrations, updates and continuity.
 - [ ] Record which desktop-only integrations apply on macOS and which shared behaviors have an iOS entry point.
 - [ ] Resolve every applicable implementation gap and record explicit external dependencies before declaring completion.
+
+## Settings inventory for reconciliation
+
+The identifiers below come from Search’s pinned settings index. Inspector settings, the developer section and informational notes are omitted here. Each identifier still needs an Ark implementation reference or a documented platform dependency.
+
+| Upstream group | Identifiers |
+| --- | --- |
+| Your browser | `general.default`, `mail.webmail`, `mail.default`, `general.import`, `general.exportSpaces`, `quit.confirm` |
+| Sync and other devices | `icloud`, `icloud.erase`, `handoff`, `sync` |
+| Downloads | `downloads.folder`, `downloads.ask`, `downloads.extras`, `downloads.button`, `downloads.screenshots`, `downloads.open` |
+| Home background | `home.theme` |
+| Light and dark | `look`, `pages.dusk` |
+| Window | `tabs.layout`, `sidebar.hides`, `window.column`, `sidebar.slides`, `sidebar.foldIcons`, `fold.loadingLine`, `layout.cards`, `layout.cardsFullScreen`, `window.top`, `toolbar.left`, `tabs.compact`, `address.shown`, `address.width`, `address.place`, `scrollbars.fade`, `window.glass`, `window.glass.style`, `window.glass.clear`, `window.glass.grain` |
+| Tabs | `tabs.liquid`, `sidebar.roomy`, `sidebar.doorsUp`, `buttons.shown`, `helm.shown`, `foot.shown`, `sidebar.foldButton`, `sidebar.narrowIcons`, `sidebar.player`, `glyph`, `tabs.highContrast`, `tabs.pinCounts`, `bookmarks.bar`, `bookmarks.side`, `bookmarks.extras`, `bookmarks.iconsOnly`, `bookmarks.newTabOnly` |
+| Motion | `motion.light`, `motion.extras`, `motion.downloads`, `motion.instant` |
+| New tabs | `tabs.newPlace`, `tabs.frontBeside`, `home.grid`, `home.tiles`, `tabs.lazy`, `tabs.popupWindows` |
+| Closing and switching | `tabs.newAfterLast`, `tabs.keepWindow`, `tabs.closeGoesBack`, `tabs.swipeBackCloses`, `tabs.undoReopens`, `tabs.switcher`, `tabs.switcherBehindFirst`, `tabs.switcherLeavesOutPins` |
+| Memory | `tabs.sleep`, `tabs.sleep.dim`, `tabs.close.after` |
+| In the tab bar | `tabs.marks`, `tabs.shortcuts`, `tabs.address`, `tabs.click`, `tabs.clickKeepsName`, `tabs.clickRenames` |
+| Windows | `tabs.mirror` |
+| Searching | `search.engine`, `search.shift`, `search.suggest`, `field.top`, `search.keywords` |
+| Links | `links.little`, `links.little.tabs` |
+| Reading mode | `reader.follows` |
+| Video | `float.style`, `float.own`, `float.minimize`, `meet.pip`, `media.click`, `video.keys`, `fullscreen.extras`, `fullscreen.escapeTwice`, `fullscreen.keepsWindow` |
+| Pages | `translate.target`, `pageZoom`, `pages.capture`, `pages.extras`, `pages.capture.copyOnly`, `hiding.shapes`, `sites.styles`, `pages.120`, `autocorrect`, `inlinePredictions` |
+| Coming from Arc? | `arc.setup`, `arc.import` |
+| Spaces and profiles | `spaces`, `spaces.extras`, `spaces.commandNumbers`, `spaces.buttons`, `profiles`, `profiles.oneWindow`, `spaces.links`, `links.ask` |
+| Pins | `pins.keep`, `pins.list`, `pins.preview`, `pins.folders`, `pins.clicks`, `pins.folderPeek`, `pins.commandNewTab`, `pins.linksNewTab` |
+| Opening and starting | `newtab.floating`, `field.extras`, `field.window`, `newtab.recent`, `newtab.arc`, `commandbar`, `news.note`, `start.fresh` |
+| Your passwords | `passwords.open`, `passwords.save`, `passwords.fill`, `passwords.fill.prove`, `passkeys` |
+| Apple Passwords | `passwords.apple` |
+| Filling in forms | `contacts.fill` |
+| Blocking | `shield`, `sites.keep`, `privacy.clickIDs`, `privacy.gpc`, `privacy.httpsFirst` |
+| Site permissions | `notifications.ask`, `privacy.forget` |
+| Clear | `clear.history`, `clear.cookies`, `clear.cache` |
+| Mouse and trackpad | `links.peek`, `peek.split`, `links.peek.stays`, `links.optionSplit`, `split.controls`, `mouse.habits`, `keys.backspaceBack`, `autoscroll`, `wheel.smooth`, `swipe.history` |
+| From any app | `launcher.on`, `launcher.key`, `launcher.little` |
+| Updates | `updates.version`, `updates.auto`, `updates.notice`, `about.feedback`, `about.notes` |
+| News by email | `news.updates`, `news.iphone` |
+| Installed | `extensions.sites`, `extensions.safariApps` |
