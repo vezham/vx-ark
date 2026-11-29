@@ -12,7 +12,7 @@ This is the execution queue for the Mac pass. The [comparison](../../apps-docs/d
 
 ## Batch 2: compatibility and migration
 
-- **Chrome extensions / MV2 / MV3 / Firefox / Safari extensions:** a local MV2 fixture loaded a popup and completed a storage API round trip. Verify representative extensions and their actual required APIs; track missing APIs and format limitations individually. These rows overlap; one extension cannot prove all compatibility.
+- **Chrome extensions / MV2 / MV3 / Firefox / Safari extensions:** local MV2 fixtures loaded a popup, completed a storage API round trip, and checked a nonpersistent background script’s storage and popup replies immediately and after 25 seconds with Ark’s keep-alive running. Verify representative extensions and their actual required APIs; track missing APIs and format limitations individually. These rows overlap; one extension cannot prove all compatibility.
 - **Arc import:** an isolated Mac import-panel check read the local Arc sidebar, invoked Import, checked Space, folder, pin and open-tab totals, and rendered the expected visible folder rows. Imported browsing data stayed in memory. Verify other Arc layouts and edge cases as they arise.
 - **Export Spaces / Shared Collections:** verify all-Space export, bookmark interoperability and file-dialog round trips; hosted links and access controls remain missing.
 - **Sync:** verify real cross-device propagation and profile transitions; local folder-coordinator fixtures do not prove device convergence.
