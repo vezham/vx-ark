@@ -273,7 +273,10 @@ private struct DraggableTabRow: View {
     private var insertionEdge: VerticalEdge? {
         guard !collapsed, case .folderSlot(let folderID, let index) = dragging.target,
               tab.pinFolderID == folderID else { return nil }
-        let siblings = space.pinned.filter { $0.pinFolderID == folderID && !dragging.isLifted($0.id) }
+        let pins = space.pinned.filter { $0.pinFolderID == folderID }
+        let split = browser.sidebarSplitMembers(in: pins, space: space)
+        let movingIDs = split.contains(where: { dragging.isLifted($0.id) }) ? Set(split.map(\.id)) : []
+        let siblings = browser.sidebarRows(pins, split: split).filter { !dragging.isLifted($0.id) && !movingIDs.contains($0.id) }
         if siblings.indices.contains(index), siblings[index].id == tab.id { return .top }
         if index == siblings.count, siblings.last?.id == tab.id { return .bottom }
         return nil

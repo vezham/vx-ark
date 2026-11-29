@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.56 · Reorder split pins in folders
+
+Move a split row and other pins within a folder while keeping the split panes together.
+
 ## 1.0.55 · Keep split pin order when moving
 
 Moving a pinned split before another pin keeps the panes in their original order.

@@ -22,6 +22,13 @@ final class SidebarDragging {
         return browser.sidebarRows(pins, split: browser.sidebarSplitMembers(in: pins, space: space))
     }
 
+    private func folderSiblings(_ folderID: UUID, excluding tab: BrowserTab, in space: Space, browser: Browser) -> [BrowserTab] {
+        let pins = space.pinned.filter { $0.pinFolderID == folderID }
+        let split = browser.sidebarSplitMembers(in: pins, space: space)
+        let movingIDs = split.contains(where: { $0.id == tab.id }) ? Set(split.map(\.id)) : [tab.id]
+        return browser.sidebarRows(pins, split: split).filter { !movingIDs.contains($0.id) }
+    }
+
     /// Where a dragged tab would land: a slot among the other tabs of a section, or among the
     /// favourites, where it becomes the favourite's own tab.
     enum Target: Equatable {
@@ -308,7 +315,7 @@ final class SidebarDragging {
             let firstPin = target?.isPinned == true && !rootPins(in: space).contains { $0.id != lift.tabID }
             var landing = target?.folderID.flatMap { folderFrames[$0] } ?? (firstPin ? pinZoneFrame : gapFrame)
             if case .folderSlot(let id, let index) = target {
-                let siblings = space.pinned.filter { $0.pinFolderID == id && $0.id != tab.id }
+                let siblings = folderSiblings(id, excluding: tab, in: space, browser: browser)
                 if siblings.indices.contains(index), let frame = rowFrames[siblings[index].id] {
                     landing = frame
                 } else if let last = siblings.last, let frame = rowFrames[last.id] {
@@ -352,7 +359,7 @@ final class SidebarDragging {
             return
         }
         if case .folderSlot(let id, let index) = target {
-            let siblings = space.pinned.filter { $0.pinFolderID == id && $0.id != tab.id }
+            let siblings = folderSiblings(id, excluding: tab, in: space, browser: browser)
             let before = siblings.indices.contains(index) ? siblings[index] : nil
             withTransaction(quiet) {
                 browser.move(tab, before: before, pinned: true, folderID: id)
@@ -418,7 +425,7 @@ final class SidebarDragging {
            let hovered = space.pinned.first(where: {
                $0.id != tab.id && $0.pinFolderID != nil && rowFrames[$0.id]?.contains(location) == true
            }), let folderID = hovered.pinFolderID, let frame = rowFrames[hovered.id] {
-            let siblings = space.pinned.filter { $0.pinFolderID == folderID && $0.id != tab.id }
+            let siblings = browser.map { folderSiblings(folderID, excluding: tab, in: space, browser: $0) } ?? []
             if let index = siblings.firstIndex(where: { $0.id == hovered.id }) {
                 return .folderSlot(folderID, index + (location.y >= frame.midY ? 1 : 0))
             }
