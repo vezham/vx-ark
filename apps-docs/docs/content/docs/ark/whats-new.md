@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.104 · Re-enable folder previews
+
+On Mac, re-enabling folded-folder previews now respects a pointer already resting on a folder.
+
 ## 1.0.103 · Control folder previews
 
 On Mac, General settings can turn off the hover preview for folded pin folders.

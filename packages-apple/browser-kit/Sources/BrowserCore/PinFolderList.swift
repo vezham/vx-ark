@@ -323,7 +323,13 @@ public struct PinFolderList<TabRow: View>: View {
             if !collapsed && previewFolderID == folder.id { closeFolderPreview() }
         }
         .onChange(of: folderPreviewEnabled) { _, enabled in
-            if !enabled && (hoveredFolderID == folder.id || previewFolderID == folder.id) { closeFolderPreview() }
+            if enabled {
+                if hoveredFolderID == folder.id { folderHover(folder, hovered: true) }
+            } else if hoveredFolderID == folder.id || previewFolderID == folder.id {
+                let stillHovered = hoveredFolderID == folder.id
+                closeFolderPreview()
+                if stillHovered { hoveredFolderID = folder.id }
+            }
         }
         .onDisappear {
             if hoveredFolderID == folder.id || previewFolderID == folder.id { closeFolderPreview() }
