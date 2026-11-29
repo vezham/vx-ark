@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.25 · Shift-Return search on Mac
+
+If your custom Shift-Return search URL is invalid, Ark keeps the command bar open and tells you which setting to check. Your query stays in the field.
+
 ## 1.0.24 · Newest Mac downloads first
 
 The Downloads panel, popover, and tab now show the latest download or saved page capture first.

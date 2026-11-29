@@ -322,14 +322,17 @@ struct CommandBar: View {
                     },
                     onSubmit: { text in submit(text) },
                     onShiftSubmit: { typed in
-                        guard mode != .commands, !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                        guard mode != .commands,
                               let choice = UserDefaults.standard.string(forKey: Preferences.alternateSearchKey),
                               !choice.isEmpty else { return false }
                         let template = choice == "custom"
                             ? UserDefaults.standard.string(forKey: Preferences.alternateCustomKey) ?? ""
                             : choice
-                        guard let url = SearchShortcut(keyword: "search", template: template).url(forQuery: typed)
-                        else { return false }
+                        guard !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+                        guard let url = SearchShortcut(keyword: "search", template: template).url(forQuery: typed) else {
+                            browser.showToast("Check the Shift-Return search URL in Settings")
+                            return true
+                        }
                         browser.perform(.open(url), mode: mode)
                         return true
                     },
