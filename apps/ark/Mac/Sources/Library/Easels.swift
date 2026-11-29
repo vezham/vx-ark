@@ -41,6 +41,7 @@ struct EaselBoard: Codable, Equatable, Identifiable, Sendable {
 @MainActor @Observable
 final class EaselStore {
     private(set) var boards: [EaselBoard]
+    private(set) var hasUnsavedChanges = false
     private let fileURL: URL
     private let imageDirectory: URL
 
@@ -319,8 +320,10 @@ final class EaselStore {
         change(&boards[b].cards[c]); save()
     }
 
-    private func save() {
-        _ = persist(boards)
+    @discardableResult func save() -> Bool {
+        let saved = persist(boards)
+        hasUnsavedChanges = !saved
+        return saved
     }
 
     private func persist(_ boards: [EaselBoard]) -> Bool {
@@ -328,6 +331,7 @@ final class EaselStore {
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: fileURL, options: .atomic)
+            hasUnsavedChanges = false
             return true
         } catch { return false }
     }
@@ -381,6 +385,15 @@ struct EaselView: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
+            if store.hasUnsavedChanges {
+                HStack {
+                    Label("Easel changes couldn’t be saved. Keep Ark open and try again.", systemImage: "exclamationmark.triangle")
+                    Spacer()
+                    Button("Retry Save") { _ = store.save() }
+                }
+                .padding(10)
+                .background(.yellow.opacity(0.2))
+            }
             Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
             if let board {
                 ScrollView([.horizontal, .vertical]) {

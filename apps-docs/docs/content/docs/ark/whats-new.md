@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.100 · Retry Easel saves
+
+On Mac, Easels now warn when edited notes, drawings or card positions could not be saved, and offer a retry while keeping those changes open.
+
 ## 1.0.99 · Safer Easel changes
 
 On Mac, creating or renaming an Easel and adding a page, note, or doodle now reports a save failure instead of showing an unsaved change as complete.
