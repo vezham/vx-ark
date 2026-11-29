@@ -14,7 +14,7 @@ This is the execution queue for the Mac pass. The [comparison](../../apps-docs/d
 
 - **Chrome extensions / MV2 / MV3 / Firefox / Safari extensions:** verify representative extensions and their actual required APIs; track missing APIs and format limitations individually. These rows overlap; one extension cannot prove all compatibility.
 - **Arc import:** verify fresh-import UI and folder visibility; parser and existing fixture evidence already exist.
-- **Export Spaces / Shared Collections:** review incoming Search `7bc04c0` and Browsa `b337f69` / `6463465` for all-Space export and interoperable bookmarks, preserving privacy and existing Ark JSON import. Verify file-dialog round trips; hosted links and access controls remain missing.
+- **Export Spaces / Shared Collections:** verify all-Space export, bookmark interoperability and file-dialog round trips; hosted links and access controls remain missing.
 - **Sync:** verify real cross-device propagation and profile transitions; local folder-coordinator fixtures do not prove device convergence.
 
 ## External or informational rows
@@ -25,4 +25,4 @@ This is the execution queue for the Mac pass. The [comparison](../../apps-docs/d
 
 ## Consolidated verification
 
-After each batch, build once through Nx, run existing relevant BrowserKit checks where shared code changed, and use the existing isolated Mac tour to verify changed behavior and capture previews. Update the comparison and [sync log](ark-sync-log.md) with actual results, unresolved cases, and upstream SHAs. Commit grouped milestones locally only; never push. Mobile and Duo runtime verification follows the Mac-focused pass, with only one simulator running at a time.
+After each batch, build once through Nx, run existing relevant BrowserKit checks where shared code changed, and use the existing isolated Mac tour to verify changed behavior and capture previews. Record results and unresolved cases in the comparison. Keep current upstream markers in the [sync log](ark-sync-log.md). Commit grouped milestones locally only; never push. Mobile and Duo runtime verification follows the Mac-focused pass, with only one simulator running at a time.
