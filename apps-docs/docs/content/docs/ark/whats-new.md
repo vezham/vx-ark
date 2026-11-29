@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.82 · Keep imported groups folded
+
+On Mac, groups that were collapsed in a Firefox or Zen session remain folded in the Ark window receiving the import.
+
 ## 1.0.81 · Import tab groups
 
 On Mac, Firefox and Zen session imports preserve named groups of open tabs as Ark Today groups.

@@ -92,12 +92,14 @@ enum GeckoSessionImport {
                 var folders: [String: Object] = [:]
                 var placed: [String: Set<String>] = [:]
                 var groups: [String: TodayTabGroup] = [:]
+                var foldedGroups: Set<String> = []
                 for raw in window["groups"] as? [Object] ?? [] {
                     guard let id = raw["id"] as? String, groups[id] == nil,
                           raw["splitView"] as? Bool != true else { continue }
                     let name = (raw["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     if name.isEmpty { unnamedGroup += 1 }
                     groups[id] = TodayTabGroup(name: name.isEmpty ? "Group \(unnamedGroup)" : name)
+                    if raw["collapsed"] as? Bool == true { foldedGroups.insert(id) }
                 }
                 for folder in window["folders"] as? [Object] ?? [] {
                     if let id = folder["id"] as? String { folders[id] = folder }
@@ -146,6 +148,7 @@ enum GeckoSessionImport {
                         if let groupID = tab["groupId"] as? String, let group = groups[groupID],
                            let position = spaces[id]?.open.count {
                             spaces[id]?.openGroups[position] = group
+                            if foldedGroups.contains(groupID) { spaces[id]?.foldedOpenGroupIDs.insert(group.id) }
                         }
                         spaces[id]?.open.append((title, url))
                     }

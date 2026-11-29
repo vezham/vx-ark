@@ -123,6 +123,7 @@ struct ImportedData: Sendable {
         var favorites: [(title: String, url: URL)] = []
         /// Group membership by open-tab position; absent for ungrouped imports.
         var openGroups: [Int: TodayTabGroup] = [:]
+        var foldedOpenGroupIDs: Set<UUID> = []
 
         /// Imported open tabs belong to the importing window when there is one.  Without that
         /// ownership, a newly-created Space can look empty until Ark is restarted because the
@@ -845,7 +846,9 @@ extension Library {
             let name = taken.contains(imported.name) ? "\(imported.name) (\(source.name))" : imported.name
             let space = addSpace()
             space.name = name
-            imported.populate(space, windowKey: activeWindow?.windowKey)
+            let window = activeWindow
+            imported.populate(space, windowKey: window?.windowKey)
+            window?.foldedTodayGroupIDs.formUnion(imported.foldedOpenGroupIDs)
             for favorite in imported.favorites where !isFavorite(favorite.url, profileID: space.websiteProfileID) {
                 addFavorite(url: favorite.url, title: favorite.title, profileID: space.websiteProfileID)
                 result.favourites += 1
