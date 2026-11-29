@@ -160,6 +160,7 @@ final class Library {
     private(set) var recentlyClosed: [BrowserTab] = []
     /// Original placement for restoring a closed tab. This stays in memory with the tab.
     private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int, batchID: UUID?)] = [:]
+    private var recentlyClosedStepCount = 0
     /// The open windows, most recently active first.
     private(set) var windows: [Browser] = []
     /// Open windows, oldest first. The oldest one lists Today tabs that no open window owns.
@@ -680,6 +681,13 @@ final class Library {
         recentlyClosed.removeAll { $0.websiteSessionProfileID == id }
         let remainingClosed = Set(recentlyClosed.map(\.id))
         recentlyClosedPositions = recentlyClosedPositions.filter { remainingClosed.contains($0.key) }
+        var previousBatch: UUID?
+        recentlyClosedStepCount = 0
+        for tab in recentlyClosed {
+            let batch = recentlyClosedPositions[tab.id]?.batchID
+            if batch == nil || batch != previousBatch { recentlyClosedStepCount += 1 }
+            previousBatch = batch
+        }
         favoritesByProfile.removeValue(forKey: FavoriteProfileKey.key(for: id))
         newTabTilesByProfile.removeValue(forKey: FavoriteProfileKey.key(for: id))
         settings.websiteProfiles.removeAll { $0.id == id }
@@ -973,9 +981,19 @@ final class Library {
         for w in windows { w.cancelPrompts(for: tab.id) }
         if !tab.isPrivate, !tab.isPinned, tab.url != nil {
             controllers[tab.id]?.freeze()
+            let previousBatch = recentlyClosed.last.flatMap { recentlyClosedPositions[$0.id]?.batchID }
+            if batchID == nil || batchID != previousBatch { recentlyClosedStepCount += 1 }
             recentlyClosedPositions[tab.id] = (space.id, space.today.firstIndex { $0.id == tab.id } ?? space.today.count, batchID)
             recentlyClosed.append(tab)
-            if recentlyClosed.count > 30 { recentlyClosedPositions[recentlyClosed.removeFirst().id] = nil }
+            if recentlyClosedStepCount > 30, let oldest = recentlyClosed.first {
+                let oldestBatch = recentlyClosedPositions[oldest.id]?.batchID
+                let count = oldestBatch.map { batch in
+                    recentlyClosed.prefix { recentlyClosedPositions[$0.id]?.batchID == batch }.count
+                } ?? 1
+                for removed in recentlyClosed.prefix(count) { recentlyClosedPositions[removed.id] = nil }
+                recentlyClosed.removeFirst(count)
+                recentlyClosedStepCount -= 1
+            }
         }
         if tab.isPrivate {
             privateSiteShapes[tab.id] = nil
@@ -1015,6 +1033,7 @@ final class Library {
             let position = recentlyClosedPositions.removeValue(forKey: tab.id)
             restored.append((tab, position?.spaceID, position?.index))
         }
+        recentlyClosedStepCount -= 1
         return (restored, batch != nil)
     }
 
@@ -1352,6 +1371,7 @@ final class Library {
         archive.removeAll()
         recentlyClosed.removeAll()
         recentlyClosedPositions.removeAll()
+        recentlyClosedStepCount = 0
         scheduleSave()
     }
 

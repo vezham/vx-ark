@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.93 · Restore larger tab batches
+
+Mac keeps each bulk close together in recent history, including batches larger than 30 tabs.
+
 ## 1.0.92 · Keep the chosen tab in front
 
 On Mac, Close Other Tabs selects the tab you chose, and restoring the closed batch keeps it selected.
