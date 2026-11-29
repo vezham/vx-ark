@@ -230,6 +230,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.switcherBackgroundFirstKey) private var switcherBackgroundFirst = false
     @AppStorage(Preferences.lazyBackgroundLinksKey) private var lazyBackgroundLinks = false
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
+    @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
     @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.option.rawValue
     @AppStorage(ArkVideoFloat.flicksKey) private var miniPlayerFlicks = false
@@ -477,6 +478,7 @@ private struct GeneralSettings: View {
                 Text("Releases inactive page memory and restores the tab when you return. Pages loading, playing media, on calls, or holding unsaved text stay open.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Dim sleeping tabs in the sidebar", isOn: $dimSleepingTabs)
+                Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows)
                 Picker("Open links from other apps in", selection: $browser.settings.externalLinksSpaceID) {
                     Text("Current space").tag(UUID?.none)
                     ForEach(browser.regularSpaces) { s in Text(s.name).tag(UUID?.some(s.id)) }

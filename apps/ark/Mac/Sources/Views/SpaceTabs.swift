@@ -15,6 +15,7 @@ struct SpaceTabs: View {
     @State private var listFrame: CGRect = .zero
     @State private var offset: CGFloat = 0
     @State private var maxOffset: CGFloat = 0
+    @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
 
     /// A row in a section: a tab, or the gap a dragged tab would land in.
     private struct Slot: Identifiable {
@@ -50,8 +51,8 @@ struct SpaceTabs: View {
     var body: some View {
         let space = browser.currentSpace
         // Dragging with nothing else pinned: a zone to drop on stands in for the Pinned section.
-        let allRootPins = space.rootPins
-        let pinnedSplit = browser.sidebarSplitMembers(in: allRootPins, space: space)
+        let allRootPins = showPinnedRows ? space.rootPins : space.pinned
+        let pinnedSplit = showPinnedRows ? browser.sidebarSplitMembers(in: allRootPins, space: space) : []
         let rootPins = browser.sidebarRows(allRootPins, split: pinnedSplit)
         let listedToday = browser.listedToday(in: space)
         let todaySplit = browser.sidebarSplitMembers(in: listedToday, space: space)
@@ -73,7 +74,7 @@ struct SpaceTabs: View {
                         Color.clear.frame(height: 6)
                     }
 
-                    PinFolderList(
+                    if showPinnedRows { PinFolderList(
                         space: space, save: browser.library.scheduleSave,
                         dropTarget: dragging.target?.folderID,
                         coordinateSpace: SidebarDragging.coordinateSpace,
@@ -93,7 +94,7 @@ struct SpaceTabs: View {
                         allowsCollectionSharing: space.id != Preferences.agentSpaceID
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)
-                    }
+                    } }
 
                     // Dragging with nothing pinned at the top level: somewhere to pin.
                     if pinZone {
@@ -108,14 +109,14 @@ struct SpaceTabs: View {
                     }
 
                     if !pinned.isEmpty {
-                        let squareLayout = rootPins.contains { $0.pinAsRow == false }
+                        let squareLayout = !showPinnedRows || rootPins.contains { $0.pinAsRow == false }
                         let layout = squareLayout ? AnyLayout(PinLayout()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                        let squareGap = dragging.lift.flatMap { lift in rootPins.first { $0.id == lift.tabID } }?.pinAsRow == false
+                        let squareGap = !showPinnedRows || dragging.lift.flatMap { lift in rootPins.first { $0.id == lift.tabID } }?.pinAsRow == false
                         layout {
                             ForEach(Array(pinned.enumerated()), id: \.element.id) { i, slot in
                                 row(slot, in: space, split: pinnedSplit)
                                     .spaceCascade(index: i, distance: slideDistance, spaceSwitch: browser.lastSpaceSwitch)
-                                    .layoutValue(key: SquarePin.self, value: slot.tab.map { $0.pinAsRow == false } ?? squareGap)
+                                    .layoutValue(key: SquarePin.self, value: slot.tab.map { !showPinnedRows || $0.pinAsRow == false } ?? squareGap)
                             }
                         }
                     }
@@ -414,6 +415,7 @@ private struct NewTabRow: View {
 struct TabRow: View {
     @Environment(Browser.self) private var browser
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
+    @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     let tab: BrowserTab
     let selected: Bool
     var bulkSelected = false
@@ -434,7 +436,7 @@ struct TabRow: View {
     var body: some View {
         let dimmed = dimSleepingTabs && !selected && !bulkSelected && !hovering && !isLifted && draft == nil
             && !tab.hasLiveMacPage && tab.url != nil && !browser.isShowing(tab.id)
-        let square = tab.isPinned && tab.pinFolderID == nil && tab.pinAsRow == false
+        let square = tab.isPinned && (!showPinnedRows || (tab.pinFolderID == nil && tab.pinAsRow == false))
         HStack(spacing: square ? 0 : 10) {
             ZStack {
                 if tab.canReturnToPinnedPage {

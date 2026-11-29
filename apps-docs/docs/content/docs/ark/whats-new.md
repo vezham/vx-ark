@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.67 · Pinned tile view
+
+Turn off **Show pinned tabs as rows and folders** in Mac settings to display pinned tabs as tiles. Folder membership and saved row styles are retained when switching back.
+
 ## 1.0.66 · Glance command bar
 
 The reload cache command in the command bar now applies to the open preview, including when the source tab has no page.

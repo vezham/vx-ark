@@ -369,6 +369,10 @@ final class Browser {
     }
 
     private func visibleSidebarPinnedTabs(in space: Space) -> [BrowserTab] {
+        if UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) != nil,
+           !UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey) {
+            return space.pinned
+        }
         let folders = Dictionary(grouping: space.pinFolders, by: \.parentID)
         var visible: [BrowserTab] = []
         func appendFolders(inside parentID: UUID?) {
@@ -1174,6 +1178,7 @@ enum Preferences {
     static let switcherBackgroundFirstKey = "ark.switcher.backgroundFirst"
     static let lazyBackgroundLinksKey = "ark.tabs.lazyBackgroundLinks"
     static let dimSleepingTabsKey = "ark.tabs.dimSleeping"
+    static let showPinnedRowsKey = "ark.pins.showRows"
     static let controlTabRecentOrderKey = "controlTabRecentOrder"
     static var newTabAfterLast: Bool { d.object(forKey: newTabAfterLastKey) as? Bool ?? true }
     static var controlTabRecentOrder: Bool { d.object(forKey: controlTabRecentOrderKey) as? Bool ?? true }

@@ -10,6 +10,9 @@ import Suggest
 final class SidebarDragging {
     /// The window whose sidebar this is, for its own Today tabs. Set as a drag starts.
     @ObservationIgnored private weak var browser: Browser?
+    private var showPinnedRows: Bool {
+        UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
+    }
 
     /// The Today rows this window's sidebar shows.
     private func listedToday(in space: Space) -> [BrowserTab] {
@@ -17,7 +20,8 @@ final class SidebarDragging {
     }
 
     private func rootPins(in space: Space) -> [BrowserTab] {
-        let pins = space.rootPins
+        let pins = showPinnedRows ? space.rootPins : space.pinned
+        if !showPinnedRows { return pins }
         guard let browser else { return pins }
         return browser.sidebarRows(pins, split: browser.sidebarSplitMembers(in: pins, space: space))
     }
@@ -285,7 +289,7 @@ final class SidebarDragging {
     private func insertionIndex(in tabs: [BrowserTab]) -> Int {
         tabs.filter { tab in
             guard let frame = rowFrames[tab.id] else { return false }
-            if tab.isPinned && tab.pinAsRow == false && tab.pinFolderID == nil {
+            if tab.isPinned && (!showPinnedRows || (tab.pinAsRow == false && tab.pinFolderID == nil)) {
                 return frame.maxY <= location.y || (frame.minY <= location.y && frame.midX < location.x)
             }
             return frame.midY < location.y
@@ -366,6 +370,18 @@ final class SidebarDragging {
             }
             return
         }
+        if !showPinnedRows, target.isPinned, tab.isPinned {
+            // Tile mode flattens folders for display only. Reorder the saved array without
+            // changing folder membership, row style, or any active split.
+            let others = space.pinned.filter { $0.id != tab.id }
+            let index = min(target.index, others.count)
+            withTransaction(quiet) {
+                space.pinned = others
+                space.pinned.insert(tab, at: index)
+                browser.library.scheduleSave()
+            }
+            return
+        }
         let others = (target.isPinned ? rootPins(in: space) : listedToday(in: space)).filter { $0.id != tab.id }
         let before = target.index < others.count ? others[target.index] : nil
         withTransaction(quiet) { browser.move(tab, before: before, pinned: target.isPinned) }
@@ -394,7 +410,7 @@ final class SidebarDragging {
     }
 
     private func slot(of tab: BrowserTab, in space: Space) -> Target {
-        if let folderID = tab.pinFolderID { return .folder(folderID) }
+        if showPinnedRows, let folderID = tab.pinFolderID { return .folder(folderID) }
         if let i = rootPins(in: space).firstIndex(where: { $0.id == tab.id }) { return .pinned(i) }
         return .today(listedToday(in: space).firstIndex { $0.id == tab.id } ?? 0)
     }
@@ -417,11 +433,11 @@ final class SidebarDragging {
             return .favourite(before.count)
         }
         let pinned = location.y < newTabFrame.midY && !space.isPrivate && !tab.isPrivate
-        if pinned, listFrame.contains(location),
+        if showPinnedRows, pinned, listFrame.contains(location),
            let folder = space.pinFolders.first(where: { folderFrames[$0.id]?.contains(location) == true }) {
             return .folder(folder.id)
         }
-        if pinned, listFrame.contains(location),
+        if showPinnedRows, pinned, listFrame.contains(location),
            let hovered = space.pinned.first(where: {
                $0.id != tab.id && $0.pinFolderID != nil && rowFrames[$0.id]?.contains(location) == true
            }), let folderID = hovered.pinFolderID, let frame = rowFrames[hovered.id] {
