@@ -13,6 +13,9 @@ struct BrowserCommands: Commands {
 
     private var browser: Browser? { focused ?? library.activeWindow }
     private var tab: BrowserTab? { browser?.currentTab }
+    private var typingView: WKWebView? {
+        library.controllers.values.lazy.compactMap { $0.page?.view as? WKWebView }.first
+    }
     private var hasPage: Bool { tab?.url != nil }
     private var keys: Shortcuts { Shortcuts.shared }
 
@@ -99,13 +102,21 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(after: .textEditing) {
+            Menu("Substitutions") {
+                Button("Show Substitutions") { NSSpellChecker.shared.substitutionsPanel.orderFront(nil) }
+                Divider()
+                ForEach(PageSubstitution.allCases, id: \.self) { option in
+                    Toggle(option.title, isOn: Binding(
+                        get: { typing.substitutions.contains(option) },
+                        set: { typing.setSubstitution(option, enabled: $0, in: typingView) }
+                    ))
+                    .id(typing.substitutions.contains(option))
+                }
+            }
             Menu("Spelling and Grammar") {
                 Toggle("Correct Spelling Automatically", isOn: Binding(
                     get: { typing.correctSpelling },
-                    set: { enabled in
-                        let view = library.controllers.values.lazy.compactMap { $0.page?.view as? WKWebView }.first
-                        typing.setSpellingCorrection(enabled, in: view)
-                    }
+                    set: { typing.setSpellingCorrection($0, in: typingView) }
                 ))
                 .id(typing.correctSpelling)
                 Toggle("Show Inline Predictions", isOn: $typing.showInlinePredictions)
@@ -313,6 +324,28 @@ struct BrowserCommands: Commands {
     }
 }
 
+enum PageSubstitution: String, CaseIterable {
+    case quotes = "WebAutomaticQuoteSubstitutionEnabled"
+    case dashes = "WebAutomaticDashSubstitutionEnabled"
+    case replacement = "WebAutomaticTextReplacementEnabled"
+
+    var title: String {
+        switch self {
+        case .quotes: "Smart Quotes"
+        case .dashes: "Smart Dashes"
+        case .replacement: "Text Replacement"
+        }
+    }
+
+    var action: Selector {
+        switch self {
+        case .quotes: NSSelectorFromString("toggleAutomaticQuoteSubstitution:")
+        case .dashes: NSSelectorFromString("toggleAutomaticDashSubstitution:")
+        case .replacement: NSSelectorFromString("toggleAutomaticTextReplacement:")
+        }
+    }
+}
+
 @MainActor
 @Observable final class PageTyping {
     static let spellingKey = "WebAutomaticSpellingCorrectionEnabled"
@@ -324,19 +357,40 @@ struct BrowserCommands: Commands {
         didSet { UserDefaults.standard.set(showInlinePredictions, forKey: Self.predictionsKey) }
     }
 
-    func setSpellingCorrection(_ enabled: Bool, in existingView: WKWebView?) {
+    private(set) var substitutions: Set<PageSubstitution>
+
+    init() {
+        let defaults = UserDefaults.standard
+        defaults.register(defaults: [
+            PageSubstitution.quotes.rawValue: false,
+            PageSubstitution.dashes.rawValue: false,
+            PageSubstitution.replacement.rawValue: NSSpellChecker.isAutomaticTextReplacementEnabled
+        ])
+        substitutions = Set(PageSubstitution.allCases.filter { defaults.bool(forKey: $0.rawValue) })
+    }
+
+    func setSubstitution(_ option: PageSubstitution, enabled: Bool, in view: WKWebView?) {
+        setWebKitPreference(option.rawValue, action: option.action, enabled: enabled, in: view)
+        if enabled { substitutions.insert(option) } else { substitutions.remove(option) }
+    }
+
+    func setSpellingCorrection(_ enabled: Bool, in view: WKWebView?) {
+        setWebKitPreference(Self.spellingKey, action: NSSelectorFromString("toggleAutomaticSpellingCorrection:"),
+                            enabled: enabled, in: view)
+        correctSpelling = enabled
+    }
+
+    private func setWebKitPreference(_ key: String, action: Selector, enabled: Bool, in existingView: WKWebView?) {
         let defaults = UserDefaults.standard
         let view = existingView ?? WKWebView(frame: .zero)
-        let toggle = NSSelectorFromString("toggleAutomaticSpellingCorrection:")
-        if view.responds(to: toggle) {
+        if view.responds(to: action) {
             // WebKit caches this setting. Its menu action writes the resulting value back.
-            defaults.removeObject(forKey: Self.spellingKey)
-            view.perform(toggle, with: nil)
-            if let current = defaults.object(forKey: Self.spellingKey) as? Bool, current != enabled {
-                view.perform(toggle, with: nil)
+            defaults.removeObject(forKey: key)
+            view.perform(action, with: nil)
+            if let current = defaults.object(forKey: key) as? Bool, current != enabled {
+                view.perform(action, with: nil)
             }
         }
-        defaults.set(enabled, forKey: Self.spellingKey)
-        correctSpelling = enabled
+        defaults.set(enabled, forKey: key)
     }
 }

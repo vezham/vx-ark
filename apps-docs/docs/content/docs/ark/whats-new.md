@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.41 · Text substitutions on Mac
+
+Use **Edit → Substitutions** to control Smart Quotes, Smart Dashes and Text Replacement while typing in webpages. Quotes and dashes start off. Text Replacement follows your Mac’s setting until you choose otherwise in Ark. **Show Substitutions** opens the macOS panel.
+
 ## 1.0.40 · Typing in Mac webpages
 
 In **Edit → Spelling and Grammar**, you can turn **Correct Spelling Automatically** and **Show Inline Predictions** on or off independently. Both choices apply to the page you already have open.
