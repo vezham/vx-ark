@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.16 · Fold Today tab groups on Mac
+
+Click the chevron beside a group name in the sidebar to fold or expand it in that window. A folded group keeps its active page visible. A background group keeps its first tab visible so you can return to it.
+
 ## 1.0.15 · Name and colour tab groups
 
 On Mac and iOS, choose **Tab Group → Edit Group** to rename a group or give it a colour. Changes apply to every member in the Space. Choose **Ungroup Tabs** to remove the group and keep its pages open. New groups open the same editor before they are created.

@@ -50,8 +50,8 @@ struct SpaceTabs: View {
         let space = browser.currentSpace
         // Dragging with nothing else pinned: a zone to drop on stands in for the Pinned section.
         let rootPins = space.sidebarRowsCollapsingSplit(space.rootPins)
-        let listedToday = browser.listedToday(in: space)
-        let todayTabs = space.sidebarRowsCollapsingSplit(listedToday)
+        let todayTabs = browser.visibleSidebarTodayTabs(in: space)
+        let groupHeaders = firstGroupMembers(in: todayTabs)
         let pinZone = dragging.lift != nil && !space.isPrivate && !rootPins.contains { !dragging.isLifted($0.id) }
         let pinned = slots(rootPins, pinned: true, gapAllowed: !pinZone)
         let today = slots(todayTabs, pinned: false)
@@ -117,6 +117,24 @@ struct SpaceTabs: View {
                         }
 
                     ForEach(Array(today.enumerated()), id: \.element.id) { i, slot in
+                        if let tab = slot.tab, groupHeaders.contains(tab.id), let group = tab.todayGroup {
+                            let folded = browser.foldedTodayGroupIDs.contains(group.id)
+                            Button {
+                                if folded {
+                                    browser.foldedTodayGroupIDs.remove(group.id)
+                                } else {
+                                    browser.foldedTodayGroupIDs.insert(group.id)
+                                    browser.selectedSidebarTodayIDs.formIntersection(browser.visibleSidebarTodayTabs(in: space).map(\.id))
+                                }
+                            } label: {
+                                Label(group.name, systemImage: folded ? "chevron.right" : "chevron.down")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(folded ? "Expand" : "Collapse") \(group.name)")
+                            .disabled(dragging.lift != nil)
+                        }
                         row(slot, in: space)
                             .spaceCascade(index: i + pinned.count + 1, distance: slideDistance, spaceSwitch: browser.lastSpaceSwitch)
                     }
@@ -166,6 +184,14 @@ struct SpaceTabs: View {
         .frame(maxHeight: .infinity)
         // Tabs sliding between spaces never spill out of the sidebar.
         .clipped()
+    }
+
+    private func firstGroupMembers(in rows: [BrowserTab]) -> Set<UUID> {
+        var groups = Set<UUID>()
+        return Set(rows.compactMap { tab in
+            guard let id = tab.todayGroup?.id, groups.insert(id).inserted else { return nil }
+            return tab.id
+        })
     }
 
     @ViewBuilder private func row(_ slot: Slot, in space: Space) -> some View {

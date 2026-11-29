@@ -232,6 +232,23 @@ public final class Space: Identifiable {
         return list.filter { !ids.contains($0.id) || $0.id == firstVisible.id }
     }
 
+    /// A folded group keeps its visible panes, or its first listed tab when it is in the background.
+    public func sidebarTodayRows(_ list: [BrowserTab], foldedGroups: Set<UUID>, visibleTabs: Set<UUID>) -> [BrowserTab] {
+        let rows = sidebarRowsCollapsingSplit(list)
+        guard !foldedGroups.isEmpty else { return rows }
+        var visible = visibleTabs
+        if let members = splitMembers(in: list), members.contains(where: { visible.contains($0.id) }) {
+            visible.formUnion(members.map(\.id))
+        }
+        let activeGroups = Set(rows.compactMap { visible.contains($0.id) ? $0.todayGroup?.id : nil })
+        var encountered = Set<UUID>()
+        return rows.filter { tab in
+            guard let id = tab.todayGroup?.id, foldedGroups.contains(id) else { return true }
+            if activeGroups.contains(id) { return visible.contains(tab.id) }
+            return encountered.insert(id).inserted
+        }
+    }
+
     @discardableResult
     public func splitWith(_ tab: BrowserTab) -> Bool {
         guard let current = selectedTab, splitCandidates.contains(where: { $0 === tab }) else { return false }

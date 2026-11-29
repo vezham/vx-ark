@@ -13,7 +13,7 @@ final class SidebarDragging {
 
     /// The Today rows this window's sidebar shows.
     private func listedToday(in space: Space) -> [BrowserTab] {
-        space.sidebarRowsCollapsingSplit(browser?.listedToday(in: space) ?? space.listedToday)
+        browser?.visibleSidebarTodayTabs(in: space) ?? space.sidebarRowsCollapsingSplit(space.listedToday)
     }
 
     private func rootPins(in space: Space) -> [BrowserTab] {

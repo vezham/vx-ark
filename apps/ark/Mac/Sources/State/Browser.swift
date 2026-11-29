@@ -25,6 +25,7 @@ final class Browser {
     var selectedSidebarPinIDs: Set<UUID> = []
     @ObservationIgnored private var sidebarPinSelectionAnchor: UUID?
     /// Today tabs selected for a bulk action in this window.
+    var foldedTodayGroupIDs: Set<UUID> = []
     var selectedSidebarTodayIDs: Set<UUID> = []
     @ObservationIgnored private var sidebarTodaySelectionAnchor: UUID?
     var newPinFolderName = ""
@@ -258,7 +259,7 @@ final class Browser {
         }
         guard space(containing: tab)?.id == currentSpace.id else { return }
         if !tab.isPinned {
-            let ordered = currentSpace.sidebarRowsCollapsingSplit(listedToday(in: currentSpace))
+            let ordered = visibleSidebarTodayTabs(in: currentSpace)
             guard let target = ordered.firstIndex(where: { $0.id == tab.id }) else { return }
             selectedSidebarPinIDs.removeAll()
             sidebarPinSelectionAnchor = nil
@@ -300,7 +301,7 @@ final class Browser {
     /// A bulk pin action applies only when every selected Today tab is an ordinary web page.
     func pinTargets(for tab: BrowserTab) -> [BrowserTab] {
         guard !tab.isPinned, selectedSidebarTodayIDs.contains(tab.id), !currentSpace.isPrivate else { return [tab] }
-        let selected = currentSpace.sidebarRowsCollapsingSplit(listedToday(in: currentSpace))
+        let selected = visibleSidebarTodayTabs(in: currentSpace)
             .filter { selectedSidebarTodayIDs.contains($0.id) }
         guard selected.count > 1, selected.allSatisfy({ candidate in
             !candidate.isPrivate && !candidate.isPinned && candidate.favoriteID == nil
@@ -474,6 +475,10 @@ final class Browser {
     }
 
     /// This window's Today tabs in a space, without the ones favourite tiles hold.
+    func visibleSidebarTodayTabs(in space: Space) -> [BrowserTab] {
+        space.sidebarTodayRows(listedToday(in: space), foldedGroups: foldedTodayGroupIDs, visibleTabs: Set(visibleTabIDs))
+    }
+
     func listedToday(in space: Space) -> [BrowserTab] { space.listedToday.filter(lists) }
 
     /// This window's Today tabs in a space, favourite tabs included.
