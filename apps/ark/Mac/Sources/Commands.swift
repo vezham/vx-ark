@@ -181,17 +181,17 @@ struct BrowserCommands: Commands {
             Divider()
             Button("Reload Page") { browser?.reload() }
                 .keyboardShortcut(keys.shortcut(.reload))
-                .disabled(!hasPage)
+                .disabled(browser?.glance.map { $0.url == nil } ?? !hasPage)
             Button("Reload Without Cache") { browser?.reloadFromOrigin() }
                 .keyboardShortcut(keys.shortcut(.hardReload))
-                .disabled(!hasPage)
+                .disabled(browser?.glance.map { $0.url == nil } ?? !hasPage)
             Button(browser?.reloadWithoutCacheForCurrentSite == true ? "Use Cache for Site Reloads" : "Reload This Site Without Cache") {
                 browser?.toggleReloadWithoutCacheForCurrentSite()
             }
             .disabled(!hasPage)
             Button("Stop") { browser?.stopLoading() }
                 .keyboardShortcut(keys.shortcut(.stop))
-                .disabled(tab?.isLoading != true)
+                .disabled(browser?.glance.map { !$0.page.state.isLoading } ?? (tab?.isLoading != true))
             Divider()
             Button("Zoom In") { browser?.zoom(1) }
                 .keyboardShortcut("+")

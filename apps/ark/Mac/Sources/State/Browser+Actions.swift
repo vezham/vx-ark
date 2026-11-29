@@ -329,6 +329,7 @@ extension Browser {
     }
 
     func reload() {
+        if let glance { glance.page.reload(); return }
         guard let c = currentController else { return }
         if let failedURL = c.tab.loadError?.url {
             c.load(failedURL, source: .typed)
@@ -395,8 +396,14 @@ extension Browser {
 
     func visitAnyway() { currentController?.visitAnyway() }
 
-    func reloadFromOrigin() { currentController?.page.reloadFromOrigin() }
-    func stopLoading() { currentController?.stopLoading() }
+    func reloadFromOrigin() {
+        if let glance { glance.page.reloadFromOrigin(); return }
+        currentController?.page.reloadFromOrigin()
+    }
+    func stopLoading() {
+        if let glance { glance.page.stopLoading(); return }
+        currentController?.stopLoading()
+    }
 
     /// Cmd-+ / Cmd-- / Cmd-0. Remembered per site.
     func zoom(_ direction: Int) {

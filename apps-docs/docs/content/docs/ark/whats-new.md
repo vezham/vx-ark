@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.64 · Reload Glance previews
+
+Reload and Reload Without Cache now refresh the open Glance preview instead of its source tab. Stop also targets the preview while it is open.
+
 ## 1.0.63 · Navigate inside Glance
 
 Use Back and Forward in the Glance header or History menu to navigate preview history while keeping the source tab in place.
