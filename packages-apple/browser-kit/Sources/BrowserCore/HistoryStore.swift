@@ -172,6 +172,10 @@ public actor HistoryStore: HistoryIndex {
             guard record.visitCount > 0, let recordHost = record.url.host()?.lowercased() else { return false }
             return recordHost == normalizedHost || (includingSubdomains && recordHost.hasSuffix(".\(normalizedHost)"))
         }
+        func newer(_ left: Record, than right: Record) -> Bool {
+            if left.lastUpdate != right.lastUpdate { return left.lastUpdate > right.lastUpdate }
+            return left.url.absoluteString < right.url.absoluteString
+        }
 
         // The sidebar asks for five pages on hover. Sorting every visit for that
         // small result occupies the history actor unnecessarily; keep only the newest few
@@ -181,7 +185,7 @@ public actor HistoryStore: HistoryIndex {
             var newest: [Record] = []
             newest.reserveCapacity(min(limit, records.count))
             for record in records.values where matches(record) {
-                let insertion = newest.firstIndex { $0.lastUpdate < record.lastUpdate } ?? newest.endIndex
+                let insertion = newest.firstIndex { newer(record, than: $0) } ?? newest.endIndex
                 guard insertion < limit else { continue }
                 newest.insert(record, at: insertion)
                 if newest.count > limit { newest.removeLast() }
@@ -190,7 +194,7 @@ public actor HistoryStore: HistoryIndex {
         }
 
         return records.values.filter(matches)
-            .sorted { $0.lastUpdate > $1.lastUpdate }
+            .sorted { newer($0, than: $1) }
             .prefix(limit)
             .map { HistoryEntry(url: $0.url, title: $0.title, frecency: $0.frecency, isBookmark: $0.isBookmark) }
     }

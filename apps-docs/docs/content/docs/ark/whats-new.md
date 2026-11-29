@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.107 · Stable recent-page previews
+
+Recent-page previews now use a consistent order when visits have the same timestamp.
+
 ## 1.0.106 · Keep quickly reopened pins live
 
 On Mac, reopening a pin while its close is finishing keeps its live page available.
