@@ -362,6 +362,7 @@ private struct NewTabRow: View {
 /// One tab in the sidebar.
 struct TabRow: View {
     @Environment(Browser.self) private var browser
+    @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
     let tab: BrowserTab
     let selected: Bool
     var bulkSelected = false
@@ -380,6 +381,8 @@ struct TabRow: View {
     @FocusState private var nameFocused: Bool
 
     var body: some View {
+        let dimmed = dimSleepingTabs && !selected && !bulkSelected && !hovering && !isLifted && draft == nil
+            && !tab.hasLiveMacPage && tab.url != nil && !browser.isShowing(tab.id)
         HStack(spacing: 10) {
             ZStack {
                 if tab.canReturnToPinnedPage {
@@ -413,6 +416,7 @@ struct TabRow: View {
                 }
             }
             .frame(width: 16, height: 16)
+            .opacity(dimmed ? 0.55 : 1)
             Group {
                 if draft != nil {
                     TextField("Tab Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }),
@@ -433,6 +437,7 @@ struct TabRow: View {
                     }
                 }
             }
+            .opacity(dimmed ? 0.55 : 1)
             // Give the title the row's remaining width directly. A Spacer adds an HStack gap
             // before itself, which needlessly shortens long titles before trailing badges/buttons.
             .frame(maxWidth: .infinity, alignment: .leading)

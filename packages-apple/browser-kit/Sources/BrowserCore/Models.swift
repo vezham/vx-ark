@@ -37,6 +37,11 @@ public final class BrowserTab: Identifiable {
     }
     public internal(set) var pinFolderID: UUID?
 
+    #if os(macOS)
+    /// True while the Mac browser owns a page controller for this tab. Never persisted.
+    public var hasLiveMacPage = false
+    #endif
+
     // Live state mirrored from the web view (not persisted).
     public var estimatedProgress: Double = 0
     public var isLoading = false

@@ -1132,6 +1132,7 @@ enum Preferences {
     static let switcherSkipPinsKey = "ark.switcher.skipPins"
     static let switcherBackgroundFirstKey = "ark.switcher.backgroundFirst"
     static let lazyBackgroundLinksKey = "ark.tabs.lazyBackgroundLinks"
+    static let dimSleepingTabsKey = "ark.tabs.dimSleeping"
     static let controlTabRecentOrderKey = "controlTabRecentOrder"
     static var newTabAfterLast: Bool { d.object(forKey: newTabAfterLastKey) as? Bool ?? true }
     static var controlTabRecentOrder: Bool { d.object(forKey: controlTabRecentOrderKey) as? Bool ?? true }

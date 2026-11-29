@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.31 · Sleeping tabs on Mac
+
+In General settings, enable **Dim sleeping tabs in the sidebar** to see which tabs have released their pages. Opening a large batch of tabs now queues only the page releases needed to return to the 24-page limit. Pages in use can stay open above that limit.
+
 ## 1.0.30 · Control-Tab between tabs and Link Previews on Mac
 
 Hold Control and press Tab to choose a tab or a Link Preview from the same browsing profile. From a preview, other previews come first. Release Control to focus your choice, or press Escape to stay in the current window.

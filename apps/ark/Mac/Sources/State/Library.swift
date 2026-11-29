@@ -192,6 +192,7 @@ final class Library {
     /// Inner scroll positions for pages unloaded to save memory. Kept only for open tabs.
     @ObservationIgnored private var sleepingScrollStates: [UUID: String] = [:]
     @ObservationIgnored private let capacity = 24
+    @ObservationIgnored private var capacityUnloads: Set<UUID> = []
     @ObservationIgnored private let snapshotURL: URL?
     let syncCoordinator: BrowserSyncCoordinator
     @ObservationIgnored private var isApplyingSync = false
@@ -709,6 +710,7 @@ final class Library {
         }
         if let state = sleepingScrollStates[tab.id] { c.restoreInnerScroll(state) }
         controllers[tab.id] = c
+        tab.hasLiveMacPage = true
         evictIfNeeded(keeping: tab.id)
         return c
     }
@@ -768,6 +770,7 @@ final class Library {
             target.makePage(options: PageOptions(profile: browsingProfile(for: tab)), delegate: delegate)
         }
         controllers[tab.id] = c
+        tab.hasLiveMacPage = true
         touch(tab.id)
         c.load(url, source: source, rememberTypedAddress: rememberTypedAddress, guessedAddress: guessedAddress)
         pageSwaps += 1
@@ -775,6 +778,7 @@ final class Library {
 
     private func adopt(_ controller: TabController) {
         controllers[controller.tab.id] = controller
+        controller.tab.hasLiveMacPage = true
         touch(controller.tab.id)
         evictIfNeeded(keeping: controller.tab.id)
     }
@@ -788,19 +792,24 @@ final class Library {
     /// that's busy: a call, music or a half-written message would be lost, so those stay loaded
     /// even if that means more than `capacity` live pages for a while.
     private func evictIfNeeded(keeping id: UUID) {
-        let onScreen = Set(windows.flatMap(\.visibleTabIDs))
-        // Never unloaded: pages on another engine (call tabs, on Chromium), which would end a call,
-        // and busy pages (a call, playing audio, a half-written message).
-        let evictable = { (t: UUID) in
-            t != id && !onScreen.contains(t)
-                && self.controllers[t].map { !self.settings.keepsAwake($0.tab) } == true
-                && self.controllers[t]?.page.state.isLoading != true
-                && self.controllers[t]?.page.state.isBusy != true
-                && self.controllers[t]?.engineID ?? self.engine.info.id == self.engine.info.id
+        let excess = lru.count - capacity
+        guard excess > 0 else { return }
+        var remaining = excess - lru.filter { unloadCompletions[$0] != nil }.count
+        guard remaining > 0 else { return }
+        let visible = Set(windows.flatMap(\.visibleTabIDs))
+        for victim in lru where victim != id && unloadCompletions[victim] == nil {
+            guard let controller = controllers[victim], canEvict(controller, visible: visible) else { continue }
+            unload(victim, forCapacity: true, then: {})
+            remaining -= 1
+            if remaining == 0 { break }
         }
-        while lru.count > capacity, let victim = lru.first(where: evictable) {
-            unload(victim)
-        }
+    }
+
+    private func canEvict(_ controller: TabController, visible: Set<UUID>) -> Bool {
+        let tab = controller.tab
+        return !visible.contains(tab.id) && tab.call == nil && videoMiniPlayer.tabID != tab.id
+            && !videoPictureInPicture.isFloating(tab.id) && !settings.keepsAwake(tab)
+            && !controller.page.state.isLoading && !controller.page.state.isBusy && controller.engineID == engine.info.id
     }
 
     /// Saves a page's back/forward list onto its tab and lets the page go.
@@ -818,7 +827,8 @@ final class Library {
     func unloadForDebugCheck(_ id: UUID) async { await unloadAndWait(id) }
 #endif
 
-    private func unload(_ id: UUID, then completion: @escaping @MainActor () -> Void) {
+    private func unload(_ id: UUID, forCapacity: Bool = false, then completion: @escaping @MainActor () -> Void) {
+        if forCapacity { capacityUnloads.insert(id) } else { capacityUnloads.remove(id) }
         controllers[id]?.cancelPendingDNSRetry()
         controllers[id]?.closeDocumentPiP()
         if unloadCompletions[id] != nil {
@@ -832,8 +842,10 @@ final class Library {
                 Task { @MainActor [weak self] in
                     guard let self else { completion(); return }
                     await self.finishUnload(id)
+                    let wasCapacity = self.capacityUnloads.remove(id) != nil
                     let completions = self.unloadCompletions.removeValue(forKey: id) ?? []
                     completions.forEach { $0() }
+                    if wasCapacity, let newest = self.lru.last { self.evictIfNeeded(keeping: newest) }
                 }
             }
         }
@@ -842,6 +854,11 @@ final class Library {
     private func finishUnload(_ id: UUID) async {
         if let c = controllers[id] {
             let scrollState = await c.captureInnerScroll()
+            guard controllers[id] === c else { return }
+            if capacityUnloads.contains(id) {
+                guard lru.count > capacity, lru.last != id,
+                      canEvict(c, visible: Set(windows.flatMap(\.visibleTabIDs))) else { return }
+            }
             c.freeze()
             if space(containing: c.tab) != nil, let scrollState {
                 let openIDs = Set(allTabs.map(\.id))
@@ -855,6 +872,7 @@ final class Library {
                 sleepingScrollStates[id] = nil
             }
             c.page.close()
+            c.tab.hasLiveMacPage = false
             c.tab.call = nil
             c.tab.isBackgroundPlaybackPaused = false
             c.tab.isPlayingAudio = false
