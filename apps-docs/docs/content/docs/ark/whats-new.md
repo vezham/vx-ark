@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.58 · Today split rows on Mac
+
+An active split in Today appears as one sidebar row with its pane count in the owning window.
+
 ## 1.0.57 · Move split pins to Today
 
 Dragging a pinned split to Today moves both panes together and keeps the split open.

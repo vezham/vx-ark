@@ -54,8 +54,8 @@ struct SpaceTabs: View {
         let pinnedSplit = browser.sidebarSplitMembers(in: allRootPins, space: space)
         let rootPins = browser.sidebarRows(allRootPins, split: pinnedSplit)
         let listedToday = browser.listedToday(in: space)
-        let todaySplit = space.splitMembers(in: listedToday) ?? []
-        let todayTabs = space.sidebarTodayRows(listedToday, foldedGroups: browser.foldedTodayGroupIDs, visibleTabs: Set(browser.visibleTabIDs))
+        let todaySplit = browser.sidebarSplitMembers(in: listedToday, space: space)
+        let todayTabs = browser.visibleSidebarTodayTabs(in: space)
         let groupHeaders = firstGroupMembers(in: todayTabs)
         let pinZone = dragging.lift != nil && !space.isPrivate && !rootPins.contains { !dragging.isLifted($0.id) }
         let pinned = slots(rootPins, pinned: true, gapAllowed: !pinZone)

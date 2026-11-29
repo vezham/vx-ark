@@ -515,7 +515,10 @@ final class Browser {
 
     /// This window's Today tabs in a space, without the ones favourite tiles hold.
     func visibleSidebarTodayTabs(in space: Space) -> [BrowserTab] {
-        space.sidebarTodayRows(listedToday(in: space), foldedGroups: foldedTodayGroupIDs, visibleTabs: Set(visibleTabIDs))
+        let tabs = listedToday(in: space)
+        let split = sidebarSplitMembers(in: tabs, space: space)
+        let rows = space.sidebarTodayRows(tabs, foldedGroups: foldedTodayGroupIDs, visibleTabs: Set(visibleTabIDs))
+        return sidebarRows(rows, split: split)
     }
 
     func listedToday(in space: Space) -> [BrowserTab] { space.listedToday.filter(lists) }
