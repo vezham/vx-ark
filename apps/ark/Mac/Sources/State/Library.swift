@@ -1015,10 +1015,24 @@ final class Library {
         for window in blankWindows { window.newTab(url: nil, in: space) }
         sleepingScrollStates[tab.id] = nil
         if space.selectedTabID == tab.id { space.selectedTabID = nil }
-        if index == nil, tab.isPinned {
-            // Closing a pinned tab only unloads it, like Arc.
+        if index == nil, tab.isPinned, let home = tab.pinnedHomeURL, tab.canReturnToPinnedPage {
+            // Keep the pin and its identity, but let the live page finish unloading before
+            // replacing its session. Do not overwrite a page reopened or navigated meanwhile.
+            let closedURL = tab.url
+            unload(tab.id, then: { [weak self, weak tab] in
+                guard let self, let tab, tab.isPinned, tab.pinnedHomeURL == home,
+                      tab.url == closedURL, self.space(containing: tab) != nil,
+                      !self.windows.contains(where: { $0.visibleTabIDs.contains(tab.id) }),
+                      self.controllers[tab.id] == nil else { return }
+                tab.url = home
+                tab.title = ""
+                tab.interactionState = nil
+                self.sleepingScrollStates[tab.id] = nil
+                self.scheduleSave()
+            })
+        } else {
+            unload(tab.id, onlyIfClosed: !tab.isPinned)
         }
-        unload(tab.id, onlyIfClosed: !tab.isPinned)
         if let p = privateSpace, p.allTabs.isEmpty { closePrivateSpace() }
         scheduleSave()
     }

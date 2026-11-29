@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.105 · Return closed pins home
+
+On Mac, closing a pinned tab that has navigated away now returns it to its saved pinned page after unloading.
+
 ## 1.0.104 · Re-enable folder previews
 
 On Mac, re-enabling folded-folder previews now respects a pointer already resting on a folder.
