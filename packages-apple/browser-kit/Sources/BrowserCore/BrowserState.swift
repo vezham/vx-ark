@@ -571,6 +571,7 @@ public final class BrowserState {
             space.name = record.name
             space.symbol = record.symbol
             space.colorIndex = record.colorIndex
+            space.gradient = record.gradient
             space.themeHue = record.themeHue
             space.themeShade = record.themeShade
             space.appearance = record.appearance

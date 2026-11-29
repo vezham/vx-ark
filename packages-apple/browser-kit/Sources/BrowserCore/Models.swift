@@ -121,6 +121,7 @@ public final class Space: Identifiable {
     /// The Mac's space theme, on top of `colorIndex` (the iPhone app keeps to the palette). Nil fields fall
     /// back to the palette colour's defaults.
     /// The colour's hue in degrees, 0...360.
+    public var gradient: SpaceGradient?
     public var themeHue: Double?
     /// How light or dark the colour sits, 0 (lighter) to 1 (darker), within the window's light or dark range.
     public var themeShade: Double?
@@ -602,6 +603,7 @@ public struct SpaceRecord: Codable, Sendable {
     public var id: UUID, name: String, symbol: String, colorIndex: Int
     public var pinned: [TabRecord], today: [TabRecord], selectedTabID: UUID?, isSidebarOpen: Bool
     /// Missing in state saved before Mac space themes (see `Space`).
+    public var gradient: SpaceGradient?
     public var themeHue: Double? = nil
     public var themeShade: Double? = nil
     public var appearance: String? = nil
@@ -612,12 +614,12 @@ public struct SpaceRecord: Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, symbol, colorIndex, pinned, today, selectedTabID, isSidebarOpen
-        case themeHue, themeShade, appearance, pinFolders, splitPair, websiteProfileID, isSyncLocalOnly
+        case gradient, themeHue, themeShade, appearance, pinFolders, splitPair, websiteProfileID, isSyncLocalOnly
     }
 
     public init(id: UUID, name: String, symbol: String, colorIndex: Int,
                 pinned: [TabRecord], today: [TabRecord], selectedTabID: UUID?, isSidebarOpen: Bool,
-                themeHue: Double? = nil, themeShade: Double? = nil, appearance: String? = nil,
+                themeHue: Double? = nil, themeShade: Double? = nil, gradient: SpaceGradient? = nil, appearance: String? = nil,
                 pinFolders: [PinFolder]? = nil, splitPair: TabSplitPair? = nil,
                 websiteProfileID: UUID? = nil, isSyncLocalOnly: Bool = false) {
         self.id = id
@@ -628,6 +630,7 @@ public struct SpaceRecord: Codable, Sendable {
         self.today = today
         self.selectedTabID = selectedTabID
         self.isSidebarOpen = isSidebarOpen
+        self.gradient = gradient
         self.themeHue = themeHue
         self.themeShade = themeShade
         self.appearance = appearance
@@ -647,6 +650,7 @@ public struct SpaceRecord: Codable, Sendable {
         today = try values.decodeIfPresent([TabRecord].self, forKey: .today) ?? []
         selectedTabID = try values.decodeIfPresent(UUID.self, forKey: .selectedTabID)
         isSidebarOpen = try values.decodeIfPresent(Bool.self, forKey: .isSidebarOpen) ?? true
+        gradient = try? values.decodeIfPresent(SpaceGradient.self, forKey: .gradient)
         themeHue = try values.decodeIfPresent(Double.self, forKey: .themeHue)
         themeShade = try values.decodeIfPresent(Double.self, forKey: .themeShade)
         appearance = try values.decodeIfPresent(String.self, forKey: .appearance)
@@ -740,7 +744,7 @@ extension Space {
                     pinned: pinned.map(\.record),
                     today: today.filter { !$0.isPrivate }.map(\.record),
                     selectedTabID: selectedTabID, isSidebarOpen: isSidebarOpen,
-                    themeHue: themeHue, themeShade: themeShade,
+                    themeHue: themeHue, themeShade: themeShade, gradient: gradient,
                     appearance: appearance,
                     pinFolders: pinFolders.isEmpty ? nil : pinFolders,
                     splitPair: splitPair, websiteProfileID: isPrivate ? nil : websiteProfileID,
@@ -751,6 +755,7 @@ extension Space {
                   pinned: r.pinned.map(BrowserTab.init), today: r.today.map(BrowserTab.init),
                   selectedTabID: r.selectedTabID, isSidebarOpen: r.isSidebarOpen,
                   isSyncLocalOnly: r.isSyncLocalOnly)
+        gradient = r.gradient
         themeHue = r.themeHue
         themeShade = r.themeShade
         appearance = r.appearance

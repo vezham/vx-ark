@@ -7,6 +7,7 @@ private struct SpacesBackup: Codable {
         let links: SpaceLinkArchive
         let symbol: String?
         let colorIndex: Int?
+        let gradient: SpaceGradient?
         let themeHue: Double?
         let themeShade: Double?
         let appearance: String?
@@ -25,6 +26,7 @@ private struct SpacesBackup: Codable {
             self.links = links
             symbol = space.symbol
             colorIndex = space.colorIndex
+            gradient = space.gradient
             themeHue = space.themeHue
             themeShade = space.themeShade
             appearance = space.appearance
@@ -36,13 +38,14 @@ private struct SpacesBackup: Codable {
                 links = try container.decode(SpaceLinkArchive.self, forKey: .links)
                 symbol = try container.decodeIfPresent(String.self, forKey: .symbol)
                 colorIndex = try container.decodeIfPresent(Int.self, forKey: .colorIndex)
+                gradient = try? container.decodeIfPresent(SpaceGradient.self, forKey: .gradient)
                 themeHue = try container.decodeIfPresent(Double.self, forKey: .themeHue)
                 themeShade = try container.decodeIfPresent(Double.self, forKey: .themeShade)
                 appearance = try container.decodeIfPresent(String.self, forKey: .appearance)
                 order = try container.decodeIfPresent(Int.self, forKey: .order)
             } else {
                 links = try SpaceLinkArchive(from: decoder)
-                symbol = nil; colorIndex = nil; themeHue = nil; themeShade = nil; appearance = nil; order = nil
+                gradient = nil; symbol = nil; colorIndex = nil; themeHue = nil; themeShade = nil; appearance = nil; order = nil
             }
         }
     }
@@ -81,10 +84,23 @@ private struct SearchSpacesBackup: Decodable {
     struct Space: Decodable {
         let name: String
         let colour: Int
+        let gradient: SpaceGradient?
         let icon: String?
         let pins: [Link]
         let folders: [Folder]
         let tabs: [Link]
+
+        private enum CodingKeys: String, CodingKey { case name, colour, gradient, icon, pins, folders, tabs }
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            name = try fields.decode(String.self, forKey: .name)
+            colour = try fields.decode(Int.self, forKey: .colour)
+            gradient = try? fields.decode(SpaceGradient.self, forKey: .gradient)
+            icon = try fields.decodeIfPresent(String.self, forKey: .icon)
+            pins = try fields.decode([Link].self, forKey: .pins)
+            folders = try fields.decode([Folder].self, forKey: .folders)
+            tabs = try fields.decode([Link].self, forKey: .tabs)
+        }
     }
     struct Profile: Decodable { let name: String; let everySpace: [Link]; let spaces: [Space] }
     let format: String
@@ -144,6 +160,9 @@ private struct SearchSpacesBackup: Decodable {
                     "pinned": space.pins.compactMap { link($0, folders: ids, pinned: true) },
                     "today": space.tabs.compactMap { link($0) }, "pinFolders": folders]
                 var entry: [String: Any] = ["links": archive, "colorIndex": max(-10000, min(10000, space.colour)), "order": order]
+                if let gradient = space.gradient {
+                    entry["gradient"] = ["colours": gradient.colours, "angle": gradient.angle, "grain": gradient.grain] as [String: Any]
+                }
                 if let icon = space.icon, !icon.isEmpty, icon.count <= 100 { entry["symbol"] = icon }
                 spaces.append(entry)
                 order += 1
@@ -265,6 +284,7 @@ extension Browser {
                     for entry in profile.spaces {
                         let space = entry.links.makeSpace(colorIndex: entry.colorIndex ?? library.regularSpaces.count, websiteProfileID: profileID, windowKey: windowKey)
                         if let symbol = entry.symbol, !symbol.isEmpty, symbol.count <= 100 { space.symbol = symbol }
+                        space.gradient = entry.gradient
                         space.themeHue = entry.themeHue
                         space.themeShade = entry.themeShade
                         if entry.appearance == "light" || entry.appearance == "dark" { space.appearance = entry.appearance }

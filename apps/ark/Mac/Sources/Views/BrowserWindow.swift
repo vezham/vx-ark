@@ -18,6 +18,7 @@ struct BrowserWindow: View {
         let backgroundSpaceID = browser.selectedSpaceID
         let isIntroHoldingSidebar = browser.isIntroHoldingSidebar
         let windowBackground = BrowserWindowBackground(
+            gradient: browser.currentSpace.isPrivate ? nil : browser.currentSpace.gradient,
             color: Color(nsColor: backgroundSurface.color), opacity: backgroundSurface.opacity,
             spaceID: backgroundSpaceID, isIntroHoldingSidebar: isIntroHoldingSidebar
         )
@@ -299,6 +300,7 @@ private struct BrowserIntroOverlay: View {
 /// while SwiftUI updates the window graph.
 @MainActor
 private struct BrowserWindowBackground: View {
+    let gradient: SpaceGradient?
     let color: Color
     let opacity: Double
     let spaceID: UUID
@@ -307,8 +309,11 @@ private struct BrowserWindowBackground: View {
     var body: some View {
         ZStack {
             WindowMaterial(material: .sidebar)
-            color
-                .opacity(isIntroHoldingSidebar ? 0 : opacity)
+            Group {
+                if let gradient { gradient.surface.opacity(0.22) }
+                else { color.opacity(opacity) }
+            }
+                .opacity(isIntroHoldingSidebar ? 0 : 1)
                 .animation(Motion.spring, value: spaceID)
                 .animation(.easeInOut(duration: 0.5), value: isIntroHoldingSidebar)
         }

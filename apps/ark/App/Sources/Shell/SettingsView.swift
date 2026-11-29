@@ -413,6 +413,7 @@ private struct ArkSpaceLinkDocument: FileDocument {
 private struct SpaceEditorRow: View {
     @Environment(BrowserState.self) private var browser
     @Bindable var space: Space
+    @State private var showsGradient = false
     @State private var profileName = ""
     @State private var creatingProfile = false
     @State private var editingProfileID: UUID?
@@ -436,16 +437,26 @@ private struct SpaceEditorRow: View {
             TextField("Name", text: $space.name)
                 .onSubmit { browser.scheduleSave() }
             Menu {
+                Button("Edit Gradient…") { showsGradient = true }
                 ForEach(SpacePalette.colors.indices, id: \.self) { i in
-                    Button { space.colorIndex = i; browser.scheduleSave() } label: {
+                    Button { space.gradient = nil; space.colorIndex = i; browser.scheduleSave() } label: {
                         Label("Colour \(i + 1)", systemImage: "circle.fill")
                     }
                     .tint(SpacePalette.color(i))
                 }
             } label: {
-                Circle().fill(SpacePalette.color(space.colorIndex)).frame(width: 18, height: 18)
+                Circle().fill(SpacePalette.color(space.colorIndex))
+                    .overlay { if let gradient = space.gradient { gradient.surface.clipShape(Circle()) } }
+                    .frame(width: 18, height: 18)
             }
             profileMenu
+        }
+        .sheet(isPresented: $showsGradient) {
+            NavigationStack {
+                Form { SpaceGradientEditor(gradient: $space.gradient, save: browser.scheduleSave) }
+                    .navigationTitle(space.name)
+                    .toolbar { Button("Done") { showsGradient = false } }
+            }.presentationDetents([.medium, .large])
         }
         .alert(editingProfileID == nil ? "New Website Profile" : "Rename Website Profile", isPresented: $creatingProfile) {
             TextField("Profile Name", text: $profileName)

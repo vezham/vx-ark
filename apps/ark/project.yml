@@ -90,6 +90,7 @@ targets:
       - Shared/CustomSearchEditor.swift
       - Shared/WebpageHandoff.swift
       - Shared/PageTranslationSheet.swift
+      - Shared/SpaceGradientEditor.swift
       - Shared/ArkSignupLink.swift
       - Mac/Sources
       - Mac/Resources

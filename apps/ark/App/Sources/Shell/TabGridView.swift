@@ -50,7 +50,14 @@ struct TabGridOverlay: View {
                 // opens, and the page only changes under it once it has landed, so nothing of
                 // the live page ever shows through mid-zoom.
                 grid
-                    .background(Color(.systemGroupedBackground), ignoresSafeAreaEdges: .vertical)
+                    .background {
+                        ZStack {
+                            Color(.systemGroupedBackground)
+                            if let gradient = browser.currentSpace.gradient, !browser.currentSpace.isPrivate {
+                                gradient.surface.opacity(0.22)
+                            }
+                        }.ignoresSafeArea(edges: .vertical)
+                    }
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { overlaySize = $0 }

@@ -45,7 +45,7 @@ struct UnfoldedWideLayout: View {
         let space = browser.currentSpace
         NavigationStack {
             SidebarContainer(isDocked: space.isSidebarOpen, edge: sidebarEdge,
-                             tint: SpacePalette.color(for: space)) {
+                             tint: SpacePalette.color(for: space), gradient: space.isPrivate ? nil : space.gradient) {
                 // Clears the status bar or an iPad window's controls.
                 SidebarView(showsAddress: verticalBarEdge != nil).padding(.top, verticalBarEdge == nil ? topInset : 0)
             } content: {

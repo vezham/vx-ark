@@ -30,6 +30,7 @@ public enum BrowserSyncItems {
         var name: String
         var symbol: String
         var colorIndex: Int
+        var gradient: SpaceGradient?
         var themeHue: Double?
         var themeShade: Double?
         var appearance: String?
@@ -79,7 +80,7 @@ public enum BrowserSyncItems {
         for space in spaces {
             let id = space.id.uuidString
             let metadata = SyncedSpace(id: space.id, name: space.name, symbol: space.symbol,
-                                       colorIndex: space.colorIndex, themeHue: space.themeHue,
+                                       colorIndex: space.colorIndex, gradient: space.gradient, themeHue: space.themeHue,
                                        themeShade: space.themeShade, appearance: space.appearance,
                                        websiteProfileID: space.websiteProfileID)
             values["space:\(id)"] = BrowserSyncMerge.text(metadata)
@@ -270,7 +271,7 @@ public enum BrowserSyncItems {
             return SpaceRecord(id: id, name: metadata.name, symbol: metadata.symbol, colorIndex: metadata.colorIndex,
                                pinned: pins, today: localToday, selectedTabID: selected,
                                isSidebarOpen: local?.isSidebarOpen ?? true, themeHue: metadata.themeHue,
-                               themeShade: metadata.themeShade, appearance: metadata.appearance,
+                               themeShade: metadata.themeShade, gradient: metadata.gradient, appearance: metadata.appearance,
                                pinFolders: folders.isEmpty ? nil : folders, splitPair: local?.splitPair,
                                websiteProfileID: metadata.websiteProfileID)
         }

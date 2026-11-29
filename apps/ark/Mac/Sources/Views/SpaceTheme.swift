@@ -16,9 +16,9 @@ struct SpaceThemeEditor: View {
                 // Spread across the strip's width, so each sits roughly over its own colour below.
                 HStack(spacing: 0) {
                     ForEach(SpacePalette.presets, id: \.name) { preset in
-                        let selected = space.themeHue.map { abs($0 - preset.hue) < 1 } ?? false
+                        let selected = space.gradient == nil && (space.themeHue.map { abs($0 - preset.hue) < 1 } ?? false)
                         Button {
-                            withAnimation(Motion.snappy) { space.themeHue = preset.hue }
+                            withAnimation(Motion.snappy) { space.gradient = nil; space.themeHue = preset.hue }
                             save()
                         } label: {
                             Circle()
@@ -36,14 +36,15 @@ struct SpaceThemeEditor: View {
                 }
                 HueStrip(hue: Binding(
                     get: { SpacePalette.hue(of: space) },
-                    set: { space.themeHue = $0 }), save: save)
+                    set: { space.gradient = nil; space.themeHue = $0 }), save: save)
             }
 
+            SpaceGradientEditor(gradient: $space.gradient, save: save)
             VStack(alignment: .leading, spacing: 6) {
                 label("Shade")
                 Slider(value: Binding(
                     get: { space.themeShade ?? SpacePalette.defaultShade },
-                    set: { space.themeShade = abs($0 - SpacePalette.defaultShade) < 0.01 ? nil : $0; save() }),
+                    set: { space.gradient = nil; space.themeShade = abs($0 - SpacePalette.defaultShade) < 0.01 ? nil : $0; save() }),
                        in: 0...1) {
                     Text("Shade")
                 } minimumValueLabel: {
@@ -70,6 +71,7 @@ struct SpaceThemeEditor: View {
                 Spacer()
                 Button("Revert to Original") {
                     withAnimation(Motion.snappy) {
+                        space.gradient = nil
                         space.themeHue = nil
                         space.themeShade = nil
                         space.appearance = nil
@@ -79,7 +81,7 @@ struct SpaceThemeEditor: View {
                 .help("Back to the original subtle colour, following Ark's appearance")
                 .buttonStyle(.glass)
                 .buttonBorderShape(.capsule)
-                .disabled(space.themeHue == nil && space.themeShade == nil && space.appearance == nil)
+                .disabled(space.gradient == nil && space.themeHue == nil && space.themeShade == nil && space.appearance == nil)
             }
         }
         .padding(16)
@@ -139,6 +141,7 @@ struct SpaceThemeButton: View {
         Button { open.toggle() } label: {
             Circle()
                 .fill(SpacePalette.color(for: space))
+                .overlay { if let gradient = space.gradient { gradient.surface.clipShape(Circle()) } }
                 .frame(width: 18, height: 18)
                 .overlay(Circle().strokeBorder(.primary.opacity(0.15)))
                 .overlay(alignment: .bottomTrailing) {

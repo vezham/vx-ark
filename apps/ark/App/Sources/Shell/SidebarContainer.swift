@@ -15,6 +15,7 @@ struct SidebarContainer<Sidebar: View, Content: View>: View {
     var edge: HorizontalEdge
     static var defaultWidth: CGFloat { 288 }
     var width: CGFloat = 288
+    var gradient: SpaceGradient?
     var tint: Color
     @ViewBuilder var sidebar: () -> Sidebar
     @ViewBuilder var content: () -> Content
@@ -32,11 +33,12 @@ struct SidebarContainer<Sidebar: View, Content: View>: View {
     private let cardRadius: CGFloat = 14
     private var sign: CGFloat { edge == .leading ? 1 : -1 }
 
-    init(isDocked: Bool, edge: HorizontalEdge, width: CGFloat = 288, tint: Color,
+    init(isDocked: Bool, edge: HorizontalEdge, width: CGFloat = 288, tint: Color, gradient: SpaceGradient? = nil,
          @ViewBuilder sidebar: @escaping () -> Sidebar, @ViewBuilder content: @escaping () -> Content) {
         self.isDocked = isDocked
         self.edge = edge
         self.width = width
+        self.gradient = gradient
         self.tint = tint
         self.sidebar = sidebar
         self.content = content
@@ -47,7 +49,12 @@ struct SidebarContainer<Sidebar: View, Content: View>: View {
     var body: some View {
         ZStack(alignment: edge == .leading ? .leading : .trailing) {
             // The space's colour, behind the sidebar and around the inset page card.
-            tint.opacity(isDocked ? SpacePalette.surfaceOpacity : 0).ignoresSafeArea()
+            Group {
+                if let gradient { gradient.surface.opacity(0.22) }
+                else { tint.opacity(SpacePalette.surfaceOpacity) }
+            }
+            .opacity(isDocked ? 1 : 0)
+            .ignoresSafeArea()
 
             pageCard
 
