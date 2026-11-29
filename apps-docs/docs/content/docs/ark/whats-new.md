@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.22 · Name Mac downloads before saving
+
+Enable **Choose a folder and filename for each download** in Mac Settings. The chooser starts with the suggested filename. Edit it or keep it as shown. If the name is already taken, Ark adds a number and keeps the existing file.
+
 ## 1.0.21 · Bookmark import fixes
 
 Ark reads and parses selected import files in the background. Importing bookmarks HTML now preserves three levels of folders beneath a browser’s bookmarks bar. Links in deeper folders stay in the third-level folder. Titles and addresses decode HTML escapes once, preserving deliberately escaped text and recognizing uppercase hexadecimal character references.

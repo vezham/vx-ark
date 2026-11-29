@@ -283,7 +283,7 @@ private struct GeneralSettings: View {
                         }
                         .help(downloadsFolder)
                     }
-                    Toggle("Choose a folder for each download", isOn: $askDownloadFolder)
+                    Toggle("Choose a folder and filename for each download", isOn: $askDownloadFolder)
                 }
                 Toggle("Save copied page captures to Downloads", isOn: $saveCaptureCopies)
                 Toggle("Always show the Downloads button", isOn: $alwaysShowDownloads)

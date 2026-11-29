@@ -1185,9 +1185,16 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
                   suggestedFilename: String) async -> URL? {
         let key = ObjectIdentifier(download)
         var dir = destinationFolders[key] ?? engine?.downloadsDirectory ?? URL.downloadsDirectory
+        var name = Self.downloadName(requestedNames[key] ?? suggestedFilename)
         if destinationFolders[key] == nil, UserDefaults.standard.bool(forKey: WebKitEngine.askDownloadFolderKey) {
             let chooser = NSOpenPanel()
-            chooser.message = "Choose where to save " + ((requestedNames[key] ?? suggestedFilename) as NSString).lastPathComponent
+            let field = NSTextField(string: name)
+            field.setAccessibilityLabel("Filename")
+            field.widthAnchor.constraint(equalToConstant: 280).isActive = true
+            let accessory = NSStackView(views: [NSTextField(labelWithString: "Filename"), field])
+            chooser.accessoryView = accessory
+            chooser.isAccessoryViewDisclosed = true
+            chooser.message = "Choose a folder and filename for this download."
             chooser.prompt = "Save Here"
             chooser.directoryURL = dir
             chooser.canChooseFiles = false
@@ -1200,13 +1207,13 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
                 return nil
             }
             dir = folder
+            let entered = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !entered.isEmpty { name = Self.downloadName(entered) }
         }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        // "folder/name.png" from an extension: just the name; folders inside Downloads aren't made.
-        let asked = requestedNames.removeValue(forKey: ObjectIdentifier(download))
-            .map { ($0 as NSString).lastPathComponent }.flatMap { $0.isEmpty ? nil : $0 }
+        requestedNames[key] = name
         let reserved = Set(items.values.compactMap { $0.fileURL?.standardizedFileURL.path })
-        let dest = Self.uniqueDestination(for: asked ?? suggestedFilename, in: dir, reserved: reserved)
+        let dest = Self.uniqueDestination(for: name, in: dir, reserved: reserved)
         if let item = items[ObjectIdentifier(download)] {
             item.filename = dest.lastPathComponent
             item.fileURL = dest
@@ -1237,7 +1244,7 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
            let scheme = request.url?.scheme?.lowercased(), ["http", "https"].contains(scheme),
            let folder = item.fileURL?.deletingLastPathComponent() {
             let entry = RefusedDownload(item: item, page: source, request: request, origin: origins[key],
-                                        filename: item.filename, folder: folder)
+                                        filename: requestedNames[key] ?? item.filename, folder: folder)
             finish(key)
             if !UserDefaults.standard.bool(forKey: WebKitEngine.askDownloadFolderKey), let engine,
                engine.downloadsDirectory.standardizedFileURL != folder.standardizedFileURL {
@@ -1353,11 +1360,15 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
         do { try url.setResourceValues(values) } catch { print("Couldn't quarantine \(file.lastPathComponent): \(error)") }
     }
 
+    nonisolated static func downloadName(_ proposed: String) -> String {
+        let name = (proposed as NSString).lastPathComponent
+        return ["", ".", "..", "/"].contains(name) ? "Download" : name
+    }
+
     /// "report.pdf" becomes "report 2.pdf" if taken.
     nonisolated static func uniqueDestination(for filename: String, in dir: URL, reserved: Set<String> = []) -> URL {
         let fm = FileManager.default
-        let name = (filename as NSString).lastPathComponent
-        let safeName = name.isEmpty || name == "." || name == ".." ? "Download" : name
+        let safeName = downloadName(filename)
         let base = (safeName as NSString).deletingPathExtension
         let ext = (safeName as NSString).pathExtension
         var candidate = dir.appending(path: safeName)
