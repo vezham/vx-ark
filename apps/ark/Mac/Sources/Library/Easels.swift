@@ -147,8 +147,9 @@ final class EaselStore {
 
     func move(_ cardID: UUID, in boardID: UUID, by delta: CGSize) {
         update(cardID, in: boardID) {
-            $0.x = min(2200, max(130, $0.x + delta.width))
-            $0.y = min(1650, max(105, $0.y + delta.height))
+            let large = $0.kind == .image || $0.kind == .drawing
+            $0.x = min(2200, max(large ? 160 : 130, $0.x + delta.width))
+            $0.y = min(1650, max(large ? 115 : 105, $0.y + delta.height))
         }
     }
 
@@ -563,6 +564,22 @@ private struct EaselCardView: View {
             HStack(spacing: 8) {
                 Image(systemName: symbol).foregroundStyle(.secondary)
                 Text(card.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    .focusable()
+                    .accessibilityLabel("\(card.title), X \(card.x, format: .number.precision(.fractionLength(0))), Y \(card.y, format: .number.precision(.fractionLength(0)))")
+                    .accessibilityHint("Use the arrow keys to move this card.")
+                    .onMoveCommand { direction in
+                        switch direction {
+                        case .left: moveCard(x: -20)
+                        case .right: moveCard(x: 20)
+                        case .up: moveCard(y: -20)
+                        case .down: moveCard(y: 20)
+                        default: break
+                        }
+                    }
+                    .accessibilityAction(named: "Move Left") { moveCard(x: -20) }
+                    .accessibilityAction(named: "Move Right") { moveCard(x: 20) }
+                    .accessibilityAction(named: "Move Up") { moveCard(y: -20) }
+                    .accessibilityAction(named: "Move Down") { moveCard(y: 20) }
                 Spacer(minLength: 0)
                 if card.kind == .image {
                     Button { annotating.toggle() } label: {
@@ -609,6 +626,10 @@ private struct EaselCardView: View {
         .background(card.kind == .note ? Color.yellow.opacity(0.2) : Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
         .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+    }
+
+    private func moveCard(x: CGFloat = 0, y: CGFloat = 0) {
+        store.move(card.id, in: boardID, by: CGSize(width: x, height: y))
     }
 
     @ViewBuilder private var content: some View {

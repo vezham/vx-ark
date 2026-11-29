@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.43 · Move Mac Easel cards with the keyboard
+
+Focus a card title and use the arrow keys to move it 20 points at a time. The title exposes the card’s name, coordinates, and four move actions to assistive technology. When editing a note, the arrow keys still move the text cursor.
+
 ## 1.0.42 · Image files on Mac Easels
 
 Choose **Add to Easel → Add Image File…** to place an image on a board. Ark now converts the image in the background so you can keep using the board. Newly added image cards have enough space between columns to keep their controls visible.

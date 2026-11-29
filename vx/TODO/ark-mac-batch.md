@@ -7,7 +7,7 @@ This is the execution queue for the Mac pass. The [comparison](../../apps-docs/d
 - **Live folders:** verify signed-in GitHub refresh and owner menus; keep profile data isolated. RSS lifecycle has local fixture evidence.
 - **Peek:** verify real navigation and screen-sharing permission; local prompt cancellation and promotion have fixture evidence.
 - **Boosts:** complete real-site and picker interaction checks, including dynamic elements, visual accent behavior and accessibility.
-- **Easels:** isolated fixtures exercised image annotation drawing, clear/undo, persistence and export placement; a separate fixture exercised doodle undo/clear and reopened their store. PNG, EXIF-rotated JPEG and TIFF file imports passed a disk restore. The Add to Easel menu and native Open dialog also imported a TIFF into the selected board. A damaged file was rejected. Verify physical pointer, full-app relaunch and VoiceOver interactions. Broader image editing and sync remain gaps.
+- **Easels:** isolated fixtures exercised image annotation drawing, clear/undo, persistence and export placement; a separate fixture exercised doodle undo/clear and reopened their store. PNG, EXIF-rotated JPEG and TIFF file imports passed a disk restore. The Add to Easel menu and native Open dialog also imported a TIFF into the selected board. A damaged file was rejected. Card-title arrow keys, the four accessibility move actions, focused note editing and a synthesized AppKit header drag passed on a running board. Verify physical pointer, full-app relaunch and VoiceOver narration. Broader image editing and sync remain gaps.
 - **Web-app previews:** verify hover, navigation, profile isolation and pointer handoff; service-specific actions remain missing.
 
 ## Batch 2: compatibility and migration
