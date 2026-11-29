@@ -44,7 +44,7 @@ struct BrowserWindow: View {
         .overlay(BrowserCommandBarOverlay(browser: browser))
         .overlay(BrowserIntroOverlay(browser: browser))
         .overlay {
-            if let cycle = browser.recentTabCycle {
+            if let cycle = browser.recentTabCycle, cycle.originPreviewID == nil {
                 RecentTabCycleOverlay(cycle: cycle)
             }
         }

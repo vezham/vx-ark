@@ -711,10 +711,12 @@ final class Browser {
 
     struct RecentTabCycle {
         let tabs: [BrowserTab]
+        let previewIDs: Set<UUID>
+        let originPreviewID: UUID?
         var index: Int
     }
 
-    func controlTab(_ delta: Int) {
+    func controlTab(_ delta: Int, from preview: LinkPreviewWindow? = nil) {
         guard Preferences.controlTabRecentOrder else {
             selectAdjacentTab(delta)
             return
@@ -723,10 +725,20 @@ final class Browser {
         if let existing = recentTabCycle {
             cycle = existing
         } else {
-            let tabs = switcherTabs(prioritizePrevious: false)
-            guard !tabs.isEmpty, tabs.count > 1 || tabs.first?.id != currentTab?.id else { return }
-            let index = tabs.firstIndex { $0.id == currentTab?.id } ?? (delta > 0 ? -1 : 0)
-            cycle = .init(tabs: tabs, index: index)
+            let profile = library.browsingProfile(in: currentSpace)
+            let previews = library.linkWindows.values.filter { $0.profile == (preview?.profile ?? profile) }
+                .map(\.tab).sorted { $0.lastActive > $1.lastActive }
+            let mainTabs = preview == nil || preview?.profile == profile ? switcherTabs(prioritizePrevious: false) : []
+            let tabs: [BrowserTab]
+            if let preview {
+                tabs = [preview.tab] + previews.filter { $0 !== preview.tab } + mainTabs
+            } else {
+                tabs = mainTabs + previews
+            }
+            let origin = preview?.tab.id ?? currentTab?.id
+            guard !tabs.isEmpty, tabs.count > 1 || tabs.first?.id != origin else { return }
+            let index = tabs.firstIndex { $0.id == origin } ?? (delta > 0 ? -1 : 0)
+            cycle = .init(tabs: tabs, previewIDs: Set(previews.map(\.id)), originPreviewID: preview?.tab.id, index: index)
         }
         cycle.index = (cycle.index + delta + cycle.tabs.count) % cycle.tabs.count
         recentTabCycle = cycle
@@ -758,8 +770,12 @@ final class Browser {
         guard let cycle = recentTabCycle else { return }
         let tab = cycle.tabs[cycle.index]
         cancelRecentTabCycle()
-        guard currentTab !== tab, switcherTabs(prioritizePrevious: false).contains(where: { $0 === tab }) else { return }
-        select(tab)
+        if let preview = library.linkWindows[tab.id] {
+            preview.window?.makeKeyAndOrderFront(nil)
+        } else if switcherTabs(prioritizePrevious: false).contains(where: { $0 === tab }) {
+            if cycle.originPreviewID != nil { nsWindow?.makeKeyAndOrderFront(nil) }
+            if currentTab !== tab { select(tab) }
+        }
     }
 
     var lastUsedTab: BrowserTab? {

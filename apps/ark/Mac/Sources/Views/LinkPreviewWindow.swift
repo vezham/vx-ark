@@ -11,6 +11,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
     private let destination: UUID
     let profile: BrowsingProfile
     private let openedAt = ContinuousClock.now
+    private weak var cycleBrowser: Browser?
     private var kept = false
     private var keyMonitor: Any?
 
@@ -48,7 +49,10 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         } else {
             window.center()
         }
-        window.contentView = NSHostingView(rootView: LinkPreviewContent(tab: tab, page: controller.page) { [weak self] in
+        window.contentView = NSHostingView(rootView: LinkPreviewContent(tab: tab, page: controller.page, cycle: { [weak self, weak library] in
+            guard let cycle = library?.activeWindow?.recentTabCycle, cycle.originPreviewID == self?.tab.id else { return nil }
+            return cycle
+        }) { [weak self] in
             self?.keep()
         })
         controller.linkPreview = self
@@ -69,7 +73,17 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         library.keepLinkPreview(controller, destination: destination, profile: profile)
     }
 
+    func windowDidBecomeKey(_ notification: Notification) { tab.lastActive = .now }
+
+    func windowDidResignKey(_ notification: Notification) { cancelCycle() }
+
+    private func cancelCycle() {
+        if cycleBrowser?.recentTabCycle?.originPreviewID == tab.id { cycleBrowser?.cancelRecentTabCycle() }
+        cycleBrowser = nil
+    }
+
     func windowWillClose(_ notification: Notification) {
+        cancelCycle()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         if !kept { controller.page.close() }
@@ -85,6 +99,22 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
 
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let window, event.window === window, window.attachedSheet == nil else { return false }
+        let flags = event.modifierFlags.intersection([.control, .shift, .option, .command])
+        if event.keyCode == 48, flags == .control || flags == [.control, .shift] {
+            if !event.isARepeat {
+                if Preferences.controlTabRecentOrder, let browser = library?.activeWindow {
+                    cycleBrowser = browser
+                    browser.controlTab(flags.contains(.shift) ? -1 : 1, from: self)
+                } else {
+                    step(by: flags.contains(.shift) ? -1 : 1)
+                }
+            }
+            return true
+        }
+        if event.keyCode == 53, cycleBrowser?.recentTabCycle?.originPreviewID == tab.id {
+            cancelCycle()
+            return true
+        }
         switch Shortcuts.shared.action(for: event) {
         case .nextTab: step(by: 1); return true
         case .previousTab: step(by: -1); return true
@@ -99,6 +129,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
 private struct LinkPreviewContent: View {
     let tab: BrowserTab
     let page: any EnginePage
+    let cycle: () -> Browser.RecentTabCycle?
     let keep: () -> Void
 
     var body: some View {
@@ -129,5 +160,6 @@ private struct LinkPreviewContent: View {
                 }
                 .padding(6)
         }
+        .overlay { if let cycle = cycle() { RecentTabCycleOverlay(cycle: cycle) } }
     }
 }

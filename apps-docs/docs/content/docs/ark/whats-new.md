@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.30 · Control-Tab between tabs and Link Previews on Mac
+
+Hold Control and press Tab to choose a tab or a Link Preview from the same browsing profile. From a preview, other previews come first. Release Control to focus your choice, or press Escape to stay in the current window.
+
 ## 1.0.29 · Cycle through Link Preview windows on Mac
 
 Use your Next Tab and Previous Tab shortcuts inside a Link Preview to move between open previews in opening order. Cycling wraps at either end and preserves your selection in the main window.

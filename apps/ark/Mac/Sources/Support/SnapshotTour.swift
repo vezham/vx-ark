@@ -639,20 +639,46 @@ struct SnapshotTour {
             let secondTab = browser.newTab(url: second)
             browser.select(firstTab)
             await pause(0.3)
-            func post(_ type: NSEvent.EventType, _ key: UInt16, _ flags: NSEvent.ModifierFlags, _ characters: String) {
+            func post(_ type: NSEvent.EventType, _ key: UInt16, _ flags: NSEvent.ModifierFlags, _ characters: String, in target: NSWindow) {
                 guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
-                                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
                                                    context: nil, characters: characters, charactersIgnoringModifiers: characters,
                                                    isARepeat: false, keyCode: key) else { return }
                 NSApp.postEvent(event, atStart: true)
             }
-            post(.keyDown, 48, .control, "\t")
+            post(.keyDown, 48, .control, "\t", in: window)
             await pause(0.25)
             let cycle = browser.recentTabCycle
             let highlights = cycle.map { $0.tabs[$0.index] === secondTab } == true && browser.currentTab === firstTab
-            post(.flagsChanged, 59, [], "")
+            post(.flagsChanged, 59, [], "", in: window)
             await pause(0.25)
             note("Control-Tab through the browser window highlights the previous tab and selects it on release: \(highlights && browser.currentTab === secondTab && browser.recentTabCycle == nil)")
+            let preview = browser.library.showLinkPreview(first, destination: browser.currentSpace)
+            guard let small = preview.window else { note("Link Preview window missing"); return }
+            await pause(0.35)
+            post(.keyDown, 48, .control, "\t", in: small)
+            await pause(0.2)
+            save("preview-control-tab", in: small)
+            let fromSmall = browser.recentTabCycle
+            let mainHighlighted = fromSmall.map { $0.originPreviewID == preview.tab.id && $0.tabs[$0.index] === secondTab } == true
+            post(.keyDown, 53, .control, "\u{1B}", in: small)
+            await pause(0.1)
+            note("Escape cancels the preview switcher and keeps its window: \(mainHighlighted && browser.recentTabCycle == nil && small.isVisible)")
+            post(.keyDown, 48, .control, "\t", in: small)
+            await pause(0.1)
+            post(.flagsChanged, 59, [], "", in: small)
+            await pause(0.2)
+            let returned = window.isKeyWindow && browser.currentTab === secondTab
+            note("Preview release focused the main window: \(returned)")
+            post(.keyDown, 48, [.control, .shift], "\u{19}", in: window)
+            await pause(0.15)
+            let reverse = browser.recentTabCycle
+            let previewHighlighted = reverse.map { $0.tabs[$0.index] === preview.tab } == true
+            note("Reverse Control-Tab highlighted the preview: \(previewHighlighted)")
+            post(.flagsChanged, 59, [], "", in: window)
+            await pause(0.2)
+            note("Control-Tab from preview to main and reverse to preview preserves the main selection: \(returned && previewHighlighted && small.isKeyWindow && browser.currentTab === secondTab)")
+            preview.close()
             return
         }
         if ProcessInfo.processInfo.environment["ARK_PRIVATE_SHAPE_CHECK_ONLY"] == "1" {

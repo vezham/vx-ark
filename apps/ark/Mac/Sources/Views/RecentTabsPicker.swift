@@ -137,6 +137,9 @@ struct RecentTabCycleOverlay: View {
                     TabIcon(tab: tab, size: 18)
                     Text(tab.displayTitle).lineLimit(1)
                     Spacer()
+                    if cycle.previewIDs.contains(tab.id) {
+                        Text("Link Preview").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(8)
                 .background(highlighted ? Color.accentColor.opacity(0.2) : .clear, in: .rect(cornerRadius: 6))

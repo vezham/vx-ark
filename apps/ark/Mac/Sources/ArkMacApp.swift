@@ -280,6 +280,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Sheets, the settings window and other windows keep their own keys.
         guard let window = event.window, window.attachedSheet == nil,
               let browser = library.window(for: window) else { return false }
+        let switchFlags = flags.intersection([.control, .shift, .command, .option])
+        if event.keyCode == 48, switchFlags == .control || switchFlags == [.control, .shift] {
+            if !event.isARepeat { browser.controlTab(switchFlags.contains(.shift) ? -1 : 1) }
+            return true
+        }
         // A failed page can retain first responder behind Ark's error overlay. Release it so
         // menu shortcuts and the retry control do not wait for a dead WebKit process.
         var responder = window.firstResponder as? NSView
