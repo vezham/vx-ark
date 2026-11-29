@@ -80,7 +80,7 @@ private struct SpacesBackup: Codable {
 private struct SearchSpacesBackup: Decodable {
     struct Link: Decodable { let title: String; let url: String; let folder: String?; let group: String? }
     struct Group: Decodable { let id: String; let name: String }
-    struct Folder: Decodable { let id: String; let name: String; let parent: String?; let feed: String? }
+    struct Folder: Decodable { let id: String; let name: String; let parent: String?; let feed: String?; let items: [Link]? }
     struct Space: Decodable {
         let name: String
         let colour: Int
@@ -109,7 +109,7 @@ private struct SearchSpacesBackup: Decodable {
     let version: Int
     let profiles: [Profile]
 
-    func arkBackup() throws -> SpacesBackup {
+    func arkBackup(cachedArticles: inout [UUID: [LiveFolderFeed.Article]]) throws -> SpacesBackup {
         guard format == "search-spaces", version == 1, profiles.count <= 100,
               profiles.reduce(0, { $0 + $1.spaces.count }) <= 500 else {
             throw SpaceLinkArchive.InvalidArchive.unsupportedVersion
@@ -131,7 +131,8 @@ private struct SearchSpacesBackup: Decodable {
             }
             var spaces: [[String: Any]] = []
             for space in profile.spaces {
-                guard space.groups.count <= 5000, space.folders.count <= 5000, space.pins.count + space.tabs.count <= 5000 else {
+                guard space.groups.count <= 5000, space.folders.count <= 5000,
+                      space.pins.count + space.tabs.count <= 5000 else {
                     throw SpaceLinkArchive.InvalidArchive.tooLarge
                 }
                 var ids: [String: String] = [:]
@@ -153,10 +154,18 @@ private struct SearchSpacesBackup: Decodable {
                     guard let folderID = ids[folder.id] else { throw SpaceLinkArchive.InvalidArchive.invalidLink }
                     var record: [String: Any] = ["id": folderID, "name": folder.name, "isCollapsed": false]
                     if let id = folder.parent.flatMap({ ids[$0] }) { record["parentID"] = id }
-                    if let feed = folder.feed, let url = URL(string: feed),
-                       let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-                       url.host()?.isEmpty == false, url.user == nil, url.password == nil {
+                    if let feed = folder.feed, let url = LiveFolderFeed.webURL(feed) {
                         record["feed"] = ["source": url.absoluteString, "title": folder.name, "articles": []]
+                        if let items = folder.items, let id = UUID(uuidString: folderID) {
+                            var seen = Set<URL>()
+                            var articles: [LiveFolderFeed.Article] = []
+                            for item in items {
+                                guard let url = LiveFolderFeed.webURL(item.url), seen.insert(url).inserted else { continue }
+                                articles.append(.init(title: item.title.isEmpty ? url.absoluteString : item.title, url: url))
+                                if articles.count == LiveFolderFeed.articleLimit { break }
+                            }
+                            cachedArticles[id] = articles
+                        }
                     }
                     folders.append(record)
                 }
@@ -204,6 +213,7 @@ private enum SpacesBackupExportError: LocalizedError {
 
 public struct BrowserSpacesBackup: Sendable {
     private let backup: SpacesBackup
+    private let cachedArticles: [UUID: [LiveFolderFeed.Article]]
 
     @MainActor public static func encode(spaces exportSpaces: [Space], websiteProfiles: [WebsiteProfile],
                                          favoritesByProfile: [String: [Favorite]]) throws -> Data {
@@ -241,12 +251,14 @@ public struct BrowserSpacesBackup: Sendable {
     public init(data: Data) throws {
         guard data.count <= 10 * 1024 * 1024 else { throw SpaceLinkArchive.InvalidArchive.tooLarge }
         let decoder = JSONDecoder()
+        var articles: [UUID: [LiveFolderFeed.Article]] = [:]
         if let search = try? decoder.decode(SearchSpacesBackup.self, from: data), search.format == "search-spaces" {
-            backup = try search.arkBackup()
+            backup = try search.arkBackup(cachedArticles: &articles)
         } else {
             backup = try decoder.decode(SpacesBackup.self, from: data)
         }
         try backup.validate()
+        cachedArticles = articles
     }
 
     @MainActor public func restore(existingProfiles: [WebsiteProfile], spaceCount: Int,
@@ -277,7 +289,7 @@ public struct BrowserSpacesBackup: Sendable {
         for (profile, profileID) in plans {
             for favorite in profile.favorites { favorites.append((favorite.url, favorite.title, profileID)) }
             for entry in profile.spaces {
-                let space = entry.links.makeSpace(colorIndex: entry.colorIndex ?? spaceCount, websiteProfileID: profileID, windowKey: windowKey)
+                let space = entry.links.makeSpace(colorIndex: entry.colorIndex ?? spaceCount, websiteProfileID: profileID, windowKey: windowKey, cachedArticles: cachedArticles)
                 if let symbol = entry.symbol, !symbol.isEmpty, symbol.count <= 100 { space.symbol = symbol }
                 space.gradient = entry.gradient
                 space.themeHue = entry.themeHue

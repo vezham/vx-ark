@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.37 · Recent articles in imported Search feeds
+
+When you import a Search Spaces backup, expand a live folder to see the article titles and links saved in that backup. They remain available after restarting Ark. Choose **Resume Feed** when you want Ark to fetch updates.
+
 ## 1.0.36 · Spaces backups on iPhone and iPad
 
 In **Settings → Spaces**, choose **Export Spaces Backup…** to save all regular Spaces and their profile favourites in one JSON file. **Import Spaces Backup…** accepts backups from Ark on Mac or mobile, and Search’s Spaces JSON. Import adds Spaces alongside existing ones and gives imported named profiles fresh identities. Cookies and sign-ins stay on the original device.

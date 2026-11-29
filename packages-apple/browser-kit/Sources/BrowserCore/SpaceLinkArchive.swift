@@ -261,6 +261,12 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
 
     @MainActor
     public func makeSpace(colorIndex: Int, websiteProfileID: UUID? = nil, windowKey: UUID? = nil) -> Space {
+        makeSpace(colorIndex: colorIndex, websiteProfileID: websiteProfileID, windowKey: windowKey, cachedArticles: [:])
+    }
+
+    @MainActor
+    func makeSpace(colorIndex: Int, websiteProfileID: UUID?, windowKey: UUID?,
+                   cachedArticles: [UUID: [LiveFolderFeed.Article]]) -> Space {
         let name = self.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let records = pinFolders ?? []
         var folderIDs: [UUID: UUID] = [:]
@@ -269,8 +275,11 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             guard let id = folderIDs[record.id] else { return nil }
             var folder = PinFolder(id: id, name: record.name, parentID: record.parentID.flatMap { folderIDs[$0] },
                                    isCollapsed: record.isCollapsed)
-            folder.feed = record.feed
-            if record.feed != nil { folder.feedNeedsActivation = true }
+            if let feed = record.feed {
+                folder.feed = LiveFolderFeed(source: feed.source, title: feed.title,
+                                             articles: cachedArticles[record.id] ?? feed.articles)
+                folder.feedNeedsActivation = true
+            }
             return folder
         }
         var importedGroups: [UUID: TodayTabGroup] = [:]
