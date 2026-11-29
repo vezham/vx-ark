@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.90 · Reopen tabs reliably
+
+Reopening a just-closed Mac tab no longer lets its pending close unload the restored page.
+
 ## 1.0.89 · Reopen tabs in place
 
 On Mac, reopening a closed tab returns it to its previous Space and position when the Space still exists.

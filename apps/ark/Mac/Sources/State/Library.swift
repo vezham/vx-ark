@@ -196,6 +196,8 @@ final class Library {
     @ObservationIgnored private var sleepingScrollStates: [UUID: String] = [:]
     @ObservationIgnored private let capacity = 24
     @ObservationIgnored private var capacityUnloads: Set<UUID> = []
+    /// Unloads requested only because a Today tab was closed can be skipped if it is reopened.
+    @ObservationIgnored private var closedTabUnloads: Set<UUID> = []
     private(set) var startedFresh = false
     @ObservationIgnored private var didOpenFirstWindow = false
     @ObservationIgnored private let snapshotURL: URL?
@@ -827,8 +829,8 @@ final class Library {
     }
 
     /// Saves a page's back/forward list onto its tab and lets the page go.
-    private func unload(_ id: UUID) {
-        unload(id, then: {})
+    private func unload(_ id: UUID, onlyIfClosed: Bool = false) {
+        unload(id, onlyIfClosed: onlyIfClosed, then: {})
     }
 
     private func unloadAndWait(_ id: UUID) async {
@@ -841,14 +843,17 @@ final class Library {
     func unloadForDebugCheck(_ id: UUID) async { await unloadAndWait(id) }
 #endif
 
-    private func unload(_ id: UUID, forCapacity: Bool = false, then completion: @escaping @MainActor () -> Void) {
+    private func unload(_ id: UUID, forCapacity: Bool = false, onlyIfClosed: Bool = false,
+                        then completion: @escaping @MainActor () -> Void) {
         if forCapacity { capacityUnloads.insert(id) } else { capacityUnloads.remove(id) }
+        if !onlyIfClosed { closedTabUnloads.remove(id) }
         controllers[id]?.cancelPendingDNSRetry()
         controllers[id]?.closeDocumentPiP()
         if unloadCompletions[id] != nil {
             unloadCompletions[id, default: []].append(completion)
             return
         }
+        if onlyIfClosed { closedTabUnloads.insert(id) }
         unloadCompletions[id] = [completion]
         videoPictureInPicture.beforeTabUnload(id) { [weak self] in
             guard let self else { completion(); return }
@@ -856,6 +861,7 @@ final class Library {
                 Task { @MainActor [weak self] in
                     guard let self else { completion(); return }
                     await self.finishUnload(id)
+                    self.closedTabUnloads.remove(id)
                     let wasCapacity = self.capacityUnloads.remove(id) != nil
                     let completions = self.unloadCompletions.removeValue(forKey: id) ?? []
                     completions.forEach { $0() }
@@ -867,8 +873,10 @@ final class Library {
 
     private func finishUnload(_ id: UUID) async {
         if let c = controllers[id] {
+            guard !closedTabUnloads.contains(id) || space(containing: c.tab) == nil else { return }
             let scrollState = await c.captureInnerScroll()
             guard controllers[id] === c else { return }
+            guard !closedTabUnloads.contains(id) || space(containing: c.tab) == nil else { return }
             if capacityUnloads.contains(id) {
                 guard lru.count > capacity, lru.last != id,
                       canEvict(c, visible: Set(windows.flatMap(\.visibleTabIDs))) else { return }
@@ -992,7 +1000,7 @@ final class Library {
         if index == nil, tab.isPinned {
             // Closing a pinned tab only unloads it, like Arc.
         }
-        unload(tab.id)
+        unload(tab.id, onlyIfClosed: !tab.isPinned)
         if let p = privateSpace, p.allTabs.isEmpty { closePrivateSpace() }
         scheduleSave()
     }
