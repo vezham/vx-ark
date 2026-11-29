@@ -43,6 +43,16 @@ struct BrowserWindow: View {
         .overlay(SidebarPeekOverlay(docked: docked), alignment: .leading)
         .overlay(BrowserCommandBarOverlay(browser: browser))
         .overlay(BrowserIntroOverlay(browser: browser))
+        .overlay {
+            if let cycle = browser.recentTabCycle {
+                RecentTabCycleOverlay(cycle: cycle)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if let window = note.object as? NSWindow, window === browser.nsWindow {
+                browser.cancelRecentTabCycle()
+            }
+        }
         .overlay(alignment: .bottomLeading) {
             Color.clear.frame(width: 1, height: 1)
                 .popover(isPresented: $browser.downloadsPopoverVisible, arrowEdge: .top) {
@@ -141,7 +151,10 @@ struct BrowserWindow: View {
             // Closing the window is what archives its tabs. SwiftUI's onDisappear can come late or
             // not at all, so listen to AppKit directly.
             browser.closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak browser] _ in
-                MainActor.assumeIsolated { if let browser { browser.library.unregister(browser) } }
+                MainActor.assumeIsolated {
+                    browser?.cancelRecentTabCycle()
+                    if let browser { browser.library.unregister(browser) }
+                }
             }
             let other = browser.library.windows.first { $0 !== browser }?.nsWindow
             #if DEBUG

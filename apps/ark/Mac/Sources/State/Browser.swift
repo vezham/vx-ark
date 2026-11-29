@@ -44,7 +44,7 @@ final class Browser {
         backgroundLinksBySpace[space.id, default: []].insert(tab.id, at: 0)
     }
 
-    @ObservationIgnored private var recentTabCycle: RecentTabCycle?
+    private(set) var recentTabCycle: RecentTabCycle?
     @ObservationIgnored private var recentTabCycleMonitor: Any?
     var splitBySpace: [UUID: TabSplit]
     var isSplitPickerPresented = false
@@ -518,6 +518,7 @@ final class Browser {
 
     /// Shows a tab. If another window already shows it, that window comes forward instead, like Arc.
     func select(_ tab: BrowserTab) {
+        if recentTabCycle != nil { cancelRecentTabCycle() }
         if currentTab?.id == tab.id, frontFullscreenVideo(for: tab) { return }
         let previouslyVisible = currentTab
         selectedSidebarPinIDs.removeAll()
@@ -552,6 +553,7 @@ final class Browser {
 
     private func selectSpace(_ space: Space, resolving: Bool) {
         guard space.id != selectedSpaceID else { return }
+        if recentTabCycle != nil { cancelRecentTabCycle() }
         let previouslyVisible = currentTab
         selectedSidebarPinIDs.removeAll()
         sidebarPinSelectionAnchor = nil
@@ -707,58 +709,57 @@ final class Browser {
 
     // MARK: Control-Tab
 
-    private struct RecentTabCycle {
-        var ids: [UUID]
-        var index = 0
-        /// The timestamps before this Ctrl-Tab walk began. Tabs merely passed through retain
-        /// their original place; the tab where the user releases Control becomes most recent.
-        var timestamps: [UUID: Date]
+    struct RecentTabCycle {
+        let tabs: [BrowserTab]
+        var index: Int
     }
 
-    /// Ctrl-Tab normally walks the most recently used tabs, as it does in Arc and Safari.
-    /// The existing sidebar-order behavior remains available for people who prefer it.
     func controlTab(_ delta: Int) {
         guard Preferences.controlTabRecentOrder else {
             selectAdjacentTab(delta)
             return
         }
-        cycleRecentTabs(delta)
-    }
-
-    private func cycleRecentTabs(_ delta: Int) {
-        if recentTabCycle != nil, !NSEvent.modifierFlags.contains(.control) { endRecentTabCycle() }
-        if recentTabCycle == nil {
+        var cycle: RecentTabCycle
+        if let existing = recentTabCycle {
+            cycle = existing
+        } else {
             let tabs = switcherTabs(prioritizePrevious: false)
             guard !tabs.isEmpty, tabs.count > 1 || tabs.first?.id != currentTab?.id else { return }
             let index = tabs.firstIndex { $0.id == currentTab?.id } ?? (delta > 0 ? -1 : 0)
-            recentTabCycle = .init(ids: tabs.map(\.id), index: index,
-                                   timestamps: Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0.lastActive) }))
-            recentTabCycleMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-                if !event.modifierFlags.contains(.control) { self?.endRecentTabCycle() }
-                return event
-            }
+            cycle = .init(tabs: tabs, index: index)
         }
-        guard var cycle = recentTabCycle else { return }
-        let available = Dictionary(uniqueKeysWithValues: orderedTabs.map { ($0.id, $0) })
-        for _ in cycle.ids.indices {
-            cycle.index = (cycle.index + delta + cycle.ids.count) % cycle.ids.count
-            if let tab = available[cycle.ids[cycle.index]] {
-                recentTabCycle = cycle
-                select(tab)
-                return
+        cycle.index = (cycle.index + delta + cycle.tabs.count) % cycle.tabs.count
+        recentTabCycle = cycle
+        let flags = NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
+        guard flags.contains(.control) else {
+            finishRecentTabCycle()
+            return
+        }
+        if recentTabCycleMonitor == nil {
+            recentTabCycleMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
+                if event.type == .flagsChanged, !event.modifierFlags.contains(.control) {
+                    self?.finishRecentTabCycle()
+                } else if event.type == .keyDown, event.keyCode == 53 {
+                    self?.cancelRecentTabCycle()
+                    return nil
+                }
+                return event
             }
         }
     }
 
-    private func endRecentTabCycle() {
+    func cancelRecentTabCycle() {
         if let recentTabCycleMonitor { NSEvent.removeMonitor(recentTabCycleMonitor) }
         recentTabCycleMonitor = nil
-        guard let cycle = recentTabCycle else { return }
         recentTabCycle = nil
-        let landed = currentTab?.id
-        for tab in orderedTabs where tab.id != landed {
-            if let timestamp = cycle.timestamps[tab.id] { tab.lastActive = timestamp }
-        }
+    }
+
+    private func finishRecentTabCycle() {
+        guard let cycle = recentTabCycle else { return }
+        let tab = cycle.tabs[cycle.index]
+        cancelRecentTabCycle()
+        guard currentTab !== tab, switcherTabs(prioritizePrevious: false).contains(where: { $0 === tab }) else { return }
+        select(tab)
     }
 
     var lastUsedTab: BrowserTab? {

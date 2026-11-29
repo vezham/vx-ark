@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.28 · Hold Control to choose a recent tab on Mac
+
+With recent-tab switching enabled, hold Control and press Tab to move through the list. Add Shift to move backward. Release Control to open the highlighted tab, or press Escape to stay on the current page.
+
 ## 1.0.27 · Switch back to a split on Mac
 
 Recent Tabs lists a split once and shows its pane count. Choosing the split reopens it with the last focused pane when that pane is eligible.

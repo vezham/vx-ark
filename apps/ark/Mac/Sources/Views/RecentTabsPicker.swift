@@ -121,3 +121,36 @@ struct RecentTabsPicker: View {
         }
     }
 }
+
+/// A quick Control-Tab switches silently. Holding Control reveals the pending selection.
+struct RecentTabCycleOverlay: View {
+    let cycle: Browser.RecentTabCycle
+    @State private var revealed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Recent Tabs").font(.headline)
+            let start = max(0, min(cycle.index - 2, cycle.tabs.count - 5))
+            ForEach(cycle.tabs[start..<min(start + 5, cycle.tabs.count)]) { tab in
+                let highlighted = tab.id == cycle.tabs[cycle.index].id
+                HStack {
+                    TabIcon(tab: tab, size: 18)
+                    Text(tab.displayTitle).lineLimit(1)
+                    Spacer()
+                }
+                .padding(8)
+                .background(highlighted ? Color.accentColor.opacity(0.2) : .clear, in: .rect(cornerRadius: 6))
+                .accessibilityAddTraits(highlighted ? .isSelected : [])
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
+        .background(.regularMaterial, in: .rect(cornerRadius: 12))
+        .opacity(revealed ? 1 : 0)
+        .allowsHitTesting(false)
+        .task {
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            revealed = true
+        }
+    }
+}
