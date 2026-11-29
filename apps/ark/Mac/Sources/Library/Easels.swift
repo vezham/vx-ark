@@ -60,7 +60,7 @@ final class EaselStore {
         // Keep a newly inserted card within the same board bounds the drag path enforces.
         // Without this, a long-lived board could create cards below its visible/exportable area
         // and the first move would appear to jump them upward when clamped.
-        (190 + Double(count % 4) * 290, min(1650, 150 + Double(count / 4) * 240))
+        (190 + Double(count % 4) * 340, min(1650, 150 + Double(count / 4) * 240))
     }
 
     @discardableResult func addBoard() -> EaselBoard {
@@ -104,7 +104,15 @@ final class EaselStore {
         return addImage(data, title: "Capture", to: boardID)
     }
 
-    @discardableResult func addImageFile(_ url: URL, to boardID: UUID) -> Bool {
+    @discardableResult func addImageFile(_ url: URL, to boardID: UUID) async -> Bool {
+        guard boards.contains(where: { $0.id == boardID }) else { return false }
+        let png = await Task.detached(priority: .userInitiated) { Self.readImageFile(url) }.value
+        guard let png, !Task.isCancelled else { return false }
+        let name = url.deletingPathExtension().lastPathComponent
+        return addImage(png, title: name.isEmpty ? "Image" : String(name.prefix(80)), to: boardID)
+    }
+
+    private nonisolated static func readImageFile(_ url: URL) -> Data? {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
@@ -112,10 +120,8 @@ final class EaselStore {
               let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               let bitmap = NSBitmapImageRep(data: data), bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0,
               bitmap.pixelsWide <= 10_000, bitmap.pixelsHigh <= 10_000,
-              bitmap.pixelsWide * bitmap.pixelsHigh <= 40_000_000,
-              let png = bitmap.representation(using: .png, properties: [:]) else { return false }
-        let name = url.deletingPathExtension().lastPathComponent
-        return addImage(png, title: name.isEmpty ? "Image" : String(name.prefix(80)), to: boardID)
+              bitmap.pixelsWide * bitmap.pixelsHigh <= 40_000_000 else { return nil }
+        return bitmap.representation(using: .png, properties: [:])
     }
 
     @discardableResult func addImage(_ data: Data, title: String, to boardID: UUID) -> Bool {
@@ -395,8 +401,10 @@ struct EaselView: View {
         panel.canChooseDirectories = false
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
-            if !store.addImageFile(url, to: targetBoard) {
-                browser.showToast("Couldn’t add that image")
+            Task { @MainActor in
+                if !(await store.addImageFile(url, to: targetBoard)) {
+                    browser.showToast("Couldn’t add that image")
+                }
             }
         }
     }

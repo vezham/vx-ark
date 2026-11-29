@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.42 · Image files on Mac Easels
+
+Choose **Add to Easel → Add Image File…** to place an image on a board. Ark now converts the image in the background so you can keep using the board. Newly added image cards have enough space between columns to keep their controls visible.
+
 ## 1.0.41 · Text substitutions on Mac
 
 Use **Edit → Substitutions** to control Smart Quotes, Smart Dashes and Text Replacement while typing in webpages. Quotes and dashes start off. Text Replacement follows your Mac’s setting until you choose otherwise in Ark. **Show Substitutions** opens the macOS panel.
