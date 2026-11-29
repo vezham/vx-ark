@@ -59,6 +59,9 @@ private struct WindowRoot: View {
     @SceneStorage("splitView") private var savedSplits = Data()
     @SceneStorage("splitViewSpace") private var splitSpace = ""
     @SceneStorage("foldedTodayGroups") private var savedFoldedGroups = Data()
+    /// macOS does not always restore a scene after Quit. Keep the first window's state as a
+    /// fallback for the next normal launch; restored scenes still use their own state.
+    @AppStorage("ark.window.foldedTodayGroups") private var firstWindowFoldedGroups = Data()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openSettings) private var openSettings
@@ -86,7 +89,9 @@ private struct WindowRoot: View {
                 let key = saved ?? UUID()
                 windowKey = key.uuidString
                 let splits = saved == nil ? [:] : (try? JSONDecoder().decode([UUID: TabSplit].self, from: savedSplits)) ?? [:]
-                let folded = saved == nil ? [] : (try? JSONDecoder().decode(Set<UUID>.self, from: savedFoldedGroups)) ?? []
+                let foldedData = saved != nil ? savedFoldedGroups
+                    : (library.windows.isEmpty && !library.startedFresh ? firstWindowFoldedGroups : Data())
+                let folded = (try? JSONDecoder().decode(Set<UUID>.self, from: foldedData)) ?? []
                 browser = Browser(library: library, windowKey: key, isNewWindow: saved == nil,
                                   splits: splits, splitSpace: UUID(uuidString: splitSpace), foldedGroups: folded)
             }
@@ -96,6 +101,7 @@ private struct WindowRoot: View {
         }
         .onChange(of: browser?.foldedTodayGroupIDs) { _, _ in
             savedFoldedGroups = (try? JSONEncoder().encode(browser?.restorableFoldedTodayGroupIDs ?? [])) ?? Data()
+            if let browser, library.windows.first === browser { firstWindowFoldedGroups = savedFoldedGroups }
         }
         .onChange(of: browser?.selectedSpaceID) { _, id in splitSpace = id?.uuidString ?? "" }
         .onDisappear {

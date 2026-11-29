@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.73 · Keep folded groups after reopening
+
+The first Mac window now restores folded groups after a normal quit and reopen, including when macOS does not restore the previous window scene.
+
 ## 1.0.72 · Remember folded groups
 
 Mac windows now save their folded tab-group state for window restoration. Private groups are excluded.
