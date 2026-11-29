@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.66 · Glance command bar
+
+The reload cache command in the command bar now applies to the open preview, including when the source tab has no page.
+
 ## 1.0.65 · Glance reload settings
 
 The per-site reload cache command now applies to the open Glance preview. Private previews keep their choice only while the preview is open.

@@ -109,8 +109,6 @@ extension Browser {
                 out.append(BrowserCommand(id: "save-page-image", title: "Save Full Page Image…", keywords: ["capture", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "save-page-area", title: "Save Page Area…", keywords: ["capture", "region", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "save-page-element", title: "Save Page Element…", keywords: ["capture", "element", "screenshot", "png"]))
-                out.append(BrowserCommand(id: "reload", title: "Reload Page", keywords: ["refresh"]))
-                out.append(BrowserCommand(id: "toggle-reload-cache", title: reloadWithoutCacheForCurrentSite ? "Use Cache for Site Reloads" : "Reload This Site Without Cache", keywords: ["developer", "cache", "refresh"]))
                 out.append(BrowserCommand(id: "find", title: "Find on Page", keywords: ["search", "text"]))
                 out.append(BrowserCommand(id: "reader", title: isReaderShowing ? "Hide Reader" : "Show Reader",
                                           keywords: ["article", "reading", "clean"]))
@@ -133,6 +131,12 @@ extension Browser {
             for s in regularSpaces where s.id != selectedSpaceID && !tab.isPrivate {
                 out.append(BrowserCommand(id: "move:" + s.id.uuidString, title: "Move Tab to \(s.name)", subtitle: "Space", keywords: ["space"]))
             }
+        }
+        if (glance == nil ? currentTab?.url : glance?.url) != nil {
+            out.append(BrowserCommand(id: "reload", title: "Reload Page", keywords: ["refresh"]))
+        }
+        if canToggleReloadCache {
+            out.append(BrowserCommand(id: "toggle-reload-cache", title: reloadWithoutCacheForVisiblePage ? "Use Cache for Site Reloads" : "Reload This Site Without Cache", keywords: ["developer", "cache", "refresh"]))
         }
         if today(in: currentSpace).count > 1 {
             out.append(BrowserCommand(id: "close-others", title: "Close Other Tabs", keywords: ["tabs", "clean"]))
@@ -250,7 +254,7 @@ extension Browser {
         case "copy-page-image": copyFullPageImage()
         case "copy-page-area": selectPageArea()
         case "copy-page-element": selectPageElement()
-        case "toggle-reload-cache": toggleReloadWithoutCacheForCurrentSite()
+        case "toggle-reload-cache": toggleReloadWithoutCacheForVisiblePage()
         case "save-page-image": copyFullPageImage(save: true)
         case "save-page-area": selectPageArea(save: true)
         case "save-page-element": selectPageElement(save: true)
