@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.94 · Lighter Zen imports
+
+Older Zen profile imports skip unrelated binary database fields while reading Spaces and pins.
+
 ## 1.0.93 · Restore larger tab batches
 
 Mac keeps each bulk close together in recent history, including batches larger than 30 tabs.

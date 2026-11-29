@@ -811,6 +811,8 @@ enum BrowserImport {
         var fields: [String: String] {
             var result: [String: String] = [:]
             for index in 0..<sqlite3_column_count(stmt) {
+                let type = sqlite3_column_type(stmt, index)
+                guard type == SQLITE_TEXT || type == SQLITE_INTEGER || type == SQLITE_FLOAT else { continue }
                 guard let name = sqlite3_column_name(stmt, index), let value = sqlite3_column_text(stmt, index) else { continue }
                 result[String(cString: name)] = String(cString: value)
             }
