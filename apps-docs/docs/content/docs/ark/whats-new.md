@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.27 · Switch back to a split on Mac
+
+Recent Tabs lists a split once and shows its pane count. Choosing the split reopens it with the last focused pane when that pane is eligible.
+
 ## 1.0.26 · Recent tabs across Spaces on Mac
 
 With background tabs first, each Space remembers its own unopened links when you switch Spaces. With pinned tabs excluded, Recent Tabs still shows the pin you are currently viewing.

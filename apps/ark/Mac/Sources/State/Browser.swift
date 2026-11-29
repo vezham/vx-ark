@@ -773,6 +773,11 @@ final class Browser {
         if let lastUsedTab { select(lastUsedTab) }
     }
 
+    var recentTabSplit: TabSplit? {
+        guard let split = splitBySpace[currentSpace.id], canShowSplit(split, in: currentSpace) else { return nil }
+        return split
+    }
+
     private func switcherTabs(prioritizePrevious: Bool) -> [BrowserTab] {
         let active = currentTab?.id
         let previous = prioritizePrevious ? lastUsedTab?.id : nil
@@ -781,7 +786,7 @@ final class Browser {
         let backgroundOrder = behindFirst ? backgroundLinksBySpace[currentSpace.id] ?? [] : []
         let background = Dictionary(uniqueKeysWithValues: backgroundOrder.enumerated().map { ($0.element, $0.offset) })
         let elsewhere = Set(library.windows.filter { $0 !== self }.flatMap(\.visibleTabIDs))
-        return orderedTabs.filter {
+        let ranked = orderedTabs.filter {
             $0.id == active || (!elsewhere.contains($0.id) && !(skipPins && ($0.isPinned || $0.favoriteID != nil)))
         }.sorted { left, right in
             if (left.id == active) != (right.id == active) { return left.id == active }
@@ -792,6 +797,14 @@ final class Browser {
             }
             if (left.id == previous) != (right.id == previous) { return left.id == previous }
             return left.lastActive > right.lastActive
+        }
+        guard let split = recentTabSplit else { return ranked }
+        let members = Set(split.tabs)
+        guard let first = ranked.first(where: { members.contains($0.id) }) else { return ranked }
+        let representative = ranked.first { $0.id == split.focused } ?? first
+        return ranked.compactMap { tab in
+            if tab.id == first.id { return representative }
+            return members.contains(tab.id) ? nil : tab
         }
     }
 

@@ -71,7 +71,11 @@ struct RecentTabsPicker: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(tab.displayTitle).fontWeight(.medium)
-                    if let url = tab.url {
+                    if let split = browser.recentTabSplit, split.contains(tab.id) {
+                        Label("Split View · \(split.tabs.count) panes", systemImage: "rectangle.split.2x1")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if let url = tab.url {
                         Text(URLNormalizer.displayHost(url))
                             .font(.caption)
                             .foregroundStyle(.secondary)
