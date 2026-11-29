@@ -3,11 +3,20 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.9 · Page translation and browser import
+
+- Choose **Translate Page** on Mac, iPhone or iPad to translate a webpage with Apple’s on-device language models. Choose a target language, prepare a language pair, or use **Show Original** to restore the page. Automatic translation choices made in private tabs apply only to that tab.
+- Import a bookmarks HTML export as pinned tabs and folders in a new Space on either platform.
+- On Mac, the recent-tab switcher can omit pins or prioritize background links. Background links can wait to load until selected.
+- On Mac, import bookmarks, history and open tabs from Firefox, Zen, Floorp, LibreWolf, Waterfox and Mullvad Browser profiles. Chrome Beta, Dev and Canary, Opera and additional Chromium profiles are also discoverable for bookmark and history import. Choose a history range and whether toolbar bookmarks should become Ark Favourites.
+
 ## 1.0.8 · Continue a webpage on another device
 
 Enable **Offer the current page with Handoff** on Mac, iPhone or iPad to offer a regular web tab to another device on your Apple Account. Private tabs, local-only Spaces and separate browsing profiles stay on the originating device.
 
 Mac and iOS can open clicked email links as drafts in Gmail, Outlook.com, Fastmail or Proton Mail. Mac also has an optional confirmation for the Quit Ark command.
+
+Ark news and beta signup appears in Settings as **Coming soon**. To enable signup in a beta build, set `signupUrl` in `apps/ark/vx.deploy.yaml` to the published HTTPS signup page and rebuild.
 
 ## 1.0.7 · Zen workspaces and search preferences
 

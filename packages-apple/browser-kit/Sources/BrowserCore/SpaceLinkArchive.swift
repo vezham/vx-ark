@@ -31,6 +31,13 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             return url.user == nil && url.password == nil
         }
 
+        fileprivate init(bookmark: BookmarkHTML.Entry) {
+            title = bookmark.title
+            url = bookmark.url
+            pinFolderID = bookmark.folderID
+            pinnedHomeURL = bookmark.url
+        }
+
         @MainActor
         fileprivate init?(_ tab: BrowserTab) {
             guard !tab.isPrivate, let url = tab.url else { return nil }
@@ -43,12 +50,13 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
     }
 
     public enum InvalidArchive: LocalizedError {
-        case tooLarge, unsupportedVersion, invalidLink
+        case tooLarge, unsupportedVersion, invalidLink, invalidBookmarkFile
 
         public var errorDescription: String? {
             switch self {
             case .tooLarge: "Choose an Ark Space file with at most 5,000 links, 5,000 folders, and 2 MB of data."
             case .unsupportedVersion: "This Space file uses an unsupported version."
+            case .invalidBookmarkFile: "Choose a bookmarks HTML export containing web links or folders."
             case .invalidLink: "The Space file contains a link that Ark cannot import."
             }
         }
@@ -95,7 +103,21 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let data = try handle.read(upToCount: Self.maximumBytes + 1) ?? Data()
-        try self.init(data: data)
+        if ["htm", "html"].contains(url.pathExtension.lowercased()) {
+            try self.init(bookmarkData: data, name: url.deletingPathExtension().lastPathComponent)
+        } else { try self.init(data: data) }
+    }
+
+    private init(bookmarkData: Data, name: String) throws {
+        guard bookmarkData.count <= Self.maximumBytes else { throw InvalidArchive.tooLarge }
+        let parsed = try BookmarkHTML.parse(bookmarkData)
+        version = 1
+        self.name = name
+        pinned = parsed.links.map(Link.init(bookmark:))
+        today = []
+        pinFolders = parsed.folders
+        websiteProfileName = nil
+        try validate()
     }
 
     public init(data: Data) throws {

@@ -381,7 +381,7 @@ extension Browser {
     func importSpaceLinks() {
         guard let window = nsWindow, window.attachedSheet == nil else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
+        panel.allowedContentTypes = [.json, .html]
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.beginSheetModal(for: window) { [weak self] response in

@@ -36,6 +36,13 @@ final class Browser {
     private var lastUsedTabIDs: [UUID: UUID] = [:]
     /// A Ctrl-Tab walk is stable until Control is released, so passing through tabs does not
     /// continually rewrite the most-recent ordering.
+    private var backgroundLinkOrder: [UUID] = []
+    func openedBackgroundLink(_ tab: BrowserTab) {
+        let live = Set(orderedTabs.map(\.id))
+        backgroundLinkOrder.removeAll { !live.contains($0) || $0 == tab.id }
+        backgroundLinkOrder.insert(tab.id, at: 0)
+    }
+
     @ObservationIgnored private var recentTabCycle: RecentTabCycle?
     @ObservationIgnored private var recentTabCycleMonitor: Any?
     var splitBySpace: [UUID: TabSplit]
@@ -56,6 +63,7 @@ final class Browser {
     // MARK: Transient UI state
 
     /// The floating command bar, when it's open.
+    var translationPresented = false
     var commandBar: CommandBarMode? {
         didSet { if commandBar != .editCurrent { inlineAddressRequested = false } }
     }
@@ -523,6 +531,7 @@ final class Browser {
         // A Today tab no open window owns becomes this window's.
         if !tab.isPinned, tab.favoriteID == nil, tab.windowKey != windowKey { tab.windowKey = windowKey }
         if space.id != selectedSpaceID { selectSpace(space, resolving: false) }
+        backgroundLinkOrder.removeAll { $0 == tab.id }
         setSelection(tab, in: space)
         documentPiPSwitched(from: previouslyVisible)
         tab.lastActive = .now
@@ -712,13 +721,11 @@ final class Browser {
     private func cycleRecentTabs(_ delta: Int) {
         if recentTabCycle != nil, !NSEvent.modifierFlags.contains(.control) { endRecentTabCycle() }
         if recentTabCycle == nil {
-            let unavailable = Set(library.windows.filter { $0 !== self }.flatMap(\.visibleTabIDs))
-            var tabs = orderedTabs.filter { !unavailable.contains($0.id) }.sorted { $0.lastActive > $1.lastActive }
-            guard tabs.count > 1 else { return }
-            if let current = currentTab, let index = tabs.firstIndex(where: { $0.id == current.id }) {
-                tabs.insert(tabs.remove(at: index), at: 0)
-            }
-            recentTabCycle = .init(ids: tabs.map(\.id), timestamps: Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0.lastActive) }))
+            let tabs = switcherTabs(prioritizePrevious: false)
+            guard !tabs.isEmpty, tabs.count > 1 || tabs.first?.id != currentTab?.id else { return }
+            let index = tabs.firstIndex { $0.id == currentTab?.id } ?? (delta > 0 ? -1 : 0)
+            recentTabCycle = .init(ids: tabs.map(\.id), index: index,
+                                   timestamps: Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0.lastActive) }))
             recentTabCycleMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
                 if !event.modifierFlags.contains(.control) { self?.endRecentTabCycle() }
                 return event
@@ -759,19 +766,31 @@ final class Browser {
         if let lastUsedTab { select(lastUsedTab) }
     }
 
-    var recentTabs: [BrowserTab] {
+    private func switcherTabs(prioritizePrevious: Bool) -> [BrowserTab] {
         let active = currentTab?.id
-        let previous = lastUsedTab?.id
-        let shownElsewhere = Set(library.windows.filter { $0 !== self }.flatMap(\.visibleTabIDs))
-        return Array(orderedTabs.filter { !shownElsewhere.contains($0.id) }.sorted { left, right in
+        let previous = prioritizePrevious ? lastUsedTab?.id : nil
+        let skipPins = UserDefaults.standard.bool(forKey: Preferences.switcherSkipPinsKey)
+        let behindFirst = UserDefaults.standard.bool(forKey: Preferences.switcherBackgroundFirstKey)
+        let background = Dictionary(uniqueKeysWithValues: backgroundLinkOrder.enumerated().map { ($0.element, $0.offset) })
+        let elsewhere = Set(library.windows.filter { $0 !== self }.flatMap(\.visibleTabIDs))
+        return orderedTabs.filter {
+            !elsewhere.contains($0.id) && !(skipPins && ($0.isPinned || $0.favoriteID != nil))
+        }.sorted { left, right in
             if (left.id == active) != (right.id == active) { return left.id == active }
+            if behindFirst {
+                let l = background[left.id] ?? Int.max
+                let r = background[right.id] ?? Int.max
+                if l != r { return l < r }
+            }
             if (left.id == previous) != (right.id == previous) { return left.id == previous }
             return left.lastActive > right.lastActive
-        }.prefix(8))
+        }
     }
 
+    var recentTabs: [BrowserTab] { Array(switcherTabs(prioritizePrevious: true).prefix(8)) }
+
     func showRecentTabs() {
-        guard recentTabs.count > 1 else { return }
+        guard recentTabs.contains(where: { $0.id != currentTab?.id }) else { return }
         commandBar = nil
         isRecentTabsPresented = true
     }
@@ -1058,6 +1077,9 @@ enum Preferences {
     }
     static let closeTabGoesBackKey = "closeTabGoesBack"
     static let newTabAfterLastKey = "newTabAfterLast"
+    static let switcherSkipPinsKey = "ark.switcher.skipPins"
+    static let switcherBackgroundFirstKey = "ark.switcher.backgroundFirst"
+    static let lazyBackgroundLinksKey = "ark.tabs.lazyBackgroundLinks"
     static let controlTabRecentOrderKey = "controlTabRecentOrder"
     static var newTabAfterLast: Bool { d.object(forKey: newTabAfterLastKey) as? Bool ?? true }
     static var controlTabRecentOrder: Bool { d.object(forKey: controlTabRecentOrderKey) as? Bool ?? true }

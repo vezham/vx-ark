@@ -245,6 +245,9 @@ struct PageMenu: View {
                            systemImage: browser.isFavorite(url) ? "star.slash" : "star") {
                         browser.toggleFavoriteForCurrentTab()
                     }
+                    if ["http", "https"].contains(url.scheme?.lowercased()) {
+                        Button("Translate Page…", systemImage: "translate") { presenting { browser.translationPresented = true } }
+                    }
                     Button("Show Reader", systemImage: "doc.plaintext") { presenting { browser.showReader() } }
                     Button("Find on Page", systemImage: "doc.text.magnifyingglass") { presenting { browser.findInPage() } }
                     if browser.currentSpace.activeSplitMembers != nil {

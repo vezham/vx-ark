@@ -28,7 +28,7 @@ SOFTWARE.
 
 ## Search
 
-Ark adapts Search’s PDF rasterization approach, hidden-frame zoom workaround, video sizing, fullscreen return, extension panel focus handling, image-document backdrop, CSS overview, inactive CSS checks, Backspace navigation Zen session decoding and webmail draft formatting.
+Ark adapts Search’s PDF rasterization approach, hidden-frame zoom workaround, video sizing, fullscreen return, extension panel focus handling, image-document backdrop, CSS overview, inactive CSS checks, Backspace navigation, Zen session decoding, webmail draft formatting on-device page translation and bookmarks HTML parsing.
 
 MIT License
 

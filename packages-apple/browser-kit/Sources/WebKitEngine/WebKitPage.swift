@@ -190,6 +190,7 @@ public final class WebKitPage: NSObject, EnginePage {
         }
         webView.navigationDelegate = self
         webView.uiDelegate = self
+        if #available(macOS 26, iOS 26, *) { ArkPageTranslation.attach(to: webView) }
         webView.allowsBackForwardNavigationGestures = true
         updateBackspaceNavigation()
         NotificationCenter.default.addObserver(self, selector: #selector(updateBackspaceNavigation),
@@ -794,6 +795,7 @@ extension WebKitPage: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if #available(macOS 26, iOS 26, *) { ArkPageTranslation.existing(webView)?.navigationCommitted() }
         finishDisplayCapture(0)
         awaitingRestore = false
         seenCertificates = [:]
@@ -805,6 +807,7 @@ extension WebKitPage: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if #available(macOS 26, iOS 26, *) { ArkPageTranslation.existing(webView)?.pageFinished() }
         guard let url = webView.url else { return }
         if !darkPageChoiceApplied, profile != .ephemeral, let host = darkPageHost,
            let choice = engine?.darkPageChoice(for: host) { applyDarkPageChoice(choice) }

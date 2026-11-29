@@ -31,6 +31,11 @@ struct RootView: View {
                         morphFrom: browser.newTabSheetEditsCurrentTab ? browser.currentTab?.url : nil,
                         showsPageActions: verticalBarEdge == nil)
         }
+        .sheet(isPresented: $browser.translationPresented) {
+            if let web = browser.currentWebView, let state = ArkPageTranslation.existing(web) {
+                PageTranslationSheet(page: state)
+            }
+        }
         .sheet(isPresented: $browser.isSettingsPresented) {
             // Settings keeps the system's control colours.
             SettingsView().tint(Color?.none)

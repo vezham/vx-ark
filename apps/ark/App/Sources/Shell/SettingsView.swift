@@ -167,7 +167,7 @@ struct SettingsView: View {
                         SpaceEditorRow(space: space)
                     }
                     Button("Add Space", systemImage: "plus") { browser.addSpace() }
-                    Button("Import Space Links…", systemImage: "square.and.arrow.down") { isImportingSpace = true }
+                    Button("Import Space Links or Bookmarks…", systemImage: "square.and.arrow.down") { isImportingSpace = true }
                     Menu("Share Space Links…", systemImage: "square.and.arrow.up") {
                         ForEach(browser.regularSpaces) { space in
                             if let archive = SpaceLinkArchive(space: space,
@@ -299,7 +299,7 @@ struct SettingsView: View {
             .onAppear {
                 if case .brave(let key) = browser.settings.searchEngine { braveKey = key }
             }
-            .fileImporter(isPresented: $isImportingSpace, allowedContentTypes: [.json], onCompletion: importSpaceLinks)
+            .fileImporter(isPresented: $isImportingSpace, allowedContentTypes: [.json, .html], onCompletion: importSpaceLinks)
             .fileImporter(isPresented: $isChoosingSyncFolder, allowedContentTypes: [.folder]) { result in
                 if case .failure(let error) = result, error is CancellationError { return }
                 do {

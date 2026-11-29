@@ -14,7 +14,7 @@ struct ImportSource: Identifiable, Hashable, Sendable {
     enum Kind: Hashable, Sendable {
         /// Chrome, Edge, Vivaldi, Brave and Arc keep Chromium's profile layout under this folder.
         case chromium(dataDir: URL)
-        case zen(profiles: URL)
+        case gecko(profiles: URL)
         case safari
     }
 
@@ -30,7 +30,10 @@ struct ImportSource: Identifiable, Hashable, Sendable {
     let profiles: [Profile]
     /// Arc keeps its spaces, pinned tabs and open tabs in its own sidebar file.
     var isArc: Bool { id == "arc" }
-    var supportsSpaces: Bool { isArc || id == "zen" || id == "ardia" || id == "yab" || id == "dia" }
+    var supportsSpaces: Bool {
+        if case .gecko = kind { return true }
+        return isArc || id == "ardia" || id == "yab" || id == "dia"
+    }
     var isSafari: Bool { kind == .safari }
 }
 
@@ -193,6 +196,21 @@ enum BrowserImport {
             ("edge", "Edge", "Microsoft Edge"),
             ("brave", "Brave", "BraveSoftware/Brave-Browser"),
             ("vivaldi", "Vivaldi", "Vivaldi"),
+            ("ego-lite", "ego lite", "Citro Labs/ego lite"),
+            ("chromium", "Chromium", "Chromium"),
+            ("chrome-beta", "Chrome Beta", "Google/Chrome Beta"),
+            ("chrome-dev", "Chrome Dev", "Google/Chrome Dev"),
+            ("chrome-canary", "Chrome Canary", "Google/Chrome Canary"),
+            ("opera", "Opera", "com.operasoftware.Opera"),
+            ("opera-gx", "Opera GX", "com.operasoftware.OperaGX"),
+            ("helium", "Helium", "net.imput.helium"),
+            ("comet", "Comet", "Comet"),
+            ("thorium", "Thorium", "Thorium"),
+            ("naver-whale", "Naver Whale", "Naver/Whale"),
+            ("island", "Island", "Island"),
+            ("sidekick", "Sidekick", "Sidekick"),
+            ("yandex", "Yandex", "Yandex/YandexBrowser"),
+            ("chatgpt-atlas", "ChatGPT Atlas", "com.openai.atlas/browser-data/host"),
             ("ardia", "Ardia", "com.ardia.browser/Chromium"),
             ("yab", "Yab", "Yab/Chromium"),
         ]
@@ -211,14 +229,27 @@ enum BrowserImport {
             guard !profiles.isEmpty else { return nil }
             return ImportSource(id: b.id, name: b.name, kind: .chromium(dataDir: dir), profiles: profiles)
         }
-        for path in ["zen/Profiles", "Zen/Profiles", "zen", "Zen"] {
-            let root = (supportRoot ?? support).appending(path: path, directoryHint: .isDirectory)
-            let profiles = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? []).sorted().filter {
-                validProfileFolder($0, in: root) && ZenWorkspaceImport.hasSession(in: root.appending(path: $0))
-            }.map { ImportSource.Profile(folder: $0, name: $0) }
-            if !profiles.isEmpty {
-                found.append(ImportSource(id: "zen", name: "Zen", kind: .zen(profiles: root), profiles: profiles))
-                break
+        let gecko = [
+            ("firefox", "Firefox", ["Firefox/Profiles", "Firefox"]),
+            ("zen", "Zen", ["zen/Profiles", "Zen/Profiles", "zen", "Zen"]),
+            ("floorp", "Floorp", ["Floorp/Profiles", "Floorp"]),
+            ("librewolf", "LibreWolf", ["librewolf/Profiles", "LibreWolf/Profiles", "librewolf", "LibreWolf"]),
+            ("waterfox", "Waterfox", ["Waterfox/Profiles", "Waterfox"]),
+            ("mullvad", "Mullvad Browser", ["MullvadBrowser/Profiles", "MullvadBrowser"])
+        ]
+        for (id, name, paths) in gecko {
+            for path in paths {
+                let root = (supportRoot ?? support).appending(path: path, directoryHint: .isDirectory)
+                let profiles = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? []).sorted().filter { folder in
+                    guard validProfileFolder(folder, in: root) else { return false }
+                    let profile = root.appending(path: folder)
+                    return fm.fileExists(atPath: profile.appending(path: "places.sqlite").path)
+                        || GeckoSessionImport.hasSession(in: profile, zen: id == "zen")
+                }.map { ImportSource.Profile(folder: $0, name: $0) }
+                if !profiles.isEmpty {
+                    found.append(ImportSource(id: id, name: name, kind: .gecko(profiles: root), profiles: profiles))
+                    break
+                }
             }
         }
         if FileManager.default.fileExists(atPath: "/Applications/Safari.app") || FileManager.default.fileExists(atPath: "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app") {
@@ -254,7 +285,8 @@ enum BrowserImport {
         if profiles.isEmpty, (fm.fileExists(atPath: dir.appending(path: "Default").path) || includeSessionOnlyProfiles) {
             profiles = [.init(folder: "Default", name: "Default")]
         }
-        return profiles
+        let flat = files.contains { fm.fileExists(atPath: dir.appending(path: $0).path) }
+        let nested = profiles
             .filter { p in
                 // Profile names come from another application's files and must remain
                 // a single folder beneath its data directory.
@@ -264,6 +296,7 @@ enum BrowserImport {
                 }
             }
             .sorted { $0.folder == "Default" ? true : $1.folder == "Default" ? false : $0.name < $1.name }
+        return flat ? [.init(folder: ".", name: "Main profile")] + nested : nested
     }
 
     /// Whether Ark can read Safari's files yet; false until Full Disk Access is granted.
@@ -288,10 +321,10 @@ enum BrowserImport {
             switch source.kind {
             case .chromium(let dir):
                 let folder = options.profile ?? source.profiles.first?.folder ?? "Default"
-                guard validProfileFolder(folder, in: dir), source.profiles.contains(where: { $0.folder == folder }) else {
+                guard (folder == "." || validProfileFolder(folder, in: dir)), source.profiles.contains(where: { $0.folder == folder }) else {
                     throw ImportError.unreadable("browser profile")
                 }
-                let profile = dir.appending(path: folder, directoryHint: .isDirectory)
+                let profile = folder == "." ? dir : dir.appending(path: folder, directoryHint: .isDirectory)
                 func checkedFile(_ name: String) throws -> URL {
                     let file = profile.appending(path: name)
                     if FileManager.default.fileExists(atPath: file.path) {
@@ -339,13 +372,46 @@ enum BrowserImport {
                 } else if source.id == "dia", options.arcSpaces {
                     out.spaces = try diaSpaces(in: profile, folder: folder)
                 }
-            case .zen(let root):
-                if options.arcSpaces {
-                    guard let folder = options.profile ?? source.profiles.first?.folder,
-                          source.profiles.contains(where: { $0.folder == folder }), validProfileFolder(folder, in: root) else {
-                        throw ImportError.unreadable("Zen profile")
+            case .gecko(let root):
+                guard let folder = options.profile ?? source.profiles.first?.folder,
+                      source.profiles.contains(where: { $0.folder == folder }), validProfileFolder(folder, in: root) else {
+                    throw ImportError.unreadable("browser profile")
+                }
+                let profile = root.appending(path: folder)
+                let places = profile.appending(path: "places.sqlite")
+                for name in ["places.sqlite", "places.sqlite-wal", "places.sqlite-shm"] {
+                    let file = profile.appending(path: name)
+                    if (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
+                        throw ImportError.unreadable(name)
                     }
-                    out.spaces = try ZenWorkspaceImport.read(root.appending(path: folder))
+                }
+                if options.bookmarks != .skip {
+                    let marks: [(String, URL, Bool)] = try query(places, sql: """
+                        SELECT COALESCE(b.title,p.title,''), p.url, parent.guid='toolbar_____'
+                        FROM moz_bookmarks b JOIN moz_places p ON p.id=b.fk
+                        LEFT JOIN moz_bookmarks parent ON parent.id=b.parent
+                        WHERE b.type=1 ORDER BY b.parent,b.position
+                        """) { row in
+                        guard let url = importableWebURL(row.text(1)) else { return nil }
+                        return (row.text(0), url, row.int(2) != 0)
+                    }
+                    out.bookmarks = marks.map { ($0.0, $0.1) }
+                    out.bar = marks.filter { $0.2 }.map { ($0.0, $0.1) }
+                }
+                if options.history {
+                    let since = Int64((options.historyRange.since?.timeIntervalSince1970 ?? 0) * 1_000_000)
+                    out.history = try query(places, sql: """
+                        SELECT url, title, visit_count, last_visit_date FROM moz_places
+                        WHERE visit_count > 0 AND last_visit_date > \(since)
+                        ORDER BY visit_count DESC LIMIT 25000
+                        """) { row in
+                        guard let url = importableWebURL(row.text(0)) else { return nil }
+                        return .init(url: url, title: row.text(1), visitCount: Int(row.int(2)),
+                                     lastVisit: Date(timeIntervalSince1970: row.double(3) / 1_000_000), isBookmark: false)
+                    }
+                }
+                if options.arcSpaces, GeckoSessionImport.hasSession(in: profile, zen: source.id == "zen") {
+                    out.spaces = try GeckoSessionImport.read(profile, source: source)
                 }
             case .safari:
                 guard canReadSafari else { throw ImportError.needsFullDiskAccess }
@@ -693,6 +759,12 @@ enum BrowserImport {
             return .init(url: url, title: row.text(1), visitCount: Int(row.int(2)),
                          lastVisit: Date(timeIntervalSinceReferenceDate: row.double(3)), isBookmark: false)
         }
+    }
+
+    private static func importableWebURL(_ raw: String) -> URL? {
+        guard let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased()),
+              url.host != nil, url.user == nil, url.password == nil else { return nil }
+        return url
     }
 
     // MARK: SQLite

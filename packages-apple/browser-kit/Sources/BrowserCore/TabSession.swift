@@ -28,6 +28,7 @@ public final class TabSession: NSObject {
         super.init()
 
         // The edges belong to back and forward. The tab strip starts from the tabs button.
+        if #available(macOS 26, iOS 26, *) { ArkPageTranslation.attach(to: webView) }
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
         webView.isInspectable = true
@@ -192,6 +193,7 @@ extension TabSession: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if #available(macOS 26, iOS 26, *) { ArkPageTranslation.existing(webView)?.navigationCommitted() }
         expandChrome()   // new page: show the full bar
         tab.loadError = nil
         browser?.cancelPrompts(for: tab.id)   // dialogs from the previous page are moot
@@ -201,6 +203,7 @@ extension TabSession: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if #available(macOS 26, iOS 26, *) { ArkPageTranslation.existing(webView)?.pageFinished() }
         endRefreshing()
         tab.isAwaitingFirstPaint = false
         guard let url = webView.url, !tab.isPrivate else { return }

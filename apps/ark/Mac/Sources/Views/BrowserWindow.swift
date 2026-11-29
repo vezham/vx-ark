@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import WebKit
 import BrowserCore
 
 /// The window: sidebar and page on the space's tinted material, the command bar on top.
@@ -73,6 +74,11 @@ struct BrowserWindow: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             fullScreenChanged(note, to: false)
+        }
+        .sheet(isPresented: $browser.translationPresented) {
+            if let web = browser.currentController?.page.view as? WKWebView, let state = ArkPageTranslation.existing(web) {
+                PageTranslationSheet(page: state).frame(minWidth: 320, minHeight: 180)
+            }
         }
         .sheet(item: $browser.activePrompt) { prompt in
             PromptSheet(prompt: prompt)

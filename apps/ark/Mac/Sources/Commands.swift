@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 import BrowserCore
 import WebKitEngine
 
@@ -60,6 +61,8 @@ struct BrowserCommands: Commands {
                 .disabled(browser == nil || library.recentlyClosed.isEmpty)
             Button("Move Tab to New Window") { if let tab { browser?.openInNewWindow(tab) } }
                 .disabled(tab == nil)
+            Button("Translate Page…") { browser?.translationPresented = true }
+                .disabled(!(browser?.currentController?.page.view is WKWebView) || !["https", "http"].contains(tab?.url?.scheme?.lowercased()))
             Button("Copy Full Page Image") { browser?.copyFullPageImage() }
                 .disabled(!hasPage)
             Button("Copy Page Area…") { browser?.selectPageArea() }
@@ -80,7 +83,7 @@ struct BrowserCommands: Commands {
                 .disabled(browser == nil)
             Button("Import Spaces Backup…") { browser?.importAllSpacesBackup() }
                 .disabled(browser == nil)
-            Button("Import Space Links…") { browser?.importSpaceLinks() }
+            Button("Import Space Links or Bookmarks…") { browser?.importSpaceLinks() }
                 .disabled(browser == nil)
         }
 

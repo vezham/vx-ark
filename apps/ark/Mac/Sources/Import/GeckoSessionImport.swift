@@ -1,7 +1,7 @@
 import Foundation
 import Compression
 
-enum ZenWorkspaceImport {
+enum GeckoSessionImport {
     static let magic = Array("mozLz40\0".utf8)
     /// No session is anywhere near this unpacked; a header claiming more is
     /// a damaged one.
@@ -25,7 +25,7 @@ enum ZenWorkspaceImport {
         return written == size ? out : nil
     }
 
-    private static func files(in folder: URL) -> [URL] {
+    private static func files(in folder: URL, zen isZen: Bool) -> [URL] {
         let backups = folder.appending(path: "zen-sessions-backup")
         let dated = ((try? FileManager.default.contentsOfDirectory(atPath: backups.path)) ?? [])
             .filter { $0.hasPrefix("zen-sessions-") && $0.hasSuffix(".jsonlz4") }.sorted(by: >).prefix(5)
@@ -34,6 +34,7 @@ enum ZenWorkspaceImport {
             .map { folder.appending(path: $0) }.sorted {
                 modificationDate($0) > modificationDate($1)
             }
+        guard isZen else { return gecko }
         return zen.map { folder.appending(path: $0) } + dated.map { backups.appending(path: $0) } + gecko
     }
 
@@ -41,15 +42,15 @@ enum ZenWorkspaceImport {
         (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
     }
 
-    static func hasSession(in folder: URL) -> Bool {
-        files(in: folder).contains { FileManager.default.fileExists(atPath: $0.path) }
+    static func hasSession(in folder: URL, zen: Bool) -> Bool {
+        files(in: folder, zen: zen).contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    static func read(_ folder: URL) throws -> [ImportedData.Space] {
+    static func read(_ folder: URL, source: ImportSource) throws -> [ImportedData.Space] {
         typealias Object = [String: Any]
         var emptySpaces: [ImportedData.Space] = []
         func flagged(_ value: Any?) -> Bool { value as? Bool == true || value as? String == "true" }
-        for file in files(in: folder) {
+        for file in files(in: folder, zen: source.id == "zen") {
             guard file.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(folder.resolvingSymlinksInPath().standardizedFileURL.path + "/"),
                   let info = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), info.isRegularFile == true,
                   let size = info.fileSize, size <= limit,
@@ -66,11 +67,11 @@ enum ZenWorkspaceImport {
             func add(_ id: String, name: String?) {
                 guard spaces[id] == nil else { return }
                 order.append(id)
-                spaces[id] = .init(sourceID: "zen/\(folder.lastPathComponent)/\(id)", name: name ?? "Zen", pinned: [], folders: [], open: [])
+                spaces[id] = .init(sourceID: "\(source.id)/\(folder.lastPathComponent)/\(id)", name: name ?? source.name, pinned: [], folders: [], open: [])
             }
             // Older Gecko sessions keep workspace names outside the window.
             let metadata = folder.appending(path: "zen-workspaces.json")
-            if windows.allSatisfy({ ($0["spaces"] as? [Object] ?? []).isEmpty }),
+            if source.id == "zen", windows.allSatisfy({ ($0["spaces"] as? [Object] ?? []).isEmpty }),
                metadata.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL == folder.resolvingSymlinksInPath().standardizedFileURL,
                let info = try? metadata.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
                info.isRegularFile == true, let size = info.fileSize, size <= 2 << 20,
@@ -85,7 +86,7 @@ enum ZenWorkspaceImport {
                     if let id = raw["uuid"] as? String { add(id, name: raw["name"] as? String) }
                 }
             }
-            for window in windows {
+            for (index, window) in windows.enumerated() {
                 var folders: [String: Object] = [:]
                 var placed: [String: Set<String>] = [:]
                 for folder in window["folders"] as? [Object] ?? [] {
@@ -104,8 +105,9 @@ enum ZenWorkspaceImport {
                     guard let raw = entry?["url"] as? String, let url = URL(string: raw),
                           ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil,
                           url.user == nil, url.password == nil else { continue }
-                    let id = tab["zenWorkspace"] as? String ?? (tab["attributes"] as? Object)?["zen-workspace-id"] as? String ?? order.first ?? "default"
-                    add(id, name: nil)
+                    let fallback = source.id == "zen" ? order.first ?? "default" : "window-\(index + 1)"
+                    let id = tab["zenWorkspace"] as? String ?? (tab["attributes"] as? Object)?["zen-workspace-id"] as? String ?? fallback
+                    add(id, name: source.id == "zen" || windows.count == 1 ? nil : "\(source.name) · Window \(index + 1)")
                     let title = tab["zenStaticLabel"] as? String ?? entry?["title"] as? String ?? url.host ?? raw
                     if essential {
                         spaces[id]?.favorites.append((title, url))
@@ -139,6 +141,6 @@ enum ZenWorkspaceImport {
             if emptySpaces.isEmpty { emptySpaces = imported }
         }
         if !emptySpaces.isEmpty { return emptySpaces }
-        throw ImportError.unreadable("Zen workspace session")
+        throw ImportError.unreadable("\(source.name) session")
     }
 }

@@ -12,6 +12,10 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 | Handoff of the active webpage | General settings on Mac and browser settings on iOS; WebpageHandoff on each browser window | Check real-device continuity and withdrawal when switching to a private tab. |
 | Compose email links in webmail | Email links open in, on Mac and iOS | Mac also registers the mailto scheme and offers an explicit system default-handler request. Verify with a signed installation. |
 | Confirm an explicit Quit command | Mac General settings and Quit Ark | System termination and updater handling use the existing delegate. |
+| Translate Page and automatic language choices | Mac commands and iOS Page menu; PageTranslationSheet and BrowserCore/PageTranslation | Check installed and downloadable language pairs, changing documents and cross-origin frames on devices. |
+| Gecko bookmarks, history and open tabs | Mac browser import reads places.sqlite and sessionstore for the selected profile | Verify imports from live profiles and compare remaining session and file formats. |
+| Bookmarks HTML import | Import Space Links or Bookmarks in Mac commands and iOS Settings; SpaceLinkArchive | Check a large exported collection with nested folders on device. |
+| Background link loading and recent-tab switcher options | Mac General Settings, Library.openInNewTab and Browser.controlTab | Check keyboard cycling and selection across windows. |
 | News and beta signup | Ark settings on both platforms, configured by `signupUrl` in `apps/ark/vx.deploy.yaml` | The reserved `.invalid` placeholder displays Coming soon. Supply a published Ark signup page to activate it. |
 
 ## Completion checklist

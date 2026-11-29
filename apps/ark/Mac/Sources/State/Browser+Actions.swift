@@ -150,7 +150,7 @@ extension Browser {
         if !currentSpace.isPrivate {
             out.append(BrowserCommand(id: "github-pull-requests", title: "GitHub Pull Requests Live Folder", subtitle: "Sidebar", keywords: ["github", "pull", "review", "live folder"]))
         }
-        out.append(BrowserCommand(id: "import-space-links", title: "Import Space Links…", keywords: ["restore", "tabs", "bookmarks", "json"]))
+        out.append(BrowserCommand(id: "import-space-links", title: "Import Space Links or Bookmarks…", keywords: ["restore", "tabs", "bookmarks", "json"]))
         if let host = editableSiteStyleHost {
             out.append(BrowserCommand(id: "edit-site-style", title: "Edit Boosts…", subtitle: host, keywords: ["css", "site style", "customize"]))
             out.append(BrowserCommand(id: "hide-site-element", title: "Hide Page Element…", keywords: ["boost", "element", "customize"]))

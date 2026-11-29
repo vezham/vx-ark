@@ -867,12 +867,12 @@ final class Library {
     /// A new today tab at the top of a space. Opening into Private makes the Private space.
     @discardableResult
     func insertTab(url: URL?, in space: Space, isPrivate: Bool = false, source: Frecency.VisitSource = .typed,
-                   at index: Int = 0, for window: Browser? = nil, promoting glance: GlanceSession? = nil) -> BrowserTab {
+                   at index: Int = 0, for window: Browser? = nil, deferLoad: Bool = false, promoting glance: GlanceSession? = nil) -> BrowserTab {
         let wantsPrivate = isPrivate || space.isPrivate
         let target = wantsPrivate ? openPrivateSpace() : space
         // vx-bot/NOTE: Extension pages need their context's configuration when the web view is created.
         let extensionURL = url?.scheme == "webkit-extension" ? url : nil
-        let tab = BrowserTab(url: extensionURL, isPrivate: wantsPrivate)
+        let tab = BrowserTab(url: deferLoad ? url : extensionURL, isPrivate: wantsPrivate)
         tab.windowKey = (window ?? activeWindow)?.windowKey
         target.today.insert(tab, at: min(index, target.today.count))
         if let url, let glance, glance.loadedURL == url, !glance.page.state.isLoading,
@@ -883,7 +883,7 @@ final class Library {
             controller.registerPromotedPage(url: url, source: source)
         } else {
             glance?.page.close()
-            if let url {
+            if let url, !deferLoad {
                 let controller = controller(for: tab)
                 if extensionURL == nil { controller.load(url, source: source) }
             }
@@ -898,8 +898,14 @@ final class Library {
         let after = space.today.firstIndex { $0.id == opener.id }.map { $0 + 1 } ?? 0
         let window = window(showing: opener)
         let tab = insertTab(url: url, in: space, isPrivate: opener.isPrivate, source: .link, at: after,
-                            for: window ?? owner(of: opener))
-        if foreground { window?.select(tab) } else { window?.showToast("Opened in background") }
+                            for: window ?? owner(of: opener),
+                            deferLoad: !foreground && UserDefaults.standard.bool(forKey: Preferences.lazyBackgroundLinksKey))
+        if foreground {
+            window?.select(tab)
+        } else {
+            window?.openedBackgroundLink(tab)
+            window?.showToast("Opened in background")
+        }
     }
 
     /// A page opened a window. It becomes a tab right after its opener, in front.

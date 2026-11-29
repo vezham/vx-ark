@@ -89,6 +89,7 @@ targets:
     sources:
       - Shared/CustomSearchEditor.swift
       - Shared/WebpageHandoff.swift
+      - Shared/PageTranslationSheet.swift
       - Shared/ArkSignupLink.swift
       - Mac/Sources
       - Mac/Resources

@@ -204,6 +204,9 @@ private struct GeneralSettings: View {
     @AppStorage("ark.darkPages") private var darkPages = false
     @AppStorage(ScreenshotMonitor.preferenceKey) private var screenshotsInDownloads = false
     @AppStorage("ark.newTabExtension") private var newTabExtension = ""
+    @AppStorage(Preferences.switcherSkipPinsKey) private var switcherSkipPins = false
+    @AppStorage(Preferences.switcherBackgroundFirstKey) private var switcherBackgroundFirst = false
+    @AppStorage(Preferences.lazyBackgroundLinksKey) private var lazyBackgroundLinks = false
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
     @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.option.rawValue
     @AppStorage(ArkVideoFloat.flicksKey) private var miniPlayerFlicks = false
@@ -278,6 +281,9 @@ private struct GeneralSettings: View {
                 Toggle("Ctrl-Tab switches to recently used tabs", isOn: $controlTabRecentOrder)
                 Text("Turn it off to move through tabs in sidebar order instead.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Skip pinned tabs in the recent-tab switcher", isOn: $switcherSkipPins)
+                Toggle("Show background links first in the recent-tab switcher", isOn: $switcherBackgroundFirst)
+                Toggle("Load links opened in background tabs when selected", isOn: $lazyBackgroundLinks)
                 Toggle("Float videos when switching tabs or apps", isOn: $automaticVideoPiP)
                 Toggle("Darken light pages in dark appearance", isOn: $darkPages)
                     .onChange(of: darkPages) { _, enabled in (browser.engine as? WebKitEngine)?.darkPagesEnabled = enabled }
