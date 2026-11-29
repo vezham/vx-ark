@@ -158,6 +158,8 @@ final class Library {
     var filterStatus = FilterStatus()
     /// Tabs closed this session, newest last, for Shift-Cmd-T. Never private tabs.
     private(set) var recentlyClosed: [BrowserTab] = []
+    /// Original placement for restoring a closed tab. This stays in memory with the tab.
+    private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int)] = [:]
     /// The open windows, most recently active first.
     private(set) var windows: [Browser] = []
     /// Open windows, oldest first. The oldest one lists Today tabs that no open window owns.
@@ -674,6 +676,8 @@ final class Library {
         }
         archive.removeAll { $0.websiteSessionProfileID == id }
         recentlyClosed.removeAll { $0.websiteSessionProfileID == id }
+        let remainingClosed = Set(recentlyClosed.map(\.id))
+        recentlyClosedPositions = recentlyClosedPositions.filter { remainingClosed.contains($0.key) }
         favoritesByProfile.removeValue(forKey: FavoriteProfileKey.key(for: id))
         newTabTilesByProfile.removeValue(forKey: FavoriteProfileKey.key(for: id))
         settings.websiteProfiles.removeAll { $0.id == id }
@@ -957,13 +961,14 @@ final class Library {
 
     func close(_ tab: BrowserTab) {
         if let closeGuard, !closeGuard(tab) { return }
+        guard let space = space(containing: tab) else { return }
         for w in windows { w.cancelPrompts(for: tab.id) }
         if !tab.isPrivate, !tab.isPinned, tab.url != nil {
             controllers[tab.id]?.freeze()
+            recentlyClosedPositions[tab.id] = (space.id, space.today.firstIndex { $0.id == tab.id } ?? space.today.count)
             recentlyClosed.append(tab)
-            if recentlyClosed.count > 30 { recentlyClosed.removeFirst() }
+            if recentlyClosed.count > 30 { recentlyClosedPositions[recentlyClosed.removeFirst().id] = nil }
         }
-        guard let space = space(containing: tab) else { return }
         if tab.isPrivate {
             privateSiteShapes[tab.id] = nil
             let prefix = "\(tab.id.uuidString):"
@@ -992,7 +997,11 @@ final class Library {
         scheduleSave()
     }
 
-    func popRecentlyClosed() -> BrowserTab? { recentlyClosed.popLast() }
+    func popRecentlyClosed() -> (tab: BrowserTab, spaceID: UUID?, index: Int?)? {
+        guard let tab = recentlyClosed.popLast() else { return nil }
+        let position = recentlyClosedPositions.removeValue(forKey: tab.id)
+        return (tab, position?.spaceID, position?.index)
+    }
 
     // MARK: Organising
 
@@ -1327,6 +1336,7 @@ final class Library {
         await profileHistory.clearAll(profileIDs: Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)))
         archive.removeAll()
         recentlyClosed.removeAll()
+        recentlyClosedPositions.removeAll()
         scheduleSave()
     }
 

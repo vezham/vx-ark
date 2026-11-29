@@ -1043,11 +1043,13 @@ final class Browser {
     }
 
     func reopenClosedTab() {
-        guard let tab = library.popRecentlyClosed() else { return }
+        guard let closed = library.popRecentlyClosed() else { return }
+        let tab = closed.tab
         tab.lastActive = .now
-        let target = currentSpace.isPrivate ? regularSpaces[0] : currentSpace
+        let target = regularSpaces.first { $0.id == closed.spaceID }
+            ?? (currentSpace.isPrivate ? regularSpaces[0] : currentSpace)
         tab.windowKey = windowKey
-        target.today.insert(tab, at: 0)
+        target.today.insert(tab, at: min(max(0, closed.index ?? 0), target.today.count))
         select(tab)
     }
 
