@@ -212,7 +212,8 @@ struct SpaceTabs: View {
     @ViewBuilder private func row(_ slot: Slot, in space: Space, split: [BrowserTab]) -> some View {
         if let tab = slot.tab {
             let count = split.contains(where: { $0.id == tab.id }) ? split.count : 1
-            DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count)
+            DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count,
+                            flatPin: tab.isPinned && !showPinnedRows)
         } else {
             SunkenSlot(cornerRadius: 9, active: true)
                 .frame(height: 34)
@@ -269,6 +270,8 @@ private struct DraggableTabRow: View {
     /// Being dragged: folded to nothing, but kept so its gesture lives on.
     let collapsed: Bool
     var paneCount = 1
+    /// Distinguishes the temporary flat tile grid from the saved folder hierarchy.
+    var flatPin = false
     @GestureState private var held = false
 
     private var insertionEdge: VerticalEdge? {
@@ -293,7 +296,11 @@ private struct DraggableTabRow: View {
                 }
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
-                if !collapsed { dragging.rowFrames[tab.id] = $0 }
+                let rows = UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil
+                    || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
+                // A disappearing row can report its old frame after its replacement has appeared.
+                guard !collapsed, !tab.isPinned || flatPin != rows else { return }
+                dragging.rowFrames[tab.id] = $0
             }
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
                 .updating($held) { _, held, _ in held = true }

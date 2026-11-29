@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.68 · Pinned layout switching
+
+Switching between pinned rows and tiles now updates the sidebar's drag targets for the displayed layout.
+
 ## 1.0.67 · Pinned tile view
 
 Turn off **Show pinned tabs as rows and folders** in Mac settings to display pinned tabs as tiles. Folder membership and saved row styles are retained when switching back.
