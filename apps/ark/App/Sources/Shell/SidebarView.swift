@@ -323,6 +323,9 @@ struct TabMenu: View {
                        browser.moveTodayTabToPinned(tab.id, in: space) {
                         for member in group where member.isPinned { member.pinAsRow = true }
                     } else {
+                        if space.splitPair?.contains(tab.id) == true {
+                            space.detachSplitMember(tab.id)
+                        }
                         browser.togglePinned(tab)
                         if tab.isPinned { tab.pinAsRow = true }
                     }

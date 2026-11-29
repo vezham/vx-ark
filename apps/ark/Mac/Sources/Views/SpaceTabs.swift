@@ -787,6 +787,10 @@ struct TabMenu: View {
                             }
                             browser.library.scheduleSave()
                         } else {
+                            if let space = browser.space(containing: tab),
+                               browser.splitBySpace[space.id]?.contains(tab.id) == true {
+                                _ = browser.detachSplit(containing: tab, in: space)
+                            }
                             browser.pinTabs(from: tab)
                             for target in pinTargets where target.isPinned { target.pinAsRow = true }
                             browser.library.scheduleSave()

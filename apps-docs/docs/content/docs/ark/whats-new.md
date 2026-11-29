@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.51 · Pin a pane from a mixed split
+
+When a split contains a pane that is already pinned, pinning another pane as a row separates it from the split and keeps the existing pin.
+
 ## 1.0.50 · Pin a split as rows
 
 Choose **Pin as Row** on an eligible split pane to keep its panes together as pinned rows.

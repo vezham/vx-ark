@@ -296,7 +296,7 @@ public final class Space: Identifiable {
         return true
     }
 
-    func detachSplitMember(_ id: UUID) -> UUID? {
+    @discardableResult public func detachSplitMember(_ id: UUID) -> UUID? {
         guard var split = splitPair, let index = split.tabs.firstIndex(of: id) else { return nil }
         var survivors = split.tabs
         survivors.remove(at: index)
