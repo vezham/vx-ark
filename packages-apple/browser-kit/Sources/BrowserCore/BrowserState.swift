@@ -156,9 +156,11 @@ public final class BrowserState {
         )
         siteStyles = SiteStyles(fileURL: snapshotURL?.deletingLastPathComponent().appending(path: "site-styles.json"))
         self.thumbnailStore = thumbnailStore
+        var startedFresh = false
         if let snapshotURL, let data = try? Data(contentsOf: snapshotURL),
            let snap = try? JSONDecoder().decode(BrowserSnapshot.self, from: data), !snap.spaces.isEmpty {
             spaces = snap.spaces.map(Space.init)
+            startedFresh = UserDefaults.standard.bool(forKey: Space.freshLaunchPreference)
             selectedSpaceID = snap.selectedSpaceID ?? snap.spaces[0].id
             profileFavorites = snap.profileFavorites ?? [FavoriteProfileKey.default: snap.favorites]
             profileNewTabTiles = snap.profileNewTabTiles ?? [:]
@@ -170,6 +172,10 @@ public final class BrowserState {
             spaces = [personal, Space(name: "Work", symbol: "briefcase.fill", colorIndex: 1)]
             selectedSpaceID = personal.id
             profileFavorites = [FavoriteProfileKey.default: []]
+        }
+        if startedFresh {
+            spaces.forEach { $0.prepareForFreshLaunch() }
+            saveNow(sync: false)
         }
         applyContentBlocking()
         loadSavedThumbnails()

@@ -193,6 +193,8 @@ final class Library {
     @ObservationIgnored private var sleepingScrollStates: [UUID: String] = [:]
     @ObservationIgnored private let capacity = 24
     @ObservationIgnored private var capacityUnloads: Set<UUID> = []
+    private(set) var startedFresh = false
+    @ObservationIgnored private var didOpenFirstWindow = false
     @ObservationIgnored private let snapshotURL: URL?
     let syncCoordinator: BrowserSyncCoordinator
     @ObservationIgnored private var isApplyingSync = false
@@ -235,6 +237,7 @@ final class Library {
         if let snapshotURL, let data = try? Data(contentsOf: snapshotURL),
            let snap = try? JSONDecoder().decode(BrowserSnapshot.self, from: data), !snap.spaces.isEmpty {
             spaces = snap.spaces.map(Space.init)
+            startedFresh = UserDefaults.standard.bool(forKey: Space.freshLaunchPreference)
             launchSpaceID = snap.selectedSpaceID ?? snap.spaces[0].id
             favoritesByProfile = snap.profileFavorites ?? [FavoriteProfileKey.default: snap.favorites]
             newTabTilesByProfile = snap.profileNewTabTiles ?? [:]
@@ -246,6 +249,10 @@ final class Library {
             spaces = [personal, Space(name: "Work", symbol: "briefcase.fill", colorIndex: 1)]
             launchSpaceID = personal.id
             favoritesByProfile = [FavoriteProfileKey.default: Self.starterFavorites]
+        }
+        if startedFresh {
+            spaces.forEach { $0.prepareForFreshLaunch() }
+            saveNow(sync: false)
         }
         engine.developerToolsEnabled = developerTools
         shareNotificationPermissions()
@@ -312,7 +319,10 @@ final class Library {
 
     // MARK: Windows
 
+    var needsFreshWindow: Bool { startedFresh && !didOpenFirstWindow }
+
     func register(_ window: Browser) {
+        didOpenFirstWindow = true
         videoPictureInPicture.registerWindow(window)
         windows.removeAll { $0 === window }
         windows.insert(window, at: 0)

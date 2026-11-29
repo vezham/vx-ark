@@ -185,6 +185,7 @@ private struct SyncSettings: View {
 }
 
 private struct GeneralSettings: View {
+    @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage("ark.confirmQuit") private var confirmQuit = false
     @State private var mailHandlerStatus = ""
     @AppStorage(Webmail.preference) private var webmail = Webmail.none
@@ -271,6 +272,9 @@ private struct GeneralSettings: View {
                     }
                 }
                 Text("Plain links can stay in the pin, open in a Today tab, or preview in Glance. Same-page and sign-in links stay in the pin.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Start with a fresh window", isOn: $startsFresh)
+                Text("On launch, keep pins, favourites, groups and named tabs. Other Today tabs close.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Closing a tab goes back to the one before", isOn: $closeTabGoesBack)
                 Text("When off, Ark selects the tab beside the one you closed.")

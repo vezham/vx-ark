@@ -140,11 +140,23 @@ final class Browser {
         panelWidth = Preferences.panelWidth
         let request = library.takeWindowRequest()
         let isFirst = library.windows.isEmpty
+        let fresh = library.needsFreshWindow
         let launch = library.regularSpaces.first { $0.id == library.launchSpaceID } ?? library.regularSpaces[0]
         let nearby = library.activeWindow.map { $0.currentSpace }.flatMap { $0.isPrivate ? nil : $0 }
         let restored = splitSpace.flatMap { id in splits[id] == nil ? nil : library.regularSpaces.first { $0.id == id } }
-        selectedSpaceID = (restored ?? (isFirst ? launch : nearby ?? launch)).id
+        selectedSpaceID = fresh ? launch.id : (restored ?? (isFirst ? launch : nearby ?? launch)).id
         library.register(self)
+
+        if fresh {
+            splitBySpace = splitBySpace.filter { id, split in
+                guard let space = library.regularSpaces.first(where: { $0.id == id }) else { return false }
+                return splitMembers(of: split, in: space) != nil
+            }.mapValues { split in
+                var kept = split
+                kept.isOpen = false
+                return kept
+            }
+        }
 
         switch request {
         case .tab(let tab):
@@ -161,7 +173,7 @@ final class Browser {
         case nil:
             if isFirst {
                 // The first window picks up where Ark left off. The very first launch says hello.
-                resolveSelection(in: currentSpace)
+                if !fresh { resolveSelection(in: currentSpace) }
                 let env = ProcessInfo.processInfo.environment
                 if env["ARK_WELCOME"] == "1" || (!Preferences.hasSeenWelcome && env["ARK_SNAPSHOT"] == nil) {
                     openWelcome(playingIntro: true)

@@ -4,6 +4,7 @@ import Suggest
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage(HTTPSFirst.preference) private var httpsFirst = true
     @AppStorage(Webmail.preference) private var webmail = Webmail.none
     @AppStorage(PageCaptureImage.saveCopiesKey) private var saveCaptureCopies = false
@@ -138,6 +139,9 @@ struct SettingsView: View {
                 }
 
                 Section("Tabs") {
+                    Toggle("Start with a fresh session", isOn: $startsFresh)
+                    Text("When Ark launches again, keep pins, favourites, groups and named tabs. Other Today tabs close.")
+                        .font(.caption).foregroundStyle(.secondary)
                     Picker("Archive today tabs after", selection: $browser.settings.archiveAfterHours) {
                         Text("6 hours").tag(6.0)
                         Text("12 hours").tag(12.0)

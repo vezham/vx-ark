@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.39 · Start fresh on launch
+
+Enable **Start with a fresh window** in Mac General settings or **Start with a fresh session** in mobile Tabs settings to reopen Ark with a blank tab selection. Ark removes ordinary Today tabs from the saved session on launch. Your Spaces, pins, favorites, and named or grouped tabs stay available. Leave the setting off to restore the previous session.
+
 ## 1.0.38 · Open a pin folder in the background
 
 Choose **Open All Tabs in Folder** from a folder menu on Mac, iPhone or iPad. Ark adds the pins from that folder and its nested folders to Today in sidebar order. Each opens at its saved address, even if you’ve navigated elsewhere in the pinned tab. Your current tab stays selected. Mobile loads the pages as you select them. Mac follows your background-tab loading setting.

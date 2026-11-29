@@ -59,6 +59,7 @@ private struct WindowRoot: View {
     @SceneStorage("splitView") private var savedSplits = Data()
     @SceneStorage("splitViewSpace") private var splitSpace = ""
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -73,6 +74,10 @@ private struct WindowRoot: View {
         }
         .frame(minWidth: 640, minHeight: 420)
         .onAppear {
+            if browser == nil, library.startedFresh, !windowKey.isEmpty, !library.windows.isEmpty {
+                dismiss()
+                return
+            }
             library.openWindowAction = { [openWindow] in openWindow(id: "browser") }
             library.openSettingsAction = { [openSettings] in openSettings() }
             if browser == nil {

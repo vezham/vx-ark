@@ -867,6 +867,19 @@ extension BrowserTab {
 }
 
 extension Space {
+    public static let freshLaunchPreference = "ark.startFresh"
+
+    /// Applied only when reopening the local session, before any page or window is restored.
+    public func prepareForFreshLaunch() {
+        today.removeAll { $0.customTitle?.isEmpty != false && $0.todayGroup == nil && $0.favoriteID == nil }
+        selectedTabID = nil
+        for tab in today { tab.windowKey = nil }
+        if let splitPair {
+            let kept = Set(allTabs.map(\.id))
+            if !splitPair.tabs.allSatisfy(kept.contains) { self.splitPair = nil }
+        }
+    }
+
     public var record: SpaceRecord {
         SpaceRecord(id: id, name: name, symbol: symbol, colorIndex: colorIndex,
                     pinned: pinned.map(\.record),
