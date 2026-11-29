@@ -1064,7 +1064,8 @@ final class Library {
             let i = target.flatMap { t in to.today.firstIndex { $0.id == t.id } } ?? to.today.endIndex
             to.today.insert(tab, at: i)
             // Dropped in Today: it joins the window it was dropped in.
-            tab.windowKey = showingPinnedWindow?.windowKey ?? activeWindow?.windowKey ?? target?.windowKey
+            tab.windowKey = showingPinnedWindow?.windowKey ?? (!pinChanged && from.id == to.id ? tab.windowKey : nil)
+                ?? activeWindow?.windowKey ?? target?.windowKey
         }
         if from.id != to.id { for w in windows { w.tabLeft(tab, space: from) } }
         if pinChanged, let page = existingController(for: tab)?.page { engine.pagePinDidChange(page) }

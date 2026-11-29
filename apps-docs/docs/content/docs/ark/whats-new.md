@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.59 · Reorder Today splits
+
+Moving a split row within Today keeps its panes together and retains their window ownership.
+
 ## 1.0.58 · Today split rows on Mac
 
 An active split in Today appears as one sidebar row with its pane count in the owning window.

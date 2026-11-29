@@ -232,9 +232,9 @@ final class Browser {
     func move(_ tab: BrowserTab, to space: Space) { library.move(tab, to: space) }
     func move(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, folderID: UUID? = nil) {
         let space = currentSpace
-        if tab.isPinned, let split = splitBySpace[space.id], split.contains(tab.id),
+        if let split = splitBySpace[space.id], split.contains(tab.id),
            let members = splitMembers(of: split, in: space),
-           members.allSatisfy({ $0.isPinned && $0.pinFolderID == tab.pinFolderID }) {
+           members.allSatisfy({ $0.isPinned == tab.isPinned && $0.pinFolderID == tab.pinFolderID && $0.favoriteID == nil }) {
             guard target.map({ target in !members.contains(where: { $0.id == target.id }) }) ?? true else { return }
             for member in members {
                 library.move(member, before: target, pinned: pinned, fallback: space, folderID: folderID)
