@@ -1029,6 +1029,8 @@ final class Browser {
     }
 
     func closeOtherTabs(than keep: BrowserTab) {
+        // The tab chosen in the menu becomes the survivor, as it does in Search.
+        select(keep)
         let batch = UUID()
         for t in listedToday(in: currentSpace) where t.id != keep.id { close(t, batchID: batch) }
     }

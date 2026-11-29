@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.92 · Keep the chosen tab in front
+
+On Mac, Close Other Tabs selects the tab you chose, and restoring the closed batch keeps it selected.
+
 ## 1.0.91 · Restore closed tab batches
 
 On Mac, Reopen Closed Tab restores tabs closed together by Close Other Tabs or Clear Today in one step.
