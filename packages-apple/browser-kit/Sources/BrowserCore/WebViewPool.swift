@@ -27,6 +27,10 @@ final class WebViewPool {
     static func makeConfiguration(store: WKWebsiteDataStore) -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
         c.websiteDataStore = store
+        c.userContentController.addUserScript(PageActivity.script)
+        c.userContentController.add(PageActivity.Handler { view, _, report in
+            (view.navigationDelegate as? TabSession)?.updateActivity(report)
+        }, contentWorld: PageActivity.world, name: PageActivity.messageName)
         c.allowsInlineMediaPlayback = true
         c.mediaTypesRequiringUserActionForPlayback = .all
         c.upgradeKnownHostsToHTTPS = true
@@ -136,7 +140,7 @@ final class WebViewPool {
     private func evictIfNeeded(keeping id: UUID, settings: BrowserSettings, split: TabSplitPair?) {
         while lru.count > capacity, let victim = lru.first(where: { candidate in
             guard candidate != id, split?.contains(candidate) != true, let session = sessions[candidate] else { return false }
-            return !settings.keepsAwake(session.tab)
+            return !session.hasPageActivity && !settings.keepsAwake(session.tab)
         }) {
             sessions[victim]?.freeze()
             remove(victim)

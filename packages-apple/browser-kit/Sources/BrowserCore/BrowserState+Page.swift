@@ -171,8 +171,9 @@ extension BrowserState {
             let activePair = space.activeSplitMembers == nil ? nil : space.splitPair
             let staleIDs = settings.archivableTabIDs(in: space, now: now, splits: space.splitPair.map { [$0.tabs] } ?? []) { tab in
                 if activePair?.contains(tab.id) == true || activePrompt?.tabID == tab.id { return true }
-                guard let web = pool.existingSession(for: tab.id)?.webView else { return false }
-                return web.cameraCaptureState != .none || web.microphoneCaptureState != .none
+                guard let session = pool.existingSession(for: tab.id) else { return false }
+                let web = session.webView
+                return session.hasPageActivity || web.cameraCaptureState != .none || web.microphoneCaptureState != .none
             }
             guard !staleIDs.isEmpty else { continue }
             let stale = space.today.filter { staleIDs.contains($0.id) }

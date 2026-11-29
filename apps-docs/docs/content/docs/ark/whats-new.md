@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.34 · Protect drafts on mobile
+
+Ark keeps a background page in memory while it holds an unsaved text draft or plays audio. Those pages also stay out of the automatic archive.
+
 ## 1.0.33 · A full archive interval after leaving a tab
 
 Leaving the focused tab starts a fresh archive interval. Removing its pin, custom name, group, or favorite status also restarts that interval. Ark remembers the time after you quit and keeps your Recent Tabs order intact.

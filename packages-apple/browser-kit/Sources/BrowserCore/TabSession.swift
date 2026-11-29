@@ -12,6 +12,14 @@ public final class TabSession: NSObject {
     private var observations: [NSKeyValueObservation] = []
     private weak var browser: BrowserState?
     private(set) var isRetired = false
+    private var busyFrames: Set<String> = []
+    var hasPageActivity: Bool { !busyFrames.isEmpty }
+
+    func updateActivity(_ report: PageActivity.Report) {
+        guard !report.interaction && !report.registered else { return }
+        if report.typed || report.audible { busyFrames.insert(report.frame) }
+        else { busyFrames.remove(report.frame) }
+    }
     /// Set when the user navigates from the address bar so history records a "typed" visit.
     var pendingVisitSource: Frecency.VisitSource?
     private var chromeTracker = ScrollChromeTracker()
@@ -208,6 +216,7 @@ extension TabSession: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        busyFrames.removeAll()
         if #available(macOS 26, iOS 26, *) { ArkPageTranslation.existing(webView)?.navigationCommitted() }
         refreshZoom(for: webView.url)
         expandChrome()   // new page: show the full bar
@@ -263,6 +272,7 @@ extension TabSession: WKNavigationDelegate {
     }
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        busyFrames.removeAll()
         webViewLog.error("web process terminated: \(self.tab.url?.host() ?? "no host", privacy: .public), in window \(webView.window != nil, privacy: .public), app state \(UIApplication.shared.applicationState.rawValue, privacy: .public)")
         // iOS kills web content under memory pressure. A tab out of sight waits until it's shown,
         // so a low-memory phone isn't reloading every tab at once.

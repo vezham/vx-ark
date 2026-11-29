@@ -101,6 +101,7 @@ extension WebViewPool {
             c.removeAllUserScripts()
             c.removeScriptMessageHandler(forName: CookieBannerHandler.messageName, contentWorld: CookieBannerHandler.world)
             // Not a blocker, so it stays whatever the blocking settings.
+            c.addUserScript(PageActivity.script)
             c.addUserScript(ImageBackdrop.userScript)
             c.addUserScript(NativeVideoFullscreen.script)
             videoScripts.forEach(c.addUserScript)
