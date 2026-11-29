@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.55 · Keep split pin order when moving
+
+Moving a pinned split before another pin keeps the panes in their original order.
+
 ## 1.0.54 · Move split pins together
 
 Moving a pinned split to a folder keeps its panes together. The folder shows the split as one row in the Mac window that owns it.

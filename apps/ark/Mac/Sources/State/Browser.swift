@@ -236,7 +236,7 @@ final class Browser {
            let members = splitMembers(of: split, in: space),
            members.allSatisfy({ $0.isPinned && $0.pinFolderID == tab.pinFolderID }) {
             guard target.map({ target in !members.contains(where: { $0.id == target.id }) }) ?? true else { return }
-            for member in target == nil ? members : members.reversed() {
+            for member in members {
                 library.move(member, before: target, pinned: true, fallback: space, folderID: folderID)
             }
         } else {
