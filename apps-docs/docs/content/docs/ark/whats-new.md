@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.60 · Keep split pin styles across devices
+
+Dragging a Today split into pinned tabs saves each pane as a row, so its presentation carries across Ark backups and sync.
+
 ## 1.0.59 · Reorder Today splits
 
 Moving a split row within Today keeps its panes together and retains their window ownership.

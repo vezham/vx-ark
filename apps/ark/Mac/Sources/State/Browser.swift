@@ -236,9 +236,12 @@ final class Browser {
            let members = splitMembers(of: split, in: space),
            members.allSatisfy({ $0.isPinned == tab.isPinned && $0.pinFolderID == tab.pinFolderID && $0.favoriteID == nil }) {
             guard target.map({ target in !members.contains(where: { $0.id == target.id }) }) ?? true else { return }
+            let pinningSplit = pinned && !tab.isPinned
             for member in members {
                 library.move(member, before: target, pinned: pinned, fallback: space, folderID: folderID)
+                if pinningSplit && member.isPinned { member.pinAsRow = true }
             }
+            if pinningSplit { library.scheduleSave() }
         } else {
             library.move(tab, before: target, pinned: pinned, fallback: space, folderID: folderID)
         }
