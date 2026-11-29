@@ -18,10 +18,15 @@ struct WebpageHandoff: ViewModifier {
             && url.user == nil && url.password == nil
     }
 
-    private var page: Page? {
+    static func offeredURL(enabled: Bool, tab: BrowserTab?, space: BrowserCore.Space) -> URL? {
         guard enabled, !space.isPrivate, !space.isSyncLocalOnly, space.websiteProfileID == nil,
               let tab, !tab.isPrivate, tab.websiteSessionProfileID == nil,
               let url = tab.url, Self.accepts(url) else { return nil }
+        return url
+    }
+
+    private var page: Page? {
+        guard let url = Self.offeredURL(enabled: enabled, tab: tab, space: space), let tab else { return nil }
         return Page(url: url, title: tab.title)
     }
 
