@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.193 · More contact pages
+
+On Mac, contact filling also works on supported pages that group their fields without an HTML form.
+
 ## 1.0.192 · Contact form visibility
 
 On Mac, contact filling skips hidden, clipped and covered fields.

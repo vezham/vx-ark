@@ -21,8 +21,16 @@ extension Browser {
             let token = UUID().uuidString
             let focused = try? await page.evaluate("""
             const field = document.activeElement;
-            if (location.origin !== expectedOrigin || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) || !field.form) return false;
-            window.__arkContactTarget = {field, form: field.form, token};
+            if (location.origin !== expectedOrigin || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return false;
+            let scope = field.form;
+            if (!scope) {
+              for (let node = field.parentElement, level = 0; node && level < 8; node = node.parentElement, level++) {
+                if (node.querySelectorAll('input, textarea, select').length > 20) break;
+                scope = node;
+              }
+            }
+            if (!scope) return false;
+            window.__arkContactTarget = {field, form: field.form, scope, token};
             return true;
             """, arguments: ["expectedOrigin": origin, "token": token], inFrame: nil, inWorld: "ark.contact-fill") as? Bool
             guard focused == true else { self.showToast("Click a field in the form first"); return }
@@ -98,8 +106,8 @@ extension Browser {
             if (location.origin !== expectedOrigin) return 0;
             const target = window.__arkContactTarget;
             delete window.__arkContactTarget;
-            if (!target || target.token !== token || !target.field.isConnected || target.field.form !== target.form || document.activeElement !== target.field) return 0;
-            const controls = Array.from(target.form.querySelectorAll('input, textarea, select'));
+            if (!target || target.token !== token || !target.field.isConnected || !target.scope.isConnected || !target.scope.contains(target.field) || target.field.form !== target.form || document.activeElement !== target.field) return 0;
+            const controls = Array.from(target.scope.querySelectorAll('input, textarea, select')).filter(field => field.form === target.form);
             function visible(field) {
               if (field.disabled || field.readOnly || field.tabIndex < 0 || field.closest('[inert], [aria-hidden="true"]') || !field.getClientRects().length) return false;
               if (field.checkVisibility && !field.checkVisibility({opacityProperty:true, visibilityProperty:true})) return false;
