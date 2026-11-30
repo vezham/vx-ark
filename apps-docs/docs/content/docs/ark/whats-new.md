@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.129 · Recent page previews
+
+Mobile recent-page previews discard outdated results when a Space changes profiles during a lookup.
+
 ## 1.0.128 · Address editing from pinned tiles
 
 The Mac active-tab address option also works on pinned tiles.

@@ -56,13 +56,15 @@ extension BrowserState {
               let host = url.host()?.lowercased() else { return [] }
         let spaceID = currentSpace.id
         let profileID = currentSpace.websiteProfileID
+        let profileRevision = currentSpace.websiteProfileRevision
         let sharedHost = ["notion.so", "figma.com", "linear.app"].first {
             host == $0 || host.hasSuffix("." + $0)
         }
         let pages = await profileHistory.store(for: profileID).recentVisits(
             forHost: sharedHost ?? host, limit: 5, includingSubdomains: sharedHost != nil)
         guard !Task.isCancelled, currentSpace.id == spaceID, !currentSpace.isPrivate,
-              currentTab?.isPrivate != true, currentSpace.websiteProfileID == profileID else { return [] }
+              currentTab?.isPrivate != true, currentSpace.websiteProfileID == profileID,
+              currentSpace.websiteProfileRevision == profileRevision else { return [] }
         return pages
     }
 
