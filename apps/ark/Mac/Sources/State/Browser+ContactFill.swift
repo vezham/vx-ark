@@ -21,7 +21,7 @@ extension Browser {
             let token = UUID().uuidString
             let focused = try? await page.evaluate("""
             const field = document.activeElement;
-            if (location.origin !== expectedOrigin || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !field.form) return false;
+            if (location.origin !== expectedOrigin || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) || !field.form) return false;
             window.__arkContactTarget = {field, form: field.form, token};
             return true;
             """, arguments: ["expectedOrigin": origin, "token": token], inFrame: nil, inWorld: "ark.contact-fill") as? Bool
@@ -99,17 +99,36 @@ extension Browser {
             const target = window.__arkContactTarget;
             delete window.__arkContactTarget;
             if (!target || target.token !== token || !target.field.isConnected || target.field.form !== target.form || document.activeElement !== target.field) return 0;
+            const controls = Array.from(target.form.querySelectorAll('input, textarea, select'));
+            const tokensOf = field => (field.autocomplete || '').toLowerCase().split(/\s+/);
+            const groupOf = field => tokensOf(field).filter(token => token.startsWith('section-') || token === 'shipping' || token === 'billing').join(' ');
+            const group = groupOf(target.field) || controls.map(groupOf).find(Boolean) || '';
             let filled = 0;
-            for (const field of target.form.querySelectorAll('input, textarea')) {
+            for (const field of controls) {
               if (field.disabled || field.readOnly || field.value || !field.getClientRects().length ||
                   (field.checkVisibility && !field.checkVisibility({opacityProperty:true, visibilityProperty:true}))) continue;
               if (field instanceof HTMLInputElement && !['text', 'email', 'tel'].includes(field.type)) continue;
-              const tokens = (field.autocomplete || '').toLowerCase().split(/\s+/);
-              if (tokens.includes('billing') || tokens.includes('one-time-code') || tokens.includes('username')) continue;
+              const tokens = tokensOf(field), fieldGroup = groupOf(field);
+              if ((fieldGroup && fieldGroup !== group) || tokens.includes('one-time-code') || tokens.includes('username') || tokens.includes('fax') || tokens.includes('pager')) continue;
               const key = tokens.find(token => Object.prototype.hasOwnProperty.call(values, token));
               if (!key || !values[key]) continue;
-              const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-              Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, values[key]);
+              let value = values[key];
+              if (field instanceof HTMLSelectElement) {
+                const wanted = [value, ...(key === 'country' || key === 'country-name' ? [values.country, values['country-name']] : [])].filter(Boolean).map(s => s.trim().toLowerCase());
+                const option = Array.from(field.options).find(o => !o.disabled && (wanted.includes(o.value.trim().toLowerCase()) || wanted.includes(o.text.trim().toLowerCase())));
+                if (!option) continue;
+                value = option.value;
+              } else {
+                if (key === 'country' && values['country-name']) value = values['country-name'];
+                if (key === 'street-address' && !(field instanceof HTMLTextAreaElement)) value = value.replace(/\s*\n\s*/g, ', ');
+                if (field.maxLength > 0 && value.length > field.maxLength) {
+                  const shortPostal = key === 'postal-code' ? value.split(/[\s-]/)[0] : '';
+                  if (!shortPostal || shortPostal.length > field.maxLength) continue;
+                  value = shortPostal;
+                }
+              }
+              const proto = field instanceof HTMLSelectElement ? HTMLSelectElement.prototype : field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+              Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, value);
               field.dispatchEvent(new Event('input', {bubbles:true}));
               field.dispatchEvent(new Event('change', {bubbles:true}));
               filled++;
