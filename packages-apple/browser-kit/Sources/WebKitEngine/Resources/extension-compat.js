@@ -192,6 +192,7 @@
   })();
   const downloadCreated = event(), downloadChanged = event(), displayChanged = event(), passwordSavingChanged = event(), sessionsChanged = event();
   const historyVisited = event(), historyRemoved = event();
+  const bookmarkCreated = event(), bookmarkChanged = event(), bookmarkMoved = event(), bookmarkRemoved = event();
   function passwordSavingSetting(root) {
     const call = (action, details, cb) => {
       if (typeof details === 'function') { cb = details; details = {}; }
@@ -372,6 +373,7 @@
         return p;
       };
       return {
+        onCreated: bookmarkCreated, onChanged: bookmarkChanged, onMoved: bookmarkMoved, onRemoved: bookmarkRemoved,
         getTree: (cb) => call('getTree', {}, cb),
         getSubTree: (id, cb) => call('getSubTree', { id }, cb),
         getChildren: (id, cb) => call('getChildren', { id }, cb),
@@ -748,7 +750,8 @@
     }
     if ((root.notifications?.onClicked === notificationClicked || root.downloads?.onChanged === downloadChanged
          || root.system?.display?.onDisplayChanged === displayChanged || root.privacy?.services?.passwordSavingEnabled?.onChange === passwordSavingChanged
-         || root.sessions?.onChanged === sessionsChanged || root.history?.onVisited === historyVisited)
+         || root.sessions?.onChanged === sessionsChanged || root.history?.onVisited === historyVisited
+         || root.bookmarks?.onCreated === bookmarkCreated)
         && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
       notificationRuntimes.add(root.runtime);
       root.runtime.onMessage.addListener((message, sender) => {
@@ -764,6 +767,13 @@
         if (message?.what === 'ark-history-event' && message.detail && (!sender?.id || sender.id === root.runtime.id)) {
           if (message.kind === 'visited') historyVisited.dispatch(message.detail);
           else if (message.kind === 'removed') historyRemoved.dispatch(message.detail);
+        }
+        if (message?.what === 'ark-bookmark-event' && typeof message.id === 'string' && message.detail
+            && (!sender?.id || sender.id === root.runtime.id)) {
+          if (message.kind === 'created') bookmarkCreated.dispatch(message.id, message.detail);
+          else if (message.kind === 'changed') bookmarkChanged.dispatch(message.id, message.detail);
+          else if (message.kind === 'moved') bookmarkMoved.dispatch(message.id, message.detail);
+          else if (message.kind === 'removed') bookmarkRemoved.dispatch(message.id, message.detail);
         }
       });
     }

@@ -1,6 +1,51 @@
 import Foundation
+import WebKitEngine
 
 extension Library {
+    func reportBookmarkChanges(profile: UUID?, before: [ArkBookmark], after: [ArkBookmark], target: UUID?) {
+        guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true,
+              window.currentSpace.websiteProfileID == profile, let engine = engine as? WebKitEngine else { return }
+        typealias Entry = (node: ArkBookmark, parent: String, index: Int)
+        func flatten(_ nodes: [ArkBookmark], parent: String, into result: inout [Entry]) {
+            for (index, node) in nodes.enumerated() {
+                result.append((node, parent, index))
+                flatten(node.children ?? [], parent: node.id.uuidString, into: &result)
+            }
+        }
+        var old: [Entry] = [], new: [Entry] = []
+        flatten(before, parent: "1", into: &old); flatten(after, parent: "1", into: &new)
+        let oldByID = Dictionary(old.map { ($0.node.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let newByID = Dictionary(new.map { ($0.node.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func url(_ node: ArkBookmark) -> String? {
+            guard let source = node.url, var parts = URLComponents(url: source, resolvingAgainstBaseURL: false) else { return nil }
+            parts.user = nil; parts.password = nil
+            return parts.url?.absoluteString
+        }
+        func nodeRecord(_ entry: Entry) -> [String: Any] {
+            var result: [String: Any] = ["id": entry.node.id.uuidString, "title": entry.node.title,
+                                         "parentId": entry.parent, "index": entry.index]
+            if let address = url(entry.node) { result["url"] = address }
+            return result
+        }
+        for entry in new where oldByID[entry.node.id] == nil && (target == nil || target == entry.node.id) {
+            engine.extensionBookmarkEvent(kind: "created", id: entry.node.id.uuidString, detail: nodeRecord(entry))
+        }
+        guard let target else { return }
+        if let previous = oldByID[target], let current = newByID[target] {
+            var changes: [String: Any] = [:]
+            if previous.node.title != current.node.title { changes["title"] = current.node.title }
+            if url(previous.node) != url(current.node), let address = url(current.node) { changes["url"] = address }
+            if !changes.isEmpty { engine.extensionBookmarkEvent(kind: "changed", id: target.uuidString, detail: changes) }
+            if previous.parent != current.parent || previous.index != current.index {
+                engine.extensionBookmarkEvent(kind: "moved", id: target.uuidString,
+                    detail: ["parentId": current.parent, "index": current.index, "oldParentId": previous.parent, "oldIndex": previous.index])
+            }
+        } else if let previous = oldByID[target] {
+            engine.extensionBookmarkEvent(kind: "removed", id: target.uuidString,
+                detail: ["parentId": previous.parent, "index": previous.index, "node": nodeRecord(previous)])
+        }
+    }
+
     func extensionBookmarks(action: String, query: [String: Any]) -> Any? {
         guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return nil }
         let roots = bookmarks.nodes(for: window.currentSpace.websiteProfileID)

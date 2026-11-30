@@ -18,6 +18,7 @@ struct ArkBookmark: Codable, Identifiable, Sendable {
 final class BookmarkStore {
     private(set) var profiles: [String: [ArkBookmark]] = [:]
     private(set) var error: String?
+    @ObservationIgnored var onChange: ((UUID?, [ArkBookmark], [ArkBookmark], UUID?) -> Void)?
     private let fileURL: URL?
     private var readable = true
 
@@ -38,7 +39,7 @@ final class BookmarkStore {
     }
 
     @discardableResult func add(_ node: ArkBookmark, to parent: UUID?, index: Int? = nil, profile: UUID?) -> Bool {
-        change(profile: profile) { nodes in
+        change(profile: profile, target: node.id) { nodes in
             guard let parent else { return Self.insert(node, into: &nodes, index: index) }
             return Self.modify(&nodes, id: parent) { folder in
                 guard var children = folder.children, Self.insert(node, into: &children, index: index) else { return false }
@@ -74,7 +75,7 @@ final class BookmarkStore {
     }
 
     @discardableResult func update(_ id: UUID, title: String, url: URL?, profile: UUID?) -> Bool {
-        change(profile: profile) { nodes in
+        change(profile: profile, target: id) { nodes in
             Self.modify(&nodes, id: id) { node in
                 node.title = title
                 if !node.isFolder { node.url = url }
@@ -85,7 +86,7 @@ final class BookmarkStore {
 
     /// The edited copy is only committed when the destination exists and accepts the node.
     @discardableResult func move(_ id: UUID, to parent: UUID?, index: Int? = nil, profile: UUID?) -> Bool {
-        change(profile: profile) { nodes in
+        change(profile: profile, target: id) { nodes in
             guard let node = Self.take(&nodes, id: id) else { return false }
             guard let parent else { return Self.insert(node, into: &nodes, index: index) }
             return Self.modify(&nodes, id: parent) { folder in
@@ -97,18 +98,19 @@ final class BookmarkStore {
     }
 
     func reorder(_ id: UUID, by offset: Int, profile: UUID?) {
-        change(profile: profile) { nodes in Self.reorder(&nodes, id: id, by: offset) }
+        change(profile: profile, target: id) { nodes in Self.reorder(&nodes, id: id, by: offset) }
     }
 
     @discardableResult func remove(_ id: UUID, profile: UUID?) -> Bool {
-        change(profile: profile) { nodes in Self.remove(&nodes, id: id) }
+        change(profile: profile, target: id) { nodes in Self.remove(&nodes, id: id) }
     }
 
-    @discardableResult private func change(profile: UUID?, _ edit: (inout [ArkBookmark]) -> Bool) -> Bool {
+    @discardableResult private func change(profile: UUID?, target: UUID? = nil, _ edit: (inout [ArkBookmark]) -> Bool) -> Bool {
         guard readable else { return false }
         let key = FavoriteProfileKey.key(for: profile)
         var updated = profiles
         var nodes = updated[key] ?? []
+        let before = nodes
         guard edit(&nodes) else { return false }
         updated[key] = nodes
         do {
@@ -118,6 +120,7 @@ final class BookmarkStore {
             }
             profiles = updated
             error = nil
+            onChange?(profile, before, nodes, target)
             return true
         } catch {
             self.error = "Bookmarks could not be saved: \(error.localizedDescription)"

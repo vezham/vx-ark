@@ -304,6 +304,9 @@ final class Library {
         }
         applyBlocking()
         engine.extensionHost = self
+        bookmarks.onChange = { [weak self] profile, before, after, target in
+            self?.reportBookmarkChanges(profile: profile, before: before, after: after, target: target)
+        }
         reloadExtensions()
         agents = AgentBridge(library: self)
         BuiltInTools.register(in: workbench)
