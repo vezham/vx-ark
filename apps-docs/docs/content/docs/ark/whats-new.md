@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.300 · Saved pages on Mac
+
+Save regular web pages for later and open or remove them from the new Saved panel on Mac.
+
 ## 1.0.299 · Extension storage events
 
 On Mac, loaded extensions with storage-device permission can receive mounted-volume attach and detach events.

@@ -43,6 +43,15 @@ enum BuiltInTools {
             summary: "Saved links and folders for this profile",
             panel: { AnyView(BookmarksPanel()) }))
 
+        workbench.register(Tool(
+            id: "saved", title: "Saved", symbol: "bookmark.square",
+            summary: "Pages saved to read later on this Mac",
+            panel: { AnyView(SavedSitesPanel()) },
+            commands: [ToolCommand(id: "toggle", title: "Save or Remove Current Page", symbol: "bookmark",
+                                   keywords: ["read later", "saved"]) { browser in
+                browser.toggleSavedSite()
+            }]))
+
 
         workbench.register(Tool(
             id: "radar", title: "Radar", symbol: "dot.radiowaves.left.and.right",

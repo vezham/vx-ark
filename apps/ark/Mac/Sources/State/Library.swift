@@ -234,8 +234,8 @@ final class Library {
     @ObservationIgnored private var idlePageTask: Task<Void, Never>?
     @ObservationIgnored private var memoryPressureSource: DispatchSourceMemoryPressure?
     @ObservationIgnored private var unloadCompletions: [UUID: [@MainActor () -> Void]] = [:]
-    /// Kept so state written by the iPhone format round-trips; the Mac doesn't show Saved yet.
-    @ObservationIgnored private var savedSites: [SavedSite] = []
+    /// The same local Saved list represented in the iPhone and iPad snapshot format.
+    private(set) var savedSites: [SavedSite] = []
     /// The space the first window opens on.
     @ObservationIgnored private(set) var launchSpaceID: UUID
 
@@ -1553,6 +1553,27 @@ final class Library {
 
     func forgetPermissions(for host: String) {
         settings.sitePermissions[host] = nil
+    }
+
+    func toggleSavedSite(_ tab: BrowserTab, in space: Space) -> Bool? {
+        guard !space.isPrivate, !tab.isPrivate, let url = tab.url,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.host != nil, url.user == nil, url.password == nil else { return nil }
+        let key = URLNormalizer.key(for: url)
+        if let index = savedSites.firstIndex(where: { URLNormalizer.key(for: $0.url) == key }) {
+            savedSites.remove(at: index)
+            scheduleSave()
+            return false
+        }
+        savedSites.insert(SavedSite(url: url, title: tab.displayTitle), at: 0)
+        scheduleSave()
+        return true
+    }
+
+    func removeSavedSite(_ id: UUID) {
+        guard savedSites.contains(where: { $0.id == id }) else { return }
+        savedSites.removeAll { $0.id == id }
+        scheduleSave()
     }
 
     // MARK: Suggestions
