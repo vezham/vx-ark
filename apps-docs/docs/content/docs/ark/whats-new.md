@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.302 · Saved page previews on Mac
+
+Saved pages can show a locally stored preview of the page when it was saved. Previews stay on the Mac.
+
 ## 1.0.301 · Saved pages across devices
 
 Newly saved regular web pages can participate in Ark’s configured sync. Older Saved entries remain local because their original privacy context is unknown; private pages stay local.

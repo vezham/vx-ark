@@ -236,6 +236,8 @@ final class Library {
     @ObservationIgnored private var unloadCompletions: [UUID: [@MainActor () -> Void]] = [:]
     /// The same local Saved list represented in the iPhone and iPad snapshot format.
     private(set) var savedSites: [SavedSite] = []
+    private(set) var savedPreviewImages: [UUID: NSImage] = [:]
+    @ObservationIgnored let savedPreviewStore: SavedPreviewStore?
     /// The space the first window opens on.
     @ObservationIgnored private(set) var launchSpaceID: UUID
 
@@ -256,6 +258,7 @@ final class Library {
         callAudio = Preferences.callAudio
         (engine as? WebKitEngine)?.videoKeyControls = Preferences.videoKeyControls
         let support = snapshotURL?.deletingLastPathComponent()
+        savedPreviewStore = support.map { SavedPreviewStore(directory: $0.appending(path: "SavedPreviews", directoryHint: .isDirectory)) }
         siteStyles = SiteStyles(fileURL: support?.appending(path: "site-styles.json"))
         easels = EaselStore(fileURL: (support ?? FileManager.default.temporaryDirectory).appending(path: "easels.json"))
         bookmarks = BookmarkStore(fileURL: support?.appending(path: "bookmarks.json"))
@@ -1555,25 +1558,43 @@ final class Library {
         settings.sitePermissions[host] = nil
     }
 
-    func toggleSavedSite(_ tab: BrowserTab, in space: Space) -> Bool? {
+    func toggleSavedSite(_ tab: BrowserTab, in space: Space) -> (saved: Bool, id: UUID)? {
         guard !space.isPrivate, !tab.isPrivate, let url = tab.url,
               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               url.host != nil, url.user == nil, url.password == nil else { return nil }
         let key = URLNormalizer.key(for: url)
-        if let index = savedSites.firstIndex(where: { URLNormalizer.key(for: $0.url) == key }) {
-            savedSites.remove(at: index)
-            scheduleSave()
-            return false
+        if let existing = savedSites.first(where: { URLNormalizer.key(for: $0.url) == key }) {
+            removeSavedSite(existing.id)
+            return (false, existing.id)
         }
-        savedSites.insert(SavedSite(url: url, title: tab.displayTitle, isSyncable: true), at: 0)
+        let site = SavedSite(url: url, title: tab.displayTitle, isSyncable: true)
+        savedSites.insert(site, at: 0)
         scheduleSave()
-        return true
+        return (true, site.id)
     }
 
     func removeSavedSite(_ id: UUID) {
         guard savedSites.contains(where: { $0.id == id }) else { return }
         savedSites.removeAll { $0.id == id }
+        savedPreviewImages[id] = nil
+        if let savedPreviewStore { Task { await savedPreviewStore.remove(id) } }
         scheduleSave()
+    }
+
+    func loadSavedPreview(_ id: UUID) async {
+        guard savedPreviewImages[id] == nil, let savedPreviewStore,
+              let data = await savedPreviewStore.load(id), savedSites.contains(where: { $0.id == id }),
+              savedPreviewImages[id] == nil, let image = NSImage(data: data) else { return }
+        savedPreviewImages[id] = image
+    }
+
+    func savePreview(_ data: Data, for id: UUID) async {
+        guard savedSites.contains(where: { $0.id == id }), let image = NSImage(data: data) else { return }
+        savedPreviewImages[id] = image
+        if let savedPreviewStore {
+            await savedPreviewStore.save(data, id: id)
+            if !savedSites.contains(where: { $0.id == id }) { await savedPreviewStore.remove(id) }
+        }
     }
 
     // MARK: Suggestions
@@ -1780,7 +1801,12 @@ final class Library {
             ?? restored.first?.id ?? launchSpaceID
         favoritesByProfile = snapshot.profileFavorites ?? [FavoriteProfileKey.default: snapshot.favorites]
         newTabTilesByProfile = snapshot.profileNewTabTiles ?? [:]
+        let removedSaved = Set(savedSites.map(\.id)).subtracting((snapshot.saved ?? []).map(\.id))
         savedSites = snapshot.saved ?? []
+        for id in removedSaved {
+            savedPreviewImages[id] = nil
+            if let savedPreviewStore { Task { await savedPreviewStore.remove(id) } }
+        }
         if let settings = snapshot.settings { self.settings = settings }
         saveNow(sync: false)
     }
