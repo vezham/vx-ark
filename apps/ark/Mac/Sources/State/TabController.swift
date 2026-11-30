@@ -748,7 +748,18 @@ final class TabController: EnginePageDelegate {
             rejectDocumentPiPPopup = false
             return nil
         }
-        guard let approved = approvedDocumentPiP else { return self.page(page, openedPopup: popup, url: request.url) }
+        guard let approved = approvedDocumentPiP else {
+            if UserDefaults.standard.bool(forKey: "ark.popups.sizedWindows"),
+               request.width != nil || request.height != nil, let library {
+                let width = request.width.flatMap { $0.isFinite ? $0 : nil } ?? 480
+                let height = request.height.flatMap { $0.isFinite ? $0 : nil } ?? 600
+                let size = NSSize(width: width, height: height)
+                let sourceSpace = library.space(containing: tab) ?? library.activeWindow?.currentSpace ?? library.regularSpaces[0]
+                return library.showLinkPreview(request.url, popup: popup, from: linkPreview,
+                                               destination: sourceSpace, requestedSize: size).controller
+            }
+            return self.page(page, openedPopup: popup, url: request.url)
+        }
         approvedDocumentPiP = nil
         rejectDocumentPiPPopup = false
         documentPiPPanel?.close()

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.145 · Sized site pop-ups
+
+On Mac, optionally open site pop-ups that request a size in a small window. Private pop-ups stay private when opened as a tab.
+
 ## 1.0.144 · Active tab address
 
 On Mac, optionally show the active tab’s site in the sidebar. Unsecured and potentially deceptive addresses are marked.

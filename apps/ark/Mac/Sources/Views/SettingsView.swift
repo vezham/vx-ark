@@ -238,6 +238,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.tabs.shortcutHints") private var showTabShortcutHints = false
     @AppStorage("ark.tabs.groupedNumbers") private var groupedTabNumbers = false
     @AppStorage("ark.tabs.showActiveAddress") private var showActiveTabAddress = false
+    @AppStorage("ark.popups.sizedWindows") private var sizedPopupWindows = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.askExternalLinkSpaceKey) private var askExternalLinkSpace = false
@@ -310,6 +311,7 @@ private struct GeneralSettings: View {
                 Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
                     .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
+                Toggle("Open sized site pop-ups in small windows", isOn: $sizedPopupWindows)
                 Toggle("Show recent places in New Tab", isOn: $recentPlacesInNewTab)
                 Text("Shows recently visited pages that are not already open. Private Spaces do not show history.")
                     .font(.caption).foregroundStyle(.secondary)

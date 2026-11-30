@@ -578,10 +578,10 @@ final class Library {
 
     @discardableResult
     func showLinkPreview(_ url: URL?, popup: (any EnginePage)? = nil, from parent: LinkPreviewWindow? = nil,
-                         destination: Space? = nil) -> LinkPreviewWindow {
+                         destination: Space? = nil, requestedSize: NSSize? = nil) -> LinkPreviewWindow {
         let preview = LinkPreviewWindow(url: url, library: self, popup: popup, parent: parent,
-                                        target: destination ?? externalLinkDestination(for: url))
-        if let last = linkWindows.values.first(where: { $0.window?.isKeyWindow == true }),
+                                        target: destination ?? externalLinkDestination(for: url), requestedSize: requestedSize)
+        if requestedSize == nil, let last = linkWindows.values.first(where: { $0.window?.isKeyWindow == true }),
            let position = last.window?.frame.origin {
             preview.window?.setFrameOrigin(NSPoint(x: position.x + 20, y: position.y - 20))
         }
@@ -614,7 +614,8 @@ final class Library {
     func keepLinkPreview(_ controller: TabController, destination: UUID, profile: BrowsingProfile) {
         let tab = controller.tab
         let window = activeWindow
-        let target = regularSpaces.first { $0.id == destination }
+        let target = (tab.isPrivate ? openPrivateSpace() : nil)
+            ?? regularSpaces.first { $0.id == destination }
             ?? window.flatMap { $0.currentSpace.isPrivate ? nil : $0.currentSpace }
             ?? regularSpaces[0]
         tab.windowKey = window?.windowKey

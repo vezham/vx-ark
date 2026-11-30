@@ -19,12 +19,13 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host() != nil
     }
 
-    init(url: URL?, library: Library, popup: (any EnginePage)? = nil, parent: LinkPreviewWindow? = nil, target: Space) {
+    init(url: URL?, library: Library, popup: (any EnginePage)? = nil, parent: LinkPreviewWindow? = nil,
+         target: Space, requestedSize: NSSize? = nil) {
         self.library = library
         destination = parent?.destination ?? target.id
         let profile = parent?.profile ?? library.browsingProfile(in: target)
         self.profile = profile
-        let tab = BrowserTab(url: popup == nil ? nil : url)
+        let tab = BrowserTab(url: popup == nil ? nil : url, isPrivate: parent?.tab.isPrivate ?? target.isPrivate)
         controller = TabController(tab: tab, library: library) { delegate in
             popup ?? library.engine.makePage(options: PageOptions(profile: profile), delegate: delegate)
         }
@@ -33,11 +34,16 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
                               backing: .buffered, defer: false)
         window.title = "Link Preview"
         window.tabbingMode = .disallowed
-        window.minSize = NSSize(width: 360, height: 300)
+        window.minSize = requestedSize == nil ? NSSize(width: 360, height: 300) : NSSize(width: 200, height: 150)
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
-        if parent == nil, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
+        if let requestedSize, let bounds = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame {
+            let width = min(max(requestedSize.width, 200), bounds.width)
+            let height = min(max(requestedSize.height, 150), bounds.height)
+            window.setFrame(NSRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2,
+                                   width: width, height: height), display: false)
+        } else if parent == nil, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
             let bounds = screen.visibleFrame
             let inset: CGFloat = 24
             let width = min(window.frame.width, max(1, bounds.width - 2 * inset))
