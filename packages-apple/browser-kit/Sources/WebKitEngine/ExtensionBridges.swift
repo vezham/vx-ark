@@ -526,7 +526,7 @@ enum ExtensionBridges {
         return url.scheme?.lowercased() == "data" ? "data:" : url.absoluteString
     }
 
-    private struct StorageVolume: Sendable {
+    struct StorageVolume: Sendable {
         let id: String
         let name: String
         let type: String
@@ -535,7 +535,7 @@ enum ExtensionBridges {
         var info: [String: Any] { ["id": id, "name": name, "type": type, "capacity": capacity] }
     }
 
-    private nonisolated static func storageVolumes() -> [StorageVolume] {
+    nonisolated static func storageVolumes() -> [StorageVolume] {
         let keys: [URLResourceKey] = [.volumeLocalizedNameKey, .volumeIsRemovableKey,
                                       .volumeTotalCapacityKey, .volumeAvailableCapacityKey]
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []

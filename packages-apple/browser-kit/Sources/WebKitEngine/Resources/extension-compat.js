@@ -193,6 +193,7 @@
   const downloadCreated = event(), downloadChanged = event(), displayChanged = event(), passwordSavingChanged = event(), sessionsChanged = event();
   const historyVisited = event(), historyRemoved = event();
   const bookmarkCreated = event(), bookmarkChanged = event(), bookmarkMoved = event(), bookmarkRemoved = event();
+  const storageAttached = event(), storageDetached = event();
   function passwordSavingSetting(root) {
     const call = (action, details, cb) => {
       if (typeof details === 'function') { cb = details; details = {}; }
@@ -327,7 +328,7 @@
         display: { getInfo: (options, cb) => display(typeof options === 'function' ? options : cb), onDisplayChanged: displayChanged },
         storage: { getInfo: (cb) => storageCall({ action: 'info' }, cb),
           getAvailableCapacity: (id, cb) => storageCall({ action: 'available', id }, cb),
-          ejectDevice: unsupported('system.storage.ejectDevice'), onAttached: event(), onDetached: event() } };
+          ejectDevice: unsupported('system.storage.ejectDevice'), onAttached: storageAttached, onDetached: storageDetached } };
     },
     search: () => ({
       query: (details = {}, cb) => {
@@ -781,7 +782,7 @@
     if ((root.notifications?.onClicked === notificationClicked || root.downloads?.onChanged === downloadChanged
          || root.system?.display?.onDisplayChanged === displayChanged || root.privacy?.services?.passwordSavingEnabled?.onChange === passwordSavingChanged
          || root.sessions?.onChanged === sessionsChanged || root.history?.onVisited === historyVisited
-         || root.bookmarks?.onCreated === bookmarkCreated)
+         || root.bookmarks?.onCreated === bookmarkCreated || root.system?.storage?.onAttached === storageAttached)
         && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
       notificationRuntimes.add(root.runtime);
       root.runtime.onMessage.addListener((message, sender) => {
@@ -792,6 +793,10 @@
           else if (message.kind === 'changed') downloadChanged.dispatch(message.detail);
         }
         if (message?.what === 'ark-display-changed' && (!sender?.id || sender.id === root.runtime.id)) displayChanged.dispatch();
+        if (message?.what === 'ark-storage-event' && message.detail && (!sender?.id || sender.id === root.runtime.id)) {
+          if (message.kind === 'attached') storageAttached.dispatch(message.detail);
+          else if (message.kind === 'detached' && typeof message.detail.id === 'string') storageDetached.dispatch(message.detail.id);
+        }
         if (message?.what === 'ark-password-setting-changed' && message.detail && (!sender?.id || sender.id === root.runtime.id)) passwordSavingChanged.dispatch(message.detail);
         if (message?.what === 'ark-sessions-changed' && (!sender?.id || sender.id === root.runtime.id)) sessionsChanged.dispatch();
         if (message?.what === 'ark-history-event' && message.detail && (!sender?.id || sender.id === root.runtime.id)) {

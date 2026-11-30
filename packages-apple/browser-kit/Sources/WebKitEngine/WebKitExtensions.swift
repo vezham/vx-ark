@@ -42,6 +42,8 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     private var popupNavigationDelegates: [ObjectIdentifier: ExtensionActionPopupNavigationDelegate] = [:]
     /// Where the popup of the button being clicked should appear.
     private weak var popupAnchor: NSView?
+    private var storageVolumes: [String: ExtensionBridges.StorageVolume]?
+    private var storageRefreshGeneration = 0
 
     static let extensionPoint = "com.apple.Safari.web-extension"
 
@@ -61,6 +63,44 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         controller.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(displayConfigurationChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(storageConfigurationChanged), name: NSWorkspace.didMountNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(storageConfigurationChanged), name: NSWorkspace.didUnmountNotification, object: nil)
+        refreshStorageVolumes()
+    }
+
+    @objc private func storageConfigurationChanged() { refreshStorageVolumes() }
+
+    private func refreshStorageVolumes() {
+        storageRefreshGeneration &+= 1
+        let generation = storageRefreshGeneration
+        Task { @MainActor [weak self] in
+            let volumes = await Task.detached(priority: .utility) { ExtensionBridges.storageVolumes() }.value
+            guard let self, self.storageRefreshGeneration == generation else { return }
+            let next = Dictionary(volumes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let previous = self.storageVolumes
+            self.storageVolumes = next
+            guard let previous else { return }
+            for id in next.keys.sorted() where previous[id] == nil {
+                guard let volume = next[id] else { continue }
+                self.storageEvent(kind: "attached", detail: volume.info)
+            }
+            for id in previous.keys.sorted() where next[id] == nil {
+                self.storageEvent(kind: "detached", detail: ["id": id])
+            }
+        }
+    }
+
+    private func storageEvent(kind: String, detail: [String: Any]) {
+        for (id, context) in contexts {
+            let manifest = context.webExtension.manifest
+            let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+            guard permissions.contains("system.storage"), let web = keepAlives[id] else { continue }
+            Task { @MainActor in
+                _ = try? await web.callAsyncJavaScript("return chrome.runtime.sendMessage({what:'ark-storage-event', kind, detail});",
+                                                       arguments: ["kind": kind, "detail": detail], in: nil, contentWorld: .page)
+            }
+        }
     }
 
     @objc private func displayConfigurationChanged() {

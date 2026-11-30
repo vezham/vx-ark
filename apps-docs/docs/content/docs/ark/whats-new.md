@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.299 · Extension storage events
+
+On Mac, loaded extensions with storage-device permission can receive mounted-volume attach and detach events.
+
 ## 1.0.298 · Extension storage information
 
 On Mac, extensions with storage-device permission can request mounted volume names and capacity.
