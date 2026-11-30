@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.276 · Extension history search
+
+On Mac, extensions with history permission can search the active ordinary profile’s history and read its most recent recorded visit for a URL.
+
 ## 1.0.275 · Extension top sites
 
 On Mac, extensions with top-sites permission can read the active ordinary profile’s frequently visited sites.

@@ -1757,6 +1757,20 @@ extension Library: EngineExtensionHost {
         }
     }
 
+    func extensionHistory(text: String, start: Date, end: Date, limit: Int) async -> [EngineHistoryEntry] {
+        guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return [] }
+        let spaceID = window.currentSpace.id, profileID = window.currentSpace.websiteProfileID
+        let entries = await profileHistory.store(for: profileID).extensionHistory(matching: text, start: start, end: end, limit: limit)
+        guard activeWindow === window, window.currentSpace.id == spaceID, window.currentSpace.websiteProfileID == profileID,
+              !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return [] }
+        return entries.compactMap { entry in
+            guard var parts = URLComponents(url: entry.url, resolvingAgainstBaseURL: false),
+                  ["http", "https"].contains(parts.scheme?.lowercased() ?? ""), parts.host != nil else { return nil }
+            parts.user = nil; parts.password = nil
+            return parts.url.map { EngineHistoryEntry(url: $0, title: entry.title, visitCount: entry.visitCount, lastVisit: entry.lastVisit) }
+        }
+    }
+
     var extensionClosedSessions: [EngineClosedSession] {
         recentlyClosed.reversed().compactMap { tab in
             guard !tab.isPrivate, let url = tab.url,

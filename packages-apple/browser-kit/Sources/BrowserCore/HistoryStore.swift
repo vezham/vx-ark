@@ -130,6 +130,20 @@ public actor HistoryStore: HistoryIndex {
         scheduleSave()
     }
 
+    /// Aggregated, visited URLs for extension history queries; bookmark-only records are excluded.
+    public func extensionHistory(matching text: String, start: Date, end: Date, limit: Int) -> [ImportedVisit] {
+        guard limit > 0 else { return [] }
+        let needle = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return records.values.filter { record in
+            record.visitCount > 0 && record.lastUpdate >= start && record.lastUpdate <= end
+                && (needle.isEmpty || record.url.absoluteString.localizedCaseInsensitiveContains(needle)
+                    || record.title.localizedCaseInsensitiveContains(needle))
+        }
+        .sorted { $0.lastUpdate > $1.lastUpdate }
+        .prefix(limit)
+        .map { ImportedVisit(url: $0.url, title: $0.title, visitCount: $0.visitCount, lastVisit: $0.lastUpdate, isBookmark: $0.isBookmark) }
+    }
+
     // MARK: HistoryIndex
 
     public func candidates(matching query: String, limit: Int) async -> [HistoryEntry] {

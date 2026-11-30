@@ -28,7 +28,8 @@ enum ExtensionBridges {
     static let display = "ark.system.display"
     static let sessions = "ark.sessions"
     static let topSites = "ark.topSites"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, sessions, topSites]
+    static let history = "ark.history"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, sessions, topSites, history]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -43,6 +44,33 @@ enum ExtensionBridges {
             Task { @MainActor in
                 let sites = await host.extensionTopSites()
                 reply(sites.map { ["url": $0.url.absoluteString, "title": $0.title] }, nil)
+            }
+        case history:
+            guard let host else { reply(nil, error("No browser window is available")); return }
+            let action = body["action"] as? String ?? ""
+            guard ["search", "visits"].contains(action) else { reply(nil, error("History operation is not supported")); return }
+            let query = body["query"] as? [String: Any] ?? [:]
+            let text = (action == "visits" ? query["url"] : query["text"]) as? String ?? ""
+            let start = (query["startTime"] as? Double) ?? (action == "visits" ? 0 : Date().addingTimeInterval(-86_400).timeIntervalSince1970 * 1000)
+            let end = (query["endTime"] as? Double) ?? Date.distantFuture.timeIntervalSince1970 * 1000
+            let limit = action == "visits" ? 1000 : ((query["maxResults"] as? Int) ?? 100)
+            guard text.count <= 8192, start.isFinite, end.isFinite, start <= end, (0...1000).contains(limit),
+                  action != "visits" || !text.isEmpty else { reply(nil, error("Invalid history query")); return }
+            Task { @MainActor in
+                let entries = await host.extensionHistory(text: text, start: Date(timeIntervalSince1970: start / 1000),
+                                                          end: Date(timeIntervalSince1970: end / 1000), limit: limit)
+                if action == "visits" {
+                    reply(entries.filter { $0.url.absoluteString == text }.map {
+                        ["id": $0.url.absoluteString, "visitId": "1", "visitTime": $0.lastVisit.timeIntervalSince1970 * 1000,
+                         "referringVisitId": "0", "transition": "link"] as [String: Any]
+                    }, nil)
+                } else {
+                    reply(entries.map {
+                        ["id": $0.url.absoluteString, "url": $0.url.absoluteString, "title": $0.title,
+                         "lastVisitTime": $0.lastVisit.timeIntervalSince1970 * 1000, "visitCount": $0.visitCount,
+                         "typedCount": 0] as [String: Any]
+                    }, nil)
+                }
             }
         case sessions:
             func record(_ session: EngineClosedSession) -> [String: Any] {

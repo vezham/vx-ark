@@ -364,6 +364,17 @@
         return p;
       },
     }),
+    history: () => {
+      const read = (action) => (query, cb) => {
+        const p = bridge('ark.history', { action, query: query || {} });
+        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
+        return p;
+      };
+      return { search: read('search'), getVisits: read('visits'),
+        addUrl: unsupported('history.addUrl'), deleteUrl: unsupported('history.deleteUrl'),
+        deleteRange: unsupported('history.deleteRange'), deleteAll: unsupported('history.deleteAll'),
+        onVisited: event(), onVisitRemoved: event() };
+    },
     management: (previous = {}, root = globalThis.chrome || globalThis.browser) => managementAPI(root, previous),
     privacy: () => {
       const setting = () => ({ get: resolves({ value: false, levelOfControl: 'not_controllable' }), set: resolves(undefined), clear: resolves(undefined), onChange: event() });
@@ -803,7 +814,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy', 'userScripts', 'sessions', 'topSites'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy', 'userScripts', 'sessions', 'topSites', 'history'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;
