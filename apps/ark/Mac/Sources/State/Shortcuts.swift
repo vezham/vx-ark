@@ -9,13 +9,23 @@ enum NumberedShortcuts {
     /// SwiftUI Commands keeps its initial menu even when the library's Spaces change.
     static func refreshSpaceMenu(spaces: [Space]) {
         guard let items = NSApp.mainMenu?.item(withTitle: "Spaces")?.submenu?.items else { return }
+        let prefix = "ark.space.number."
+        let spacesOnCommand = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
         for item in items {
-            guard let number = Int(item.keyEquivalent), (1...9).contains(number) else { continue }
+            let stored = item.identifier.flatMap { identifier in
+                let value = identifier.rawValue
+                return value.hasPrefix(prefix) ? Int(value.dropFirst(prefix.count)) : nil
+            }
+            guard let number = stored ?? Int(item.keyEquivalent), (1...9).contains(number) else { continue }
             let flags = item.keyEquivalentModifierMask.intersection([.command, .control, .option, .shift])
-            guard flags == .command || flags == .control else { continue }
+            guard stored != nil || flags == .command || flags == .control else { continue }
+            item.identifier = NSUserInterfaceItemIdentifier(prefix + String(number))
             let index = number - 1
-            item.isHidden = !spaces.indices.contains(index)
-            if spaces.indices.contains(index) { item.title = spaces[index].name }
+            let visible = spaces.indices.contains(index)
+            item.isHidden = !visible
+            item.keyEquivalent = visible ? String(number) : ""
+            item.keyEquivalentModifierMask = spacesOnCommand ? .command : .control
+            if visible { item.title = spaces[index].name }
         }
     }
 

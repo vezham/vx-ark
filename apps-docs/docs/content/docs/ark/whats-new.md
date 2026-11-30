@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.133 · Space shortcuts across windows
+
+Hidden Spaces no longer retain active numbered shortcuts when switching Mac windows.
+
 ## 1.0.132 · Space menu updates
 
 The Mac Space menu and its numbered shortcuts now follow Spaces as they are added, renamed, reordered and removed.
