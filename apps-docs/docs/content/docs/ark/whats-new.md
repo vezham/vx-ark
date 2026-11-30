@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.241 · Arrange Easel cards
+
+On Mac, use a card header’s menu to duplicate it or move it in front of or behind other cards.
+
 ## 1.0.240 · Resize Easel cards
 
 On Mac, resize Easel cards using their lower-right handle. Sizes are saved and included in board exports.

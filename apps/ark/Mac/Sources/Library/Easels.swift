@@ -214,6 +214,34 @@ final class EaselStore {
         }
     }
 
+    @discardableResult func duplicate(_ cardID: UUID, in boardID: UUID) -> Bool {
+        guard let index = boards.firstIndex(where: { $0.id == boardID }),
+              let original = boards[index].cards.first(where: { $0.id == cardID }) else { return false }
+        var copy = EaselCard(kind: original.kind,
+                             x: min(2400 - original.cardWidth / 2, original.x + 30),
+                             y: min(1800 - original.cardHeight / 2, original.y + 30),
+                             title: original.title, text: original.text, url: original.url,
+                             imageName: original.imageName, strokes: original.strokes)
+        copy.width = original.width
+        copy.height = original.height
+        var updated = boards
+        updated[index].cards.append(copy)
+        guard persist(updated) else { return false }
+        boards = updated
+        return true
+    }
+
+    @discardableResult func setFront(_ front: Bool, for cardID: UUID, in boardID: UUID) -> Bool {
+        guard let board = boards.firstIndex(where: { $0.id == boardID }),
+              let index = boards[board].cards.firstIndex(where: { $0.id == cardID }) else { return false }
+        var updated = boards
+        let card = updated[board].cards.remove(at: index)
+        if front { updated[board].cards.append(card) } else { updated[board].cards.insert(card, at: 0) }
+        guard persist(updated) else { return false }
+        boards = updated
+        return true
+    }
+
     @discardableResult func remove(_ cardID: UUID, from boardID: UUID) -> Bool {
         guard let b = boards.firstIndex(where: { $0.id == boardID }),
               let c = boards[b].cards.firstIndex(where: { $0.id == cardID }) else { return false }
@@ -738,6 +766,17 @@ private struct EaselCardView: View {
                 }.buttonStyle(.plain).accessibilityLabel("Remove \(card.title) from Easel").help("Remove from Easel")
             }
             .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
+            .contextMenu {
+                Button("Duplicate Card") {
+                    if !store.duplicate(card.id, in: boardID) { browser.showToast("Couldn’t duplicate the card") }
+                }
+                Button("Bring to Front") {
+                    if !store.setFront(true, for: card.id, in: boardID) { browser.showToast("Couldn’t reorder the card") }
+                }
+                Button("Send to Back") {
+                    if !store.setFront(false, for: card.id, in: boardID) { browser.showToast("Couldn’t reorder the card") }
+                }
+            }
             .gesture(DragGesture(minimumDistance: 3).onEnded { store.move(card.id, in: boardID, by: $0.translation) })
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(12)
         }
