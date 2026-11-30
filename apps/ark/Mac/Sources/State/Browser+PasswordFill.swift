@@ -82,9 +82,9 @@ extension Browser {
         }
     }
 
-    /// Explicit fill only: no page receives a secret until the person picks an
-    /// account and authenticates. Subframes and private tabs are excluded.
-    func fillSavedPassword(chosen: PasswordVault.Entry? = nil) {
+    /// No page receives a secret until the person picks an account and authenticates.
+    /// A suggested subframe must have the same origin as the main page.
+    func fillSavedPassword(chosen: PasswordVault.Entry? = nil, frameID: String? = nil) {
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, let url = webView.url,
@@ -144,7 +144,7 @@ extension Browser {
                 return true;
                 """
                 let origin = "\(scheme)://\(host)"
-                let filled = try await page.evaluate(script, arguments: ["expectedOrigin": origin, "account": selected.account, "secret": password], inFrame: nil, inWorld: "ark.password-fill") as? Bool == true
+                let filled = try await page.evaluate(script, arguments: ["expectedOrigin": origin, "account": selected.account, "secret": password], inFrame: frameID, inWorld: "ark.password-fill") as? Bool == true
                 self.showToast(filled ? "Password filled" : "Click a password field on this page first")
             } catch {
                 self.showToast("Password was not filled")

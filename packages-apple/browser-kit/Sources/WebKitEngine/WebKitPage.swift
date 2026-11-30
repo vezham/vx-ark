@@ -301,6 +301,19 @@ public final class WebKitPage: NSObject, EnginePage {
     /// What each frame last said about sound and typing, by the frame's own token.
     private var frameActivity: [String: PageActivity.Report] = [:]
     private var frameInfos: [String: WKFrameInfo] = [:]
+    private var passwordFrameID: String?
+    private var passwordFrame: WKFrameInfo?
+
+    /// One short-lived frame reference for the most recently focused password field.
+    func rememberPasswordFrame(_ frame: WKFrameInfo) -> String? {
+        passwordFrameID = nil
+        passwordFrame = nil
+        guard !frame.isMainFrame else { return nil }
+        let id = "password-\(UUID().uuidString)"
+        passwordFrameID = id
+        passwordFrame = frame
+        return id
+    }
     private var darkPageFrames: [String: WKFrameInfo] = [:]
     private var darkPageShown = false
     private var darkPageChoiceApplied = false
@@ -378,7 +391,7 @@ public final class WebKitPage: NSObject, EnginePage {
     public func evaluate(_ body: String, arguments: [String: Any] = [:], inFrame frameID: String?, inWorld world: String) async throws -> Any? {
         let contentWorld: WKContentWorld = world == "page" ? .page : .world(name: world)
         if let frameID {
-            guard let frame = frameInfos[frameID] else { return nil }
+            guard let frame = frameID == passwordFrameID ? passwordFrame : frameInfos[frameID] else { return nil }
             return try await webView.callAsyncJavaScript(body, arguments: arguments, in: frame, contentWorld: contentWorld)
         }
         return try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: contentWorld)
@@ -702,6 +715,8 @@ extension WebKitPage: WKNavigationDelegate {
         handoffBackgroundPlayback()
         // User scripts register each new document at document start, before didCommit arrives.
         frameInfos.removeAll(keepingCapacity: true)
+        passwordFrameID = nil
+        passwordFrame = nil
         darkPageFrames.removeAll(keepingCapacity: true)
         darkPageShown = false
         darkPageChoiceApplied = false

@@ -507,8 +507,8 @@ public protocol EnginePageDelegate: AnyObject {
     func page(_ page: any EnginePage, showNotification notification: WebNotification) async -> Bool
     /// Remove a notification previously delivered by the page.
     func page(_ page: any EnginePage, closeNotification id: String, tag: String?)
-    /// A user focused a password field in the main frame; coordinates are viewport CSS pixels.
-    func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect)
+    /// A password field in the main frame or a same-origin subframe; rect uses main viewport CSS pixels.
+    func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect, frameID: String?)
 }
 
 /// A notification from a web page. The host is derived from the page's security origin.
@@ -579,7 +579,7 @@ public extension EnginePageDelegate {
     func pageDidDeclineCookieBanner(_ page: any EnginePage) {}
     func page(_ page: any EnginePage, showNotification notification: WebNotification) async -> Bool { false }
     func page(_ page: any EnginePage, closeNotification id: String, tag: String?) {}
-    func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect) {}
+    func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect, frameID: String?) {}
 }
 
 public struct PopupRequest: Sendable {

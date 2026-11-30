@@ -475,7 +475,8 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             let port = url.port ?? (scheme == "https" ? 443 : scheme == "http" ? 80 : 0)
             let framePort = frame.securityOrigin.port == 0 ? (scheme == "https" ? 443 : scheme == "http" ? 80 : 0) : frame.securityOrigin.port
             guard port == framePort else { return }
-            page.delegate?.page(page, didFocusPasswordField: rect)
+            let frameID = page.rememberPasswordFrame(frame)
+            page.delegate?.page(page, didFocusPasswordField: rect, frameID: frameID)
         }, contentWorld: PasswordFocus.world, name: PasswordFocus.name)
         if darkPagesEnabled, let url = Bundle.module.url(forResource: "dark-pages", withExtension: "js"),
            let source = try? String(contentsOf: url, encoding: .utf8) {

@@ -21,7 +21,7 @@ final class PasswordOffer: NSObject, NSPopoverDelegate {
         popover?.close(); popover = nil; self.page = nil
     }
 
-    func show(for browser: Browser, tab: BrowserTab, page: any EnginePage, rect: CGRect) {
+    func show(for browser: Browser, tab: BrowserTab, page: any EnginePage, rect: CGRect, frameID: String?) {
         guard (UserDefaults.standard.object(forKey: "ark.passwords.suggestions") as? Bool ?? true),
               let web = page.view as? WKWebView, let window = web.window, window.isKeyWindow,
               let url = web.url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
@@ -43,7 +43,7 @@ final class PasswordOffer: NSObject, NSPopoverDelegate {
             self?.popover?.close(); self?.popover = nil; self?.page = nil
             guard let browser, let web, browser.currentTab === tab, !tab.isPrivate,
                   !browser.currentSpace.isPrivate, browser.currentController?.page === page, web.url == url else { return }
-            browser.fillSavedPassword(chosen: entry)
+            browser.fillSavedPassword(chosen: entry, frameID: frameID)
         })
         self.page = page
         popover = panel
