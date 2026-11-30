@@ -950,7 +950,8 @@ final class Library {
         let window = window(showing: opener)
         let owner = window ?? owner(of: opener)
         let immediateAfter = space.today.firstIndex { $0.id == opener.id }.map { $0 + 1 } ?? 0
-        let after = owner?.backgroundLinkInsertionIndex(from: opener, in: space) ?? immediateAfter
+        let beside = owner?.backgroundLinkInsertionIndex(from: opener, in: space) ?? immediateAfter
+        let after = foreground && !Preferences.foregroundLinksBeside ? frontTabIndex(in: space) : beside
         let tab = insertTab(url: url, in: space, isPrivate: opener.isPrivate, source: .link, at: after,
                             for: owner,
                             deferLoad: !foreground && UserDefaults.standard.bool(forKey: Preferences.lazyBackgroundLinksKey))
@@ -969,8 +970,9 @@ final class Library {
         let space = space(containing: opener) ?? regularSpaces[0]
         let tab = BrowserTab(url: url, isPrivate: opener.isPrivate)
         let window = window(showing: opener) ?? owner(of: opener)
-        let after = window?.backgroundLinkInsertionIndex(from: opener, in: space)
+        let beside = window?.backgroundLinkInsertionIndex(from: opener, in: space)
             ?? (space.today.firstIndex { $0.id == opener.id }.map { $0 + 1 } ?? 0)
+        let after = Preferences.foregroundLinksBeside ? beside : frontTabIndex(in: space)
         tab.windowKey = window?.windowKey
         if !opener.isPinned { tab.todayGroup = opener.todayGroup }
         space.today.insert(tab, at: after)
@@ -980,6 +982,10 @@ final class Library {
         window?.select(tab)
         scheduleSave()
         return c
+    }
+
+    private func frontTabIndex(in space: Space) -> Int {
+        UserDefaults.standard.string(forKey: Preferences.newTabPositionKey) == "bottom" ? space.today.count : 0
     }
 
     // MARK: Closing

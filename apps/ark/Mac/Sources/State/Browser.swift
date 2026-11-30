@@ -1254,6 +1254,10 @@ enum Preferences {
     static let pinPreviewsKey = "ark.pins.previewOnHover"
     static let clickActiveTabRenamesKey = "ark.tabs.clickActiveRenames"
     static let newTabPositionKey = "ark.tabs.newPosition"
+    static let foregroundLinksBesideKey = "ark.tabs.foregroundLinksBeside"
+    static var foregroundLinksBeside: Bool {
+        d.object(forKey: foregroundLinksBesideKey) as? Bool ?? true
+    }
     static let controlTabRecentOrderKey = "controlTabRecentOrder"
     static var newTabAfterLast: Bool { d.object(forKey: newTabAfterLastKey) as? Bool ?? true }
     static var keepWindowAfterLast: Bool { d.bool(forKey: keepWindowAfterLastKey) }
