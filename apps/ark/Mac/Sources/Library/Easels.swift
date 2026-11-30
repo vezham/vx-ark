@@ -18,6 +18,20 @@ struct EaselCard: Codable, Equatable, Identifiable, Sendable {
     var strokes: [[EaselPoint]]?
     var width: Double?
     var height: Double?
+    var noteColor: String?
+
+    enum NoteColor: String, CaseIterable, Identifiable {
+        case yellow, pink, blue, green
+        var id: String { rawValue }
+        var label: String { rawValue.capitalized }
+        var tint: Color {
+            switch self { case .yellow: .yellow; case .pink: .pink; case .blue: .blue; case .green: .green }
+        }
+        var html: String {
+            switch self { case .yellow: "#fff8cc"; case .pink: "#ffe3ee"; case .blue: "#e1edff"; case .green: "#e4f5e2" }
+        }
+    }
+    var resolvedNoteColor: NoteColor { noteColor.flatMap(NoteColor.init(rawValue:)) ?? .yellow }
 
     var cardWidth: Double {
         let standard = kind == .image || kind == .drawing ? 320.0 : 260.0
@@ -224,8 +238,30 @@ final class EaselStore {
                              imageName: original.imageName, strokes: original.strokes)
         copy.width = original.width
         copy.height = original.height
+        copy.noteColor = original.noteColor
         var updated = boards
         updated[index].cards.append(copy)
+        guard persist(updated) else { return false }
+        boards = updated
+        return true
+    }
+
+    @discardableResult func renameCard(_ cardID: UUID, in boardID: UUID, to title: String) -> Bool {
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, let board = boards.firstIndex(where: { $0.id == boardID }),
+              let index = boards[board].cards.firstIndex(where: { $0.id == cardID }) else { return false }
+        var updated = boards
+        updated[board].cards[index].title = String(clean.prefix(80))
+        guard persist(updated) else { return false }
+        boards = updated
+        return true
+    }
+
+    @discardableResult func setNoteColor(_ color: EaselCard.NoteColor, for cardID: UUID, in boardID: UUID) -> Bool {
+        guard let board = boards.firstIndex(where: { $0.id == boardID }),
+              let index = boards[board].cards.firstIndex(where: { $0.id == cardID && $0.kind == .note }) else { return false }
+        var updated = boards
+        updated[board].cards[index].noteColor = color.rawValue
         guard persist(updated) else { return false }
         boards = updated
         return true
@@ -337,7 +373,8 @@ final class EaselStore {
                 }.joined()
                 inner = "<svg viewBox=\"0 0 \(width - 24) \(height - 76)\" aria-label=\"Doodle\">\(paths)</svg>"
             }
-            return "<article style=\"left:\(card.x - Double(width) / 2)px;top:\(card.y - Double(height) / 2)px;width:\(width)px;height:\(height)px\"><h2>\(escapeHTML(card.title))</h2>\(inner)</article>"
+            let color = card.kind == .note ? ";background:\(card.resolvedNoteColor.html)" : ""
+            return "<article style=\"left:\(card.x - Double(width) / 2)px;top:\(card.y - Double(height) / 2)px;width:\(width)px;height:\(height)px\(color)\"><h2>\(escapeHTML(card.title))</h2>\(inner)</article>"
         }.joined(separator: "\n")
         return """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>\(escapeHTML(board.name))</title><style>
@@ -650,7 +687,7 @@ private struct EaselExportCard: View {
         }
         .padding(12)
         .frame(width: card.cardWidth, height: card.cardHeight)
-        .background(card.kind == .note ? Color.yellow.opacity(0.2) : Color(nsColor: .textBackgroundColor),
+        .background(card.kind == .note ? card.resolvedNoteColor.tint.opacity(0.2) : Color(nsColor: .textBackgroundColor),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
     }
@@ -697,6 +734,8 @@ private struct EaselCardView: View {
     @State private var strokes: [[EaselPoint]]
     @State private var draftStroke: [EaselPoint] = []
     @State private var annotating = false
+    @State private var renaming = false
+    @State private var newTitle = ""
     @GestureState private var resizeDelta: CGSize = .zero
 
     init(card: EaselCard, boardID: UUID, store: EaselStore, open: @escaping (URL) -> Void) {
@@ -767,6 +806,7 @@ private struct EaselCardView: View {
             }
             .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
             .contextMenu {
+                Button("Rename Card…") { newTitle = card.title; renaming = true }
                 Button("Duplicate Card") {
                     if !store.duplicate(card.id, in: boardID) { browser.showToast("Couldn’t duplicate the card") }
                 }
@@ -776,13 +816,22 @@ private struct EaselCardView: View {
                 Button("Send to Back") {
                     if !store.setFront(false, for: card.id, in: boardID) { browser.showToast("Couldn’t reorder the card") }
                 }
+                if card.kind == .note {
+                    Menu("Note Color") {
+                        ForEach(EaselCard.NoteColor.allCases) { color in
+                            Button(color.label) {
+                                if !store.setNoteColor(color, for: card.id, in: boardID) { browser.showToast("Couldn’t update the note color") }
+                            }
+                        }
+                    }
+                }
             }
             .gesture(DragGesture(minimumDistance: 3).onEnded { store.move(card.id, in: boardID, by: $0.translation) })
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(12)
         }
         .frame(width: min(1000, max(180, card.cardWidth + resizeDelta.width)),
                height: min(800, max(140, card.cardHeight + resizeDelta.height)))
-        .background(card.kind == .note ? Color.yellow.opacity(0.2) : Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(card.kind == .note ? card.resolvedNoteColor.tint.opacity(0.2) : Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
         .overlay(alignment: .bottomTrailing) {
             Image(systemName: "arrow.down.right.and.arrow.up.left")
@@ -799,6 +848,13 @@ private struct EaselCardView: View {
                 .accessibilityAction(named: "Make Smaller") { store.resize(card.id, in: boardID, by: CGSize(width: -40, height: -30)) }
         }
         .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+        .alert("Rename Card", isPresented: $renaming) {
+            TextField("Name", text: $newTitle)
+            Button("Cancel", role: .cancel) { }
+            Button("Save") {
+                if !store.renameCard(card.id, in: boardID, to: newTitle) { browser.showToast("Couldn’t rename the card") }
+            }
+        }
     }
 
     private func moveCard(x: CGFloat = 0, y: CGFloat = 0) {

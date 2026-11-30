@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.242 · Easel card names and colors
+
+On Mac, rename Easel cards and choose a color for note cards from their header menu.
+
 ## 1.0.241 · Arrange Easel cards
 
 On Mac, use a card header’s menu to duplicate it or move it in front of or behind other cards.
