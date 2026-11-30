@@ -187,6 +187,7 @@ private struct SyncSettings: View {
 }
 
 private struct GeneralSettings: View {
+    @State private var showingReleaseNotes = false
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage("ark.confirmQuit") private var confirmQuit = false
     @State private var mailHandlerStatus = ""
@@ -628,6 +629,10 @@ private struct GeneralSettings: View {
                 }
             }
             ArkSignupLink()
+            Section("About Ark") {
+                Button("What’s New…") { showingReleaseNotes = true }
+                    .sheet(isPresented: $showingReleaseNotes) { ArkReleaseNotes() }
+            }
             if Updates.isEnabled {
                 @Bindable var updates = updates
                 Section {
@@ -651,6 +656,38 @@ private struct GeneralSettings: View {
             try? await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "http")
             refreshDefault()
         }
+    }
+}
+
+private struct ArkReleaseNotes: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private var notes: String {
+        guard let url = Bundle.main.url(forResource: "whats-new", withExtension: "md"),
+              let content = try? String(contentsOf: url, encoding: .utf8) else {
+            return "Release notes are not available in this build."
+        }
+        guard content.hasPrefix("---\n"), let end = content.range(of: "\n---\n", range: content.index(content.startIndex, offsetBy: 4)..<content.endIndex) else {
+            return content
+        }
+        return String(content[end.upperBound...])
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("What’s New in Ark").font(.title2.bold())
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                Text(.init(notes))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(20)
+        .frame(minWidth: 550, minHeight: 450)
     }
 }
 

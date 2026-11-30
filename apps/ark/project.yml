@@ -96,6 +96,8 @@ targets:
       - Shared/ArkSignupLink.swift
       - Mac/Sources
       - Mac/Resources
+      - path: ../../apps-docs/docs/content/docs/ark/whats-new.md
+        buildPhase: resources
     dependencies:
       - package: BrowserKit
         product: BrowserCore

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.225 · What’s New in Ark
+
+On Mac, read the release notes offline from General settings.
+
 ## 1.0.224 · Open links in the background
 
 On Mac, use **Open Link in Background Tab** in a page's link menu to keep reading the current page.
