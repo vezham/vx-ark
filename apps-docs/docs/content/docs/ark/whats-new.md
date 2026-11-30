@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.150 · Search suggestion privacy
+
+Filters address-like input, local paths, site shortcuts and likely credentials from remote suggestion requests. Ordinary searches can still receive suggestions when enabled.
+
 ## 1.0.149 · Video autoplay
 
 On Mac, optionally require a click before videos play, including muted videos.

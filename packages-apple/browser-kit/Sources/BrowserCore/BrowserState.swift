@@ -494,6 +494,7 @@ public final class BrowserState {
             searchEngine: settings.searchEngine,
             remoteSuggestionsEnabled: settings.remoteSuggestions,
             returnOpensTopPlace: settings.returnOpensTopPlace,
+            searchShortcuts: settings.searchShortcuts,
             extraProviders: [
                 CommandProvider(commands: { [weak self] in
                     await MainActor.run { self?.availableCommands() ?? [] }

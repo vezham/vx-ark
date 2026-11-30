@@ -47,6 +47,7 @@ public final class SuggestEngine: Sendable {
     let openTabs: @Sendable () async -> [OpenTabSnapshot]
     let searchEngine: SearchEngine
     private let returnOpensTopPlace: Bool
+    private let searchShortcuts: [SearchShortcut]
     let config: Config
 
     public init(history: any HistoryIndex,
@@ -56,6 +57,7 @@ public final class SuggestEngine: Sendable {
                 searchEngine: SearchEngine = .google,
                 remoteSuggestionsEnabled: Bool = true,
                 returnOpensTopPlace: Bool = false,
+                searchShortcuts: [SearchShortcut] = [],
                 remoteSources: [RemoteSource]? = nil,
                 extraProviders: [any SuggestionProvider] = [],
                 config: Config = Config()) {
@@ -65,6 +67,7 @@ public final class SuggestEngine: Sendable {
         self.searchEngine = searchEngine
         self.config = config
         self.returnOpensTopPlace = returnOpensTopPlace
+        self.searchShortcuts = searchShortcuts
         self.local = [
             FavoritesProvider(favorites: favorites),
             OpenTabsProvider(tabs: openTabs),
@@ -93,8 +96,9 @@ public final class SuggestEngine: Sendable {
                 history: any HistoryIndex,
                 favorites: @escaping @Sendable () async -> [Favorite],
                 openTabs: @escaping @Sendable () async -> [OpenTabSnapshot],
-                searchEngine: SearchEngine = .google, config: Config = Config()) {
+                searchEngine: SearchEngine = .google, searchShortcuts: [SearchShortcut] = [], config: Config = Config()) {
         self.returnOpensTopPlace = false
+        self.searchShortcuts = searchShortcuts
         self.local = localProviders
         self.seeds = localProviders.lazy.compactMap { $0 as? SeedProvider }.first
         self.remote = remote
@@ -158,7 +162,7 @@ public final class SuggestEngine: Sendable {
             primary: primaryRow(for: trimmed),
             remote: [],
             inline: InlineAutocomplete.completion(for: query, lastEditWasInsertion: lastEditWasInsertion, top: ranked),
-            isComplete: !includeRemote || remote == nil || trimmed.isEmpty
+            isComplete: !includeRemote || remote == nil || !RemoteQueryPolicy.allows(query, shortcuts: searchShortcuts)
         )
         if returnOpensTopPlace, !trimmed.isEmpty, results.inline == nil, URLNormalizer.urlIfNavigable(trimmed) == nil,
            let first = ranked.first, [.favorite, .openTab, .history, .bookmark, .seed, .archived].contains(first.kind) {

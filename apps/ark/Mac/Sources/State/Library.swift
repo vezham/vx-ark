@@ -1475,6 +1475,7 @@ final class Library {
             searchEngine: settings.searchEngine,
             remoteSuggestionsEnabled: settings.remoteSuggestions,
             returnOpensTopPlace: settings.returnOpensTopPlace,
+            searchShortcuts: settings.searchShortcuts,
             extraProviders: [
                 CommandProvider(commands: { [weak window] in
                     await MainActor.run { window?.availableCommands() ?? [] }
