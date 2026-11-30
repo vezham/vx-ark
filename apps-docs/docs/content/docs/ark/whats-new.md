@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.207 · Full-screen tab shortcuts
+
+On Mac, tab-switching and new-tab shortcuts can leave a full-screen webpage and return you to the browser window.
+
 ## 1.0.206 · Full-screen page return
 
 On Mac, Ark keeps a full-screen page’s place while you switch tabs, so it can return to the browser window when full screen ends.

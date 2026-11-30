@@ -307,6 +307,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let window = event.window, let page = fullscreenPage(in: window) {
             return FullscreenEscape.shared.keyDown(event, in: window, page: page)
         }
+        if let window = event.window, let page = fullscreenPage(in: window),
+           let tab = library.allTabs.first(where: { library.existingController(for: $0)?.page.view === page }),
+           let browser = library.window(showing: tab) ?? library.owner(of: tab) {
+            let modifiers = flags.intersection([.control, .shift, .command, .option])
+            let tabModifier: NSEvent.ModifierFlags = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .control : .command
+            let number = modifiers == tabModifier ? Int(key) : nil
+            let action = Shortcuts.shared.action(for: event)
+            let shortcut = action.map { [.newTab, .nextTab, .previousTab, .lastUsedTab].contains($0) } ?? false
+            let controlTab = event.keyCode == 48 && (modifiers == .control || modifiers == [.control, .shift])
+            if controlTab || shortcut || (number.map { (1...9).contains($0) } ?? false) {
+                guard !event.isARepeat else { return true }
+                page.evaluateJavaScript("if (document.fullscreenElement) document.exitFullscreen(); void 0")
+                browser.nsWindow?.makeKeyAndOrderFront(nil)
+                if controlTab { browser.controlTab(modifiers.contains(.shift) ? -1 : 1) }
+                else if let number, (1...9).contains(number) { browser.selectTab(number: number) }
+                else if let action { browser.perform(action) }
+                return true
+            }
+        }
         // Sheets, the settings window and other windows keep their own keys.
         guard let window = event.window, window.attachedSheet == nil,
               let browser = library.window(for: window) else { return false }
