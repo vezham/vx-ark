@@ -154,7 +154,23 @@ extension Browser {
                   });
                   return !blanket;
                 }
-                const passwordField = field.type === 'password' ? field : field.form?.querySelector('input[type="password"]');
+                function pairedPassword(el) {
+                  if (!['text', 'email', 'tel'].includes(el.type)) return null;
+                  const words = [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), ...Array.from(el.labels || [], label => label.textContent)].join(' ').toLowerCase();
+                  if (/search|query|code|otp|captcha|coupon|promo|recipient|friend/.test(words) || !(el.type === 'email' || /user.?name|login|log.?in|account|e-?mail|identif/.test(words))) return null;
+                  let scope = el.form;
+                  if (!scope) {
+                    for (let node = el.parentElement, level = 0; node && level < 6; node = node.parentElement, level++) {
+                      if (node.querySelectorAll('input').length > 20) break;
+                      if (node.querySelector('input[type="password"]')) { scope = node; break; }
+                    }
+                  }
+                  if (!scope) return null;
+                  const passwords = Array.from(scope.querySelectorAll('input[type="password"]')).filter(p => p.form === el.form && !p.disabled && p.getClientRects().length);
+                  return passwords.length === 1 && (el.compareDocumentPosition(passwords[0]) & Node.DOCUMENT_POSITION_FOLLOWING) ? passwords[0] : null;
+                }
+                const paired = pairedPassword(field);
+                const passwordField = field.type === 'password' ? field : field.form?.querySelector('input[type="password"]') || paired;
                 if (passwordField && isNewPassword(passwordField)) return false;
                 function firstStepEmail(el) {
                   if (el.type !== 'email') return false;
@@ -170,7 +186,7 @@ extension Browser {
                 const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
                 if (usernameOnly) {
                   const valid = field.autocomplete.toLowerCase().split(/\\s+/).includes('username') ||
-                    (field.type === 'email' && !!field.form?.querySelector('input[type="password"]')) || firstStepEmail(field);
+                    (field.type === 'email' && !!field.form?.querySelector('input[type="password"]')) || !!paired || firstStepEmail(field);
                   if (!valid || !account) return false;
                   setter.call(field, account);
                   field.dispatchEvent(new Event('input', {bubbles:true}));

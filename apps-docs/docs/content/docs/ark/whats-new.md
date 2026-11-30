@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.194 · More sign-in pages
+
+On Mac, saved account suggestions recognize more labelled username fields alongside passwords, including supported pages without an HTML form.
+
 ## 1.0.193 · More contact pages
 
 On Mac, contact filling also works on supported pages that group their fields without an HTML form.

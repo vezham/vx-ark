@@ -27,7 +27,23 @@ enum PasswordFocus {
           });
           return !blanket;
         }
-        const password = field.type === 'password' ? field : field.form?.querySelector('input[type="password"]');
+        function pairedPassword(el) {
+          if (!['text', 'email', 'tel'].includes(el.type)) return null;
+          const words = [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), ...Array.from(el.labels || [], label => label.textContent)].join(' ').toLowerCase();
+          if (/search|query|code|otp|captcha|coupon|promo|recipient|friend/.test(words) || !(el.type === 'email' || /user.?name|login|log.?in|account|e-?mail|identif/.test(words))) return null;
+          let scope = el.form;
+          if (!scope) {
+            for (let node = el.parentElement, level = 0; node && level < 6; node = node.parentElement, level++) {
+              if (node.querySelectorAll('input').length > 20) break;
+              if (node.querySelector('input[type="password"]')) { scope = node; break; }
+            }
+          }
+          if (!scope) return null;
+          const passwords = Array.from(scope.querySelectorAll('input[type="password"]')).filter(p => p.form === el.form && !p.disabled && p.getClientRects().length);
+          return passwords.length === 1 && (el.compareDocumentPosition(passwords[0]) & Node.DOCUMENT_POSITION_FOLLOWING) ? passwords[0] : null;
+        }
+        const paired = pairedPassword(field);
+        const password = field.type === 'password' ? field : field.form?.querySelector('input[type="password"]') || paired;
         if (password && isNewPassword(password)) return;
         function firstStepEmail(el) {
           if (el.type !== 'email') return false;
@@ -41,7 +57,7 @@ enum PasswordFocus {
           return Array.from(scope.querySelectorAll('button, input[type="submit"], [role="button"]')).some(e => /^(next|continue|sign\s*in|log\s*in)\b/i.test((e.innerText || e.value || e.getAttribute('aria-label') || '').trim()));
         }
         const username = tokens.includes('username') ||
-          (field.type === 'email' && !!field.form?.querySelector('input[type="password"]')) || firstStepEmail(field);
+          (field.type === 'email' && !!field.form?.querySelector('input[type="password"]')) || !!paired || firstStepEmail(field);
         if (field.type !== 'password' && !username) return;
         if (!field.getClientRects().length || (field.checkVisibility && !field.checkVisibility({opacityProperty:true, visibilityProperty:true}))) return;
         const r = field.getBoundingClientRect();
