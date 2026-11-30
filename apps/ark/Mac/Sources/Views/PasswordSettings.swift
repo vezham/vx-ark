@@ -37,6 +37,7 @@ struct PasswordSettings: View {
         Form {
             Toggle("Offer saved accounts on sign-in fields", isOn: $suggestions)
             Toggle("Require authentication before filling", isOn: $requireFillAuthentication)
+                .onChange(of: requireFillAuthentication) { PasswordFillProof.shared.clear() }
             Toggle("Offer to save submitted passwords", isOn: $offerSave)
                 .onChange(of: offerSave) { _, enabled in
                     (library.engine as? WebKitEngine)?.passwordCaptureEnabled = enabled

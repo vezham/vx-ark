@@ -115,12 +115,11 @@ extension Browser {
             guard alert.runModal() == .alertFirstButtonReturn, accounts.indices.contains(choices.indexOfSelectedItem) else { return }
             selected = accounts[choices.indexOfSelectedItem]
         }
-        let context = LAContext()
         Task { @MainActor [weak self, weak webView] in
             guard let self, let webView else { return }
             do {
                 if UserDefaults.standard.object(forKey: "ark.passwords.requireFillAuthentication") as? Bool ?? true {
-                    guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Fill a saved password for \(host)") else { return }
+                    guard await PasswordFillProof.shared.authorize(host: host) else { return }
                 }
                 guard self.currentTab === tab, !self.currentSpace.isPrivate, !tab.isPrivate,
                       self.currentController?.page === page, webView.url == url, !webView.isLoading else {
