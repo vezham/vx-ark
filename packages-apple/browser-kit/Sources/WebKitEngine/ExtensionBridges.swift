@@ -4,6 +4,7 @@ import WebKit
 import UserNotifications
 import BrowserEngine
 import IOKit.pwr_mgt
+import CoreGraphics
 
 /// Chrome APIs WebKit doesn't have, done for real by Ark: the compat script's stand-ins send
 /// native messages to these names, answered in-process.
@@ -20,7 +21,8 @@ enum ExtensionBridges {
     static let downloads = "ark.downloads"
     static let power = "ark.power"
     static let search = "ark.search"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search]
+    static let idle = "ark.idle"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -30,6 +32,13 @@ enum ExtensionBridges {
         case sidePanel: panel(body, extensionID: extensionID, baseURL: baseURL, defaultPath: defaultPanelPath, state: panelState, host: host, reply: reply)
         case downloads: download(body, extensionID: extensionID, host: host, reply: reply)
         case power: powerRequest(body, extensionID: extensionID, displayName: displayName, reply: reply)
+        case idle:
+            guard let threshold = body["seconds"] as? Double, threshold.isFinite, threshold >= 15 else {
+                reply(nil, error("Idle detection requires at least 15 seconds")); return
+            }
+            let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
+            let quiet = CGEventType(rawValue: ~0).map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) } ?? 0
+            reply(locked ? "locked" : (quiet >= threshold ? "idle" : "active"), nil)
         case search:
             if body["action"] as? String == "url" {
                 guard let text = body["text"] as? String, let url = host?.extensionSearchURL(text) else {

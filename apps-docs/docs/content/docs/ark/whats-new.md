@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.263 · Extension idle detection
+
+On Mac, extensions with idle permission can check whether the session is active, idle or locked.
+
 ## 1.0.262 · Extension search targets
 
 On Mac, extensions can direct a search to a specific ordinary tab.

@@ -232,10 +232,46 @@
       },
       onClicked: notificationClicked, onClosed: event(), onButtonClicked: event(), onShowSettings: event(), onPermissionLevelChanged: event(),
     }),
-    idle: () => ({
-      queryState: resolves('active'), setDetectionInterval() {}, getAutoLockDelay: resolves(0),
-      onStateChanged: event(),
-    }),
+    idle: () => {
+      let threshold = 60, timer = null, last, generation = 0;
+      const listeners = new Set();
+      const query = (seconds) => bridge('ark.idle', { seconds });
+      const poll = async () => {
+        const current = generation;
+        try {
+          const state = await query(threshold);
+          if (current !== generation || !listeners.size) return;
+          if (last !== undefined && state !== last) for (const fn of [...listeners]) {
+            try { fn(state); } catch (error) { setTimeout(() => { throw error; }); }
+          }
+          last = state;
+        } catch (_) {}
+      };
+      const onStateChanged = {
+        addListener(fn) {
+          if (typeof fn !== 'function') return;
+          listeners.add(fn);
+          if (!timer) { generation++; last = undefined; poll(); timer = setInterval(poll, 15000); }
+        },
+        removeListener(fn) {
+          listeners.delete(fn);
+          if (!listeners.size && timer) { clearInterval(timer); timer = null; generation++; last = undefined; }
+        },
+        hasListener(fn) { return listeners.has(fn); },
+        hasListeners() { return listeners.size > 0; },
+      };
+      return {
+        queryState: (seconds, cb) => {
+          const p = query(seconds);
+          if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
+          return p;
+        },
+        setDetectionInterval(seconds) {
+          if (Number.isFinite(seconds) && seconds >= 15) { threshold = seconds; generation++; last = undefined; if (listeners.size) poll(); }
+        },
+        getAutoLockDelay: resolves(0), onStateChanged,
+      };
+    },
     power: () => ({
       requestKeepAwake: (level) => { bridge('ark.power', { action: 'request', level }).catch(() => {}); },
       releaseKeepAwake: () => { bridge('ark.power', { action: 'release' }).catch(() => {}); },
@@ -569,7 +605,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;
