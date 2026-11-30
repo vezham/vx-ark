@@ -24,6 +24,18 @@ enum ChromiumPasswords {
             ("Edge", "Microsoft Edge", "Microsoft Edge Safe Storage", "Microsoft Edge"),
             ("Vivaldi", "Vivaldi", "Vivaldi Safe Storage", "Vivaldi"),
             ("Chromium", "Chromium", "Chromium Safe Storage", "Chromium"),
+            ("Chrome Beta", "Google/Chrome Beta", "Chrome Safe Storage", "Chrome"),
+            ("Chrome Dev", "Google/Chrome Dev", "Chrome Safe Storage", "Chrome"),
+            ("Chrome Canary", "Google/Chrome Canary", "Chrome Safe Storage", "Chrome"),
+            ("Opera", "com.operasoftware.Opera", "Opera Safe Storage", "Opera"),
+            ("Opera GX", "com.operasoftware.OperaGX", "Opera Safe Storage", "Opera"),
+            ("Helium", "net.imput.helium", "Helium Storage Key", "Helium"),
+            ("Comet", "Comet", "Comet Safe Storage", "Comet"),
+            ("Thorium", "Thorium", "Thorium Safe Storage", "Thorium"),
+            ("Naver Whale", "Naver/Whale", "Whale Safe Storage", "Whale"),
+            ("Island", "Island", "Island Safe Storage", "Island"),
+            ("Sidekick", "Sidekick", "Sidekick Safe Storage", "Sidekick"),
+            ("Ardia", "com.ardia.browser/Chromium", "Ardia Safe Storage", "Ardia"),
         ]
         return known.flatMap { name, path, service, account -> [Source] in
             let browser = root.appendingPathComponent(path, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL
@@ -63,6 +75,7 @@ enum ChromiumPasswords {
             var db: OpaquePointer?
             guard sqlite3_open_v2(file.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else { sqlite3_close(db); continue }
             defer { sqlite3_close(db) }
+            sqlite3_busy_timeout(db, 1000)
             var statement: OpaquePointer?
             guard sqlite3_prepare_v2(db, "SELECT origin_url, username_value, password_value, blacklisted_by_user FROM logins", -1, &statement, nil) == SQLITE_OK,
                   let statement else { continue }
@@ -73,6 +86,7 @@ enum ChromiumPasswords {
                       let origin = sqlite3_column_text(statement, 0).map({ String(cString: $0) }),
                       let url = URL(string: origin), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
                       let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil, url.port == nil,
+                      sqlite3_column_bytes(statement, 2) <= 1_048_576,
                       let blob = sqlite3_column_blob(statement, 2) else { report.skipped += 1; continue }
                 let encrypted = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 2)))
                 guard let secret = decrypt(encrypted, key: key), !secret.isEmpty else { report.skipped += 1; continue }

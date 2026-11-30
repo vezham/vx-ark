@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.165 · More browser password imports
+
+On Mac, Passwords settings can also import from supported Opera, Chrome pre-release and other Chromium browser profiles.
+
 ## 1.0.164 · Import browser passwords
 
 On Mac, Passwords settings can import from supported Chromium browser profiles after macOS grants access to their Safe Storage key.
