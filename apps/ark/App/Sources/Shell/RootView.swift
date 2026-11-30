@@ -105,6 +105,7 @@ extension RootView {
 /// Shows the selected tab's web view, or the start page when there's no tab.
 struct WebContentView: View {
     @Environment(BrowserState.self) private var browser
+    @AppStorage("ark.home.theme") private var homeTheme = "off"
     var topObscuredInset: CGFloat = 0
     var bottomObscuredInset: CGFloat = 0
 
@@ -137,6 +138,11 @@ struct WebContentView: View {
             .accessibilityHidden(browser.pageCaptureMode(of: tab) != nil)
             .id(ObjectIdentifier(session.webView))
             .id(profileID)
+            .overlay {
+                if tab.url == nil, !tab.isLoading, homeTheme != "off" {
+                    MobileHomeBackground().allowsHitTesting(false)
+                }
+            }
             .overlay {
                 if let error = tab.loadError {
                     ErrorPage(tab: tab, error: error).transition(.opacity)
@@ -217,7 +223,7 @@ struct StartPage: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
+        .background { MobileHomeBackground() }
     }
 }
 

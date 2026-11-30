@@ -145,6 +145,8 @@ struct SettingsView: View {
                     Text("On the inner display, pages ask for the desktop version like iPad Safari. Folded, they get the mobile version. Changes apply to pages you open next.")
                 }
 
+                Section("Blank Tab") { MobileHomeSettings() }
+
                 Section("Tabs") {
                     Toggle("Dim sleeping tabs", isOn: $dimSleepingTabs)
                     Toggle("Start with a fresh session", isOn: $startsFresh)

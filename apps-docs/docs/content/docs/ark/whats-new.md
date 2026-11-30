@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.246 · Blank-tab backgrounds on mobile
+
+On iPhone and iPad, choose a solid colour, gradient or local image for blank tabs in Settings.
+
 ## 1.0.245 · Reopen the selected Easel
 
 On Mac, reopening Easels returns to the latest selected board, including after switching windows.
