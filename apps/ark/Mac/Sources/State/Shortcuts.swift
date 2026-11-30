@@ -1,10 +1,24 @@
 import AppKit
 import SwiftUI
+import BrowserCore
 
 // MARK: - Numbered Space and tab shortcuts
 
 @MainActor
 enum NumberedShortcuts {
+    /// SwiftUI Commands keeps its initial menu even when the library's Spaces change.
+    static func refreshSpaceMenu(spaces: [Space]) {
+        guard let items = NSApp.mainMenu?.item(withTitle: "Spaces")?.submenu?.items else { return }
+        for item in items {
+            guard let number = Int(item.keyEquivalent), (1...9).contains(number) else { continue }
+            let flags = item.keyEquivalentModifierMask.intersection([.command, .control, .option, .shift])
+            guard flags == .command || flags == .control else { continue }
+            let index = number - 1
+            item.isHidden = !spaces.indices.contains(index)
+            if spaces.indices.contains(index) { item.title = spaces[index].name }
+        }
+    }
+
     /// SwiftUI Commands does not always rebuild its existing NSMenu when AppStorage changes.
     static func refreshMenus(spacesOnCommand: Bool) {
         guard let menu = NSApp.mainMenu else { return }

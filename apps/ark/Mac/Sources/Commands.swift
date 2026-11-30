@@ -1,7 +1,47 @@
 import SwiftUI
+import Observation
 import WebKit
 import BrowserCore
 import WebKitEngine
+
+@MainActor
+private final class SpaceMenuModel: ObservableObject {
+    @Published private(set) var spaces: [Space] = []
+    private weak var library: Library?
+    nonisolated(unsafe) private var windowObserver: NSObjectProtocol?
+    private var observationGeneration: UInt = 0
+
+    init(library: Library) {
+        self.library = library
+        windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification,
+                                                                 object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.observe() }
+        }
+        observe()
+    }
+
+    deinit {
+        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
+    }
+
+    private func observe() {
+        guard let library else { return }
+        observationGeneration &+= 1
+        let generation = observationGeneration
+        let visible = withObservationTracking {
+            let spaces = library.activeWindow?.shownSpaces ?? library.regularSpaces
+            for space in spaces { _ = space.name }
+            return spaces
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.observationGeneration == generation else { return }
+                self.observe()
+            }
+        }
+        spaces = visible
+        DispatchQueue.main.async { NumberedShortcuts.refreshSpaceMenu(spaces: visible) }
+    }
+}
 
 /// The menu bar. Keys come from `Shortcuts` (Settings › Shortcuts): Arc's by default, or Chrome's
 /// or Safari's, plus your own changes. Menus act on the key window's browser; with no window
@@ -11,6 +51,13 @@ struct BrowserCommands: Commands {
     let updates: Updates
     @FocusedValue(\.browser) private var focused
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
+    @StateObject private var spaceMenu: SpaceMenuModel
+
+    init(library: Library, updates: Updates) {
+        self.library = library
+        self.updates = updates
+        _spaceMenu = StateObject(wrappedValue: SpaceMenuModel(library: library))
+    }
 
     private var browser: Browser? { focused ?? library.activeWindow }
     private var tab: BrowserTab? { browser?.currentTab }
@@ -289,9 +336,11 @@ struct BrowserCommands: Commands {
             Button("Previous Space") { browser?.selectAdjacentSpace(-1) }
                 .keyboardShortcut(keys.shortcut(.previousSpace))
             Divider()
-            ForEach(Array((browser?.shownSpaces ?? library.regularSpaces).prefix(9).enumerated()), id: \.element.id) { i, s in
-                Button(s.name) { browser?.selectSpace(s) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: spacesOnCommand ? .command : .control)
+            ForEach(1...9, id: \.self) { number in
+                Button(spaceMenu.spaces.indices.contains(number - 1) ? spaceMenu.spaces[number - 1].name : "Space \(number)") {
+                    browser?.selectSpace(number: number)
+                }
+                .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: spacesOnCommand ? .command : .control)
             }
             Divider()
             Button("New Space") {

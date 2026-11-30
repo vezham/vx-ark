@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.132 · Space menu updates
+
+The Mac Space menu and its numbered shortcuts now follow Spaces as they are added, renamed, reordered and removed.
+
 ## 1.0.131 · Space number shortcuts
 
 On Mac, choose Command-1–9 for Spaces and Control-1–9 for tabs.
