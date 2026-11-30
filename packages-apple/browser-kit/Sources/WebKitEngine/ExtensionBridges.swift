@@ -224,12 +224,25 @@ enum ExtensionBridges {
         page.webView.startDownload(using: URLRequest(url: url)) { download in
             let item = engine.downloads.adopt(download, from: page, filename: filename)
             extensionDownloads[downloadID] = ExtensionDownload(extensionID: extensionID, item: item)
+            item.statusChanged = { [weak engine] old, new in
+                let delta: [String: Any] = ["id": downloadID, "state": ["previous": downloadState(old), "current": downloadState(new)]]
+                if #available(macOS 15.4, *) { engine?.webExtensions?.downloadEvent(extensionID: extensionID, kind: "changed", detail: delta) }
+            }
+            let detail: [String: Any] = ["id": downloadID, "url": extensionDownloadURL(item), "filename": item.filename,
+                                         "startTime": ISO8601DateFormatter().string(from: item.startedAt), "state": downloadState(item),
+                                         "paused": false, "canResume": false, "bytesReceived": 0, "totalBytes": -1,
+                                         "fileSize": -1, "exists": false, "danger": "safe", "incognito": false]
+            if #available(macOS 15.4, *) { engine.webExtensions?.downloadEvent(extensionID: extensionID, kind: "created", detail: detail) }
             reply(downloadID, nil)
         }
     }
 
     private static func downloadState(_ item: EngineDownload) -> String {
-        switch item.status {
+        downloadState(item.status)
+    }
+
+    private static func downloadState(_ status: EngineDownload.Status) -> String {
+        switch status {
         case .running: "in_progress"
         case .finished: "complete"
         case .failed, .cancelled: "interrupted"

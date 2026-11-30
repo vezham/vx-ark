@@ -743,9 +743,12 @@ public final class EngineDownload: Identifiable {
     /// A negative value means the server hasn't supplied a length.
     public var totalBytes: Int64 = -1
     public var fileSize: Int64 = -1
-    public var status: Status = .running
+    public var status: Status = .running {
+        didSet { if status != oldValue { statusChanged?(oldValue, status) } }
+    }
     public let startedAt = Date()
     @ObservationIgnored public var cancelHandler: (() -> Void)?
+    @ObservationIgnored public var statusChanged: ((Status, Status) -> Void)?
 
     public init(filename: String, sourceURL: URL?) {
         self.filename = filename

@@ -177,6 +177,7 @@
       removeListener(fn) { listeners.delete(fn); },
       hasListener(fn) { return listeners.has(fn); },
       hasListeners() { return listeners.size > 0; },
+      dispatch(value) { for (const fn of [...listeners]) { try { fn(value); } catch (error) { setTimeout(() => { throw error; }); } } },
     };
   };
   const notificationClicked = (() => {
@@ -189,6 +190,7 @@
       dispatch(id) { for (const fn of [...listeners]) { try { fn(id); } catch (error) { setTimeout(() => { throw error; }); } } },
     };
   })();
+  const downloadCreated = event(), downloadChanged = event();
   const unsupported = (name) => () => Promise.reject(new Error(`${name} isn't supported in Ark`));
   const resolves = (value) => () => Promise.resolve(value);
 
@@ -269,7 +271,7 @@
         return p;
       },
       open: unsupported('downloads.open'),
-      onCreated: event(), onChanged: event(), onErased: event(), onDeterminingFilename: event(),
+      onCreated: downloadCreated, onChanged: downloadChanged, onErased: event(), onDeterminingFilename: event(),
     }),
     // A hidden extension page Ark keeps for the extension (ExtensionOffscreen.swift).
     offscreen: () => ({
@@ -442,11 +444,16 @@
         }
       }
     }
-    if (root.notifications?.onClicked === notificationClicked && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
+    if ((root.notifications?.onClicked === notificationClicked || root.downloads?.onChanged === downloadChanged)
+        && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
       notificationRuntimes.add(root.runtime);
       root.runtime.onMessage.addListener((message, sender) => {
         if (message?.what === 'ark-notification-event' && typeof message.__arkNotificationClicked === 'string'
             && (!sender?.id || sender.id === root.runtime.id)) notificationClicked.dispatch(message.__arkNotificationClicked);
+        if (message?.what === 'ark-download-event' && message.detail && (!sender?.id || sender.id === root.runtime.id)) {
+          if (message.kind === 'created') downloadCreated.dispatch(message.detail);
+          else if (message.kind === 'changed') downloadChanged.dispatch(message.detail);
+        }
       });
     }
     // WebKit can return just the reason phrase; Chrome extensions expect a complete status line.

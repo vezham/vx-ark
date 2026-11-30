@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.256 · Extension download events
+
+On Mac, compatible extensions can receive creation and state-change events for downloads they start.
+
 ## 1.0.255 · Extension download progress
 
 On Mac, extension download searches include received bytes, known total size and finished file size.

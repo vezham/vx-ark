@@ -256,6 +256,17 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     private var keepAliveTimers: [String: Timer] = [:]
     private var keepAliveLastPing: [String: Date] = [:]
 
+    func downloadEvent(extensionID: String, kind: String, detail: [String: Any]) {
+        guard let context = contexts[extensionID], let web = keepAlives[extensionID] else { return }
+        let manifest = context.webExtension.manifest
+        let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+        guard permissions.contains("downloads") else { return }
+        Task { @MainActor in
+            _ = try? await web.callAsyncJavaScript("return chrome.runtime.sendMessage({what:'ark-download-event', kind, detail});",
+                                                   arguments: ["kind": kind, "detail": detail], in: nil, contentWorld: .page)
+        }
+    }
+
     func notificationClicked(extensionID: String, notificationID: String) {
         guard let context = contexts[extensionID], let web = keepAlives[extensionID] else { return }
         let manifest = context.webExtension.manifest
