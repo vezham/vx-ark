@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.247 · Mobile background presets
+
+On iPhone and iPad, choose solid and gradient blank-tab background presets.
+
 ## 1.0.246 · Blank-tab backgrounds on mobile
 
 On iPhone and iPad, choose a solid colour, gradient or local image for blank tabs in Settings.

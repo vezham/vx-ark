@@ -1,5 +1,6 @@
 import SwiftUI
 import BrowserCore
+import ImageIO
 import UniformTypeIdentifiers
 
 /// Local wallpaper preferences use the same values as the Mac implementation.
@@ -25,12 +26,32 @@ enum MobileHomeWallpaper {
         defer { if accessed { source.stopAccessingSecurityScopedResource() } }
         guard let values = try? source.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
               values.isRegularFile == true, let size = values.fileSize, size > 0, size <= 15 * 1_024 * 1_024,
-              let data = try? Data(contentsOf: source), UIImage(data: data) != nil else { return false }
+              let data = try? Data(contentsOf: source),
+              let image = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= 10_000, height <= 10_000,
+              width * height <= 40_000_000, UIImage(data: data) != nil else { return false }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
             return true
         } catch { return false }
+    }
+}
+
+private enum MobileGradientPreset: String, CaseIterable, Identifiable {
+    case dusk, sea, peach, mint, mono
+    var id: String { rawValue }
+    var colors: (String, String, Double) {
+        switch self {
+        case .dusk: ("E9B8A0", "8E86B8", 150)
+        case .sea: ("BFE0DC", "5E8FA8", 160)
+        case .peach: ("FBE0C8", "F0A58F", 135)
+        case .mint: ("DDF0DC", "8FC7AA", 140)
+        case .mono: ("F1EFEB", "B9B5AE", 90)
+        }
     }
 }
 
@@ -98,7 +119,26 @@ struct MobileHomeSettings: View {
                 get: { MobileHomeWallpaper.color(theme == "solid" && !solidHex.isEmpty ? solidHex : colorHex, fallbackHue: 0.58) },
                 set: { if let value = MobileHomeWallpaper.hex($0) { if theme == "solid" { solidHex = value } else { colorHex = value } } }), supportsOpacity: false)
         }
+        if theme == "solid" {
+            HStack {
+                Text("Presets")
+                Spacer()
+                ForEach(["E8DFD0", "F3D9CF", "D9E4D3", "D3DFEA", "E4D8EC", "2B2B2E"], id: \.self) { hex in
+                    Button { solidHex = hex } label: {
+                        Circle().fill(MobileHomeWallpaper.color(hex, fallbackHue: 0.58)).frame(width: 24, height: 24)
+                            .overlay(Circle().strokeBorder(.primary.opacity(solidHex == hex ? 0.8 : 0.15), lineWidth: solidHex == hex ? 2 : 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Colour \(hex)")
+                }
+            }
+        }
         if theme == "gradient" {
+            Menu("Gradient Presets") {
+                ForEach(MobileGradientPreset.allCases) { preset in
+                    Button(preset.rawValue.capitalized) { (colorHex, secondHex, angle) = preset.colors }
+                }
+            }
             ColorPicker("Second colour", selection: Binding(
                 get: { MobileHomeWallpaper.color(secondHex, fallbackHue: 0.76) },
                 set: { if let value = MobileHomeWallpaper.hex($0) { secondHex = value } }), supportsOpacity: false)
@@ -109,7 +149,7 @@ struct MobileHomeSettings: View {
                 .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
                     guard case .success(let url) = result else { return }
                     if MobileHomeWallpaper.copyImage(url) { imageVersion += 1; imageError = "" }
-                    else { imageError = "Couldn’t use that image. Choose an image under 15 MB." }
+                    else { imageError = "Couldn’t use that image. Choose an image under 15 MB and 40 megapixels." }
                 }
             if FileManager.default.fileExists(atPath: MobileHomeWallpaper.url.path) {
                 Button("Remove Background Image", role: .destructive) {
