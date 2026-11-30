@@ -42,7 +42,7 @@ enum ExtensionBridges {
         case power: powerRequest(body, extensionID: extensionID, displayName: displayName, reply: reply)
         case bookmarks:
             guard let action = body["action"] as? String,
-                  ["getTree", "getSubTree", "getChildren", "get", "getRecent", "search"].contains(action),
+                  ["getTree", "getSubTree", "getChildren", "get", "getRecent", "search", "create", "update", "move", "remove", "removeTree"].contains(action),
                   let result = host?.extensionBookmarks(action: action, query: body["query"] as? [String: Any] ?? [:]) else {
                 reply(nil, error("Bookmark query is invalid or no ordinary browser window is available")); return
             }

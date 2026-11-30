@@ -38,7 +38,64 @@ extension Library {
             guard let found = all.first(where: { $0.node.id.uuidString.caseInsensitiveCompare(id) == .orderedSame }) else { return nil }
             return record(found.node, parent: found.parent, index: found.index, deep: deep)
         }
+        func validURL(_ raw: String) -> URL? {
+            guard raw.count <= 8192, let parts = URLComponents(string: raw),
+                  ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
+                  parts.host != nil, parts.user == nil, parts.password == nil else { return nil }
+            return parts.url
+        }
+        func fresh(_ id: UUID) -> [String: Any]? {
+            (extensionBookmarks(action: "get", query: ["id": id.uuidString]) as? [[String: Any]])?.first
+        }
+        let profile = window.currentSpace.websiteProfileID
         switch action {
+        case "create":
+            let title = query["title"] as? String ?? ""
+            guard title.count <= 8192, query["title"] == nil || query["title"] is String,
+                  query["parentId"] == nil || query["parentId"] is String else { return nil }
+            let parentText = query["parentId"] as? String ?? "1"
+            let parent = parentText == "1" ? nil : UUID(uuidString: parentText)
+            guard parentText == "1" || parent != nil else { return nil }
+            let index = query["index"] as? Int
+            guard query["index"] == nil || index != nil else { return nil }
+            var node: ArkBookmark
+            if let raw = query["url"] as? String {
+                guard let url = validURL(raw) else { return nil }
+                node = ArkBookmark(title: title, url: url)
+            } else {
+                guard query["url"] == nil else { return nil }
+                node = ArkBookmark(title: title, children: [])
+            }
+            guard bookmarks.add(node, to: parent, index: index, profile: profile) else { return nil }
+            return fresh(node.id)
+        case "update":
+            guard let raw = query["id"] as? String, let id = UUID(uuidString: raw),
+                  let found = all.first(where: { $0.node.id == id }) else { return nil }
+            let title = query["title"] as? String ?? found.node.title
+            guard title.count <= 8192, query["title"] == nil || query["title"] is String else { return nil }
+            var url = found.node.url
+            if let address = query["url"] as? String {
+                guard !found.node.isFolder, let valid = validURL(address) else { return nil }
+                url = valid
+            } else if query["url"] != nil { return nil }
+            guard bookmarks.update(id, title: title, url: url, profile: profile) else { return nil }
+            return fresh(id)
+        case "move":
+            guard let raw = query["id"] as? String, let id = UUID(uuidString: raw),
+                  let found = all.first(where: { $0.node.id == id }) else { return nil }
+            let parentText = query["parentId"] as? String ?? found.parent
+            let parent = parentText == "1" ? nil : UUID(uuidString: parentText)
+            let index = query["index"] as? Int
+            guard (query["parentId"] == nil || query["parentId"] is String),
+                  (parentText == "1" || parent != nil), (query["index"] == nil || index != nil),
+                  bookmarks.move(id, to: parent, index: index, profile: profile) else { return nil }
+            return fresh(id)
+        case "remove", "removeTree":
+            guard let raw = query["id"] as? String, let id = UUID(uuidString: raw),
+                  let found = all.first(where: { $0.node.id == id }),
+                  action == "removeTree" || (found.node.children ?? []).isEmpty,
+                  bookmarks.remove(id, profile: profile) else { return nil }
+            return true
         case "getTree": return [root(true)]
         case "getSubTree":
             guard let id = query["id"] as? String, let node = one(id, deep: true) else { return nil }

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.283 · Extension bookmark changes
+
+On Mac, extensions with bookmark permission can create, edit, move and remove bookmarks in the active regular profile.
+
 ## 1.0.282 · Extension bookmark reads
 
 On Mac, extensions with bookmark permission can read and search the active regular profile’s bookmark folders.

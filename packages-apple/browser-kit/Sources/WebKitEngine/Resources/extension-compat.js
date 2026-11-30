@@ -378,6 +378,19 @@
         get: (id, cb) => call('get', Array.isArray(id) ? { ids: id } : { id }, cb),
         getRecent: (count, cb) => call('getRecent', { count }, cb),
         search: (query, cb) => call('search', typeof query === 'string' ? { text: query } : (query || {}), cb),
+        create: (details, cb) => call('create', details || {}, cb),
+        update: (id, changes, cb) => call('update', { ...(changes || {}), id }, cb),
+        move: (id, destination, cb) => call('move', { ...(destination || {}), id }, cb),
+        remove: (id, cb) => {
+          const p = call('remove', { id }).then(() => undefined);
+          if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
+          return p;
+        },
+        removeTree: (id, cb) => {
+          const p = call('removeTree', { id }).then(() => undefined);
+          if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
+          return p;
+        },
       };
     },
     history: () => {
