@@ -1721,12 +1721,17 @@ final class Library {
 extension Library: EngineExtensionHost {
     var extensionDownloadItems: [EngineDownload] { downloads.filter { !$0.isPrivate } }
 
-    func searchFromExtension(_ text: String, disposition: String) -> Bool {
+    func extensionSearchURL(_ text: String) -> URL? {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty, query.count <= 8_192, let window = activeWindow,
-              !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return false }
+        guard !query.isEmpty, query.count <= 8_192 else { return nil }
         let url = settings.searchEngine.searchURL(for: query)
-        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return false }
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return nil }
+        return url
+    }
+
+    func searchFromExtension(_ text: String, disposition: String) -> Bool {
+        guard let url = extensionSearchURL(text), let window = activeWindow,
+              !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return false }
         switch disposition {
         case "CURRENT_TAB":
             window.navigate(to: url, replacing: true, source: .link)

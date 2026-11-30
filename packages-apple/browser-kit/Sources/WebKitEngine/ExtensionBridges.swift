@@ -31,6 +31,13 @@ enum ExtensionBridges {
         case downloads: download(body, extensionID: extensionID, host: host, reply: reply)
         case power: powerRequest(body, extensionID: extensionID, displayName: displayName, reply: reply)
         case search:
+            if body["action"] as? String == "url" {
+                guard let text = body["text"] as? String, let url = host?.extensionSearchURL(text) else {
+                    reply(nil, error("Invalid search query")); return
+                }
+                reply(url.absoluteString, nil)
+                return
+            }
             guard body["tabId"] == nil, let text = body["text"] as? String,
                   host?.searchFromExtension(text, disposition: body["disposition"] as? String ?? "CURRENT_TAB") == true else {
                 reply(nil, error("Search requires an ordinary browser window and a supported destination")); return

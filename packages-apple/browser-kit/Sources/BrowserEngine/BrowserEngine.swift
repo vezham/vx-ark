@@ -200,6 +200,7 @@ public protocol EngineExtensionHost: AnyObject {
     var extensionDownloadItems: [EngineDownload] { get }
     /// Search using the browser's selected engine, from an eligible ordinary window.
     func searchFromExtension(_ text: String, disposition: String) -> Bool
+    func extensionSearchURL(_ text: String) -> URL?
     func focusExtensionWindow(_ id: UUID)
     /// A new tab, in `windowID` or the focused window. Returns its page.
     func openExtensionTab(url: URL?, windowID: UUID?, active: Bool) -> (any EnginePage)?
@@ -226,6 +227,7 @@ public extension EngineExtensionHost {
     var extensionManagementEntries: [EngineExtensionManagementEntry] { [] }
     var extensionDownloadItems: [EngineDownload] { [] }
     func searchFromExtension(_ text: String, disposition: String) -> Bool { false }
+    func extensionSearchURL(_ text: String) -> URL? { nil }
     func extensionActionsDidChange() {}
     func showExtensionPanel(extensionID: String, pageURL: URL? = nil) -> Bool { false }
     func openExtensionPanels(extensionID: String) -> [URL] { [] }

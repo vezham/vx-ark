@@ -243,7 +243,17 @@
     }),
     search: () => ({
       query: (details = {}, cb) => {
-        const p = bridge('ark.search', details).then(() => undefined);
+        const p = (async () => {
+          if (details.tabId !== undefined) {
+            if (!Number.isInteger(details.tabId) || details.disposition !== undefined) throw new Error('Invalid search destination');
+            const tab = await chrome.tabs.get(details.tabId);
+            if (!tab || tab.incognito !== false) throw new Error('Search requires an ordinary tab');
+            const url = await bridge('ark.search', { action: 'url', text: details.text });
+            await chrome.tabs.update(details.tabId, { url });
+          } else {
+            await bridge('ark.search', details);
+          }
+        })();
         if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
         return p;
       },

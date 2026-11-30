@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.262 · Extension search targets
+
+On Mac, extensions can direct a search to a specific ordinary tab.
+
 ## 1.0.261 · Extension search
 
 On Mac, extensions with search permission can search using Ark’s selected search engine in an ordinary tab or window.
