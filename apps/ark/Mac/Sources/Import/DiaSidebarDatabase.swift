@@ -230,17 +230,7 @@ enum DiaSidebarDatabase {
                     walk(child, parent: nil, depth: 0, favorite: container["kind"] == "favorites")
                 }
             }
-            // Search groups Dia's named themes by colour; use Ark's equivalent hue.
-            let hue: Double?
-            switch space["theme"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-            case "blue", "sky", "cyan", "teal": hue = 208
-            case "green", "sage", "mint": hue = 135
-            case "orange", "yellow", "peach", "amber": hue = 24
-            case "red", "pink", "coral", "rose", "plum": hue = 340
-            case "purple", "violet", "lavender", "indigo": hue = 276
-            default: hue = nil
-            }
-            return ImportedData.Space(sourceID: "dia:\(profile):\(spaceID)", name: space["title"] ?? "Space", pinned: pins, folders: folders, open: [], favorites: favorites, themeHue: hue)
+            return ImportedData.Space(sourceID: "dia:\(profile):\(spaceID)", name: space["title"] ?? "Space", pinned: pins, folders: folders, open: [], favorites: favorites, themeHue: BrowserImport.namedThemeHue(space["theme"]))
         }
     }
 }

@@ -499,6 +499,18 @@ enum BrowserImport {
         return spaces
     }
 
+    /// Search groups named colours from Dia, Ardia and Yab into these families.
+    static func namedThemeHue(_ name: String?) -> Double? {
+        switch name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "blue", "sky", "cyan", "teal": 208
+        case "green", "sage", "mint": 135
+        case "orange", "yellow", "peach", "amber": 24
+        case "red", "pink", "coral", "rose", "plum": 340
+        case "purple", "violet", "lavender", "indigo": 276
+        default: nil
+        }
+    }
+
     /// Yab stores a space list and a separate JSON session per space.
     static func yabSpaces(in root: URL, profile wanted: String, sharedOverride: Bool? = nil) -> [ImportedData.Space] {
         let first = "00000000-0000-0000-0000-000000000001"
@@ -531,9 +543,10 @@ enum BrowserImport {
             let entries = ((read(filename) as? [String: Any])?["tabs"] as? [[String: Any]] ?? [])
             var pins: [ImportedData.Space.Pin] = [], folders: [ImportedData.Space.Folder] = []
             var seenFolders = Set<String>(), open: [(title: String, url: URL)] = []
+            var favorites: [(title: String, url: URL)] = []
             let rows = entries.map { ($0, false) } + (sharedEnabled && !own ? sharedRows.map { ($0, true) } : [])
             for (entry, shared) in rows.prefix(5000) {
-                let isTile = !(entry["pin"] as? String ?? "").isEmpty
+                let isTile = !(entry["pin"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 if shared && !isTile { continue }
                 if sharedEnabled && !own && isTile && !shared { continue }
                 let kept = entry["kept"] as? Bool == true
@@ -542,7 +555,11 @@ enum BrowserImport {
                     ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host()?.isEmpty == false && $0.user == nil && $0.password == nil
                 }) else { continue }
                 let title = entry["name"] as? String ?? entry["homeTitle"] as? String ?? entry["title"] as? String ?? url.host() ?? ""
-                guard isTile || kept else { open.append((title, url)); continue }
+                if isTile {
+                    if !favorites.contains(where: { $0.url == url }) { favorites.append((title, url)) }
+                    continue
+                }
+                guard kept else { open.append((title, url)); continue }
                 var parent: String?
                 let path = (entry["folderPath"] as? [[String: Any]] ?? []).prefix(64)
                 for step in path {
@@ -556,7 +573,8 @@ enum BrowserImport {
                 }
                 pins.append(.init(title: title, url: url, folderID: parent))
             }
-            return ImportedData.Space(sourceID: id, name: item["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open)
+            let paint = item["paint"] as? [String: Any]
+            return ImportedData.Space(sourceID: id, name: item["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(paint?["swatch"] as? String))
         }
     }
 
@@ -589,15 +607,21 @@ enum BrowserImport {
             guard profileKey == wanted else { return nil }
             var pins: [ImportedData.Space.Pin] = [], folders: [ImportedData.Space.Folder] = []
             var open: [(title: String, url: URL)] = []
+            var favorites: [(title: String, url: URL)] = []
             var seenPins = Set<String>(), seenFolders = Set<String>(), seenOpen = Set<String>()
             func take(_ tab: [String: Any], groupMap: [String: [String: Any]], folderID: String?) {
-                guard pins.count < 5000, tab["pin"] != nil || folderID != nil else { return }
+                guard pins.count + favorites.count < 5000, tab["pin"] != nil || folderID != nil else { return }
                 let key = tab["pinKey"] as? String ?? tab["id"] as? String ?? UUID().uuidString
                 guard seenPins.insert(key).inserted else { return }
                 let candidates = [tab["pinnedUrl"] as? String, tab["url"] as? String]
                 guard let url = candidates.compactMap({ $0.flatMap(URL.init(string:)) }).first(where: {
                     ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host()?.isEmpty == false && $0.user == nil && $0.password == nil
                 }) else { return }
+                let title = tab["customTitle"] as? String ?? tab["title"] as? String ?? url.host() ?? ""
+                if (tab["pin"] as? [String: Any])?["as"] as? String == "tile" {
+                    if !favorites.contains(where: { $0.url == url }) { favorites.append((title, url)) }
+                    return
+                }
                 var chain: [(String, [String: Any])] = [], cursor = folderID, seen = Set<String>()
                 while let current = cursor, chain.count < 64, seen.insert(current).inserted, let group = groupMap[current] {
                     chain.insert((current, group), at: 0); cursor = group["parentId"] as? String
@@ -609,7 +633,7 @@ enum BrowserImport {
                     }
                     parent = folder
                 }
-                pins.append(.init(title: tab["customTitle"] as? String ?? tab["title"] as? String ?? url.host() ?? "", url: url, folderID: parent))
+                pins.append(.init(title: title, url: url, folderID: parent))
             }
             for window in windowIDs {
                 for tabID in (windows[window]?["tabIds"] as? [String] ?? []) {
@@ -636,14 +660,14 @@ enum BrowserImport {
                     }
                 }
             }
-            if pins.isEmpty, let parked = (top["parkedPins"] as? [String: [String: Any]])?[id] {
+            if pins.isEmpty && favorites.isEmpty, let parked = (top["parkedPins"] as? [String: [String: Any]])?[id] {
                 var parkedGroups: [String: [String: Any]] = [:]
                 for group in parked["groups"] as? [[String: Any]] ?? [] {
                     if let key = group["id"] as? String { parkedGroups[key] = group }
                 }
                 for tab in parked["tabs"] as? [[String: Any]] ?? [] { take(tab, groupMap: parkedGroups, folderID: tab["groupId"] as? String) }
             }
-            return ImportedData.Space(sourceID: id, name: profile["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open)
+            return ImportedData.Space(sourceID: id, name: profile["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(profile["color"] as? String))
         }
     }
 

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.154 · Ardia and Yab import
+
+On Mac, imports from Ardia and Yab now bring favourite tiles into Favourites and carry over recognised Space colours.
+
 ## 1.0.153 · Dia Space colours
 
 On Mac, importing Spaces from Dia now carries over recognised Space colours.
