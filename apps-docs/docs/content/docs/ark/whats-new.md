@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.303 · Rotate Easel images
+
+On Mac, rotate an Easel image clockwise from its card menu. Annotations rotate with the image.
+
 ## 1.0.302 · Saved page previews on Mac
 
 Saved pages can show a locally stored preview of the page when it was saved. Previews stay on the Mac.

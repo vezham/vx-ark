@@ -3,6 +3,7 @@ import SwiftUI
 import Observation
 import BrowserCore
 import UniformTypeIdentifiers
+import ImageIO
 
 /// Ark's local freeform boards. Data and captures stay on this Mac for now.
 struct EaselCard: Codable, Equatable, Identifiable, Sendable {
@@ -212,6 +213,54 @@ final class EaselStore {
             boards = updated
             return true
         } catch { return false }
+    }
+
+    /// Rotates a copy of the asset, preserving other cards that reference the original.
+    @discardableResult func rotateImage(_ cardID: UUID, in boardID: UUID) async -> Bool {
+        guard let board = boards.first(where: { $0.id == boardID }),
+              let card = board.cards.first(where: { $0.id == cardID && $0.kind == .image }),
+              let oldName = card.imageName, let original = imageURL(named: oldName) else { return false }
+        let strokes = card.strokes
+        guard let data = await Task.detached(priority: .userInitiated, operation: { Self.rotatedImage(at: original) }).value,
+              !Task.isCancelled,
+              let boardIndex = boards.firstIndex(where: { $0.id == boardID }),
+              let cardIndex = boards[boardIndex].cards.firstIndex(where: { $0.id == cardID && $0.imageName == oldName && $0.strokes == strokes }) else { return false }
+        do {
+            try FileManager.default.createDirectory(at: imageDirectory, withIntermediateDirectories: true)
+            let newName = "\(UUID().uuidString).png"
+            let newFile = imageDirectory.appending(path: newName)
+            try data.write(to: newFile, options: .atomic)
+            var updated = boards
+            updated[boardIndex].cards[cardIndex].imageName = newName
+            updated[boardIndex].cards[cardIndex].strokes = strokes?.map { stroke in
+                stroke.map { EaselPoint(x: 1 - $0.y, y: $0.x) }
+            }
+            guard persist(updated) else { try? FileManager.default.removeItem(at: newFile); return false }
+            boards = updated
+            if !boards.contains(where: { $0.cards.contains(where: { $0.imageName == oldName }) }) {
+                try? FileManager.default.removeItem(at: original)
+            }
+            return true
+        } catch { return false }
+    }
+
+    private nonisolated static func rotatedImage(at url: URL) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              image.width > 0, image.height > 0, image.width <= 10_000, image.height <= 10_000,
+              image.width * image.height <= 40_000_000,
+              let context = CGContext(data: nil, width: image.height, height: image.width, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.translateBy(x: 0, y: CGFloat(image.width))
+        context.rotate(by: -.pi / 2)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let rotated = context.makeImage() else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, rotated, nil)
+        guard CGImageDestinationFinalize(destination), output.length <= 15 * 1_024 * 1_024 else { return nil }
+        return output as Data
     }
 
     func updateText(_ text: String, for cardID: UUID, in boardID: UUID) {
@@ -827,6 +876,13 @@ private struct EaselCardView: View {
                 Button("Send to Back") {
                     if !store.setFront(false, for: card.id, in: boardID) { browser.showToast("Couldn’t reorder the card") }
                 }
+                if card.kind == .image {
+                    Button("Rotate Image Clockwise") {
+                        Task {
+                            if !(await store.rotateImage(card.id, in: boardID)) { browser.showToast("Couldn’t rotate the image") }
+                        }
+                    }.disabled(annotating)
+                }
                 if card.kind == .note {
                     Menu("Note Color") {
                         ForEach(EaselCard.NoteColor.allCases) { color in
@@ -843,6 +899,7 @@ private struct EaselCardView: View {
         .frame(width: min(1000, max(180, card.cardWidth + resizeDelta.width)),
                height: min(800, max(140, card.cardHeight + resizeDelta.height)))
         .background(card.kind == .note ? card.resolvedNoteColor.tint.opacity(0.2) : Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onChange(of: card.strokes) { _, value in strokes = value ?? [] }
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
         .overlay(alignment: .bottomTrailing) {
             Image(systemName: "arrow.down.right.and.arrow.up.left")
