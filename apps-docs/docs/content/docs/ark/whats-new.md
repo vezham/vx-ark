@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.149 · Video autoplay
+
+On Mac, optionally require a click before videos play, including muted videos.
+
 ## 1.0.148 · Search suggestion selection
 
 On Mac, Up Arrow releases an automatically selected suggestion so Return uses what you typed.

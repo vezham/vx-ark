@@ -241,6 +241,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.popups.sizedWindows") private var sizedPopupWindows = false
     @AppStorage("ark.wheel.smooth") private var smoothMouseWheel = false
     @AppStorage("ark.autoscroll") private var autoScroll = false
+    @AppStorage("ark.video.waitForClick") private var videosWaitForClick = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.askExternalLinkSpaceKey) private var askExternalLinkSpace = false
@@ -315,6 +316,12 @@ private struct GeneralSettings: View {
                     .onChange(of: autoScroll) { _, enabled in
                         (browser.engine as? WebKitEngine)?.autoScrollEnabled = enabled
                     }
+                Toggle("Require a click before videos play", isOn: $videosWaitForClick)
+                    .onChange(of: videosWaitForClick) { _, enabled in
+                        (browser.engine as? WebKitEngine)?.videosWaitForClick = enabled
+                    }
+                Text("Applies to newly opened pages and, where supported, after the next navigation.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
                     .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)

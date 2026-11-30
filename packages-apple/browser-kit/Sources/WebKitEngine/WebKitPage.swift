@@ -160,6 +160,8 @@ public final class WebKitPage: NSObject, EnginePage {
     public weak var delegate: (any EnginePageDelegate)?
     let webView: ArkWebView
     let profile: BrowsingProfile
+    /// WebKit fixes the effective media setting when the view is created.
+    private let playbackAtCreation: WKAudiovisualMediaTypes
     private(set) weak var engine: WebKitEngine?
     private(set) var isClosed = false
     private var observations: [NSKeyValueObservation] = []
@@ -182,6 +184,7 @@ public final class WebKitPage: NSObject, EnginePage {
     init(configuration: WKWebViewConfiguration, engine: WebKitEngine, profile: BrowsingProfile) {
         self.engine = engine
         self.profile = profile
+        playbackAtCreation = configuration.mediaTypesRequiringUserActionForPlayback
         webView = ArkWebView(frame: .zero, configuration: configuration)
         super.init()
         webView.onVisibilityChanged = { [weak self] in
@@ -712,6 +715,10 @@ extension WebKitPage: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                         preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
         HTTPSFirst.apply(to: preferences, for: navigationAction)
+        if navigationAction.targetFrame?.isMainFrame ?? true, !AudioBench.isEnabled {
+            VideoAutoplayPolicy.apply(to: preferences, waits: engine?.videosWaitForClick == true,
+                                      made: playbackAtCreation)
+        }
         GlobalPrivacyControl.apply(engine?.sendsGlobalPrivacyControl == true || !webView.configuration.websiteDataStore.isPersistent, in: preferences)
         // The configured modified click opens a Glance before WebKit handles the same modifiers.
         if navigationAction.navigationType == .linkActivated,

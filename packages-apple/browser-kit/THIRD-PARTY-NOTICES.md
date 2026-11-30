@@ -28,7 +28,7 @@ SOFTWARE.
 
 ## Search
 
-BrowserKit adapts Search’s mouse-wheel smoothing and middle-button autoscroll implementations.
+BrowserKit adapts Search’s mouse-wheel smoothing, middle-button autoscroll and video autoplay policy implementations.
 
 MIT License
 

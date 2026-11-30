@@ -86,6 +86,21 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             }
         }
     }
+    /// Apply to newly created page views; existing views also follow on their next navigation
+    /// where WebKit exposes a per-navigation autoplay policy.
+    public var videosWaitForClick = UserDefaults.standard.bool(forKey: "ark.video.waitForClick") {
+        didSet {
+            guard videosWaitForClick != oldValue else { return }
+            UserDefaults.standard.set(videosWaitForClick, forKey: "ark.video.waitForClick")
+            let policy: WKAudiovisualMediaTypes = AudioBench.isEnabled ? [] : (videosWaitForClick ? .all : .audio)
+            for configuration in [standardConfiguration, ephemeralConfiguration] + Array(namedConfigurations.values) {
+                configuration.mediaTypesRequiringUserActionForPlayback = policy
+            }
+            for page in livePages.values.compactMap(\.page) {
+                page.webView.configuration.mediaTypesRequiringUserActionForPlayback = policy
+            }
+        }
+    }
     /// A frame may register after the preference changed while it was loading.
     func syncVideoKeys(in page: WebKitPage, frameID: String) {
         Task { [weak self, weak page] in
@@ -208,7 +223,8 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         c.websiteDataStore = store
         c.upgradeKnownHostsToHTTPS = true
         // Sound waits for a click, as in Safari; muted video can still autoplay for previews and loops.
-        c.mediaTypesRequiringUserActionForPlayback = AudioBench.isEnabled ? [] : .audio
+        c.mediaTypesRequiringUserActionForPlayback = AudioBench.isEnabled ? []
+            : (UserDefaults.standard.bool(forKey: "ark.video.waitForClick") ? .all : .audio)
         c.defaultWebpagePreferences.preferredContentMode = .desktop
         // Sites' own fullscreen buttons (YouTube, Netflix) work on the Mac.
         c.preferences.isElementFullscreenEnabled = true
