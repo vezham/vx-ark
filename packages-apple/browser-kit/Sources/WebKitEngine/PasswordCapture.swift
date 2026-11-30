@@ -44,7 +44,7 @@ enum PasswordCapture {
             }
             if (passwords.length !== 1) return;
             const names = Array.from(scope.querySelectorAll('input')).filter(e =>
-              !e.disabled && e.value && e.getClientRects().length && (e.autocomplete.toLowerCase().split(/\s+/).includes('username') || ['text', 'email'].includes(e.type)));
+              !e.disabled && e.value && e.getClientRects().length && !e.autocomplete.toLowerCase().split(/\s+/).includes('one-time-code') && (e.autocomplete.toLowerCase().split(/\s+/).includes('username') || ['text', 'email'].includes(e.type)));
             const user = names.length === 1 ? names[0].value : '';
             if (user.length > 1024 || passwords[0].value.length > 4096) return;
             sentAt = Date.now();

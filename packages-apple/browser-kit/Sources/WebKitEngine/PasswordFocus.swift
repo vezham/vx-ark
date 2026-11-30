@@ -12,7 +12,9 @@ enum PasswordFocus {
       document.addEventListener('focusin', event => {
         const field = event.target;
         if (!event.isTrusted || !(field instanceof HTMLInputElement) || field.disabled || field.readOnly) return;
-        const username = field.autocomplete.toLowerCase().split(/\s+/).includes('username') ||
+        const tokens = field.autocomplete.toLowerCase().split(/\s+/);
+        if (tokens.includes('one-time-code')) return;
+        const username = tokens.includes('username') ||
           (field.type === 'email' && !!field.form?.querySelector('input[type="password"]'));
         if (field.type !== 'password' && !username) return;
         if (!field.getClientRects().length || (field.checkVisibility && !field.checkVisibility({opacityProperty:true, visibilityProperty:true}))) return;

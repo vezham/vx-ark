@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.184 · Sign-in field detection
+
+On Mac, Ark avoids offering or filling saved sign-ins in fields marked for one-time verification codes.
+
 ## 1.0.183 · Saved sign-ins
 
 On Mac, Ark skips the save offer when the same password is already stored for the account.

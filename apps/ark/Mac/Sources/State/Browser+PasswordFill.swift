@@ -140,6 +140,7 @@ extension Browser {
                 if (location.origin !== expectedOrigin) return false;
                 const field = document.activeElement;
                 if (!(field instanceof HTMLInputElement) || field.disabled || field.readOnly) return false;
+                if (field.autocomplete.toLowerCase().split(/\\s+/).includes('one-time-code')) return false;
                 const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
                 if (usernameOnly) {
                   const valid = field.autocomplete.toLowerCase().split(/\\s+/).includes('username') ||
@@ -154,7 +155,7 @@ extension Browser {
                 const form = field.form;
                 if (form && account) {
                   const names = Array.from(form.querySelectorAll('input')).filter(e =>
-                    !e.disabled && !e.readOnly && !e.value && (e.autocomplete.toLowerCase().split(/\\s+/).includes('username') || ['text', 'email'].includes(e.type)));
+                    !e.disabled && !e.readOnly && !e.value && !e.autocomplete.toLowerCase().split(/\\s+/).includes('one-time-code') && (e.autocomplete.toLowerCase().split(/\\s+/).includes('username') || ['text', 'email'].includes(e.type)));
                   if (names.length === 1) { setter.call(names[0], account); names[0].dispatchEvent(new Event('input', {bubbles:true})); names[0].dispatchEvent(new Event('change', {bubbles:true})); }
                 }
                 setter.call(field, secret);
