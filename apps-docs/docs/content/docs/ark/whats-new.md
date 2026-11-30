@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.155 · Imported Space icons
+
+On Mac, supported Space icons from Ardia and Yab are retained. Yab open tabs also use their current address.
+
 ## 1.0.154 · Ardia and Yab import
 
 On Mac, imports from Ardia and Yab now bring favourite tiles into Favourites and carry over recognised Space colours.

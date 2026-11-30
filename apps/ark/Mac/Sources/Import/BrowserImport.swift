@@ -511,6 +511,18 @@ enum BrowserImport {
         }
     }
 
+    /// Ardia and Yab store either an SF Symbol or an emoji for a Space.
+    static func importedSpaceSymbol(_ icon: String?) -> String? {
+        guard var icon = icon?.trimmingCharacters(in: .whitespacesAndNewlines), !icon.isEmpty else { return nil }
+        if icon.hasPrefix("symbol:") { icon = String(icon.dropFirst("symbol:".count)) }
+        let searchSymbols = ["briefcase", "building.2", "desktopcomputer", "laptopcomputer",
+            "chevron.left.forwardslash.chevron.right", "terminal", "sparkles", "brain.head.profile", "lightbulb",
+            "gamecontroller", "beach.umbrella", "cup.and.saucer", "music.note", "film", "paintpalette", "camera",
+            "house", "book", "graduationcap", "cart", "airplane", "dumbbell", "leaf", "heart"]
+        if searchSymbols.contains(icon) || SpacePalette.symbols.contains(icon) { return icon }
+        return GeckoSessionImport.zenSymbol(icon)
+    }
+
     /// Yab stores a space list and a separate JSON session per space.
     static func yabSpaces(in root: URL, profile wanted: String, sharedOverride: Bool? = nil) -> [ImportedData.Space] {
         let first = "00000000-0000-0000-0000-000000000001"
@@ -550,7 +562,9 @@ enum BrowserImport {
                 if shared && !isTile { continue }
                 if sharedEnabled && !own && isTile && !shared { continue }
                 let kept = entry["kept"] as? Bool == true
-                let candidates = [entry["home"] as? String, entry["url"] as? String]
+                let candidates = isTile || kept
+                    ? [entry["home"] as? String, entry["url"] as? String]
+                    : [entry["url"] as? String]
                 guard let url = candidates.compactMap({ $0.flatMap(URL.init(string:)) }).first(where: {
                     ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host()?.isEmpty == false && $0.user == nil && $0.password == nil
                 }) else { continue }
@@ -574,7 +588,7 @@ enum BrowserImport {
                 pins.append(.init(title: title, url: url, folderID: parent))
             }
             let paint = item["paint"] as? [String: Any]
-            return ImportedData.Space(sourceID: id, name: item["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(paint?["swatch"] as? String))
+            return ImportedData.Space(sourceID: id, name: item["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(paint?["swatch"] as? String), symbol: importedSpaceSymbol(item["icon"] as? String))
         }
     }
 
@@ -667,7 +681,7 @@ enum BrowserImport {
                 }
                 for tab in parked["tabs"] as? [[String: Any]] ?? [] { take(tab, groupMap: parkedGroups, folderID: tab["groupId"] as? String) }
             }
-            return ImportedData.Space(sourceID: id, name: profile["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(profile["color"] as? String))
+            return ImportedData.Space(sourceID: id, name: profile["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(profile["color"] as? String), symbol: importedSpaceSymbol(profile["icon"] as? String))
         }
     }
 
