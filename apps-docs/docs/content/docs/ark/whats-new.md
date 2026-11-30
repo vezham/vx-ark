@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.289 · Import bookmark HTML
+
+On Mac, the Bookmarks panel can import bookmark HTML files alongside Search bookmark JSON, preserving nested folders.
+
 ## 1.0.288 · Export bookmarks
 
 On Mac, export the current profile’s bookmark folders to HTML for import into other browsers. Ark reports links omitted from the export.

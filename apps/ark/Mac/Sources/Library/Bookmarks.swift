@@ -209,8 +209,8 @@ struct BookmarksPanel: View {
                 Button { addCurrent(to: nil) } label: { Label("Save Page", systemImage: "bookmark.badge.plus") }
                     .disabled(browser.currentSpace.isPrivate || browser.currentTab?.url == nil)
                 Spacer()
-                Button { importSearchBookmarks() } label: { Image(systemName: "square.and.arrow.down") }
-                    .help("Import Search Bookmarks")
+                Button { importBookmarks() } label: { Image(systemName: "square.and.arrow.down") }
+                    .help("Import Bookmarks")
                     .disabled(browser.currentSpace.isPrivate)
                 Button { exportBookmarks() } label: { Image(systemName: "square.and.arrow.up") }
                     .help("Export Bookmarks")
@@ -350,20 +350,23 @@ struct BookmarksPanel: View {
         folderParent = parent; renaming = nil; editProfile = profile; name = ""; editingURL = false; showingName = true
     }
 
-    private func importSearchBookmarks() {
+    private func importBookmarks() {
         guard !browser.currentSpace.isPrivate else { return }
         let space = browser.currentSpace, destination = profile
         let panel = NSOpenPanel()
-        panel.title = "Import Search Bookmarks"
-        panel.message = "Choose Search’s bookmarks.json file. Existing bookmarks will be kept."
-        panel.allowedContentTypes = [.json]
+        panel.title = "Import Bookmarks"
+        panel.message = "Choose bookmark HTML or Search’s bookmarks.json. Existing bookmarks will be kept."
+        panel.allowedContentTypes = [.json, .html]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         importMessage = "Reading bookmarks…"
         Task { @MainActor in
             do {
                 let incoming = try await Task.detached(priority: .userInitiated) {
-                    try SearchBookmarksImport.read(url)
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    if ["html", "htm"].contains(url.pathExtension.lowercased()) { return try BookmarkHTMLImport.read(url) }
+                    return try SearchBookmarksImport.read(url)
                 }.value
                 guard browser.currentSpace === space, !space.isPrivate, space.websiteProfileID == destination else {
                     importMessage = "The destination profile changed. Try again."
@@ -373,9 +376,9 @@ struct BookmarksPanel: View {
                     importMessage = "Bookmarks could not be saved."
                     return
                 }
-                importMessage = incoming.isEmpty ? "No bookmarks found." : "Imported Search bookmarks. Existing bookmarks were kept."
+                importMessage = incoming.isEmpty ? "No bookmarks found." : "Imported bookmarks. Existing bookmarks were kept."
             } catch {
-                importMessage = "Couldn’t read that Search bookmarks file."
+                importMessage = "Couldn’t read that bookmarks file."
             }
         }
     }
