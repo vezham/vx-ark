@@ -458,7 +458,8 @@ enum ExtensionBridges {
             if let limit = query["limit"] as? Int, limit > 0 { found = Array(found.prefix(limit)) }
             reply(found.map { id, item -> [String: Any] in
                 let state = downloadState(item)
-                return ["id": id, "url": extensionDownloadURL(item), "filename": item.fileURL?.path ?? item.filename,
+                return ["id": id, "url": extensionDownloadURL(item), "finalUrl": extensionDownloadURL(item.finalURL ?? item.sourceURL),
+                        "mime": item.mimeType ?? "", "filename": item.fileURL?.path ?? item.filename,
                         "startTime": ISO8601DateFormatter().string(from: item.startedAt), "state": state,
                         "paused": false, "canResume": false, "bytesReceived": item.bytesReceived, "totalBytes": item.totalBytes,
                         "fileSize": item.fileSize, "exists": item.fileURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
@@ -529,8 +530,16 @@ enum ExtensionBridges {
     }
 
     private static func extensionDownloadURL(_ item: EngineDownload) -> String {
-        guard let url = item.sourceURL else { return "" }
-        return url.scheme?.lowercased() == "data" ? "data:" : url.absoluteString
+        extensionDownloadURL(item.sourceURL)
+    }
+
+    private static func extensionDownloadURL(_ url: URL?) -> String {
+        guard let url else { return "" }
+        guard url.scheme?.lowercased() != "data" else { return "data:" }
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "" }
+        components.user = nil
+        components.password = nil
+        return components.string ?? ""
     }
 
     struct StorageVolume: Sendable {

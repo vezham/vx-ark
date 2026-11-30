@@ -792,6 +792,8 @@ public final class EngineDownload: Identifiable {
     public let id = UUID()
     public var filename: String
     public var sourceURL: URL?
+    public var finalURL: URL?
+    public var mimeType: String?
     public var fileURL: URL?
     public var progress: Double = 0
     public var bytesReceived: Int64 = 0

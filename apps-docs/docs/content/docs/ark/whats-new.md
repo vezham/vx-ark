@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.307 · Download details for extensions
+
+On Mac, extensions can see a download's final address and content type when available, including after restart.
+
 ## 1.0.306 · Extension callback errors
 
 On Mac, callback-based extensions can inspect errors from more browser APIs instead of treating failed operations as successful.

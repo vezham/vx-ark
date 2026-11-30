@@ -12,6 +12,8 @@ private let windowLog = Logger(subsystem: "app.vezham.ark", category: "windows")
 private struct DownloadHistoryEntry: Codable {
     let filename: String
     let sourceURL: URL?
+    let finalURL: URL?
+    let mimeType: String?
     let fileURL: URL
     let startedAt: Date
     let fileSize: Int64
@@ -287,6 +289,8 @@ final class Library {
            let saved = try? JSONDecoder().decode([DownloadHistoryEntry].self, from: data) {
             downloads = saved.filter { $0.fileURL.isFileURL }.map { entry in
                 let item = EngineDownload(filename: entry.filename, sourceURL: entry.sourceURL, startedAt: entry.startedAt)
+                item.finalURL = entry.finalURL
+                item.mimeType = entry.mimeType
                 item.fileURL = entry.fileURL
                 item.fileSize = entry.fileSize
                 item.bytesReceived = max(0, entry.fileSize)
@@ -1527,7 +1531,7 @@ final class Library {
     }
 
     func forgetDownloadSources() {
-        for download in downloads { download.sourceURL = nil }
+        for download in downloads { download.sourceURL = nil; download.finalURL = nil }
         saveDownloadHistory()
     }
 
@@ -1537,14 +1541,15 @@ final class Library {
         downloadHistorySaveTask = nil
         let entries = downloads.compactMap { item -> DownloadHistoryEntry? in
             guard !item.isPrivate, item.status == .finished, let file = item.fileURL, file.isFileURL else { return nil }
-            var source: URL?
-            if let url = item.sourceURL, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-               var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            func safeURL(_ url: URL?) -> URL? {
+                guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                      var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
                 components.user = nil
                 components.password = nil
-                source = components.url
+                return components.url
             }
-            return DownloadHistoryEntry(filename: item.filename, sourceURL: source, fileURL: file,
+            return DownloadHistoryEntry(filename: item.filename, sourceURL: safeURL(item.sourceURL),
+                                        finalURL: safeURL(item.finalURL), mimeType: item.mimeType, fileURL: file,
                                         startedAt: item.startedAt, fileSize: item.fileSize)
         }
         guard let data = try? JSONEncoder().encode(entries) else { return }

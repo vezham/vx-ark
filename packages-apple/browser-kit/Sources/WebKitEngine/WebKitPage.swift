@@ -1395,6 +1395,8 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String) async -> URL? {
         let key = ObjectIdentifier(download)
+        items[key]?.finalURL = response.url
+        items[key]?.mimeType = response.mimeType
         var dir = destinationFolders[key] ?? engine?.downloadsDirectory ?? URL.downloadsDirectory
         var name = Self.downloadName(requestedNames[key] ?? suggestedFilename)
         let asksForFolder = UserDefaults.standard.bool(forKey: WebKitEngine.askDownloadFolderKey)

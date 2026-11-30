@@ -10,6 +10,8 @@ The existing BrowserKit Swift suite passed after the Saved sync and extension br
 
 Callback-based extension calls now expose bridge failures through `runtime.lastError` during the callback for the ported browsing data, history, bookmarks, reading list, downloads and other compatibility APIs. A JavaScript fixture exercised success, unsupported operations, rejection and error lifetime; actual WebKit extension callback behavior remains unverified.
 
+Download search results include the response's final URL and MIME type when known, including for restored completed downloads. Saved addresses omit credentials and are cleared with download history; old entries retain unknown values. Redirects and extension access need live verification.
+
 | Behavior | Ark entry point | Outstanding work |
 | --- | --- | --- |
 | Extension reading list | Mac Chrome extension readingList permission and Saved panel | Extensions can query, add, update or remove regular saved pages and change their read state. Loaded extensions receive add, update and remove events from Mac changes and applied sync. Legacy entries with unknown provenance and private entries are not exposed; the panel can mark entries read or unread and labels read entries. Event ordering, real extension callbacks, read-state display and device interaction remain unverified. Search at the pinned revision reported an empty list and rejected changes. |
