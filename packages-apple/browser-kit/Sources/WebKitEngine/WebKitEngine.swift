@@ -492,6 +492,10 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
                 let framePort = frame.securityOrigin.port == 0 ? (scheme == "https" ? 443 : 80) : frame.securityOrigin.port
                 guard port == framePort, let kind = body["kind"] as? String else { return }
                 if kind == "settled" { page.delegate?.pagePasswordFormSettled(page); return }
+                if kind == "name", let user = body["user"] as? String, !user.isEmpty, user.count <= 1024 {
+                    page.delegate?.page(page, didSubmitUsername: user, origin: url)
+                    return
+                }
                 guard kind == "submit", let user = body["user"] as? String, user.count <= 1024,
                       let password = body["password"] as? String, !password.isEmpty, password.count <= 4096 else { return }
                 page.delegate?.page(page, didSubmitPassword: user, password: password, origin: url)

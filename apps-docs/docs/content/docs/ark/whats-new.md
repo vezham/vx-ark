@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.176 · Multi-step sign-ins
+
+On Mac, Ark can retain the account name briefly when a site asks for it before the password.
+
 ## 1.0.175 · More sign-in forms
 
 On Mac, password save offers also support Enter and common sign-in buttons when a site does not submit a standard form.

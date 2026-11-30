@@ -511,6 +511,8 @@ public protocol EnginePageDelegate: AnyObject {
     func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect, frameID: String?)
     /// A main-frame sign-in submitted by the person, held only for a possible save prompt.
     func page(_ page: any EnginePage, didSubmitPassword username: String, password: String, origin: URL)
+    /// The username step of a multi-page sign-in, held briefly in memory.
+    func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL)
     func pagePasswordFormSettled(_ page: any EnginePage)
 }
 
@@ -584,6 +586,7 @@ public extension EnginePageDelegate {
     func page(_ page: any EnginePage, closeNotification id: String, tag: String?) {}
     func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect, frameID: String?) {}
     func page(_ page: any EnginePage, didSubmitPassword username: String, password: String, origin: URL) {}
+    func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL) {}
     func pagePasswordFormSettled(_ page: any EnginePage) {}
 }
 

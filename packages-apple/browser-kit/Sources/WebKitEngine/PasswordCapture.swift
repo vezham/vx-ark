@@ -11,8 +11,8 @@ enum PasswordCapture {
         (() => {
           if (window.__arkCaptureInstalled) return;
           window.__arkCaptureInstalled = true;
-          const touched = new WeakSet();
-          let sentAt = 0, settle = null, expiry = null;
+          const touched = new WeakSet(), touchedNames = new WeakSet();
+          let sentAt = 0, offeredAt = 0, settle = null, expiry = null;
           const observer = new MutationObserver(() => {
             if (!window.__arkSavePasswords || !sentAt || Date.now() - sentAt > 45000) { observer.disconnect(); return; }
             clearTimeout(settle);
@@ -24,18 +24,30 @@ enum PasswordCapture {
             }, 1500);
           });
           document.addEventListener('input', event => {
-            if (event.isTrusted && event.target instanceof HTMLInputElement && event.target.type === 'password') touched.add(event.target);
+            if (!event.isTrusted || !(event.target instanceof HTMLInputElement)) return;
+            if (event.target.type === 'password') touched.add(event.target);
+            if (event.target.autocomplete === 'username' || event.target.type === 'email') touchedNames.add(event.target);
           }, true);
           function offer(scope) {
-            if (!window.__arkSavePasswords || !scope || Date.now() - sentAt < 250) return;
+            if (!window.__arkSavePasswords || !scope || Date.now() - offeredAt < 250) return;
             const passwords = Array.from(scope.querySelectorAll('input[type="password"]')).filter(e =>
               !e.disabled && !e.readOnly && e.value && touched.has(e));
+            if (!passwords.length) {
+              const names = Array.from(scope.querySelectorAll('input')).filter(e =>
+                !e.disabled && e.value && e.value.length <= 1024 && e.getClientRects().length && touchedNames.has(e));
+              if (names.length === 1) {
+                offeredAt = Date.now();
+                window.webkit.messageHandlers.arkPasswordCapture.postMessage({kind:'name', user:names[0].value});
+              }
+              return;
+            }
             if (passwords.length !== 1) return;
             const names = Array.from(scope.querySelectorAll('input')).filter(e =>
               !e.disabled && e.value && e.getClientRects().length && (e.autocomplete === 'username' || ['text', 'email'].includes(e.type)));
             const user = names.length === 1 ? names[0].value : '';
             if (user.length > 1024 || passwords[0].value.length > 4096) return;
             sentAt = Date.now();
+            offeredAt = sentAt;
             window.webkit.messageHandlers.arkPasswordCapture.postMessage({kind:'submit', user:user, password:passwords[0].value});
             observer.observe(document, {childList:true, subtree:true, attributes:true, attributeFilter:['style','class','hidden']});
             clearTimeout(expiry);

@@ -88,6 +88,14 @@ final class TabController: EnginePageDelegate {
         let at: Date
     }
     private var submittedPassword: SubmittedPassword?
+    private struct SignInName {
+        let id: UUID
+        let host: String
+        let scheme: String
+        let username: String
+        let at: Date
+    }
+    private var signInName: SignInName?
     private var approvedDocumentPiP: (width: Double, height: Double, automatic: Bool)?
     private var rejectDocumentPiPPopup = false
     private var documentPiPPanel: CallDocumentPanel?
@@ -350,14 +358,33 @@ final class TabController: EnginePageDelegate {
         PasswordOffer.shared.show(for: browser, tab: tab, page: page, rect: rect, frameID: frameID)
     }
 
+    func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL) {
+        guard self.page === page, !tab.isPrivate, library?.space(containing: tab)?.isPrivate != true,
+              !((library?.agents.isInAgentSpace(tab)) ?? true), let host = origin.host()?.lowercased(),
+              let scheme = origin.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              origin.port == nil || (scheme == "https" && origin.port == 443) || (scheme == "http" && origin.port == 80) else { return }
+        let id = UUID()
+        signInName = SignInName(id: id, host: host, scheme: scheme, username: username, at: .now)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(300))
+            guard let self, self.signInName?.id == id else { return }
+            self.signInName = nil
+        }
+    }
+
     func page(_ page: any EnginePage, didSubmitPassword username: String, password: String, origin: URL) {
         guard self.page === page, !tab.isPrivate, library?.space(containing: tab)?.isPrivate != true,
               !((library?.agents.isInAgentSpace(tab)) ?? true),
               let host = origin.host()?.lowercased(), let scheme = origin.scheme?.lowercased(),
               ["http", "https"].contains(scheme), origin.port == nil || (scheme == "https" && origin.port == 443) || (scheme == "http" && origin.port == 80)
         else { return }
+        let prior = signInName
+        let canUsePrior = prior.map { $0.host == host && Date().timeIntervalSince($0.at) < 300
+            && ($0.scheme == scheme || ($0.scheme == "http" && scheme == "https")) } ?? false
+        let name = username.isEmpty && canUsePrior ? (prior?.username ?? "") : username
+        signInName = nil
         let id = UUID()
-        submittedPassword = SubmittedPassword(id: id, host: host, scheme: scheme, username: username, password: password, at: .now)
+        submittedPassword = SubmittedPassword(id: id, host: host, scheme: scheme, username: name, password: password, at: .now)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(45))
             guard let self, self.submittedPassword?.id == id else { return }
@@ -366,6 +393,11 @@ final class TabController: EnginePageDelegate {
     }
 
     func pagePasswordFormSettled(_ page: any EnginePage) { considerSavingPassword(on: page) }
+
+    func discardPendingSignIn() {
+        submittedPassword = nil
+        signInName = nil
+    }
 
     private func considerSavingPassword(on page: any EnginePage) {
         guard let pending = submittedPassword else { return }
