@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.124 · Accessible site-style controls
+
+On iPhone and iPad, VoiceOver identifies the page element affected by each Preview and Restore control.
+
 ## 1.0.123 · Foreground link order
 
 On Mac, links opened in front beside their source keep their opening order when you return to the source tab.

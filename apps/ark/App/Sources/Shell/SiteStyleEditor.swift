@@ -52,6 +52,8 @@ struct SiteStyleEditor: View {
                                         previewingSelector = next
                                         browser.previewSiteElement(next, for: host)
                                     }
+                                    .accessibilityLabel(previewingSelector == element.selector
+                                                        ? "End preview of \(element.label)" : "Preview \(element.label)")
                                     Button("Restore") {
                                         do {
                                             try browser.restoreSiteElement(element.selector, for: host)
@@ -62,6 +64,7 @@ struct SiteStyleEditor: View {
                                             }
                                         } catch { saveFailed = true }
                                     }
+                                    .accessibilityLabel("Restore \(element.label)")
                                 }
                             }
                         }
