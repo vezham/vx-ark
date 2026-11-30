@@ -6,6 +6,17 @@ import BrowserEngine
 import Suggest
 import WebKit
 
+private struct TabNumberHintsKey: EnvironmentKey {
+    static let defaultValue: [UUID: Int] = [:]
+}
+
+private extension EnvironmentValues {
+    var tabNumberHints: [UUID: Int] {
+        get { self[TabNumberHintsKey.self] }
+        set { self[TabNumberHintsKey.self] = newValue }
+    }
+}
+
 /// The part of the sidebar that belongs to the current space. It slides out and the new space's
 /// tabs cascade in when the space changes, and all of it stays clipped inside the sidebar.
 struct SpaceTabs: View {
@@ -16,6 +27,9 @@ struct SpaceTabs: View {
     @State private var offset: CGFloat = 0
     @State private var maxOffset: CGFloat = 0
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
+    @AppStorage("ark.tabs.shortcutHints") private var showShortcutHints = false
+    @State private var shortcutModifierHeld = false
+    @State private var shortcutModifierMonitor: Any?
 
     /// A row in a section: a tab, or the gap a dragged tab would land in.
     private struct Slot: Identifiable {
@@ -174,6 +188,25 @@ struct SpaceTabs: View {
                 }
             }
         }
+        .environment(\.tabNumberHints, shortcutHints)
+        .onAppear {
+            guard shortcutModifierMonitor == nil else { return }
+            shortcutModifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
+                let usesControl = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
+                let modifier: NSEvent.ModifierFlags = usesControl ? .control : .command
+                shortcutModifierHeld = showShortcutHints && browser.nsWindow?.isKeyWindow == true && event.modifierFlags.contains(modifier)
+                return event
+            }
+        }
+        .onDisappear {
+            if let shortcutModifierMonitor { NSEvent.removeMonitor(shortcutModifierMonitor) }
+            shortcutModifierMonitor = nil
+            shortcutModifierHeld = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if let window = note.object as? NSWindow, window === browser.nsWindow { shortcutModifierHeld = false }
+        }
+        .onChange(of: showShortcutHints) { if !showShortcutHints { shortcutModifierHeld = false } }
         // However the space changes (a swipe, a key, a click), the old list slides out as the new one
         // slides in. Swipes and keys change it outside any animation, so the old list used to vanish.
         .animation(Motion.spring, value: space.id)
@@ -199,6 +232,14 @@ struct SpaceTabs: View {
         .frame(maxHeight: .infinity)
         // Tabs sliding between spaces never spill out of the sidebar.
         .clipped()
+    }
+
+    private var shortcutHints: [UUID: Int] {
+        guard showShortcutHints, shortcutModifierHeld else { return [:] }
+        let tabs = browser.orderedTabs
+        var hints = Dictionary(uniqueKeysWithValues: tabs.prefix(8).enumerated().map { ($0.element.id, $0.offset + 1) })
+        if tabs.count > 8, let last = tabs.last { hints[last.id] = 9 }
+        return hints
     }
 
     private func firstGroupMembers(in rows: [BrowserTab]) -> Set<UUID> {
@@ -421,6 +462,7 @@ private struct NewTabRow: View {
 /// One tab in the sidebar.
 struct TabRow: View {
     @Environment(Browser.self) private var browser
+    @Environment(\.tabNumberHints) private var tabNumberHints
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
@@ -532,6 +574,9 @@ struct TabRow: View {
                     .help(notes == 1 ? "1 open note. Click to show it." : "\(notes) open notes. Click to show them.")
                     .transition(.scale.combined(with: .opacity))
                 }
+                if let number = tabNumberHints[tab.id], draft == nil {
+                    shortcutNumber(number)
+                }
                 if hovering, !isLifted {
                     Button { withAnimation(Motion.snappy) { browser.close(tab) } } label: {
                         Image(systemName: tab.isPinned ? "minus" : "xmark")
@@ -551,6 +596,12 @@ struct TabRow: View {
         .padding(.horizontal, 8)
         .frame(maxWidth: square ? .infinity : nil)
         .frame(height: square ? 48 : 34)
+        .overlay(alignment: .topTrailing) {
+            if square, let number = tabNumberHints[tab.id], draft == nil {
+                shortcutNumber(number)
+                    .padding(3)
+            }
+        }
         .background {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(selected ? AnyShapeStyle(SelectedFill())
@@ -630,6 +681,15 @@ struct TabRow: View {
         }
         .contextMenu { TabMenu(tab: tab, rename: startRename) }
         .help(tab.url?.absoluteString ?? tab.displayTitle)
+    }
+
+    private func shortcutNumber(_ number: Int) -> some View {
+        Text("\(number)")
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(.regularMaterial, in: .capsule)
+            .allowsHitTesting(false)
+            .accessibilityLabel("Tab shortcut \(number)")
     }
 
     /// A best-effort count from the loaded page title, not a mailbox query.

@@ -235,6 +235,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.switcherBackgroundFirstKey) private var switcherBackgroundFirst = false
     @AppStorage(Preferences.lazyBackgroundLinksKey) private var lazyBackgroundLinks = false
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
+    @AppStorage("ark.tabs.shortcutHints") private var showTabShortcutHints = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.askExternalLinkSpaceKey) private var askExternalLinkSpace = false
@@ -508,6 +509,7 @@ private struct GeneralSettings: View {
                 Text("Releases inactive page memory and restores the tab when you return. Pages loading, playing media, on calls, or holding unsaved text stay open.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Dim sleeping tabs in the sidebar", isOn: $dimSleepingTabs)
+                Toggle("Show tab shortcut numbers while holding the modifier", isOn: $showTabShortcutHints)
                 Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows)
                 Toggle("Preview pinned tabs on hover", isOn: $pinPreviews)
                 Toggle("Click the active tab to rename it", isOn: $clickActiveTabRenames)

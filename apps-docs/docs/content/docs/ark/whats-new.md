@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.142 · Tab shortcut hints
+
+On Mac, optionally show tab numbers in the sidebar while holding the tab shortcut modifier.
+
 ## 1.0.141 · Command-click pins
 
 On Mac, optionally Command-click a pin to open its page in the background. If the pin has navigated away, Ark keeps the current page in Today and returns the pin to its saved page.
