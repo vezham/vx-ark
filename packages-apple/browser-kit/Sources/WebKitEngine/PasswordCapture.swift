@@ -12,7 +12,19 @@ enum PasswordCapture {
           if (window.__arkCaptureInstalled) return;
           window.__arkCaptureInstalled = true;
           const touched = new WeakSet(), touchedNames = new WeakSet();
-          let sentAt = 0, offeredAt = 0, settle = null, expiry = null, lastPassword = null;
+          let sentAt = 0, offeredAt = 0, settle = null, expiry = null, lastPassword = null, lastPasswordForm = null, touchedExpiry = null;
+          const replacements = new MutationObserver(records => {
+            if (!window.__arkSavePasswords || !lastPassword || lastPassword.isConnected || !lastPassword.value) return;
+            const candidates = [];
+            for (const record of records) for (const node of record.addedNodes) {
+              if (!(node instanceof Element)) continue;
+              if (node instanceof HTMLInputElement && node.type === 'password') candidates.push(node);
+              candidates.push(...node.querySelectorAll('input[type="password"]'));
+            }
+            const matches = [...new Set(candidates)].filter(e => e.isConnected && e.form === lastPasswordForm &&
+              !e.disabled && !e.readOnly && e.value === lastPassword.value);
+            if (matches.length === 1) { lastPassword = matches[0]; touched.add(lastPassword); }
+          });
           const observer = new MutationObserver(() => {
             if (!window.__arkSavePasswords || !sentAt || Date.now() - sentAt > 45000) { observer.disconnect(); return; }
             clearTimeout(settle);
@@ -25,7 +37,12 @@ enum PasswordCapture {
           });
           document.addEventListener('input', event => {
             if (!event.isTrusted || !(event.target instanceof HTMLInputElement)) return;
-            if (event.target.type === 'password') { touched.add(event.target); lastPassword = event.target; }
+            if (event.target.type === 'password') {
+              touched.add(event.target); lastPassword = event.target; lastPasswordForm = event.target.form;
+              replacements.observe(document, {childList:true, subtree:true});
+              clearTimeout(touchedExpiry);
+              touchedExpiry = setTimeout(() => { replacements.disconnect(); lastPassword = null; lastPasswordForm = null; }, 60000);
+            }
             const tokens = event.target.autocomplete.toLowerCase().split(/\s+/);
             if (!tokens.includes('one-time-code') && (tokens.includes('username') || event.target.type === 'email')) touchedNames.add(event.target);
           }, true);

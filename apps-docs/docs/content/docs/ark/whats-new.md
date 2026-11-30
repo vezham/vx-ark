@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.196 · Sign-in forms
+
+On Mac, Ark can keep track of a user-entered password when a site replaces its password field during sign-in.
+
 ## 1.0.195 · Saving sign-ins
 
 On Mac, Ark can offer to save the last password you entered on pages with multiple password fields.
