@@ -750,13 +750,14 @@ public final class EngineDownload: Identifiable {
     public var status: Status = .running {
         didSet { if status != oldValue { statusChanged?(oldValue, status) } }
     }
-    public let startedAt = Date()
+    public let startedAt: Date
     @ObservationIgnored public var cancelHandler: (() -> Void)?
     @ObservationIgnored public var statusChanged: ((Status, Status) -> Void)?
 
-    public init(filename: String, sourceURL: URL?) {
+    public init(filename: String, sourceURL: URL?, startedAt: Date = Date()) {
         self.filename = filename
         self.sourceURL = sourceURL
+        self.startedAt = startedAt
     }
 
     public func cancel() {

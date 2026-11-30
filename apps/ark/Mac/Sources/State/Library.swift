@@ -9,6 +9,14 @@ import os
 
 private let windowLog = Logger(subsystem: "app.vezham.ark", category: "windows")
 
+private struct DownloadHistoryEntry: Codable {
+    let filename: String
+    let sourceURL: URL?
+    let fileURL: URL
+    let startedAt: Date
+    let fileSize: Int64
+}
+
 /// Everything the windows share: spaces, tabs, favourites, settings, live pages and downloads.
 /// Each window is a `Browser` looking into it with its own space and tab.
 ///
@@ -30,6 +38,7 @@ final class Library {
                 case .running:
                     self.watchDownload(download, from: window)
                 case .finished:
+                    self.scheduleDownloadHistorySave()
                     guard let target = window.flatMap({ candidate in
                         self.windows.contains(where: { $0 === candidate }) ? candidate : nil
                     }) ?? self.activeWindow else { return }
@@ -153,7 +162,7 @@ final class Library {
     /// Coding agents over MCP. Made after everything else, since it reaches back into the library.
     @ObservationIgnored private(set) var agents: AgentBridge!
     @ObservationIgnored lazy var externalLinkChooser = ExternalLinkChooser(library: self)
-    var downloads: [EngineDownload] = []
+    var downloads: [EngineDownload] = [] { didSet { scheduleDownloadHistorySave() } }
     /// Permission answers given in private tabs, by host. Kept in memory and dropped with the private space.
     @ObservationIgnored var privatePermissions: [String: [String: Bool]] = [:]
     /// Exact certificate approvals made in private tabs; never persisted.
@@ -212,6 +221,7 @@ final class Library {
     @ObservationIgnored private var isSyncing = false
     @ObservationIgnored private var syncRequested = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var downloadHistorySaveTask: Task<Void, Never>?
     @ObservationIgnored private var blockingTask: Task<Void, Never>?
     @ObservationIgnored private var idlePageTask: Task<Void, Never>?
     @ObservationIgnored private var memoryPressureSource: DispatchSourceMemoryPressure?
@@ -260,6 +270,18 @@ final class Library {
             spaces = [personal, Space(name: "Work", symbol: "briefcase.fill", colorIndex: 1)]
             launchSpaceID = personal.id
             favoritesByProfile = [FavoriteProfileKey.default: Self.starterFavorites]
+        }
+        if let support, let data = try? Data(contentsOf: support.appending(path: "downloads.json")),
+           let saved = try? JSONDecoder().decode([DownloadHistoryEntry].self, from: data) {
+            downloads = saved.filter { $0.fileURL.isFileURL }.map { entry in
+                let item = EngineDownload(filename: entry.filename, sourceURL: entry.sourceURL, startedAt: entry.startedAt)
+                item.fileURL = entry.fileURL
+                item.fileSize = entry.fileSize
+                item.bytesReceived = max(0, entry.fileSize)
+                item.progress = 1
+                item.status = .finished
+                return item
+            }
         }
         if startedFresh {
             spaces.forEach { $0.prepareForFreshLaunch() }
@@ -1453,7 +1475,42 @@ final class Library {
         recentlyClosed.removeAll()
         recentlyClosedPositions.removeAll()
         recentlyClosedStepCount = 0
+        for download in downloads { download.sourceURL = nil }
+        saveDownloadHistory()
         scheduleSave()
+    }
+
+    private func scheduleDownloadHistorySave() {
+        guard snapshotURL != nil else { return }
+        downloadHistorySaveTask?.cancel()
+        downloadHistorySaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.saveDownloadHistory()
+        }
+    }
+
+    private func saveDownloadHistory() {
+        guard let folder = snapshotURL?.deletingLastPathComponent() else { return }
+        downloadHistorySaveTask?.cancel()
+        downloadHistorySaveTask = nil
+        let entries = downloads.compactMap { item -> DownloadHistoryEntry? in
+            guard !item.isPrivate, item.status == .finished, let file = item.fileURL, file.isFileURL else { return nil }
+            var source: URL?
+            if let url = item.sourceURL, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+               var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                components.user = nil
+                components.password = nil
+                source = components.url
+            }
+            return DownloadHistoryEntry(filename: item.filename, sourceURL: source, fileURL: file,
+                                        startedAt: item.startedAt, fileSize: item.fileSize)
+        }
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: folder.appending(path: "downloads.json"), options: .atomic)
+        } catch { windowLog.error("Could not save download history: \(error.localizedDescription, privacy: .public)") }
     }
 
     func forgetPermissions(for host: String) {

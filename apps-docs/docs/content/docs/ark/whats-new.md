@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.258 · Mac download history
+
+Completed ordinary downloads remain in the Mac Downloads list after Ark restarts. Clearing history removes their saved source addresses; removing a list entry keeps the file.
+
 ## 1.0.257 · Extension download search
 
 On Mac, extensions with download permission can search the current session’s ordinary downloads. Private-tab downloads stay excluded.
