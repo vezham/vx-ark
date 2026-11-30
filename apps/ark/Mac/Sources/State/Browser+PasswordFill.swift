@@ -1,9 +1,59 @@
 import AppKit
 import LocalAuthentication
+import Security
 import WebKit
 import WebKitEngine
 
 extension Browser {
+    /// Read a focused main-frame password only after an explicit menu action.
+    func savePasswordFromPage() {
+        guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
+              let page = currentController?.page as? WebKitPage,
+              let webView = page.view as? WKWebView, let url = webView.url,
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
+              url.port == nil || (scheme == "https" && url.port == 443) || (scheme == "http" && url.port == 80),
+              !webView.isLoading else { showToast("Select a loaded, non-private webpage first"); return }
+        Task { @MainActor [weak self, weak webView] in
+            guard let self, let webView else { return }
+            do {
+                let script = """
+                if (location.origin !== expectedOrigin) return null;
+                const field = document.activeElement;
+                if (!(field instanceof HTMLInputElement) || field.type !== 'password' || field.disabled || field.readOnly || !field.value) return null;
+                const names = field.form ? Array.from(field.form.querySelectorAll('input')).filter(e =>
+                  !e.disabled && e.value && e.getClientRects().length && (e.autocomplete === 'username' || ['text', 'email'].includes(e.type))) : [];
+                return {account: names.length === 1 ? names[0].value : '', secret: field.value};
+                """
+                let origin = "\(scheme)://\(host)"
+                guard let values = try await page.evaluate(script, arguments: ["expectedOrigin": origin], inFrame: nil, inWorld: "ark.password-fill") as? [String: String],
+                      let secret = values["secret"], !secret.isEmpty,
+                      self.currentTab === tab, self.currentController?.page === page,
+                      !self.currentSpace.isPrivate, !tab.isPrivate, webView.url == url, !webView.isLoading else {
+                    self.showToast("Click a filled password field on this page first"); return
+                }
+                let alert = NSAlert()
+                alert.messageText = "Save password for \(host)?"
+                alert.informativeText = "Confirm the account name. An existing Ark password for this account will be updated."
+                alert.addButton(withTitle: "Save")
+                alert.addButton(withTitle: "Cancel")
+                let account = NSTextField(string: values["account"] ?? "")
+                account.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+                account.placeholderString = "Account name"
+                alert.accessoryView = account
+                guard alert.runModal() == .alertFirstButtonReturn else { return }
+                let context = LAContext()
+                guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Save a password for \(host)") else { return }
+                guard self.currentTab === tab, self.currentController?.page === page,
+                      !self.currentSpace.isPrivate, !tab.isPrivate, webView.url == url, !webView.isLoading else {
+                    self.showToast("Page changed; password was not saved"); return
+                }
+                let status = PasswordVault.save(.init(host: host, account: account.stringValue), password: secret, scheme: scheme)
+                self.showToast(status == errSecSuccess ? "Password saved" : "Could not save the password")
+            } catch { self.showToast("Password was not saved") }
+        }
+    }
+
     /// Explicit fill only: no page receives a secret until the person picks an
     /// account and authenticates. Subframes and private tabs are excluded.
     func fillSavedPassword() {

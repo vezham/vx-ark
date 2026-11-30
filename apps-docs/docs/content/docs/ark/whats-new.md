@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.170 · Save a password from a page
+
+On Mac, use **Save Password from Page** in the View menu to save a focused password after confirming its account and authenticating.
+
 ## 1.0.169 · Fill a saved password
 
 On Mac, use **Fill Saved Password** from the View menu, choose an account and authenticate to fill a focused password field.
