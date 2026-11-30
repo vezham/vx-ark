@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.117 · Rename the active tab
+
+On Mac, an optional setting lets you click the active sidebar tab to rename it.
+
 ## 1.0.116 · Arc profile-aware import
 
 Newly imported Arc Spaces and favourites keep their profile separation. On Mac, imports use the selected Arc profile for bookmarks and history as well.

@@ -424,6 +424,7 @@ struct TabRow: View {
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
+    @AppStorage(Preferences.clickActiveTabRenamesKey) private var clickActiveTabRenames = false
     let tab: BrowserTab
     let selected: Bool
     var bulkSelected = false
@@ -563,7 +564,15 @@ struct TabRow: View {
         }
         .shadow(color: .black.opacity(selected ? 0.08 : 0), radius: 1.5, y: 1)
         .contentShape(.rect)
-        .onTapGesture { browser.clickSidebarTab(tab, modifiers: NSApp.currentEvent?.modifierFlags ?? []) }
+        .onTapGesture {
+            let modifiers = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
+            if clickActiveTabRenames, selected, !square, draft == nil,
+               modifiers.intersection([.command, .shift, .option, .control]).isEmpty {
+                startRename()
+            } else {
+                browser.clickSidebarTab(tab, modifiers: modifiers)
+            }
+        }
         // Alongside the single click, so selecting a tab never waits to see if a second click follows.
         .simultaneousGesture(TapGesture(count: 2).onEnded { startRename() })
         // Moving to another tab, however it happens, finishes a rename left open (clicking a row
