@@ -100,6 +100,36 @@ extension Browser {
             delete window.__arkContactTarget;
             if (!target || target.token !== token || !target.field.isConnected || target.field.form !== target.form || document.activeElement !== target.field) return 0;
             const controls = Array.from(target.form.querySelectorAll('input, textarea, select'));
+            function visible(field) {
+              if (field.disabled || field.readOnly || field.tabIndex < 0 || field.closest('[inert], [aria-hidden="true"]') || !field.getClientRects().length) return false;
+              if (field.checkVisibility && !field.checkVisibility({opacityProperty:true, visibilityProperty:true})) return false;
+              const rect = field.getBoundingClientRect(), doc = document.documentElement;
+              if (rect.width < 1 || rect.height < 1 || rect.right + scrollX < 0 || rect.bottom + scrollY < 0 ||
+                  rect.left + scrollX >= Math.max(doc.scrollWidth, doc.clientWidth) || rect.top + scrollY >= Math.max(doc.scrollHeight, doc.clientHeight)) return false;
+              let left = rect.left, right = rect.right, top = rect.top, bottom = rect.bottom, opacity = 1;
+              for (let node = field; node && node !== doc; node = node.parentElement) {
+                const style = getComputedStyle(node);
+                opacity *= Number.parseFloat(style.opacity) || 0;
+                if (opacity < 0.1 || /inset\(\s*(50|100)%|circle\(\s*0/.test(style.clipPath || '') || /^rect\(\s*0/.test(style.clip || '')) return false;
+                if (node !== field && (style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
+                  const bounds = node.getBoundingClientRect();
+                  left = Math.max(left, bounds.left); right = Math.min(right, bounds.right);
+                  top = Math.max(top, bounds.top); bottom = Math.min(bottom, bounds.bottom);
+                  if (right - left < 1 || bottom - top < 1) return false;
+                }
+                if (style.position === 'fixed') break;
+              }
+              const x = (left + right) / 2, y = (top + bottom) / 2;
+              if (x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) {
+                const hit = document.elementFromPoint(x, y);
+                if (hit && hit !== field && !field.contains(hit)) {
+                  const bounds = hit.getBoundingClientRect();
+                  const beside = field.parentElement?.contains(hit) && bounds.width * bounds.height <= rect.width * rect.height * 1.5;
+                  if (!beside && !hit.closest('label')) return false;
+                }
+              }
+              return true;
+            }
             const tokensOf = field => (field.autocomplete || '').toLowerCase().split(/\s+/);
             const wordsOf = field => [field.name, field.id, field.placeholder, field.getAttribute('aria-label'), ...Array.from(field.labels || [], label => label.textContent)].join(' ').toLowerCase();
             const groupOf = field => {
@@ -136,15 +166,14 @@ extension Browser {
               const guess = guesses.find(([_, pattern]) => pattern.test(words));
               return guess ? {key:guess[0], explicit:false} : null;
             }
-            const kinds = controls.map(kindOf).filter(Boolean).map(result => result.key);
+            const kinds = controls.filter(visible).map(kindOf).filter(Boolean).map(result => result.key);
             const infer = new Set(kinds).size >= 2 && kinds.some(key => /^(email|tel|street-address|address-line1|address-level2|postal-code)$/.test(key));
             const targetKind = kindOf(target.field);
-            if (!targetKind || (!targetKind.explicit && !infer)) return 0;
+            if (!visible(target.field) || !targetKind || (!targetKind.explicit && !infer)) return 0;
             const group = groupOf(target.field) || controls.map(groupOf).find(Boolean) || '';
             let filled = 0;
             for (const field of controls) {
-              if (field.disabled || field.readOnly || field.value || !field.getClientRects().length ||
-                  (field.checkVisibility && !field.checkVisibility({opacityProperty:true, visibilityProperty:true}))) continue;
+              if (field.value || !visible(field)) continue;
               if (field instanceof HTMLInputElement && !['text', 'email', 'tel'].includes(field.type)) continue;
               const tokens = tokensOf(field), fieldGroup = groupOf(field);
               if ((fieldGroup && fieldGroup !== group) || tokens.includes('one-time-code') || tokens.includes('username') || tokens.includes('fax') || tokens.includes('pager')) continue;

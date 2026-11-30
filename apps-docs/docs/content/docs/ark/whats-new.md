@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.192 · Contact form visibility
+
+On Mac, contact filling skips hidden, clipped and covered fields.
+
 ## 1.0.191 · More contact forms
 
 On Mac, contact filling can recognize common field labels and input types when a form omits autocomplete labels.
