@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.288 · Export bookmarks
+
+On Mac, export the current profile’s bookmark folders to HTML for import into other browsers. Ark reports links omitted from the export.
+
 ## 1.0.287 · Find and open bookmarks
 
 On Mac, search bookmark titles and addresses, copy a saved address, or open a folder’s links in background tabs.

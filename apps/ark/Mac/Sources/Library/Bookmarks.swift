@@ -212,6 +212,9 @@ struct BookmarksPanel: View {
                 Button { importSearchBookmarks() } label: { Image(systemName: "square.and.arrow.down") }
                     .help("Import Search Bookmarks")
                     .disabled(browser.currentSpace.isPrivate)
+                Button { exportBookmarks() } label: { Image(systemName: "square.and.arrow.up") }
+                    .help("Export Bookmarks")
+                    .disabled(browser.currentSpace.isPrivate || store.nodes(for: profile).isEmpty)
                 Button { newFolder(in: nil) } label: { Image(systemName: "folder.badge.plus") }
                     .help("New Folder")
                     .disabled(browser.currentSpace.isPrivate)
@@ -373,6 +376,28 @@ struct BookmarksPanel: View {
                 importMessage = incoming.isEmpty ? "No bookmarks found." : "Imported Search bookmarks. Existing bookmarks were kept."
             } catch {
                 importMessage = "Couldn’t read that Search bookmarks file."
+            }
+        }
+    }
+
+    private func exportBookmarks() {
+        guard !browser.currentSpace.isPrivate else { return }
+        let nodes = store.nodes(for: profile)
+        guard !nodes.isEmpty else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.html]
+        panel.nameFieldStringValue = "Ark Bookmarks.html"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { @MainActor in
+            do {
+                let skipped = try await Task.detached(priority: .userInitiated) {
+                    let result = BookmarkExport.html(nodes)
+                    try Data(result.text.utf8).write(to: url, options: .atomic)
+                    return result.skipped
+                }.value
+                importMessage = skipped == 0 ? "Bookmarks exported." : "Bookmarks exported; \(skipped) unsupported or credentialed links were skipped."
+            } catch {
+                importMessage = "Couldn’t export bookmarks."
             }
         }
     }
