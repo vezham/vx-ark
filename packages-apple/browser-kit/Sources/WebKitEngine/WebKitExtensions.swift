@@ -126,6 +126,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                 problems += (ext.errors + context.errors).map { "\(id): \($0.localizedDescription)" }
             } catch {
                 guard generation == loadGeneration else { return problems }
+                ExtensionBridges.releasePower(for: id)
                 contexts.removeValue(forKey: id)
                 preparedFolders.removeValue(forKey: id)
                 nativeOrigins.removeValue(forKey: id)
@@ -200,6 +201,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         // Restart the affected context to invalidate its existing connections.
         var unloaded = false
         do {
+            ExtensionBridges.releasePower(for: id)
             ExtensionOffscreen.close(for: context)
             if let origin = nativeOrigins[id] { ExtensionNative.stopHosts(of: origin) }
             keepAliveTimers.removeValue(forKey: id)?.invalidate()
@@ -359,7 +361,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         keepAlives.values.forEach { $0.stopLoading() }
         keepAlives.removeAll()
         keepAliveLastPing.removeAll()
-        for c in contexts.values { ExtensionOffscreen.close(for: c); try? controller.unload(c) }
+        for (id, c) in contexts { ExtensionBridges.releasePower(for: id); ExtensionOffscreen.close(for: c); try? controller.unload(c) }
         panelState.options.removeAll()
         contexts = [:]
         preparedFolders.removeAll()
@@ -553,6 +555,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             case ExtensionBridges.notifications: permission = "notifications"
             case ExtensionBridges.downloads: permission = "downloads"
             case ExtensionBridges.sidePanel: permission = "sidePanel"
+            case ExtensionBridges.power: permission = "power"
             default: replyHandler(nil, NSError(domain: "Ark.Extensions", code: 3, userInfo: [NSLocalizedDescriptionKey: "Unknown extension bridge."])); return
             }
             guard declared.contains(permission) else {

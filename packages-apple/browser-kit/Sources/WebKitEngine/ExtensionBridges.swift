@@ -3,6 +3,7 @@ import AppKit
 import WebKit
 import UserNotifications
 import BrowserEngine
+import IOKit.pwr_mgt
 
 /// Chrome APIs WebKit doesn't have, done for real by Ark: the compat script's stand-ins send
 /// native messages to these names, answered in-process.
@@ -17,7 +18,8 @@ enum ExtensionBridges {
     static let notifications = "ark.notifications"
     static let sidePanel = "ark.sidepanel"
     static let downloads = "ark.downloads"
-    static let names: Set<String> = [notifications, sidePanel, downloads]
+    static let power = "ark.power"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -26,7 +28,42 @@ enum ExtensionBridges {
         case notifications: notify(body, extensionID: extensionID, from: displayName, reply: reply)
         case sidePanel: panel(body, extensionID: extensionID, baseURL: baseURL, defaultPath: defaultPanelPath, state: panelState, host: host, reply: reply)
         case downloads: download(body, extensionID: extensionID, host: host, reply: reply)
+        case power: powerRequest(body, extensionID: extensionID, displayName: displayName, reply: reply)
         default: reply(nil, error("Unknown bridge \(name)"))
+        }
+    }
+
+    // MARK: Power
+
+    private static var powerAssertions: [String: IOPMAssertionID] = [:]
+
+    static func releasePower(for extensionID: String) {
+        if let id = powerAssertions.removeValue(forKey: extensionID) { IOPMAssertionRelease(id) }
+    }
+
+    private static func powerRequest(_ body: [String: Any], extensionID: String, displayName: String,
+                                     reply: @escaping (Any?, (any Error)?) -> Void) {
+        switch body["action"] as? String {
+        case "request":
+            guard let level = body["level"] as? String, ["system", "display"].contains(level) else {
+                reply(nil, error("Invalid power level")); return
+            }
+            let kind = (level == "display" ? kIOPMAssertionTypePreventUserIdleDisplaySleep : kIOPMAssertionTypePreventUserIdleSystemSleep) as CFString
+            var id: IOPMAssertionID = 0
+            let result = IOPMAssertionCreateWithName(kind, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                                     "Ark extension: \(displayName)" as CFString, &id)
+            guard result == kIOReturnSuccess else { reply(nil, error("Couldn’t keep the Mac awake")); return }
+            releasePower(for: extensionID)
+            powerAssertions[extensionID] = id
+            reply(true, nil)
+        case "release":
+            releasePower(for: extensionID)
+            reply(true, nil)
+        case "activity":
+            var id: IOPMAssertionID = 0
+            let result = IOPMAssertionDeclareUserActivity("Ark extension: \(displayName)" as CFString, kIOPMUserActiveLocal, &id)
+            result == kIOReturnSuccess ? reply(true, nil) : reply(nil, error("Couldn’t report activity"))
+        default: reply(nil, error("Unknown power action"))
         }
     }
 

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.260 · Extension power controls
+
+On Mac, extensions with power permission can request that the system or display stay awake. Ark releases their requests when they unload.
+
 ## 1.0.259 · Show extension downloads
 
 On Mac, compatible extensions can reveal an available download in Finder. Ark also saves the Downloads list when quitting.

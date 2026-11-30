@@ -236,6 +236,11 @@
       queryState: resolves('active'), setDetectionInterval() {}, getAutoLockDelay: resolves(0),
       onStateChanged: event(),
     }),
+    power: () => ({
+      requestKeepAwake: (level) => { bridge('ark.power', { action: 'request', level }).catch(() => {}); },
+      releaseKeepAwake: () => { bridge('ark.power', { action: 'release' }).catch(() => {}); },
+      reportActivity: () => { bridge('ark.power', { action: 'activity' }).catch(() => {}); },
+    }),
     management: (previous = {}, root = globalThis.chrome || globalThis.browser) => managementAPI(root, previous),
     privacy: () => {
       const setting = () => ({ get: resolves({ value: false, levelOfControl: 'not_controllable' }), set: resolves(undefined), clear: resolves(undefined), onChange: event() });
@@ -547,7 +552,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;
