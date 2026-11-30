@@ -29,7 +29,7 @@ enum PasswordCapture {
             const tokens = event.target.autocomplete.toLowerCase().split(/\s+/);
             if (!tokens.includes('one-time-code') && (tokens.includes('username') || event.target.type === 'email')) touchedNames.add(event.target);
           }, true);
-          function offer(scope) {
+          function offer(scope, native = false) {
             if (!window.__arkSavePasswords || !scope || Date.now() - offeredAt < 250) return;
             const passwords = Array.from(scope.querySelectorAll('input[type="password"]')).filter(e =>
               !e.disabled && !e.readOnly && e.value && touched.has(e));
@@ -39,7 +39,9 @@ enum PasswordCapture {
                 (touchedNames.has(e) || (window.__arkFilledName && window.__arkFilledName.value === e.value && Date.now() - window.__arkFilledName.at < 300000)));
               if (names.length === 1) {
                 offeredAt = Date.now();
-                window.webkit.messageHandlers.arkPasswordCapture.postMessage({kind:'name', user:names[0].value});
+                const result = {kind:'name', user:names[0].value};
+                if (native) return result;
+                window.webkit.messageHandlers.arkPasswordCapture.postMessage(result);
               }
               return;
             }
@@ -50,11 +52,14 @@ enum PasswordCapture {
             if (user.length > 1024 || passwords[0].value.length > 4096) return;
             sentAt = Date.now();
             offeredAt = sentAt;
-            window.webkit.messageHandlers.arkPasswordCapture.postMessage({kind:'submit', user:user, password:passwords[0].value});
+            const result = {kind:'submit', user:user, password:passwords[0].value};
+            if (native) return result;
+            window.webkit.messageHandlers.arkPasswordCapture.postMessage(result);
             observer.observe(document, {childList:true, subtree:true, attributes:true, attributeFilter:['style','class','hidden']});
             clearTimeout(expiry);
             expiry = setTimeout(() => { sentAt = 0; observer.disconnect(); }, 45000);
           }
+          window.__arkFormSubmitted = () => Date.now() - offeredAt > 2000 ? offer(document, true) : null;
           document.addEventListener('submit', event => {
             if (event.isTrusted && event.target instanceof HTMLFormElement) offer(event.target);
           }, true);

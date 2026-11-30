@@ -786,6 +786,7 @@ extension WebKitPage: WKNavigationDelegate {
         }
         switch await delegate.page(self, decide: request) {
         case .allow:
+            await captureProgrammaticFormSubmission(navigationAction)
             if navigationAction.targetFrame?.isMainFrame == true { await prepareBackgroundPlaybackForNavigation() }
             return (.allow, preferences)
         case .cancel:
@@ -799,10 +800,33 @@ extension WebKitPage: WKNavigationDelegate {
             webView.load(r)
             return (.cancel, preferences)
         case .allowWith(let desktop, let ua):
+            await captureProgrammaticFormSubmission(navigationAction)
             if navigationAction.targetFrame?.isMainFrame == true { await prepareBackgroundPlaybackForNavigation() }
             preferences.preferredContentMode = desktop ? .desktop : .mobile
             customUserAgent = ua
             return (.allow, preferences)
+        }
+    }
+
+    private func captureProgrammaticFormSubmission(_ action: WKNavigationAction) async {
+        guard action.navigationType == .formSubmitted, action.sourceFrame.isMainFrame,
+              action.targetFrame?.isMainFrame == true, engine?.passwordCaptureEnabled == true,
+              webView.configuration.websiteDataStore.isPersistent, let origin = webView.url,
+              let scheme = origin.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = origin.host(), !host.isEmpty, origin.user == nil, origin.password == nil,
+              action.sourceFrame.securityOrigin.protocol.lowercased() == scheme,
+              action.sourceFrame.securityOrigin.host.lowercased() == host.lowercased() else { return }
+        let port = origin.port ?? (scheme == "https" ? 443 : 80)
+        let framePort = action.sourceFrame.securityOrigin.port == 0 ? (scheme == "https" ? 443 : 80) : action.sourceFrame.securityOrigin.port
+        guard port == framePort,
+              let result = try? await webView.callAsyncJavaScript("return window.__arkFormSubmitted?.() || null;", arguments: [:], in: nil, contentWorld: PasswordCapture.world) as? [String: Any],
+              webView.url == origin, let kind = result["kind"] as? String,
+              let user = result["user"] as? String, user.count <= 1024 else { return }
+        if kind == "name", !user.isEmpty {
+            delegate?.page(self, didSubmitUsername: user, origin: origin)
+        } else if kind == "submit", let password = result["password"] as? String,
+                  !password.isEmpty, password.count <= 4096 {
+            delegate?.page(self, didSubmitPassword: user, password: password, origin: origin)
         }
     }
 
