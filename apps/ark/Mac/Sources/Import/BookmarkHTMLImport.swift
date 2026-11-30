@@ -5,6 +5,7 @@ enum BookmarkHTMLImport {
     enum ImportError: Error { case invalidFile, tooLarge, tooDeep }
     private struct Folder {
         var title: String?
+        var createdAt: Date?
         var nodes: [ArkBookmark] = []
     }
 
@@ -18,11 +19,12 @@ enum BookmarkHTMLImport {
         let source = text as NSString
         var stack: [Folder] = [], roots: [ArkBookmark] = []
         var heading: String?, toolbar = false, failure: ImportError?
+        var headingDate: Date?
         func append(_ node: ArkBookmark) {
             if stack.isEmpty { roots.append(node) } else { stack[stack.count - 1].nodes.append(node) }
         }
         func close(_ list: Folder) {
-            if let title = list.title { append(ArkBookmark(title: title, children: list.nodes)) }
+            if let title = list.title { append(ArkBookmark(title: title, children: list.nodes, createdAt: list.createdAt)) }
             else if stack.isEmpty { roots.append(contentsOf: list.nodes) }
             else { stack[stack.count - 1].nodes.append(contentsOf: list.nodes) }
         }
@@ -34,17 +36,18 @@ enum BookmarkHTMLImport {
                 let title = clean(source.substring(with: match.range(at: 3)))
                 if tag == "H3" {
                     heading = title
+                    headingDate = creationDate(attributes)
                     toolbar = attribute(toolbarAttribute, in: attributes)?.lowercased() == "true"
                 } else if let href = attribute(hrefAttribute, in: attributes), let parts = URLComponents(string: href),
                           let scheme = parts.scheme?.lowercased(), ["http", "https", "file"].contains(scheme),
                           (scheme == "file" || parts.host != nil), parts.user == nil, parts.password == nil, let url = parts.url {
-                    append(ArkBookmark(title: title, url: url))
+                    append(ArkBookmark(title: title, url: url, createdAt: creationDate(attributes)))
                 }
             } else if source.substring(with: match.range(at: 4)).isEmpty {
                 guard stack.count < 64 else { failure = .tooDeep; stop.pointee = true; return }
                 let title = (heading == nil && stack.isEmpty && roots.isEmpty) || (toolbar && stack.count <= 1) ? nil : (heading ?? "Folder")
-                stack.append(Folder(title: title))
-                heading = nil; toolbar = false
+                stack.append(Folder(title: title, createdAt: headingDate))
+                heading = nil; headingDate = nil; toolbar = false
             } else if let list = stack.popLast() { close(list) }
         }
         if let failure { throw failure }
@@ -55,6 +58,7 @@ enum BookmarkHTMLImport {
     private static let tags = try! NSRegularExpression(pattern: #"<(H3|A)\b([^>]*)>(.*?)</\1\s*>|<(/?)DL\b[^>]*>"#, options: [.caseInsensitive, .dotMatchesLineSeparators])
     private static let hrefAttribute = attributeExpression("HREF")
     private static let toolbarAttribute = attributeExpression("PERSONAL_TOOLBAR_FOLDER")
+    private static let dateAttribute = attributeExpression("ADD_DATE")
     private static let entities = try! NSRegularExpression(pattern: #"&(amp|lt|gt|quot|apos|nbsp|#[0-9]+|#x[0-9a-f]+);"#, options: .caseInsensitive)
 
     private static func attributeExpression(_ name: String) -> NSRegularExpression {
@@ -68,6 +72,11 @@ enum BookmarkHTMLImport {
     }
     private static func clean(_ text: String) -> String {
         decode(text.replacingOccurrences(of: #"<[^>]*>"#, with: "", options: .regularExpression)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private static func creationDate(_ attributes: String) -> Date? {
+        guard let raw = attribute(dateAttribute, in: attributes), let seconds = Double(raw), seconds.isFinite,
+              (0...253_402_300_799).contains(seconds) else { return nil }
+        return Date(timeIntervalSince1970: seconds)
     }
     private static func decode(_ text: String) -> String {
         let source = text as NSString

@@ -22,9 +22,9 @@ enum SearchBookmarksImport {
                 guard let parts = URLComponents(string: raw), let scheme = parts.scheme?.lowercased(),
                       ["http", "https", "file"].contains(scheme), parts.user == nil, parts.password == nil,
                       (scheme == "file" || parts.host != nil), let url = parts.url else { return nil }
-                return ArkBookmark(title: item.title, url: url)
+                return ArkBookmark(title: item.title, url: url, createdAt: nil)
             }
-            return ArkBookmark(title: item.title, children: try (item.children ?? []).compactMap { try convert($0, depth: depth + 1) })
+            return ArkBookmark(title: item.title, children: try (item.children ?? []).compactMap { try convert($0, depth: depth + 1) }, createdAt: nil)
         }
         return try items.compactMap { try convert($0, depth: 0) }
     }

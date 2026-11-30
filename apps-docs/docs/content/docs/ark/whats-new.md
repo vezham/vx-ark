@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.293 · Bookmark import dates
+
+On Mac, bookmark HTML imports retain available creation dates. Search bookmark JSON without dates is kept with an unknown creation date.
+
 ## 1.0.292 · Firefox-family bookmark folders
 
 On Mac, importing bookmarks from a Firefox-family browser also brings their folders into the Bookmarks panel.
