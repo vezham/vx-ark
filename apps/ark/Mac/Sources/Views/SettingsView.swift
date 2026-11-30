@@ -272,6 +272,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.foregroundLinksBesideKey) private var foregroundLinksBeside = true
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
     @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.option.rawValue
+    @AppStorage("ark.glance.staysWithTab") private var glanceStaysWithTab = false
     @AppStorage("ark.links.optionSplit") private var optionClickSplits = false
     @AppStorage(ArkVideoFloat.flicksKey) private var miniPlayerFlicks = false
 
@@ -452,6 +453,10 @@ private struct GeneralSettings: View {
                     Preferences.linkPreviewModifier = modifier
                     browser.engine.linkPreviewModifier = modifier
                 }
+                Toggle("Keep Peek with its source tab", isOn: $glanceStaysWithTab)
+                    .onChange(of: glanceStaysWithTab) { _, enabled in
+                        if !enabled { for window in browser.windows where window.parkedGlance != nil { window.closeGlance() } }
+                    }
                 Toggle("Option-click opens links in Split View", isOn: $optionClickSplits)
                 if optionClickSplits && linkPreviewModifier == LinkPreviewModifier.option.rawValue {
                     Text("Choose a different modifier for Peek to use Option-click for Split View.")

@@ -343,6 +343,7 @@ final class Library {
     func unregister(_ window: Browser) {
         // AppKit's close and SwiftUI's onDisappear both land here; the first one counts.
         guard windowsByAge.contains(where: { $0 === window }) else { return }
+        window.closeGlance()
         videoPictureInPicture.unregisterWindow(window)
         windows.removeAll { $0 === window }
         windowsByAge.removeAll { $0 === window }
@@ -1032,6 +1033,7 @@ final class Library {
     func close(_ tab: BrowserTab, batchID: UUID? = nil) {
         if let closeGuard, !closeGuard(tab) { return }
         guard let space = space(containing: tab) else { return }
+        for w in windows { w.closeGlanceIfSource(tab.id) }
         for w in windows { w.cancelPrompts(for: tab.id) }
         if !tab.isPrivate, !tab.isPinned, tab.url != nil {
             controllers[tab.id]?.freeze()
@@ -1308,7 +1310,10 @@ final class Library {
     func deleteSpace(_ space: Space) {
         if space.isPrivate { closePrivateSpace(); return }
         guard regularSpaces.count > 1, let i = spaces.firstIndex(where: { $0.id == space.id }) else { return }
-        space.allTabs.forEach { unload($0.id) }
+        space.allTabs.forEach { tab in
+            for window in windows { window.closeGlanceIfSource(tab.id) }
+            unload(tab.id)
+        }
         spaces.remove(at: i)
         for window in windows { window.splitBySpace[space.id] = nil }
         for w in windows where w.selectedSpaceID == space.id { w.leaveSpace() }
@@ -1327,7 +1332,7 @@ final class Library {
     func closePrivateSpace() {
         guard let space = privateSpace else { return }
         for tab in space.allTabs {
-            for w in windows { w.cancelPrompts(for: tab.id) }
+            for w in windows { w.closeGlanceIfSource(tab.id); w.cancelPrompts(for: tab.id) }
             unload(tab.id)
         }
         for w in windows where w.selectedSpaceID == space.id { w.leaveSpace() }

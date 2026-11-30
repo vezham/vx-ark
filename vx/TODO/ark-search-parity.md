@@ -68,6 +68,7 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 
 | Search setting | Reachable Ark control | Verification still needed |
 | --- | --- | --- |
+| `links.peek.stays` | Mac General settings → **Keep Peek with its source tab**. | Off by default. When enabled, a Peek hides and suspends media while its source is not visible, then returns with the source; switching Spaces or closing the source closes it. A Peek granted screen capture closes instead of being retained when hidden. Live media, capture, split changes, window closing and prompt behavior need verification. |
 | `scrollbars.fade` | Mac General settings → **Fade scrollbars when scrolling stops**. | Off by default; the optional AppKit preference override affects Ark's lists and WebKit and posts the standard style-change notification. Live switching, WebKit process propagation and restoration of the system setting need verification. |
 | Mouse Back and Forward | Mac WebKit page → mouse buttons 3 and 4, or driver-generated swipe events. | Navigates page history when available and otherwise passes the event to WebKit. Physical mice, driver-specific gestures and page interactions need verification. |
 | `pages.120` | Mac General settings → **High-refresh pages**. | Defaults to WebKit's normal behavior; optional On power and Always modes adapt Search's guarded WebKit feature flag and track power changes. Actual frame rate, energy use, focus preservation and power transitions remain unverified and require suitable hardware; the private WebKit selector may be unavailable. |

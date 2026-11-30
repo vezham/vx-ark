@@ -126,6 +126,7 @@ final class Browser {
     @ObservationIgnored var isCapturingPage = false
     /// A link opened for a quick look over the page using the configured click modifier, not yet a tab.
     var glance: GlanceSession?
+    var parkedGlance: GlanceSession?
     /// Set to nil by SwiftUI when a person dismisses a prompt with Escape. The observer below
     /// completes that request so its WebKit or agent continuation never waits forever.
     var activePrompt: Prompt? {
@@ -738,8 +739,8 @@ final class Browser {
         sidebarPinSelectionAnchor = nil
         selectedSidebarTodayIDs.removeAll()
         sidebarTodaySelectionAnchor = nil
+        closeGlance()
         if library.browsingProfile(in: currentSpace) != library.browsingProfile(in: space) {
-            closeGlance()
             commandBar = nil
         }
         if space.isPrivate, !currentSpace.isPrivate { spaceBeforePrivate = selectedSpaceID }
@@ -813,6 +814,7 @@ final class Browser {
             c.page.handoffBackgroundPlayback()
             engine.pageDidBecomeActive(c.page)
         }
+        if selectedSpaceID == space.id { followGlance() }
     }
 
     /// `tab` is going away from this window (closed, moved, or opened in another window).
@@ -851,6 +853,7 @@ final class Browser {
 
     /// A tab this window showed was dragged into another space.
     func tabLeft(_ tab: BrowserTab, space: Space) {
+        closeGlanceIfSource(tab.id)
         let partner = detachSplit(containing: tab, in: space)
         guard tabSelection[space.id] == tab.id else { return }
         let elsewhere = Set(library.windows.filter { $0 !== self }.flatMap(\.visibleTabIDs))

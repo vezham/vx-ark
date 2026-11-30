@@ -123,6 +123,7 @@ extension Browser {
         let pair = TabSplit(first: active.id, second: tab.id, focused: active.id)
         guard canShowSplit(pair, in: space) else { return }
         splitBySpace[space.id] = pair
+        followGlance()
         reader = nil
         isSplitPickerPresented = false
     }
@@ -131,6 +132,7 @@ extension Browser {
         guard var split = activeSplit, additionalSplitCandidates.contains(where: { $0 === tab }) else { return }
         split.setTabs(split.tabs + [tab.id])
         splitBySpace[currentSpace.id] = split
+        followGlance()
     }
 
     func focusSplitPane(_ tab: BrowserTab) {
@@ -190,11 +192,13 @@ extension Browser {
         guard activeSplit?.contains(tab.id) == true else { return }
         let partner = detachSplit(containing: tab, in: currentSpace)
         if currentTab?.id == tab.id, let partner { select(partner) }
+        followGlance()
         library.scheduleSave()
     }
 
     func separateSplit() {
         splitBySpace[currentSpace.id] = nil
+        followGlance()
     }
 
     func detachSplit(containing tab: BrowserTab, in space: Space) -> BrowserTab? {

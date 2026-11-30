@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.235 · Keep Peek with its tab
+
+On Mac, optionally keep a Peek with its source tab when switching tabs. Its media pauses while the preview is hidden.
+
 ## 1.0.234 · Fading scrollbars
 
 On Mac, optionally use scrollbars that fade when scrolling stops, regardless of the system scrollbar preference.
