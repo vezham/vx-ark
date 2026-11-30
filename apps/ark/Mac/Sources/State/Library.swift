@@ -1555,6 +1555,7 @@ final class Library {
 
     func makeSuggestEngine(for window: Browser) -> SuggestEngine {
         let profileID = window.currentSpace.websiteProfileID
+        let spaceID = window.currentSpace.id
         let inPrivate = window.currentSpace.isPrivate
         return SuggestEngine(
             history: profileHistory.store(for: profileID),
@@ -1576,6 +1577,20 @@ final class Library {
             searchShortcuts: settings.searchShortcuts,
             selectedEngineOnly: settings.suggestionsFromSelectedEngineOnly,
             extraProviders: [
+                BookmarkSuggestions(bookmarks: { [weak self, weak window] in
+                    await MainActor.run {
+                        guard !inPrivate, let self, let window, window.currentSpace.id == spaceID,
+                              !window.currentSpace.isPrivate, window.currentSpace.websiteProfileID == profileID,
+                              window.currentTab?.isPrivate != true else { return [] }
+                        return self.bookmarks.nodes(for: profileID)
+                    }
+                }, isCurrent: { [weak window] in
+                    await MainActor.run {
+                        guard !inPrivate, let window else { return false }
+                        return window.currentSpace.id == spaceID && !window.currentSpace.isPrivate
+                            && window.currentSpace.websiteProfileID == profileID && window.currentTab?.isPrivate != true
+                    }
+                }),
                 CommandProvider(commands: { [weak window] in
                     await MainActor.run { window?.availableCommands() ?? [] }
                 }),

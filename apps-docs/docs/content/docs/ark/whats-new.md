@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.291 · Bookmark suggestions
+
+On Mac, bookmarks in the current regular profile can appear in address and New Tab search results.
+
 ## 1.0.290 · Move bookmarks by dragging
 
 On Mac, drag bookmarks onto folders or before links, or use the top-level drop target to move them out of a folder.
