@@ -950,7 +950,7 @@ final class Library {
         let window = window(showing: opener)
         let owner = window ?? owner(of: opener)
         let immediateAfter = space.today.firstIndex { $0.id == opener.id }.map { $0 + 1 } ?? 0
-        let after = foreground ? immediateAfter : (owner?.backgroundLinkInsertionIndex(from: opener, in: space) ?? immediateAfter)
+        let after = owner?.backgroundLinkInsertionIndex(from: opener, in: space) ?? immediateAfter
         let tab = insertTab(url: url, in: space, isPrivate: opener.isPrivate, source: .link, at: after,
                             for: owner,
                             deferLoad: !foreground && UserDefaults.standard.bool(forKey: Preferences.lazyBackgroundLinksKey))
@@ -964,13 +964,15 @@ final class Library {
         }
     }
 
-    /// A page opened a window. It becomes a tab right after its opener, in front.
+    /// A page opened a window. It becomes a tab beside its opener, in front.
     func openPopup(from opener: BrowserTab, page: any EnginePage, url: URL?) -> TabController {
         let space = space(containing: opener) ?? regularSpaces[0]
         let tab = BrowserTab(url: url, isPrivate: opener.isPrivate)
-        let after = space.today.firstIndex { $0.id == opener.id }.map { $0 + 1 } ?? 0
-        let window = window(showing: opener) ?? activeWindow
+        let window = window(showing: opener) ?? owner(of: opener)
+        let after = window?.backgroundLinkInsertionIndex(from: opener, in: space)
+            ?? (space.today.firstIndex { $0.id == opener.id }.map { $0 + 1 } ?? 0)
         tab.windowKey = window?.windowKey
+        if !opener.isPinned { tab.todayGroup = opener.todayGroup }
         space.today.insert(tab, at: after)
         let c = TabController(tab: tab, library: self) { _ in page }
         c.isPageOpenedPopup = true

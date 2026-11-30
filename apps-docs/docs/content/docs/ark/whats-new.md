@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.121 · Links opened in front
+
+On Mac, links and page-created tabs opened in front stay outside split panes and retain their source tab group.
+
 ## 1.0.120 · New tab position
 
 On Mac, choose whether new tabs appear at the top or bottom of Today.
