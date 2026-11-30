@@ -190,7 +190,7 @@
       dispatch(id) { for (const fn of [...listeners]) { try { fn(id); } catch (error) { setTimeout(() => { throw error; }); } } },
     };
   })();
-  const downloadCreated = event(), downloadChanged = event(), displayChanged = event();
+  const downloadCreated = event(), downloadChanged = event(), displayChanged = event(), passwordSavingChanged = event();
   function passwordSavingSetting(root) {
     const call = (action, details, cb) => {
       if (typeof details === 'function') { cb = details; details = {}; }
@@ -204,7 +204,7 @@
       return p.then(value => action === 'get' ? value : undefined);
     };
     return { get: (details, cb) => call('get', details, cb), set: (details, cb) => call('set', details, cb),
-      clear: (details, cb) => call('clear', details, cb), onChange: event() };
+      clear: (details, cb) => call('clear', details, cb), onChange: passwordSavingChanged };
   }
   const unsupported = (name) => () => Promise.reject(new Error(`${name} isn't supported in Ark`));
   const resolves = (value) => () => Promise.resolve(value);
@@ -562,7 +562,7 @@
       }
     }
     if ((root.notifications?.onClicked === notificationClicked || root.downloads?.onChanged === downloadChanged
-         || root.system?.display?.onDisplayChanged === displayChanged)
+         || root.system?.display?.onDisplayChanged === displayChanged || root.privacy?.services?.passwordSavingEnabled?.onChange === passwordSavingChanged)
         && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
       notificationRuntimes.add(root.runtime);
       root.runtime.onMessage.addListener((message, sender) => {
@@ -573,6 +573,7 @@
           else if (message.kind === 'changed') downloadChanged.dispatch(message.detail);
         }
         if (message?.what === 'ark-display-changed' && (!sender?.id || sender.id === root.runtime.id)) displayChanged.dispatch();
+        if (message?.what === 'ark-password-setting-changed' && message.detail && (!sender?.id || sender.id === root.runtime.id)) passwordSavingChanged.dispatch(message.detail);
       });
     }
     // WebKit can return just the reason phrase; Chrome extensions expect a complete status line.

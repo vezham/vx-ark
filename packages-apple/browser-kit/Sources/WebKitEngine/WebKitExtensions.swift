@@ -630,22 +630,50 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     }
 
     private static let passwordOverrideKey = "ark.extensions.passwordSavingOverrides"
+    private struct PasswordSettingInfo: Equatable {
+        let value: Bool
+        let level: String
+        var payload: [String: Any] { ["value": value, "levelOfControl": level, "incognitoSpecific": false] }
+    }
+    private var lastPasswordSetting: [String: PasswordSettingInfo] = [:]
+
+    private func passwordSettingInfo(for extensionID: String, overrides: [String: Bool]) -> PasswordSettingInfo? {
+        guard let engine else { return nil }
+        let level = !engine.passwordCaptureEnabled ? "not_controllable"
+            : (contexts.keys.contains { $0 != extensionID && overrides[$0] == false } ? "controlled_by_other_extensions"
+                : (overrides[extensionID] != nil ? "controlled_by_this_extension" : "controllable_by_this_extension"))
+        return PasswordSettingInfo(value: engine.passwordCaptureEffective, level: level)
+    }
+
+    func broadcastPasswordSavingChange() {
+        let overrides = UserDefaults.standard.dictionary(forKey: Self.passwordOverrideKey) as? [String: Bool] ?? [:]
+        lastPasswordSetting = lastPasswordSetting.filter { contexts[$0.key] != nil }
+        for (id, context) in contexts {
+            let manifest = context.webExtension.manifest
+            let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+            guard permissions.contains("privacy"), let info = passwordSettingInfo(for: id, overrides: overrides) else { continue }
+            let previous = lastPasswordSetting.updateValue(info, forKey: id)
+            guard let previous, previous != info, let web = keepAlives[id] else { continue }
+            Task { @MainActor in
+                _ = try? await web.callAsyncJavaScript("return chrome.runtime.sendMessage({what:'ark-password-setting-changed', detail});",
+                                                       arguments: ["detail": info.payload], in: nil, contentWorld: .page)
+            }
+        }
+    }
 
     private func refreshPasswordCapture() {
         let overrides = UserDefaults.standard.dictionary(forKey: Self.passwordOverrideKey) as? [String: Bool] ?? [:]
         engine?.passwordCaptureSuppressedByExtension = contexts.keys.contains { overrides[$0] == false }
+        broadcastPasswordSavingChange()
     }
 
     private func handlePasswordSavingSetting(_ body: [String: Any], extensionID: String,
                                              reply: @escaping (Any?, (any Error)?) -> Void) {
-        guard let engine else { reply(nil, NSError(domain: "Ark.Extensions", code: 3)); return }
+        guard engine != nil else { reply(nil, NSError(domain: "Ark.Extensions", code: 3)); return }
         var overrides = UserDefaults.standard.dictionary(forKey: Self.passwordOverrideKey) as? [String: Bool] ?? [:]
         switch body["action"] as? String {
         case "get":
-            let level = !engine.passwordCaptureEnabled ? "not_controllable"
-                : (contexts.keys.contains { $0 != extensionID && overrides[$0] == false } ? "controlled_by_other_extensions"
-                    : (overrides[extensionID] != nil ? "controlled_by_this_extension" : "controllable_by_this_extension"))
-            reply(["value": engine.passwordCaptureEffective, "levelOfControl": level], nil)
+            reply(passwordSettingInfo(for: extensionID, overrides: overrides)?.payload, nil)
         case "set":
             guard let value = body["value"] as? Bool else { reply(nil, NSError(domain: "Ark.Extensions", code: 3)); return }
             overrides[extensionID] = value

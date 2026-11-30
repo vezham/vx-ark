@@ -98,6 +98,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             guard passwordCaptureEnabled != oldValue else { return }
             UserDefaults.standard.set(passwordCaptureEnabled, forKey: PasswordCapture.preference)
             refreshPasswordCapture()
+            if #available(macOS 15.4, *) { webExtensions?.broadcastPasswordSavingChange() }
         }
     }
     var passwordCaptureSuppressedByExtension = false {
