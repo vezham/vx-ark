@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.126 · Site fonts and accents on mobile
+
+On iPhone and iPad, choose a font and accent color for a site in the site-style editor.
+
 ## 1.0.125 · Site-style preview
 
 On iPhone and iPad, previewing a hidden element collapses the editor so you can inspect the page. End Preview returns to the editor.

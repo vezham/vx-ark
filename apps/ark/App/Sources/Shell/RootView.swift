@@ -63,7 +63,8 @@ struct RootView: View {
                                     set: { if !$0 { browser.siteStyleHost = nil } })) {
             if let host = browser.siteStyleHost {
                 SiteStyleEditor(host: host, css: browser.siteStyle(for: host),
-                                hiddenElements: browser.hiddenSiteElements(for: host))
+                                hiddenElements: browser.hiddenSiteElements(for: host),
+                                font: browser.siteStyleFont(for: host), accent: browser.siteStyleAccent(for: host))
             }
         }
         // A light tap when a download lands, like Safari's downloads button bounce.

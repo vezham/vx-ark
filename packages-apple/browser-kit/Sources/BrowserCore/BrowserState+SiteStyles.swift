@@ -12,11 +12,23 @@ extension BrowserState {
     }
 
     public func siteStyle(for host: String) -> String { siteStyles[host] ?? "" }
+    public func siteStyleFont(for host: String) -> SiteStyleFont { siteStyles.font(for: host) }
+    public func siteStyleAccent(for host: String) -> String? { siteStyles.accent(for: host) }
 
     public func hiddenSiteElements(for host: String) -> [HiddenSiteElement] { siteStyles.hiddenElements(for: host) }
 
     public func saveSiteStyle(_ css: String, for host: String) throws {
         try siteStyles.set(css, for: host)
+        for session in pool.sessions.values where !session.tab.isPrivate && SiteStyles.host(of: session.webView.url) == host {
+            Task { await siteStyles.apply(to: session.webView, on: host, includingRemoval: true) }
+        }
+        siteStyleHost = nil
+    }
+
+    public func saveSiteStyle(_ css: String, font: SiteStyleFont, accent: String?, for host: String) throws {
+        try siteStyles.set(css, for: host)
+        try siteStyles.setFont(font, for: host)
+        try siteStyles.setAccent(accent, for: host)
         for session in pool.sessions.values where !session.tab.isPrivate && SiteStyles.host(of: session.webView.url) == host {
             Task { await siteStyles.apply(to: session.webView, on: host, includingRemoval: true) }
         }
