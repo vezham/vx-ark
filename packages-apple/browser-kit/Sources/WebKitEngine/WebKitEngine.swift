@@ -69,6 +69,23 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             }
         }
     }
+    /// Middle-button autoscroll on Mac pages, applied to existing and future documents.
+    public var autoScrollEnabled = UserDefaults.standard.bool(forKey: "ark.autoscroll") {
+        didSet {
+            guard autoScrollEnabled != oldValue else { return }
+            UserDefaults.standard.set(autoScrollEnabled, forKey: "ark.autoscroll")
+            for controller in allContentControllers { install(on: controller, rules: false) }
+            let enabled = autoScrollEnabled
+            for page in livePages.values.compactMap(\.page)
+            where !isolatedPopupControllers.contains(ObjectIdentifier(page.webView.configuration.userContentController)) {
+                Task { [weak self, weak page] in
+                    guard let self, let page, self.autoScrollEnabled == enabled else { return }
+                    _ = try? await page.evaluate(enabled ? ArkAutoScroll.script : ArkAutoScroll.off,
+                                                 inFrame: nil, inWorld: ArkAutoScroll.worldName)
+                }
+            }
+        }
+    }
     /// A frame may register after the preference changed while it was loading.
     func syncVideoKeys(in page: WebKitPage, frameID: String) {
         Task { [weak self, weak page] in
@@ -447,6 +464,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         }, contentWorld: PageActivity.world, name: PageActivity.messageName)
         if meetDocumentPiPEnabled { controller.addUserScript(PageActivity.documentPiPPage) }
         if videoKeyControls { controller.addUserScript(VideoKeyControls.script) }
+        if autoScrollEnabled { controller.addUserScript(ArkAutoScroll.userScript) }
         controller.removeScriptMessageHandler(forName: CallAudioHandler.name, contentWorld: .page)
         controller.removeScriptMessageHandler(forName: CallAudioHandler.name, contentWorld: PageBridge.world)
         controller.addUserScript(PageBridge.relay)

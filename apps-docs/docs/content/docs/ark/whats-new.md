@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.147 · Middle-button scrolling
+
+On Mac, optionally click the middle mouse button on a page and move the pointer to scroll.
+
 ## 1.0.146 · Mouse-wheel scrolling
 
 On Mac, optionally smooth the movement from a notched mouse wheel. Trackpads and modified wheel gestures keep their normal behavior.
