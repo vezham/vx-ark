@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.191 · More contact forms
+
+On Mac, contact filling can recognize common field labels and input types when a form omits autocomplete labels.
+
 ## 1.0.190 · Address forms
 
 On Mac, contact filling supports empty address selection lists and keeps shipping and billing fields in their selected section.

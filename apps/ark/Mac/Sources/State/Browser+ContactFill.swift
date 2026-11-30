@@ -101,7 +101,45 @@ extension Browser {
             if (!target || target.token !== token || !target.field.isConnected || target.field.form !== target.form || document.activeElement !== target.field) return 0;
             const controls = Array.from(target.form.querySelectorAll('input, textarea, select'));
             const tokensOf = field => (field.autocomplete || '').toLowerCase().split(/\s+/);
-            const groupOf = field => tokensOf(field).filter(token => token.startsWith('section-') || token === 'shipping' || token === 'billing').join(' ');
+            const wordsOf = field => [field.name, field.id, field.placeholder, field.getAttribute('aria-label'), ...Array.from(field.labels || [], label => label.textContent)].join(' ').toLowerCase();
+            const groupOf = field => {
+              const tokens = tokensOf(field), words = wordsOf(field);
+              const section = tokens.find(token => token.startsWith('section-')) || '';
+              const mode = tokens.includes('shipping') ? 'shipping' : tokens.includes('billing') ? 'billing' :
+                /shipping|ship.?to|delivery|livraison|lieferung/.test(words) ? 'shipping' :
+                /billing|bill.?to|invoice|facturation|rechnung/.test(words) ? 'billing' : '';
+              return [section, mode].filter(Boolean).join(' ');
+            };
+            const guesses = [
+              ['email', /e-?mail|courriel|correo/],
+              ['tel', /phone|mobile|(^|[^a-z])cell|portable|handy|telefon|téléfono|(^|[^a-z])tél([^a-z]|$)/],
+              ['given-name', /first.?name|given.?name|(^|[^a-z])fname|forename|prénom|vorname/],
+              ['family-name', /last.?name|family.?name|surname|(^|[^a-z])lname|nom.?de.?famille|nachname|apellido/],
+              ['organization', /company|organi[sz]ation|business|firma|société|empresa|entreprise/],
+              ['address-line2', /address.?(line)?.?2|addr2|apartment|(^|[^a-z])apt|suite|(^|[^a-z])unit|complément/],
+              ['postal-code', /zip|postal|post.?code|postleitzahl|(^|[^a-z])plz|código.?postal/],
+              ['address-level2', /city|town|ville|stadt|ciudad|localit|suburb|commune/],
+              ['address-level1', /(^|[^a-z])state([^a-z]|$)|province|region|county|bundesland|provincia|prefecture/],
+              ['country', /country|(^|[^a-z])pays|(^|[^a-z])país([^a-z]|$)/],
+              ['address-line1', /address|street|(^|[^a-z])addr|adresse|stra(ss|ß)e|dirección|line.?1/],
+              ['name', /full.?name|your.?name|nom.?complet|(^|[^a-z_])name([^a-z]|$)/]
+            ];
+            const notContact = /user.?name|user.?id|login|passw|search|query|captcha|coupon|promo|voucher|gift|comment|message|subject|title|descri|project|repositor|(^|[^a-z])file|(^|[^a-z])card|otp|one.?time|verif|passcode|2fa|mfa|recipient|friend|destinat|display.?name|nick|wallet|(^|[^a-z])fax|pager/;
+            function kindOf(field) {
+              const tokens = tokensOf(field), words = wordsOf(field);
+              if (tokens.some(token => /^(username|current-password|new-password|one-time-code|webauthn|cc-.*|fax|pager|tel-area-code|tel-local.*)$/.test(token))) return null;
+              const explicit = tokens.find(token => Object.prototype.hasOwnProperty.call(values, token));
+              if (explicit) return {key:explicit, explicit:true};
+              if (notContact.test(words) || field.maxLength === 1 || field.closest('[role="search"]')) return null;
+              if (field.type === 'email') return {key:'email', explicit:false};
+              if (field.type === 'tel') return {key:'tel', explicit:false};
+              const guess = guesses.find(([_, pattern]) => pattern.test(words));
+              return guess ? {key:guess[0], explicit:false} : null;
+            }
+            const kinds = controls.map(kindOf).filter(Boolean).map(result => result.key);
+            const infer = new Set(kinds).size >= 2 && kinds.some(key => /^(email|tel|street-address|address-line1|address-level2|postal-code)$/.test(key));
+            const targetKind = kindOf(target.field);
+            if (!targetKind || (!targetKind.explicit && !infer)) return 0;
             const group = groupOf(target.field) || controls.map(groupOf).find(Boolean) || '';
             let filled = 0;
             for (const field of controls) {
@@ -110,7 +148,9 @@ extension Browser {
               if (field instanceof HTMLInputElement && !['text', 'email', 'tel'].includes(field.type)) continue;
               const tokens = tokensOf(field), fieldGroup = groupOf(field);
               if ((fieldGroup && fieldGroup !== group) || tokens.includes('one-time-code') || tokens.includes('username') || tokens.includes('fax') || tokens.includes('pager')) continue;
-              const key = tokens.find(token => Object.prototype.hasOwnProperty.call(values, token));
+              const kind = kindOf(field);
+              if (!kind || (!kind.explicit && !infer)) continue;
+              const key = kind.key;
               if (!key || !values[key]) continue;
               let value = values[key];
               if (field instanceof HTMLSelectElement) {
