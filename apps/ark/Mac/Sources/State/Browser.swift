@@ -320,7 +320,7 @@ final class Browser {
             if activeSplit?.contains(tab.id) == true {
                 removeSplitPane(tab)
             } else if currentTab?.id == tab.id {
-                if !splitCandidates.isEmpty { isSplitPickerPresented = true }
+                addBlankSplitPane()
             } else if activeSplit != nil, additionalSplitCandidates.contains(where: { $0 === tab }) {
                 addToSplit(tab)
             } else if activeSplit == nil, splitCandidates.contains(where: { $0 === tab }) {

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.228 · Blank split panes
+
+On Mac, Option-click the active sidebar tab to open a blank page beside it. The Tabs menu can add a blank pane to an existing split too.
+
 ## 1.0.227 · Split tabs from the sidebar
 
 On Mac, Option-click another sidebar tab to add it to Split View, or Option-click a split pane to remove it.

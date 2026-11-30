@@ -75,7 +75,21 @@ struct SplitPageView: View {
             .padding(.horizontal, 8)
             .background(focused ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04))
             ZStack(alignment: .top) {
-                if focused, let reader = browser.reader, browser.isReaderShowing {
+                if tab.url == nil {
+                    VStack(spacing: 10) {
+                        Image(systemName: browser.currentSpace.symbol)
+                            .font(.system(size: 34, weight: .light))
+                            .foregroundStyle(SpacePalette.color(for: browser.currentSpace).opacity(0.6))
+                        Text(browser.currentSpace.name).font(.title3.weight(.semibold))
+                        Button("New Tab") {
+                            browser.focusSplitPane(tab)
+                            browser.showCommandBar(.editCurrent)
+                        }.buttonStyle(.bordered).controlSize(.large)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { browser.focusSplitPane(tab) }
+                } else if focused, let reader = browser.reader, browser.isReaderShowing {
                     PageHost(view: reader.page.view, focusesPage: browser.commandBar == nil && browser.find == nil)
                 } else {
                     PageHost(view: browser.controller(for: tab).page.view,

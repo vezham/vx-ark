@@ -288,6 +288,8 @@ struct BrowserCommands: Commands {
         }
 
         CommandMenu("Tabs") {
+            Button("Add Blank Page to Split View") { browser?.addBlankSplitPane() }
+                .disabled(browser?.canAddSplitPane != true)
             Button("Split View With…") { browser?.isSplitPickerPresented = true }
                 .disabled(browser?.splitCandidates.isEmpty != false)
             Button("Separate Split Tabs") { browser?.separateSplit() }

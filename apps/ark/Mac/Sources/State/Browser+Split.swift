@@ -57,6 +57,17 @@ struct TabSplit: Codable, Equatable {
 }
 
 extension Browser {
+    /// Adds an empty Today tab beside the current page and starts editing its address.
+    func addBlankSplitPane() {
+        guard canAddSplitPane else { return }
+        let hadSplit = activeSplit != nil
+        let tab = newTab(url: nil, in: currentSpace, source: .link, select: false)
+        if hadSplit { addToSplit(tab) } else { splitWith(tab) }
+        guard activeSplit?.contains(tab.id) == true else { return }
+        focusSplitPane(tab)
+        showCommandBar(.editCurrent)
+    }
+
     var canAddSplitPane: Bool {
         guard let tab = currentTab, canSplit(tab) else { return false }
         return (activeSplit?.tabs.count ?? 1) < TabSplit.maxPanes
@@ -206,8 +217,9 @@ extension Browser {
     }
 
     private func canSplit(_ tab: BrowserTab) -> Bool {
-        guard !tab.isPrivate, tab.favoriteID == nil, tab.isPinned || tab.windowKey == windowKey,
-              let scheme = tab.url?.scheme?.lowercased() else { return false }
+        guard !tab.isPrivate, tab.favoriteID == nil, tab.isPinned || tab.windowKey == windowKey else { return false }
+        guard let url = tab.url else { return !tab.isPinned }
+        guard let scheme = url.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https"
     }
 }
