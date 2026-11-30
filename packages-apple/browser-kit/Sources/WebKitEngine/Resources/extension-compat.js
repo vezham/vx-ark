@@ -294,6 +294,14 @@
         onFontChanged: event(), onDefaultFontSizeChanged: event(), onDefaultFixedFontSizeChanged: event(), onMinimumFontSizeChanged: event(),
       };
     },
+    system: () => {
+      const read = (name) => (cb) => {
+        const p = bridge(`ark.system.${name}`, {});
+        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
+        return p;
+      };
+      return { cpu: { getInfo: read('cpu') }, memory: { getInfo: read('memory') } };
+    },
     search: () => ({
       query: (details = {}, cb) => {
         const p = (async () => {
@@ -506,6 +514,13 @@
         missing.push('management (bridged)');
       } else if (root[name] === undefined) {
         try { root[name] = keep(make()); missing.push(name); } catch (e) {}
+      } else if (name === 'system') {
+        const ours = make();
+        for (const key of ['cpu', 'memory']) {
+          if (root.system[key] === undefined) {
+            try { root.system[key] = ours[key]; missing.push(`system.${key}`); } catch (_) {}
+          }
+        }
       } else if (name === 'sidePanel') {
         // WebKit has its own chrome.sidePanel, which Ark can't show: route its calls to Ark's panel.
         const ours = keep(make());
@@ -622,7 +637,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;

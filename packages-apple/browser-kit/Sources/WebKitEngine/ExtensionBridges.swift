@@ -23,7 +23,9 @@ enum ExtensionBridges {
     static let search = "ark.search"
     static let idle = "ark.idle"
     static let fonts = "ark.fontSettings"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts]
+    static let cpu = "ark.system.cpu"
+    static let memory = "ark.system.memory"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -49,6 +51,34 @@ enum ExtensionBridges {
             case "minimumSize": reply(["pixelSize": 0, "levelOfControl": "not_controllable"], nil)
             default: reply(nil, error("Changing browser font settings is not supported"))
             }
+        case cpu:
+            #if arch(arm64)
+            let architecture = "arm64"
+            #else
+            let architecture = "x86_64"
+            #endif
+            var size = 0
+            var model = ""
+            if sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 0, size < 4096 {
+                var bytes = [CChar](repeating: 0, count: size)
+                if sysctlbyname("machdep.cpu.brand_string", &bytes, &size, nil, 0) == 0 { model = String(cString: bytes) }
+            }
+            reply(["numOfProcessors": ProcessInfo.processInfo.processorCount, "archName": architecture,
+                   "modelName": model, "features": [], "processors": [], "temperatures": []] as [String: Any], nil)
+        case memory:
+            var statistics = vm_statistics64()
+            var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
+            let status = withUnsafeMutablePointer(to: &statistics) { pointer in
+                pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                    host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                }
+            }
+            guard status == KERN_SUCCESS else { reply(nil, error("Memory information is unavailable")); return }
+            let capacity = ProcessInfo.processInfo.physicalMemory
+            let pageSize = sysconf(_SC_PAGESIZE)
+            guard pageSize > 0 else { reply(nil, error("Memory page size is unavailable")); return }
+            let reclaimable = (UInt64(statistics.free_count) + UInt64(statistics.inactive_count)) * UInt64(pageSize)
+            reply(["capacity": Double(capacity), "availableCapacity": Double(min(capacity, reclaimable))], nil)
         case search:
             if body["action"] as? String == "url" {
                 guard let text = body["text"] as? String, let url = host?.extensionSearchURL(text) else {

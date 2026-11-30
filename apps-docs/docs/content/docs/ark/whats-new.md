@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.265 · Extension system information
+
+On Mac, extensions with the corresponding permissions can read basic processor and memory information.
+
 ## 1.0.264 · Extension font information
 
 On Mac, extensions with font settings permission can read the installed font list and compatibility defaults.
