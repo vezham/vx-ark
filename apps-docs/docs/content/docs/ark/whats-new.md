@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.204 · Full-screen reminder
+
+On Mac, the Escape reminder closes when the full-screen page or window closes by another route.
+
 ## 1.0.203 · Full-screen Escape
 
 On Mac, optionally require two Escape presses to leave a full-screen window or webpage.

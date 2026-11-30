@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 
 /// Counts deliberate Escape presses separately for each full-screen window.
 @MainActor
@@ -10,14 +11,16 @@ final class FullscreenEscape {
     private var suppressKeyUp = false
     private var reminder: NSPanel?
     private var expiry: DispatchWorkItem?
+    private var pageObservation: NSKeyValueObservation?
+    private var windowObservers: [NSObjectProtocol] = []
 
     /// Returns true when Ark consumes the key. A page's second press is
     /// allowed through to WebKit; a browser window exits through AppKit.
-    func keyDown(_ event: NSEvent, in window: NSWindow, pageFullscreen: Bool) -> Bool {
+    func keyDown(_ event: NSEvent, in window: NSWindow, page: WKWebView?) -> Bool {
         if event.isARepeat { return suppressKeyUp }
         if self.window === window, event.timestamp <= deadline {
             dismiss()
-            if pageFullscreen { suppressKeyUp = false; return false }
+            if page != nil { suppressKeyUp = false; return false }
             suppressKeyUp = true
             window.toggleFullScreen(nil)
             return true
@@ -26,8 +29,28 @@ final class FullscreenEscape {
         self.window = window
         deadline = event.timestamp + 2
         suppressKeyUp = true
+        watch(window: window, page: page)
         showReminder(over: window)
         return true
+    }
+
+    private func watch(window: NSWindow, page: WKWebView?) {
+        for name in [NSWindow.willCloseNotification, NSWindow.willExitFullScreenNotification] {
+            windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self, weak window] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.window === window else { return }
+                    self.dismiss()
+                }
+            })
+        }
+        if let page {
+            pageObservation = page.observe(\.fullscreenState, options: [.new]) { [weak self, weak window] view, _ in
+                MainActor.assumeIsolated {
+                    guard view.fullscreenState != .inFullscreen, let self, self.window === window else { return }
+                    self.dismiss()
+                }
+            }
+        }
     }
 
     func keyUp(_ event: NSEvent) -> Bool {
@@ -67,6 +90,9 @@ final class FullscreenEscape {
 
     private func dismiss() {
         expiry?.cancel(); expiry = nil
+        pageObservation?.invalidate(); pageObservation = nil
+        windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        windowObservers.removeAll()
         if let reminder { reminder.parent?.removeChildWindow(reminder); reminder.orderOut(nil) }
         reminder = nil; window = nil; deadline = 0
     }

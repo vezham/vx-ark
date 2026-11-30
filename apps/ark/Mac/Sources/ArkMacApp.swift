@@ -127,11 +127,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private weak var fullscreenWindowBeforeDeactivation: NSWindow?
 
     private func holdsFullscreenPage(_ window: NSWindow) -> Bool {
-        guard !library.windows.contains(where: { $0.nsWindow === window }) else { return false }
-        return library.allTabs.contains { tab in
-            guard let view = library.existingController(for: tab)?.page.view as? WKWebView else { return false }
-            return view.window === window && view.fullscreenState == .inFullscreen
+        fullscreenPage(in: window) != nil
+    }
+
+    private func fullscreenPage(in window: NSWindow) -> WKWebView? {
+        guard !library.windows.contains(where: { $0.nsWindow === window }) else { return nil }
+        for tab in library.allTabs {
+            guard let view = library.existingController(for: tab)?.page.view as? WKWebView else { continue }
+            if view.window === window && view.fullscreenState == .inFullscreen { return view }
         }
+        return nil
     }
 
     private static func makeLibrary() -> Library {
@@ -299,8 +304,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers ?? ""
         if flags.isEmpty, event.keyCode == 53, UserDefaults.standard.bool(forKey: FullscreenEscape.preferenceKey),
-           let window = event.window, holdsFullscreenPage(window) {
-            return FullscreenEscape.shared.keyDown(event, in: window, pageFullscreen: true)
+           let window = event.window, let page = fullscreenPage(in: window) {
+            return FullscreenEscape.shared.keyDown(event, in: window, page: page)
         }
         // Sheets, the settings window and other windows keep their own keys.
         guard let window = event.window, window.attachedSheet == nil,
@@ -369,7 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if browser.currentTab?.isLoading == true, browser.commandBar == nil { browser.stopLoading(); return false }
             if browser.commandBar == nil, browser.panel == nil, window.styleMask.contains(.fullScreen),
                UserDefaults.standard.bool(forKey: FullscreenEscape.preferenceKey) {
-                return FullscreenEscape.shared.keyDown(event, in: window, pageFullscreen: false)
+                return FullscreenEscape.shared.keyDown(event, in: window, page: nil)
             }
         }
         return false
