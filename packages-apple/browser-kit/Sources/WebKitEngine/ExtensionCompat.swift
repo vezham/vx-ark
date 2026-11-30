@@ -101,7 +101,11 @@ enum ExtensionCompat {
         // external native hosts. Extension pages need it too when they use an Ark-backed API.
         var permissions = (manifest["permissions"] as? [String]) ?? []
         let optionalPermissions = (manifest["optional_permissions"] as? [String]) ?? []
-        let bridgedPermissions: Set<String> = ["management", "sidePanel", "notifications", "downloads", "power", "search", "idle", "fontSettings", "system.cpu", "system.memory", "system.display", "privacy"]
+        if (permissions + optionalPermissions).contains("userScripts"), !permissions.contains("scripting") {
+            permissions.append("scripting")
+            manifest["permissions"] = permissions
+        }
+        let bridgedPermissions: Set<String> = ["management", "sidePanel", "notifications", "downloads", "power", "search", "idle", "fontSettings", "system.cpu", "system.memory", "system.display", "privacy", "userScripts"]
         let needsArkBridge = manifest["background"] != nil
             || !(bridgedPermissions.isDisjoint(with: permissions + optionalPermissions))
         if needsArkBridge, !permissions.contains("nativeMessaging") {

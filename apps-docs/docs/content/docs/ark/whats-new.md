@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.270 · Extension user scripts
+
+On Mac, extensions with user-script permission can register, update and execute scripts in the page’s main world. The restricted user-script world remains unsupported.
+
 ## 1.0.269 · Password-manager setting updates
 
 On Mac, loaded password-manager extensions can receive changes to Ark’s automatic password-save setting.

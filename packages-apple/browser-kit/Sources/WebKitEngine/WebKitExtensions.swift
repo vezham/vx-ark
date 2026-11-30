@@ -578,6 +578,19 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             handlePasswordSavingSetting(message as? [String: Any] ?? [:], extensionID: extensionContext.uniqueIdentifier, reply: replyHandler)
             return
         }
+        if applicationIdentifier == "ark.userScripts" {
+            let id = extensionContext.uniqueIdentifier
+            let manifest = extensionContext.webExtension.manifest
+            let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+            guard permissions.contains("userScripts"), contexts[id] === extensionContext, let folder = preparedFolders[id] else {
+                replyHandler(nil, NSError(domain: "Ark.ExtensionUserScripts", code: 1,
+                                          userInfo: [NSLocalizedDescriptionKey: "This extension did not request userScripts permission."]))
+                return
+            }
+            do { replyHandler(try ExtensionUserScripts.handle(message as? [String: Any] ?? [:], id: id, folder: folder), nil) }
+            catch { replyHandler(nil, error) }
+            return
+        }
         if let name = applicationIdentifier, ExtensionBridges.names.contains(name) {
             let manifest = extensionContext.webExtension.manifest
             let declared = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])

@@ -443,6 +443,83 @@
   };
   const offscreenCall = (action, url) => chrome.runtime.sendNativeMessage('ark.offscreen', { action, url });
   const bridge = (name, body) => chrome.runtime.sendNativeMessage(name, body);
+  function userScriptsAPI(root) {
+    const scripting = root.scripting, tag = 'ark-us-';
+    const call = (action, data = {}) => root.runtime.sendNativeMessage('ark.userScripts', { action, ...data });
+    const list = () => call('list');
+    const save = (scripts) => call('save', { scripts });
+    const validate = (script) => {
+      if (!script || typeof script.id !== 'string' || !script.id || !Array.isArray(script.matches) || !script.matches.length
+          || !Array.isArray(script.js) || !script.js.length) throw new Error('Invalid user script');
+      // WebKit has no equivalent of Chrome's restricted USER_SCRIPT world. Do not silently give it
+      // an extension content-script world with broader privileges.
+      if (script.world !== 'MAIN' || script.worldId !== undefined) throw new Error('Only the MAIN user-script world is supported');
+    };
+    const content = async (script) => {
+      validate(script);
+      return { id: tag + script.id, matches: script.matches, excludeMatches: script.excludeMatches || [],
+        js: [await call('file', { script })], runAt: script.runAt || 'document_idle',
+        allFrames: !!script.allFrames, world: 'MAIN', persistAcrossSessions: false };
+    };
+    const registered = async () => (await scripting.getRegisteredContentScripts()).filter(s => s.id.startsWith(tag));
+    const select = (filter, scripts) => filter && Array.isArray(filter.ids) ? scripts.filter(s => filter.ids.includes(s.id)) : scripts;
+    const sync = async () => {
+      const [saved, current] = await Promise.all([list(), registered()]);
+      const existing = new Set(current.map(s => s.id));
+      const missing = saved.filter(s => !existing.has(tag + s.id));
+      if (missing.length) await scripting.registerContentScripts(await Promise.all(missing.map(content)));
+    };
+    const api = {
+      register: async (scripts) => {
+        if (!Array.isArray(scripts) || !scripts.length) throw new Error('No scripts supplied');
+        const saved = await list(), ids = new Set(saved.map(s => s.id));
+        for (const script of scripts) { validate(script); if (ids.has(script.id)) throw new Error('Duplicate script id'); ids.add(script.id); }
+        await scripting.registerContentScripts(await Promise.all(scripts.map(content)));
+        try { await save([...saved, ...scripts]); }
+        catch (error) { await scripting.unregisterContentScripts({ ids: scripts.map(s => tag + s.id) }); throw error; }
+      },
+      update: async (scripts) => {
+        if (!Array.isArray(scripts) || !scripts.length) throw new Error('No scripts supplied');
+        const saved = await list();
+        const merged = scripts.map(script => {
+          const old = saved.find(s => s.id === script.id);
+          if (!old) throw new Error('Unknown script id');
+          const next = { ...old, ...script }; validate(next); return next;
+        });
+        if (new Set(merged.map(s => s.id)).size !== merged.length) throw new Error('Duplicate script id');
+        const ids = merged.map(s => tag + s.id), old = saved.filter(s => ids.includes(tag + s.id));
+        const nextContent = await Promise.all(merged.map(content));
+        await scripting.unregisterContentScripts({ ids });
+        try {
+          await scripting.registerContentScripts(nextContent);
+          await save(saved.map(s => merged.find(m => m.id === s.id) || s));
+        } catch (error) {
+          await scripting.unregisterContentScripts({ ids }).catch(() => {});
+          await scripting.registerContentScripts(await Promise.all(old.map(content))).catch(() => {});
+          throw error;
+        }
+      },
+      unregister: async (filter) => {
+        const saved = await list(), gone = select(filter, saved);
+        if (gone.length) await scripting.unregisterContentScripts({ ids: gone.map(s => tag + s.id) });
+        await save(saved.filter(s => !gone.includes(s)));
+      },
+      getScripts: async (filter) => select(filter, await list()),
+      execute: async (injection) => {
+        if (!injection || injection.world !== 'MAIN' || injection.worldId !== undefined) throw new Error('Only the MAIN user-script world is supported');
+        const file = await call('file', { script: { js: injection.js } });
+        return scripting.executeScript({ target: injection.target, files: [file], world: 'MAIN', injectImmediately: !!injection.injectImmediately });
+      },
+    };
+    const wrapped = Object.fromEntries(Object.entries(api).map(([name, fn]) => [name, (...args) => {
+      const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null;
+      const result = fn(...args);
+      if (callback) { result.then(value => callback(value), () => callback(undefined)); return; }
+      return result;
+    }]));
+    sync().catch(() => {});
+    return { ...wrapped, ExecutionWorld: { MAIN: 'MAIN', USER_SCRIPT: 'USER_SCRIPT' } };
+  }
   function managementAPI(root, previous = {}) {
     const call = (action, id, callback) => {
       const message = { action };
@@ -489,6 +566,13 @@
   const missing = [];
   const notificationRuntimes = new WeakSet();
   for (const root of roots) {
+    if (!root.userScripts && root.scripting && typeof root.scripting.registerContentScripts === 'function') {
+      let declared = [];
+      try { const m = root.runtime.getManifest(); declared = [...(m.permissions || []), ...(m.optional_permissions || [])]; } catch (_) {}
+      if (declared.includes('userScripts')) {
+        try { root.userScripts = keep(userScriptsAPI(root)); } catch (_) {}
+      }
+    }
     // Dynamic files run in an isolated content world without the manifest prelude.
     const scripting = root.scripting;
     if (scripting && typeof scripting.executeScript === 'function' && !scripting.__arkStorageGuardWrapped) {
@@ -662,7 +746,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy', 'userScripts'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;
