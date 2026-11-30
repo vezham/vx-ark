@@ -194,6 +194,7 @@
   const historyVisited = event(), historyRemoved = event();
   const bookmarkCreated = event(), bookmarkChanged = event(), bookmarkMoved = event(), bookmarkRemoved = event();
   const storageAttached = event(), storageDetached = event();
+  const readingAdded = event(), readingRemoved = event(), readingUpdated = event();
   function passwordSavingSetting(root) {
     const call = (action, details, cb) => {
       if (typeof details === 'function') { cb = details; details = {}; }
@@ -437,7 +438,7 @@
         addEntry: (entry, cb) => call('add', entry, cb),
         updateEntry: (entry, cb) => call('update', entry, cb),
         removeEntry: (entry, cb) => call('remove', entry, cb),
-        onEntryAdded: event(), onEntryRemoved: event(), onEntryUpdated: event(),
+        onEntryAdded: readingAdded, onEntryRemoved: readingRemoved, onEntryUpdated: readingUpdated,
       };
     },
     history: () => {
@@ -796,7 +797,8 @@
     if ((root.notifications?.onClicked === notificationClicked || root.downloads?.onChanged === downloadChanged
          || root.system?.display?.onDisplayChanged === displayChanged || root.privacy?.services?.passwordSavingEnabled?.onChange === passwordSavingChanged
          || root.sessions?.onChanged === sessionsChanged || root.history?.onVisited === historyVisited
-         || root.bookmarks?.onCreated === bookmarkCreated || root.system?.storage?.onAttached === storageAttached)
+         || root.bookmarks?.onCreated === bookmarkCreated || root.system?.storage?.onAttached === storageAttached
+         || root.readingList?.onEntryAdded === readingAdded)
         && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
       notificationRuntimes.add(root.runtime);
       root.runtime.onMessage.addListener((message, sender) => {
@@ -810,6 +812,11 @@
         if (message?.what === 'ark-storage-event' && message.detail && (!sender?.id || sender.id === root.runtime.id)) {
           if (message.kind === 'attached') storageAttached.dispatch(message.detail);
           else if (message.kind === 'detached' && typeof message.detail.id === 'string') storageDetached.dispatch(message.detail.id);
+        }
+        if (message?.what === 'ark-reading-list-event' && message.detail && (!sender?.id || sender.id === root.runtime.id)) {
+          if (message.kind === 'added') readingAdded.dispatch(message.detail);
+          else if (message.kind === 'removed') readingRemoved.dispatch(message.detail);
+          else if (message.kind === 'updated') readingUpdated.dispatch(message.detail);
         }
         if (message?.what === 'ark-password-setting-changed' && message.detail && (!sender?.id || sender.id === root.runtime.id)) passwordSavingChanged.dispatch(message.detail);
         if (message?.what === 'ark-sessions-changed' && (!sender?.id || sender.id === root.runtime.id)) sessionsChanged.dispatch();

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.305 · Reading-list extension events
+
+On Mac, loaded extensions with reading-list permission can receive events when regular Saved entries are added, changed or removed.
+
 ## 1.0.304 · Reading-list extensions
 
 On Mac, extensions with reading-list permission can manage regular saved pages. Saved entries can also be marked read or unread from the panel.

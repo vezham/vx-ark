@@ -1569,13 +1569,15 @@ final class Library {
         }
         let site = SavedSite(url: url, title: tab.displayTitle, isSyncable: true)
         savedSites.insert(site, at: 0)
+        reportSavedSiteEvent("added", site: site)
         scheduleSave()
         return (true, site.id)
     }
 
     func removeSavedSite(_ id: UUID) {
-        guard savedSites.contains(where: { $0.id == id }) else { return }
+        guard let site = savedSites.first(where: { $0.id == id }) else { return }
         savedSites.removeAll { $0.id == id }
+        reportSavedSiteEvent("removed", site: site)
         savedPreviewImages[id] = nil
         if let savedPreviewStore { Task { await savedPreviewStore.remove(id) } }
         scheduleSave()
@@ -1585,6 +1587,7 @@ final class Library {
         guard let index = savedSites.firstIndex(where: { $0.id == id }), (savedSites[index].isRead ?? false) != read else { return }
         savedSites[index].isRead = read
         savedSites[index].updatedAt = .now
+        reportSavedSiteEvent("updated", site: savedSites[index])
         scheduleSave()
     }
 
@@ -1619,7 +1622,9 @@ final class Library {
         switch action {
         case "add":
             guard index == nil, let title else { return nil }
-            savedSites.insert(SavedSite(url: url, title: title, isSyncable: true, isRead: read ?? false), at: 0)
+            let site = SavedSite(url: url, title: title, isSyncable: true, isRead: read ?? false)
+            savedSites.insert(site, at: 0)
+            reportSavedSiteEvent("added", site: site)
             scheduleSave()
             return true
         case "update":
@@ -1627,6 +1632,7 @@ final class Library {
             if let title { savedSites[index].title = title }
             if let read { savedSites[index].isRead = read }
             savedSites[index].updatedAt = .now
+            reportSavedSiteEvent("updated", site: savedSites[index])
             scheduleSave()
             return true
         case "remove":
@@ -1635,6 +1641,16 @@ final class Library {
             return true
         default: return nil
         }
+    }
+
+    private func reportSavedSiteEvent(_ kind: String, site: SavedSite) {
+        guard site.isSyncable == true, ["http", "https"].contains(site.url.scheme?.lowercased() ?? ""),
+              site.url.host != nil, site.url.user == nil, site.url.password == nil,
+              let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return }
+        let detail: [String: Any] = ["url": site.url.absoluteString, "title": site.title,
+                                     "hasBeenRead": site.isRead ?? false, "creationTime": site.savedAt.timeIntervalSince1970 * 1000,
+                                     "lastUpdateTime": (site.updatedAt ?? site.savedAt).timeIntervalSince1970 * 1000]
+        (engine as? WebKitEngine)?.extensionReadingListEvent(kind: kind, detail: detail)
     }
 
     func loadSavedPreview(_ id: UUID) async {
@@ -1857,8 +1873,19 @@ final class Library {
             ?? restored.first?.id ?? launchSpaceID
         favoritesByProfile = snapshot.profileFavorites ?? [FavoriteProfileKey.default: snapshot.favorites]
         newTabTilesByProfile = snapshot.profileNewTabTiles ?? [:]
-        let removedSaved = Set(savedSites.map(\.id)).subtracting((snapshot.saved ?? []).map(\.id))
-        savedSites = snapshot.saved ?? []
+        let oldSaved = Dictionary(savedSites.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let incomingSaved = snapshot.saved ?? []
+        let incomingByID = Dictionary(incomingSaved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let removedSaved = Set(oldSaved.keys).subtracting(incomingByID.keys)
+        savedSites = incomingSaved
+        for id in removedSaved { if let site = oldSaved[id] { reportSavedSiteEvent("removed", site: site) } }
+        for site in incomingSaved {
+            if let old = oldSaved[site.id] {
+                if old.isSyncable != true && site.isSyncable == true { reportSavedSiteEvent("added", site: site) }
+                else if old.isSyncable == true && site.isSyncable != true { reportSavedSiteEvent("removed", site: old) }
+                else if old != site { reportSavedSiteEvent("updated", site: site) }
+            } else { reportSavedSiteEvent("added", site: site) }
+        }
         for id in removedSaved {
             savedPreviewImages[id] = nil
             if let savedPreviewStore { Task { await savedPreviewStore.remove(id) } }

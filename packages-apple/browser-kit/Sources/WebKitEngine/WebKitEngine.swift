@@ -378,6 +378,10 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         if #available(macOS 15.4, *) { webExtensions?.bookmarkEvent(kind: kind, id: id, detail: detail) }
     }
 
+    public func extensionReadingListEvent(kind: String, detail: [String: Any]) {
+        if #available(macOS 15.4, *) { webExtensions?.readingListEvent(kind: kind, detail: detail) }
+    }
+
     public var hasExtensionHistoryRecipients: Bool {
         if #available(macOS 15.4, *) { return webExtensions?.hasHistoryRecipients ?? false }
         return false

@@ -352,6 +352,18 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         }
     }
 
+    func readingListEvent(kind: String, detail: [String: Any]) {
+        for (id, context) in contexts {
+            let manifest = context.webExtension.manifest
+            let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+            guard permissions.contains("readingList"), let web = keepAlives[id] else { continue }
+            Task { @MainActor in
+                _ = try? await web.callAsyncJavaScript("return chrome.runtime.sendMessage({what:'ark-reading-list-event', kind, detail});",
+                                                       arguments: ["kind": kind, "detail": detail], in: nil, contentWorld: .page)
+            }
+        }
+    }
+
     func sessionsChanged() {
         guard !sessionChangeQueued else { return }
         sessionChangeQueued = true
