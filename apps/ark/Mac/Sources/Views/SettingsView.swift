@@ -903,6 +903,7 @@ private struct SpaceIconPicker: View {
 
 private struct PrivacySettings: View {
     @AppStorage(HTTPSFirst.preference) private var httpsFirst = true
+    @AppStorage(WebKitEngine.siteNotificationsEnabledKey) private var siteNotificationsEnabled = true
     @Environment(Library.self) private var browser
     @State private var clearing = false
     @State private var permissionSearch = ""
@@ -971,6 +972,11 @@ private struct PrivacySettings: View {
                         }
                     }
                 }
+            }
+            Section("Notifications") {
+                Toggle("Allow sites to ask to send notifications", isOn: $siteNotificationsEnabled)
+                Text("Turning this off stops site notifications. Existing site choices are kept; pages may need reloading to show the updated permission.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if !browser.settings.sitePermissions.isEmpty {
                 Section("Site permissions") {

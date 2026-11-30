@@ -55,7 +55,7 @@ enum WebNotifications {
                   webView.url?.host()?.lowercased() == host, !page.isClosed else { return replyHandler(denied, nil) }
             let isPrivate = page.profile == .ephemeral
             func state() -> String {
-                if isPrivate { return "denied" }
+                if isPrivate || !WebKitEngine.siteNotificationsEnabled { return "denied" }
                 return saved()[host].map { $0 ? "granted" : "denied" } ?? "default"
             }
             switch body["type"] as? String {
@@ -69,7 +69,7 @@ enum WebNotifications {
                 }
                 Task { @MainActor in
                     let granted = await delegate.page(page, requestPermission: .notifications, host: host)
-                    guard !page.isClosed, webView.url?.host()?.lowercased() == host else { return replyHandler("denied", nil) }
+                    guard WebKitEngine.siteNotificationsEnabled, !page.isClosed, webView.url?.host()?.lowercased() == host else { return replyHandler("denied", nil) }
                     replyHandler(granted ? "granted" : "denied", nil)
                 }
             case "show":

@@ -6,6 +6,7 @@ import BrowserCore
 import BrowserEngine
 import Suggest
 import WebKit
+import WebKitEngine
 
 @MainActor
 private final class DNSNetworkMonitor {
@@ -957,14 +958,14 @@ final class TabController: EnginePageDelegate {
         guard let library else { return false }
         // Web Notifications are never available in Private. Check before consulting saved
         // decisions so a regular-tab grant cannot leak into a private page via this delegate.
-        if permission == .notifications, tab.isPrivate { return false }
+        if permission == .notifications, tab.isPrivate || !WebKitEngine.siteNotificationsEnabled { return false }
         // Screen sharing is asked every time, like other browsers do.
         let remembers = permission != .screen
         if remembers, let saved = library.sitePermissions(for: host, isPrivate: tab.isPrivate)[permission.rawValue] { return saved }
         guard let window else { return false }
         let answer = await window.ask(.permission(permission, host: host), from: tab)
         if permission == .notifications {
-            guard !tab.isPrivate, library.existingController(for: tab)?.page.id == page.id,
+            guard WebKitEngine.siteNotificationsEnabled, !tab.isPrivate, library.existingController(for: tab)?.page.id == page.id,
                   page.state.url?.host()?.lowercased() == host.lowercased() else { return false }
         }
         // Cancelled because the tab went away: don't remember a "no" the user never gave.

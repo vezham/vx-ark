@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.220 · Site notifications
+
+On Mac, turn site notifications off in Privacy settings while keeping your site permission choices for later.
+
 ## 1.0.219 · Pinned tab counts
 
 On Mac, pinned tiles show an unread count when a live page places one at the start of its title.

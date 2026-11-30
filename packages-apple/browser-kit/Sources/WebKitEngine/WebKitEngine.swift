@@ -13,6 +13,10 @@ let engineLog = Logger(subsystem: "app.vezham.ark", category: "webkit")
 /// exactly like the iOS app.
 @MainActor
 public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotificationsConfigurable {
+    public static let siteNotificationsEnabledKey = "ark.notifications.enabled"
+    public static var siteNotificationsEnabled: Bool {
+        UserDefaults.standard.object(forKey: siteNotificationsEnabledKey) as? Bool ?? true
+    }
     public static let askDownloadFolderKey = "ark.downloads.askFolder"
     public static let downloadsFolderKey = "ark.downloads.folder"
     public let info: EngineInfo

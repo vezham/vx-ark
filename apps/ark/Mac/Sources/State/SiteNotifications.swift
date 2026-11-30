@@ -1,6 +1,7 @@
 import AppKit
 import BrowserCore
 import BrowserEngine
+import WebKitEngine
 import UserNotifications
 
 /// Native delivery for web notifications. The bridge supplies only notifications
@@ -18,7 +19,7 @@ final class SiteNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func show(_ notification: WebNotification, from tab: BrowserTab, page: any EnginePage) async -> Bool {
         func isCurrent() -> Bool {
-            guard let library, !tab.isPrivate, library.tab(id: tab.id) === tab,
+            guard WebKitEngine.siteNotificationsEnabled, let library, !tab.isPrivate, library.tab(id: tab.id) === tab,
                   library.existingController(for: tab)?.page.id == page.id,
                   page.state.url?.host()?.lowercased() == notification.host.lowercased() else { return false }
             return library.sitePermissions(for: notification.host, isPrivate: false)[EnginePermission.notifications.rawValue] == true
