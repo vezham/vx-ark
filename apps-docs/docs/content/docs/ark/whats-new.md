@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.294 · Profile bookmark cleanup
+
+On Mac, deleting a website profile also removes its locally stored bookmarks.
+
 ## 1.0.293 · Bookmark import dates
 
 On Mac, bookmark HTML imports retain available creation dates. Search bookmark JSON without dates is kept with an unknown creation date.

@@ -742,6 +742,10 @@ final class Library {
 
     func deleteWebsiteProfile(_ id: UUID) async {
         guard settings.websiteProfiles.contains(where: { $0.id == id }) else { return }
+        guard bookmarks.deleteProfile(id) else {
+            activeWindow?.showToast("Couldn’t delete the profile’s bookmarks. Try again.")
+            return
+        }
         let affectedSpaces = regularSpaces.filter { $0.websiteProfileID == id }
         let affectedTabs = affectedSpaces.flatMap(\.allTabs)
         for space in affectedSpaces {

@@ -42,6 +42,27 @@ final class BookmarkStore {
         profiles[FavoriteProfileKey.key(for: profile)] ?? []
     }
 
+    /// Remove the profile's local data before the profile itself is deleted.
+    @discardableResult func deleteProfile(_ profile: UUID) -> Bool {
+        guard readable else { return false }
+        let key = FavoriteProfileKey.key(for: profile)
+        guard profiles[key] != nil else { return true }
+        var updated = profiles
+        updated.removeValue(forKey: key)
+        do {
+            if let fileURL {
+                try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try JSONEncoder().encode(updated).write(to: fileURL, options: .atomic)
+            }
+            profiles = updated
+            error = nil
+            return true
+        } catch {
+            self.error = "Bookmarks could not be saved: \(error.localizedDescription)"
+            return false
+        }
+    }
+
     @discardableResult func add(_ node: ArkBookmark, to parent: UUID?, index: Int? = nil, profile: UUID?) -> Bool {
         change(profile: profile, target: node.id) { nodes in
             guard let parent else { return Self.insert(node, into: &nodes, index: index) }

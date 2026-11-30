@@ -914,7 +914,7 @@ private struct SpaceEditor: View {
             }
             Button("Cancel", role: .cancel) { deletingProfileID = nil }
         } message: {
-            Text("Spaces using this profile return to Default. Its sign-ins, site data, history, and favorites will be deleted from this Mac.")
+            Text("Spaces using this profile return to Default. Its sign-ins, site data, history, favorites, and bookmarks will be deleted from this Mac.")
         }
     }
 
