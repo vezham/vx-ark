@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.259 · Show extension downloads
+
+On Mac, compatible extensions can reveal an available download in Finder. Ark also saves the Downloads list when quitting.
+
 ## 1.0.258 · Mac download history
 
 Completed ordinary downloads remain in the Mac Downloads list after Ark restarts. Clearing history removes their saved source addresses; removing a list entry keeps the file.

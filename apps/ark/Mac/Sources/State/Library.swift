@@ -1475,8 +1475,7 @@ final class Library {
         recentlyClosed.removeAll()
         recentlyClosedPositions.removeAll()
         recentlyClosedStepCount = 0
-        for download in downloads { download.sourceURL = nil }
-        saveDownloadHistory()
+        forgetDownloadSources()
         scheduleSave()
     }
 
@@ -1490,7 +1489,12 @@ final class Library {
         }
     }
 
-    private func saveDownloadHistory() {
+    func forgetDownloadSources() {
+        for download in downloads { download.sourceURL = nil }
+        saveDownloadHistory()
+    }
+
+    func saveDownloadHistory() {
         guard let folder = snapshotURL?.deletingLastPathComponent() else { return }
         downloadHistorySaveTask?.cancel()
         downloadHistorySaveTask = nil

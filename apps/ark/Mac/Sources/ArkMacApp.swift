@@ -535,6 +535,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if library.clearDataOnQuit { library.forgetDownloadSources() }
+        else { library.saveDownloadHistory() }
         library.saveNow()
         library.margin.saveNow()
         library.agents.stop()

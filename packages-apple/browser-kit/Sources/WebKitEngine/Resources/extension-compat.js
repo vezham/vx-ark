@@ -270,6 +270,11 @@
         if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
         return p;
       },
+      show: (id, cb) => {
+        const p = bridge('ark.downloads', { action: 'show', id }).then(() => undefined);
+        if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
+        return p;
+      },
       open: unsupported('downloads.open'),
       onCreated: downloadCreated, onChanged: downloadChanged, onErased: event(), onDeterminingFilename: event(),
     }),

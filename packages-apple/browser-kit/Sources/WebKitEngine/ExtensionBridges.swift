@@ -208,6 +208,16 @@ enum ExtensionBridges {
             entry.item.cancel()
             reply(true, nil)
             return
+        case "show":
+            guard let id = body["id"] as? Int,
+                  let item = host?.extensionDownloadItems.first(where: { downloadIDs[$0.id] == id }),
+                  item.status == .finished, let url = item.fileURL, url.isFileURL,
+                  FileManager.default.fileExists(atPath: url.path) else {
+                reply(nil, error("Download file is not available")); return
+            }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            reply(true, nil)
+            return
         case "download": break
         default: reply(nil, error("Unknown downloads action")); return
         }
