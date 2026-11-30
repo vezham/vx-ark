@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.120 · New tab position
+
+On Mac, choose whether new tabs appear at the top or bottom of Today.
+
 ## 1.0.119 · Background links in split view
 
 On Mac, links opened from a pinned split pane now appear after the split rather than between its panes.

@@ -987,7 +987,9 @@ final class Browser {
             routed = match
         }
         let from = currentSpace
-        let tab = library.insertTab(url: url, in: target, isPrivate: isPrivate, source: source, for: self, promoting: glance)
+        if isPrivate || target.isPrivate { target = library.openPrivateSpace() }
+        let index = UserDefaults.standard.string(forKey: Preferences.newTabPositionKey) == "bottom" ? target.today.count : 0
+        let tab = library.insertTab(url: url, in: target, isPrivate: isPrivate, source: source, at: index, for: self, promoting: glance)
         if shouldSelect { select(tab) }
         if let routed { announceRoute(routed, tab: tab, from: from, quiet: shouldSelect) }
         return tab
@@ -1251,6 +1253,7 @@ enum Preferences {
     static let showPinnedRowsKey = "ark.pins.showRows"
     static let pinPreviewsKey = "ark.pins.previewOnHover"
     static let clickActiveTabRenamesKey = "ark.tabs.clickActiveRenames"
+    static let newTabPositionKey = "ark.tabs.newPosition"
     static let controlTabRecentOrderKey = "controlTabRecentOrder"
     static var newTabAfterLast: Bool { d.object(forKey: newTabAfterLastKey) as? Bool ?? true }
     static var keepWindowAfterLast: Bool { d.bool(forKey: keepWindowAfterLastKey) }

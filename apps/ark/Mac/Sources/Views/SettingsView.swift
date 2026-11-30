@@ -235,6 +235,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.clickActiveTabRenamesKey) private var clickActiveTabRenames = false
+    @AppStorage(Preferences.newTabPositionKey) private var newTabPosition = "top"
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
     @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.option.rawValue
     @AppStorage(ArkVideoFloat.flicksKey) private var miniPlayerFlicks = false
@@ -287,6 +288,12 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast)
                 Toggle("Keep the window when its last tab closes", isOn: $keepWindowAfterLast)
+                Picker("New tab position", selection: $newTabPosition) {
+                    Text("Top of Today").tag("top")
+                    Text("Bottom of Today").tag("bottom")
+                }
+                Text("Links opened from a page appear beside their source.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Reduce Ark animations", isOn: $instantMotion)
                     .onChange(of: instantMotion) { _, enabled in Motion.instant = enabled }
                 Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
