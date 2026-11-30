@@ -214,6 +214,11 @@ final class Browser {
                 if currentTab == nil { commandBar = .newTab }
             }
         }
+        if isFirst {
+            for link in library.takeQueuedExternalLinks() {
+                newTab(url: link.url, in: regularSpaces.first { $0.id == link.spaceID }, source: .link)
+            }
+        }
     }
 
     // MARK: Shared state, as this window sees it

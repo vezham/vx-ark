@@ -420,7 +420,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Launched to open a link (clicked in another app while Ark was closed), SwiftUI makes no window of its own,
         // and only a window can ask it for one: the link waited for a window that never came. A reopen (what clicking
         // the Dock icon sends) makes SwiftUI open one, which then picks the link up.
-        if library.needsFirstWindow { Self.askForFirstWindow() }
+        library.requestFirstWindowIfNeeded()
     }
 
     /// Continue a webpage handed off by another device in the existing browser window.
@@ -429,7 +429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
               let url = userActivity.webpageURL, WebpageHandoff.accepts(url) else { return false }
         library.openExternal(url, sourceApp: nil)
-        if library.needsFirstWindow { Self.askForFirstWindow() }
+        library.requestFirstWindowIfNeeded()
         return true
     }
 

@@ -203,6 +203,7 @@ final class Library {
     @ObservationIgnored private var pinnedCloseUnloads: Set<UUID> = []
     private(set) var startedFresh = false
     @ObservationIgnored private var didOpenFirstWindow = false
+    @ObservationIgnored private var firstWindowReopenRequested = false
     @ObservationIgnored private let snapshotURL: URL?
     let syncCoordinator: BrowserSyncCoordinator
     @ObservationIgnored private var isApplyingSync = false
@@ -331,6 +332,7 @@ final class Library {
 
     func register(_ window: Browser) {
         didOpenFirstWindow = true
+        firstWindowReopenRequested = false
         videoPictureInPicture.registerWindow(window)
         windows.removeAll { $0 === window }
         windows.insert(window, at: 0)
@@ -482,6 +484,16 @@ final class Library {
     @ObservationIgnored var linkWindows: [UUID: LinkPreviewWindow] = [:]
     var needsFirstWindow: Bool { openWindowAction == nil && !windowRequests.isEmpty }
 
+    func requestFirstWindowIfNeeded() {
+        guard needsFirstWindow, !firstWindowReopenRequested else { return }
+        firstWindowReopenRequested = true
+        AppDelegate.askForFirstWindow()
+        // If macOS could not create a window, a later request may retry.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            self?.firstWindowReopenRequested = false
+        }
+    }
+
     /// Opens a new window, showing `request` (or a new-tab command bar).
     func openWindow(_ request: WindowRequest? = nil) {
         if let request { windowRequests.append(request) }
@@ -491,6 +503,17 @@ final class Library {
     /// What the window being made should show first.
     func takeWindowRequest() -> WindowRequest? {
         windowRequests.isEmpty ? nil : windowRequests.removeFirst()
+    }
+
+    /// Links queued while there was no window belong in the first browser window together.
+    func takeQueuedExternalLinks() -> [(url: URL, spaceID: UUID)] {
+        var links: [(url: URL, spaceID: UUID)] = []
+        windowRequests.removeAll { request in
+            guard case let .externalLink(url, spaceID) = request else { return false }
+            links.append((url, spaceID))
+            return true
+        }
+        return links
     }
 
     /// A link from another app, in the window in use, or a new one when none is open.
@@ -540,6 +563,7 @@ final class Library {
             activateForIncomingLink()
         } else {
             openWindow(.externalLink(url, spaceID: target.id))
+            requestFirstWindowIfNeeded()
         }
     }
 
@@ -607,7 +631,7 @@ final class Library {
             window.nsWindow?.makeKeyAndOrderFront(nil)
         } else {
             openWindow(.tab(tab))
-            if needsFirstWindow { AppDelegate.askForFirstWindow() }
+            requestFirstWindowIfNeeded()
         }
         scheduleSave()
     }

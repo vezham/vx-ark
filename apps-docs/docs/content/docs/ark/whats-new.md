@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.136 · Incoming links on launch
+
+On Mac, choosing Spaces for links received while Ark starts opens them in the first browser window.
+
 ## 1.0.135 · Incoming link sources
 
 On Mac, incoming links retain the sending app when macOS provides it, so source-app routing and the Space chooser can identify it.
