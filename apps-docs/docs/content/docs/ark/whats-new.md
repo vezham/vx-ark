@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.125 · Site-style preview
+
+On iPhone and iPad, previewing a hidden element collapses the editor so you can inspect the page. End Preview returns to the editor.
+
 ## 1.0.124 · Accessible site-style controls
 
 On iPhone and iPad, VoiceOver identifies the page element affected by each Preview and Restore control.

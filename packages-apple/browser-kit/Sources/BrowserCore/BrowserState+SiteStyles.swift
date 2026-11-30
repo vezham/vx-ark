@@ -38,6 +38,12 @@ extension BrowserState {
     }
 
     public func previewSiteElement(_ selector: String?, for host: String) {
+        if selector == nil {
+            for session in pool.sessions.values where !session.tab.isPrivate && SiteStyles.host(of: session.webView.url) == host {
+                Task { await siteStyles.apply(to: session.webView, on: host, includingRemoval: true) }
+            }
+            return
+        }
         guard let tab = currentTab, !tab.isPrivate, SiteStyles.host(of: tab.url) == host,
               let session = pool.sessions.values.first(where: { $0.tab === tab }) else { return }
         Task { await siteStyles.apply(to: session.webView, on: host, includingRemoval: true, showing: selector) }

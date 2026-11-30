@@ -8,6 +8,7 @@ struct SiteStyleEditor: View {
     @State var hiddenElements: [HiddenSiteElement]
     @State private var previewingSelector: String?
     @State private var saveFailed = false
+    @State private var sheetSize: PresentationDetent = .large
 
     var body: some View {
         NavigationStack {
@@ -51,6 +52,7 @@ struct SiteStyleEditor: View {
                                         let next = previewingSelector == element.selector ? nil : element.selector
                                         previewingSelector = next
                                         browser.previewSiteElement(next, for: host)
+                                        sheetSize = next == nil ? .large : .fraction(0.25)
                                     }
                                     .accessibilityLabel(previewingSelector == element.selector
                                                         ? "End preview of \(element.label)" : "Preview \(element.label)")
@@ -79,7 +81,15 @@ struct SiteStyleEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { browser.siteStyleHost = nil }
+                    if previewingSelector != nil {
+                        Button("End Preview") {
+                            previewingSelector = nil
+                            browser.previewSiteElement(nil, for: host)
+                            sheetSize = .large
+                        }
+                    } else {
+                        Button("Cancel") { browser.siteStyleHost = nil }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
@@ -89,6 +99,8 @@ struct SiteStyleEditor: View {
                 }
             }
         }
+        .presentationDetents([.fraction(0.25), .large], selection: $sheetSize)
+        .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.25)))
         .onDisappear {
             previewingSelector = nil
             browser.previewSiteElement(nil, for: host)
