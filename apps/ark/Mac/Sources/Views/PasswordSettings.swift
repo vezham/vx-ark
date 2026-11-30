@@ -2,6 +2,7 @@ import SwiftUI
 import LocalAuthentication
 import Security
 import AppKit
+import UniformTypeIdentifiers
 
 /// Manual Keychain management; page autofill and browser imports are separate work.
 struct PasswordSettings: View {
@@ -18,6 +19,9 @@ struct PasswordSettings: View {
     @State private var authentication: LAContext?
     @State private var authenticationID: UUID?
     @State private var lockTask: Task<Void, Never>?
+    @State private var importing = false
+    @State private var importTask: Task<Void, Never>?
+    @State private var importMessage: String?
 
     var body: some View {
         Form {
@@ -43,6 +47,12 @@ struct PasswordSettings: View {
                     SecureField("Password", text: $password)
                     Button("Save Password") { save() }.disabled(host.isEmpty || password.isEmpty)
                 }
+                Section("Import passwords") {
+                    Button("Import CSV…") { importing = true }.disabled(importTask != nil)
+                    Text("Existing accounts are kept. The original file stays where you saved it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let importMessage { Text(importMessage).font(.caption) }
+                }
                 Button("Lock") { lock() }
             } else {
                 Section {
@@ -56,6 +66,13 @@ struct PasswordSettings: View {
         .onDisappear { lock() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in lock() }
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.screenIsLocked"))) { _ in lock() }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText]) { result in
+            guard unlocked else { return }
+            switch result {
+            case .success(let url): importCSV(url)
+            case .failure(let failure): error = failure.localizedDescription
+            }
+        }
         .confirmationDialog("Remove this password?", isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
         ), presenting: deleting) { entry in
@@ -123,6 +140,22 @@ struct PasswordSettings: View {
         }
     }
 
+    private func importCSV(_ url: URL) {
+        clearReveal()
+        importMessage = "Importing…"
+        importTask = Task { @MainActor in
+            let worker = Task.detached(priority: .userInitiated) { PasswordCSV.run(file: url) }
+            let report = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
+            guard !Task.isCancelled, unlocked else { return }
+            importTask = nil
+            if let problem = report.error { error = problem; importMessage = nil }
+            else {
+                refresh()
+                importMessage = "Imported \(report.saved); \(report.duplicates) already existed; \(report.skipped) skipped."
+            }
+        }
+    }
+
     private func save() {
         let value = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let components = URLComponents(string: "https://" + value), components.host == value,
@@ -139,6 +172,7 @@ struct PasswordSettings: View {
     private func lock() {
         authentication?.invalidate(); authentication = nil; authenticationID = nil
         lockTask?.cancel(); lockTask = nil
+        importTask?.cancel(); importTask = nil; importMessage = nil; importing = false
         clearReveal(); unlocked = false; entries = []; password = ""; deleting = nil
     }
 }

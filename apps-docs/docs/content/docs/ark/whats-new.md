@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.163 · Password CSV import
+
+On Mac, import passwords from a CSV file in Passwords settings. Existing Ark accounts are kept.
+
 ## 1.0.162 · Password lock
 
 On Mac, the Passwords screen locks when the screen locks, when the Mac sleeps, or after one minute.

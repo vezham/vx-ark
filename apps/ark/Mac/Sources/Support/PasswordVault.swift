@@ -4,7 +4,7 @@ import Security
 /// Ark-owned passwords in the login keychain. Secrets are fetched only on explicit request.
 /// The account and host are attributes; no password is placed in user defaults or snapshots.
 enum PasswordVault {
-    struct Entry: Identifiable, Hashable {
+    struct Entry: Identifiable, Hashable, Sendable {
         let host: String
         let account: String
         var id: String { host + "\u{1}" + account }
@@ -58,6 +58,19 @@ enum PasswordVault {
     }
 
     static func remove(_ entry: Entry) -> OSStatus { SecItemDelete(identity(entry) as CFDictionary) }
+
+    /// Imported entries never overwrite an existing account. Remember the source
+    /// scheme so a future autofill implementation can distinguish HTTP from HTTPS.
+    static func addImported(_ entry: Entry, password: String, scheme: String) -> OSStatus {
+        guard !entry.host.isEmpty, !entry.host.contains("\u{1}"), !entry.account.contains("\u{1}"),
+              !password.isEmpty, ["http", "https"].contains(scheme), let data = password.data(using: .utf8)
+        else { return errSecParam }
+        var item = identity(entry)
+        item[kSecValueData as String] = data
+        item[kSecAttrDescription as String] = scheme
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        return SecItemAdd(item as CFDictionary, nil)
+    }
 }
 
 struct OSStatusError: LocalizedError {
