@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.240 · Resize Easel cards
+
+On Mac, resize Easel cards using their lower-right handle. Sizes are saved and included in board exports.
+
 ## 1.0.239 · More split controls
 
 On Mac, cycle focus through split panes or reverse their order from the Tabs menu or command bar. Both actions can be assigned shortcuts.

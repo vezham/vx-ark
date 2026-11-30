@@ -16,6 +16,19 @@ struct EaselCard: Codable, Equatable, Identifiable, Sendable {
     var url: URL?
     var imageName: String?
     var strokes: [[EaselPoint]]?
+    var width: Double?
+    var height: Double?
+
+    var cardWidth: Double {
+        let standard = kind == .image || kind == .drawing ? 320.0 : 260.0
+        guard let width, width.isFinite else { return standard }
+        return min(1000, max(180, width))
+    }
+    var cardHeight: Double {
+        let standard = kind == .image || kind == .drawing ? 230.0 : 190.0
+        guard let height, height.isFinite else { return standard }
+        return min(800, max(140, height))
+    }
 
     init(id: UUID = UUID(), kind: Kind, x: Double, y: Double, title: String, text: String = "", url: URL? = nil,
          imageName: String? = nil, strokes: [[EaselPoint]]? = nil) {
@@ -186,9 +199,18 @@ final class EaselStore {
 
     func move(_ cardID: UUID, in boardID: UUID, by delta: CGSize) {
         update(cardID, in: boardID) {
-            let large = $0.kind == .image || $0.kind == .drawing
-            $0.x = min(2200, max(large ? 160 : 130, $0.x + delta.width))
-            $0.y = min(1650, max(large ? 115 : 105, $0.y + delta.height))
+            $0.x = min(2400 - $0.cardWidth / 2, max($0.cardWidth / 2, $0.x + delta.width))
+            $0.y = min(1800 - $0.cardHeight / 2, max($0.cardHeight / 2, $0.y + delta.height))
+        }
+    }
+
+    func resize(_ cardID: UUID, in boardID: UUID, by delta: CGSize) {
+        guard delta.width.isFinite, delta.height.isFinite else { return }
+        update(cardID, in: boardID) {
+            $0.width = min(1000, max(180, $0.cardWidth + delta.width))
+            $0.height = min(800, max(140, $0.cardHeight + delta.height))
+            $0.x = min(2400 - $0.cardWidth / 2, max($0.cardWidth / 2, $0.x))
+            $0.y = min(1800 - $0.cardHeight / 2, max($0.cardHeight / 2, $0.y))
         }
     }
 
@@ -252,8 +274,8 @@ final class EaselStore {
 
     private static func archiveHTML(_ board: EaselBoard, imageURL: (String?) -> URL?) -> String {
         let contents = board.cards.map { card -> String in
-            let width = card.kind == .image || card.kind == .drawing ? 320 : 260
-            let height = card.kind == .image || card.kind == .drawing ? 230 : 190
+            let width = card.cardWidth
+            let height = card.cardHeight
             let inner: String
             switch card.kind {
             case .page:
@@ -285,7 +307,7 @@ final class EaselStore {
                     }.joined(separator: " ")
                     return "<path d=\"\(points)\"/>"
                 }.joined()
-                inner = "<svg viewBox=\"0 0 296 154\" aria-label=\"Doodle\">\(paths)</svg>"
+                inner = "<svg viewBox=\"0 0 \(width - 24) \(height - 76)\" aria-label=\"Doodle\">\(paths)</svg>"
             }
             return "<article style=\"left:\(card.x - Double(width) / 2)px;top:\(card.y - Double(height) / 2)px;width:\(width)px;height:\(height)px\"><h2>\(escapeHTML(card.title))</h2>\(inner)</article>"
         }.joined(separator: "\n")
@@ -599,8 +621,7 @@ private struct EaselExportCard: View {
             }
         }
         .padding(12)
-        .frame(width: card.kind == .image || card.kind == .drawing ? 320 : 260,
-               height: card.kind == .image || card.kind == .drawing ? 230 : 190)
+        .frame(width: card.cardWidth, height: card.cardHeight)
         .background(card.kind == .note ? Color.yellow.opacity(0.2) : Color(nsColor: .textBackgroundColor),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
@@ -648,6 +669,7 @@ private struct EaselCardView: View {
     @State private var strokes: [[EaselPoint]]
     @State private var draftStroke: [EaselPoint] = []
     @State private var annotating = false
+    @GestureState private var resizeDelta: CGSize = .zero
 
     init(card: EaselCard, boardID: UUID, store: EaselStore, open: @escaping (URL) -> Void) {
         self.card = card; self.boardID = boardID; self.store = store; self.open = open
@@ -719,10 +741,24 @@ private struct EaselCardView: View {
             .gesture(DragGesture(minimumDistance: 3).onEnded { store.move(card.id, in: boardID, by: $0.translation) })
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(12)
         }
-        .frame(width: card.kind == .image || card.kind == .drawing ? 320 : 260,
-               height: card.kind == .image || card.kind == .drawing ? 230 : 190)
+        .frame(width: min(1000, max(180, card.cardWidth + resizeDelta.width)),
+               height: min(800, max(140, card.cardHeight + resizeDelta.height)))
         .background(card.kind == .note ? Color.yellow.opacity(0.2) : Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .overlay(alignment: .bottomTrailing) {
+            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 1)
+                    .updating($resizeDelta) { value, state, _ in state = value.translation }
+                    .onEnded { store.resize(card.id, in: boardID, by: $0.translation) })
+                .accessibilityLabel("Resize \(card.title)")
+                .accessibilityHint("Drag, or use the accessibility actions to change the card size.")
+                .accessibilityAction(named: "Make Larger") { store.resize(card.id, in: boardID, by: CGSize(width: 40, height: 30)) }
+                .accessibilityAction(named: "Make Smaller") { store.resize(card.id, in: boardID, by: CGSize(width: -40, height: -30)) }
+        }
         .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
     }
 
