@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.181 · Password fill settings
+
+On Mac, choose whether Ark asks for device authentication before filling a saved account. Authentication remains on by default.
+
 ## 1.0.180 · Imported password preferences
 
 On Mac, browser password imports also carry over sites where you chose not to save passwords.

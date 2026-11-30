@@ -26,7 +26,7 @@ enum PasswordCapture {
           document.addEventListener('input', event => {
             if (!event.isTrusted || !(event.target instanceof HTMLInputElement)) return;
             if (event.target.type === 'password') touched.add(event.target);
-            if (event.target.autocomplete === 'username' || event.target.type === 'email') touchedNames.add(event.target);
+            if (event.target.autocomplete.toLowerCase().split(/\s+/).includes('username') || event.target.type === 'email') touchedNames.add(event.target);
           }, true);
           function offer(scope) {
             if (!window.__arkSavePasswords || !scope || Date.now() - offeredAt < 250) return;
@@ -44,7 +44,7 @@ enum PasswordCapture {
             }
             if (passwords.length !== 1) return;
             const names = Array.from(scope.querySelectorAll('input')).filter(e =>
-              !e.disabled && e.value && e.getClientRects().length && (e.autocomplete === 'username' || ['text', 'email'].includes(e.type)));
+              !e.disabled && e.value && e.getClientRects().length && (e.autocomplete.toLowerCase().split(/\s+/).includes('username') || ['text', 'email'].includes(e.type)));
             const user = names.length === 1 ? names[0].value : '';
             if (user.length > 1024 || passwords[0].value.length > 4096) return;
             sentAt = Date.now();
@@ -60,7 +60,7 @@ enum PasswordCapture {
           document.addEventListener('keydown', event => {
             const field = event.target;
             if (!event.isTrusted || event.key !== 'Enter' || !(field instanceof HTMLInputElement)) return;
-            if (field.type === 'password' || field.autocomplete === 'username' || ['text', 'email'].includes(field.type)) offer(field.form || document);
+            if (field.type === 'password' || field.autocomplete.toLowerCase().split(/\s+/).includes('username') || ['text', 'email'].includes(field.type)) offer(field.form || document);
           }, true);
           document.addEventListener('click', event => {
             if (!event.isTrusted || !(event.target instanceof Element)) return;

@@ -50,7 +50,7 @@ extension Browser {
                 const field = document.activeElement;
                 if (!(field instanceof HTMLInputElement) || field.type !== 'password' || field.disabled || field.readOnly || !field.value) return null;
                 const names = field.form ? Array.from(field.form.querySelectorAll('input')).filter(e =>
-                  !e.disabled && e.value && e.getClientRects().length && (e.autocomplete === 'username' || ['text', 'email'].includes(e.type))) : [];
+                  !e.disabled && e.value && e.getClientRects().length && (e.autocomplete.toLowerCase().split(/\\s+/).includes('username') || ['text', 'email'].includes(e.type))) : [];
                 return {account: names.length === 1 ? names[0].value : '', secret: field.value};
                 """
                 let origin = "\(scheme)://\(host)"
@@ -119,7 +119,9 @@ extension Browser {
         Task { @MainActor [weak self, weak webView] in
             guard let self, let webView else { return }
             do {
-                guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Fill a saved password for \(host)") else { return }
+                if UserDefaults.standard.object(forKey: "ark.passwords.requireFillAuthentication") as? Bool ?? true {
+                    guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Fill a saved password for \(host)") else { return }
+                }
                 guard self.currentTab === tab, !self.currentSpace.isPrivate, !tab.isPrivate,
                       self.currentController?.page === page, webView.url == url, !webView.isLoading else {
                     self.showToast("Page changed; password was not filled"); return
@@ -153,7 +155,7 @@ extension Browser {
                 const form = field.form;
                 if (form && account) {
                   const names = Array.from(form.querySelectorAll('input')).filter(e =>
-                    !e.disabled && !e.readOnly && !e.value && (e.autocomplete === 'username' || ['text', 'email'].includes(e.type)));
+                    !e.disabled && !e.readOnly && !e.value && (e.autocomplete.toLowerCase().split(/\\s+/).includes('username') || ['text', 'email'].includes(e.type)));
                   if (names.length === 1) { setter.call(names[0], account); names[0].dispatchEvent(new Event('input', {bubbles:true})); names[0].dispatchEvent(new Event('change', {bubbles:true})); }
                 }
                 setter.call(field, secret);
