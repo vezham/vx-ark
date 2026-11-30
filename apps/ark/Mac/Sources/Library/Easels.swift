@@ -562,10 +562,6 @@ struct EaselView: View {
                 Button("Add Doodle", systemImage: "scribble") {
                     if store.addDrawing(to: boardID) == nil { browser.showToast("Couldn’t add the doodle") }
                 }
-                Button("Capture Current Page", systemImage: "viewfinder") {
-                    browser.captureCurrentPage(toEasel: boardID)
-                }
-                    .disabled(browser.currentTab?.isPrivate != false || browser.currentTab?.url == nil || browser.isCapturingPage)
                 Button("Add Clipboard Image", systemImage: "photo") {
                     if !store.addClipboardImage(to: boardID) { browser.showToast("Couldn’t add the clipboard image") }
                 }
@@ -630,7 +626,7 @@ struct EaselView: View {
         VStack(spacing: 10) {
             Image(systemName: "rectangle.on.rectangle.angled").font(.system(size: 30)).foregroundStyle(.secondary)
             Text("A space for your ideas").font(.system(size: 19, weight: .semibold))
-            Text("Add a note, doodle, or capture. Right-click a page and choose Add to Easel to save it here.")
+            Text("Add a note, doodle, or image. On a web page, use its context menu to add a link or capture to an Easel.")
                 .font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 390)
         }.padding(28).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)).allowsHitTesting(false)
     }

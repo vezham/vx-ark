@@ -117,6 +117,8 @@ struct BrowserCommands: Commands {
                 .disabled(!(browser?.currentController?.page.view is WKWebView) || !["https", "http"].contains(tab?.url?.scheme?.lowercased()))
             Button("Copy Full Page Image") { browser?.copyFullPageImage() }
                 .disabled(!hasPage)
+            Button("Capture Page to Easel") { browser?.capturePageToEasel() }
+                .disabled(tab?.isPrivate != false || !["http", "https"].contains(tab?.url?.scheme?.lowercased() ?? "") || browser?.isCapturingPage != false)
             Button("Copy Page Area…") { browser?.selectPageArea() }
                 .disabled(!hasPage)
             Button("Copy Page Element…") { browser?.selectPageElement() }

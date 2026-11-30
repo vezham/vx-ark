@@ -6,8 +6,9 @@ import WebKit
 
 extension Browser {
     /// Captures the current non-private page into a local Easel card without going through the clipboard.
-    func captureCurrentPage(toEasel boardID: UUID) {
-        guard !isCapturingPage, let tab = currentTab, !tab.isPrivate, let url = tab.url else { return }
+    func captureCurrentPage(toEasel boardID: UUID, openAfter: Bool = false) {
+        guard !isCapturingPage, let tab = currentTab, !tab.isPrivate, let url = tab.url,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
         guard let webView = currentController?.page.view as? WKWebView, webView.window != nil else {
             showToast("Couldn’t capture this page")
             return
@@ -30,7 +31,18 @@ extension Browser {
                 return
             }
             showToast("Page added to Easel")
+            if openAfter { openLibrary("easels") }
         }
+    }
+
+    func capturePageToEasel() {
+        guard !isCapturingPage, let tab = currentTab, !tab.isPrivate,
+              let url = tab.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+        guard let boardID = library.easels.firstBoard?.id ?? library.easels.addBoard()?.id else {
+            showToast("Couldn’t create an Easel")
+            return
+        }
+        captureCurrentPage(toEasel: boardID, openAfter: true)
     }
 
     func copyFullPageImage(to clipboard: NSPasteboard = .general, save: Bool = false) {

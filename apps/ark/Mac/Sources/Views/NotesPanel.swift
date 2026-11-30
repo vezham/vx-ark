@@ -54,20 +54,26 @@ final class NotesUI {
                 }
             }
             item.image = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil)
-            let easel = ClosureMenuItem(title: "Add to Easel") {
-                Task { @MainActor in
-                    guard let tab = browser.currentTab, let url = tab.url else { return }
-                    guard let boardID = library.easels.firstBoard?.id ?? library.easels.addBoard()?.id,
-                          library.easels.addPage(url, title: tab.title, to: boardID) else {
-                        browser.showToast("Couldn’t add the page to an Easel")
-                        return
-                    }
-                    browser.openLibrary("easels")
-                }
-            }
-            easel.image = NSImage(systemSymbolName: "rectangle.on.rectangle.angled", accessibilityDescription: nil)
-            var items: [NSMenuItem] = [item, easel]
+            var items: [NSMenuItem] = [item]
             if !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate == false {
+                let easel = ClosureMenuItem(title: "Add Page Link to Easel") {
+                    Task { @MainActor in
+                        guard let tab = browser.currentTab, !tab.isPrivate, tab.url == url else { return }
+                        guard let boardID = library.easels.firstBoard?.id ?? library.easels.addBoard()?.id,
+                              library.easels.addPage(url, title: tab.title, to: boardID) else {
+                            browser.showToast("Couldn’t add the page to an Easel")
+                            return
+                        }
+                        browser.openLibrary("easels")
+                    }
+                }
+                easel.image = NSImage(systemSymbolName: "rectangle.on.rectangle.angled", accessibilityDescription: nil)
+                let capture = ClosureMenuItem(title: "Capture Page to Easel") {
+                    guard browser.currentTab?.url == url else { return }
+                    browser.capturePageToEasel()
+                }
+                capture.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: nil)
+                items.append(contentsOf: [easel, capture])
                 let fill = ClosureMenuItem(title: "Fill Saved Password…") {
                     browser.passwordAction(at: point, expectedURL: url, save: false)
                 }

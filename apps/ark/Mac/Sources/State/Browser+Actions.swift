@@ -107,6 +107,9 @@ extension Browser {
                 out.append(BrowserCommand(id: "copy-page-area", title: "Copy Page Area…", keywords: ["capture", "region", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "copy-page-element", title: "Copy Page Element…", keywords: ["capture", "element", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "save-page-image", title: "Save Full Page Image…", keywords: ["capture", "screenshot", "png"]))
+                if !tab.isPrivate, ["http", "https"].contains(url.scheme?.lowercased() ?? ""), !isCapturingPage {
+                    out.append(BrowserCommand(id: "capture-page-to-easel", title: "Capture Page to Easel", keywords: ["capture", "screenshot", "board"]))
+                }
                 out.append(BrowserCommand(id: "save-page-area", title: "Save Page Area…", keywords: ["capture", "region", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "save-page-element", title: "Save Page Element…", keywords: ["capture", "element", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "find", title: "Find on Page", keywords: ["search", "text"]))
@@ -266,6 +269,7 @@ extension Browser {
         case "copy-link": copyCurrentLink()
         case "copy-markdown": copyCurrentLinkAsMarkdown()
         case "copy-page-image": copyFullPageImage()
+        case "capture-page-to-easel": capturePageToEasel()
         case "copy-page-area": selectPageArea()
         case "copy-page-element": selectPageElement()
         case "toggle-reload-cache": toggleReloadWithoutCacheForVisiblePage()
