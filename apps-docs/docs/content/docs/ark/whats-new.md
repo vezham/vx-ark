@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.250 · More contact form labels
+
+On Mac, contact filling recognizes more Spanish, French and German field labels and avoids common mail-composition fields.
+
 ## 1.0.249 · Contact names
 
 On Mac, contact filling uses the system's preferred full-name format.
