@@ -1002,7 +1002,8 @@ extension WebKitPage: WKUIDelegate {
             && age.map { $0 >= 0 && $0 <= 2 } == true
         let request = PopupRequest(url: navigationAction.request.url, sourceIsMainFrame: frame.isMainFrame,
                                    width: windowFeatures.width?.doubleValue, height: windowFeatures.height?.doubleValue,
-                                   sourceOrigin: origin, hasRecentMainFrameInteraction: trusted)
+                                   sourceOrigin: origin, hasRecentMainFrameInteraction: trusted,
+                                   wantsSplit: (webView as? ArkWebView)?.takeSplitMenuAction() == true)
         let isolated = delegate.page(self, isolatePopup: request)
         let popup = engine.makePopup(configuration: configuration, opener: self, isolated: isolated)
         if #available(macOS 15.4, *), !isolated { ExtensionAuth.registerPopup(from: self, popup: popup) }
@@ -1172,6 +1173,16 @@ final class ArkWebView: WKWebView {
     @objc private func windowVisibilityChanged() { onVisibilityChanged?() }
     private weak var linkCopyTarget: AnyObject?
     private var linkCopyAction: Selector?
+    private weak var linkOpenTarget: AnyObject?
+    private var linkOpenAction: Selector?
+    private var splitMenuActionTime: TimeInterval?
+
+    func takeSplitMenuAction() -> Bool {
+        defer { splitMenuActionTime = nil }
+        guard let time = splitMenuActionTime else { return false }
+        let elapsed = ProcessInfo.processInfo.systemUptime - time
+        return elapsed >= 0 && elapsed < 1
+    }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
@@ -1181,6 +1192,19 @@ final class ArkWebView: WKWebView {
         if let items = PageMenuItems.provider?(self, p), !items.isEmpty {
             menu.insertItem(.separator(), at: 0)
             for item in items.reversed() { menu.insertItem(item, at: 0) }
+        }
+        if let index = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierOpenLinkInNewWindow" }),
+           let split = menu.items[index].copy() as? NSMenuItem {
+            let original = menu.items[index]
+            linkOpenTarget = original.target as AnyObject?
+            linkOpenAction = original.action
+            split.title = "Open Link in Split View"
+            split.identifier = NSUserInterfaceItemIdentifier("ArkOpenLinkInSplitView")
+            split.target = self
+            split.action = #selector(openLinkInSplit(_:))
+            split.keyEquivalent = ""
+            split.isAlternate = false
+            menu.insertItem(split, at: index + 1)
         }
         if let index = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierCopyLink" }),
            let clean = menu.items[index].copy() as? NSMenuItem {
@@ -1204,6 +1228,12 @@ final class ArkWebView: WKWebView {
             default: break
             }
         }
+    }
+
+    @objc private func openLinkInSplit(_ item: NSMenuItem) {
+        guard let linkOpenAction else { return }
+        splitMenuActionTime = ProcessInfo.processInfo.systemUptime
+        if !NSApp.sendAction(linkOpenAction, to: linkOpenTarget, from: item) { splitMenuActionTime = nil }
     }
 
     @objc private func copyCleanLink(_ item: NSMenuItem) {

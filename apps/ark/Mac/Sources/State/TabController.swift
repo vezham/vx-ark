@@ -904,6 +904,14 @@ final class TabController: EnginePageDelegate {
             return nil
         }
         guard let approved = approvedDocumentPiP else {
+            if request.wantsSplit, linkPreview == nil, !tab.isPrivate, let library, let window,
+               window.isShowing(tab.id), window.canAddSplitPane {
+                if window.currentTab?.id != tab.id { window.focusSplitPane(tab) }
+                let wasSplit = window.activeSplit != nil
+                let opened = library.openPopup(from: tab, page: popup, url: request.url, select: false)
+                if wasSplit { window.addToSplit(opened.tab) } else { window.splitWith(opened.tab) }
+                return opened
+            }
             if UserDefaults.standard.bool(forKey: "ark.popups.sizedWindows"),
                request.width != nil || request.height != nil, let library {
                 let width = request.width.flatMap { $0.isFinite ? $0 : nil } ?? 480

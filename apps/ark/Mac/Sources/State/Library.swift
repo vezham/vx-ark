@@ -1004,7 +1004,7 @@ final class Library {
     }
 
     /// A page opened a window. It becomes a tab beside its opener, in front.
-    func openPopup(from opener: BrowserTab, page: any EnginePage, url: URL?) -> TabController {
+    func openPopup(from opener: BrowserTab, page: any EnginePage, url: URL?, select: Bool = true) -> TabController {
         let space = space(containing: opener) ?? regularSpaces[0]
         let tab = BrowserTab(url: url, isPrivate: opener.isPrivate)
         let window = window(showing: opener) ?? owner(of: opener)
@@ -1018,7 +1018,7 @@ final class Library {
         c.isPageOpenedPopup = true
         adopt(c)
         if Preferences.foregroundLinksBeside { window?.rememberBackgroundLink(tab, from: opener) }
-        window?.select(tab)
+        if select { window?.select(tab) }
         scheduleSave()
         return c
     }

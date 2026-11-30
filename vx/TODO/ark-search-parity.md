@@ -68,6 +68,7 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 
 | Search setting | Reachable Ark control | Verification still needed |
 | --- | --- | --- |
+| Link context menu → Split View | Mac page link menu → **Open Link in Split View**. | Uses WebKit's original link action and adopts its resulting page beside the opener. If the source cannot accept a split, it follows the existing popup behavior. Live menu selection, request handling and split limits need verification. |
 | `links.optionSplit` | Mac General settings → **Option-click opens links in Split View**. | Off by default. HTTP(S) links open beside their source when a regular tab can accept a split; existing splits can add a pane up to Ark's limit. Peek's configured modifier takes precedence. Live modified clicks, split limits and site behavior need verification. |
 | `notifications.ask` | Mac Privacy settings → **Allow sites to ask to send notifications**. | On by default. Turning it off denies requests and delivery, while retaining site decisions for later. Existing pages may report their old permission until reloaded. Live prompts, changes during a prompt and notification delivery need verification. |
 | `tabs.highContrast` | Mac General settings → **Keep tab titles high contrast**. | Ark normally uses primary text for tab titles and pin folder names; this option keeps sleeping-tab titles at full opacity when sleeping tabs are dimmed, without changing icon dimming, and uses primary text for Today group names. Live settings and sidebar appearance need verification. |

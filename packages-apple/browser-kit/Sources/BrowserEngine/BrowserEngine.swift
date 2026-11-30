@@ -608,15 +608,18 @@ public struct PopupRequest: Sendable {
     public let sourceOrigin: String?
     /// A recent trusted main-frame interaction from the same origin, consumed once.
     public let hasRecentMainFrameInteraction: Bool
+    /// The user selected the page menu's Open Link in Split View action.
+    public let wantsSplit: Bool
     public let width: Double?
     public let height: Double?
 
     public init(url: URL?, sourceIsMainFrame: Bool, width: Double?, height: Double?,
-                sourceOrigin: String? = nil, hasRecentMainFrameInteraction: Bool = false) {
+                sourceOrigin: String? = nil, hasRecentMainFrameInteraction: Bool = false, wantsSplit: Bool = false) {
         self.url = url
         self.sourceIsMainFrame = sourceIsMainFrame
         self.sourceOrigin = sourceOrigin
         self.hasRecentMainFrameInteraction = hasRecentMainFrameInteraction
+        self.wantsSplit = wantsSplit
         self.width = width
         self.height = height
     }
