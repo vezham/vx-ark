@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.210 · Page scrolling
+
+On Mac, optionally reduce the bounce at page edges while retaining horizontal panning on zoomed pages.
+
 ## 1.0.209 · Embedded games
 
 On Mac, pointer lock can follow a trusted interaction inside a supported embedded game. Escape returns focus to the game so WebKit can release the pointer.

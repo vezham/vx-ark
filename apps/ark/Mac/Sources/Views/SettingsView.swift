@@ -220,6 +220,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
     @AppStorage(Preferences.keepWindowAfterLastKey) private var keepWindowAfterLast = false
     @AppStorage("ark.backspaceNavigation") private var backspaceNavigation = false
+    @AppStorage("ark.pages.reduceBounce") private var reducePageBounce = false
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePageDuringAddressEntry = false
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
     @AppStorage("ark.newTab.recentPlaces") private var recentPlacesInNewTab = false
@@ -462,6 +463,8 @@ private struct GeneralSettings: View {
                 Toggle("Confirm before quitting Ark", isOn: $confirmQuit)
                 Toggle("Backspace goes back a page", isOn: $backspaceNavigation)
                     .onChange(of: backspaceNavigation) { NotificationCenter.default.post(name: .init("ArkBackspaceNavigationChanged"), object: nil) }
+                Toggle("Reduce page-edge bounce", isOn: $reducePageBounce)
+                    .onChange(of: reducePageBounce) { NotificationCenter.default.post(name: .init("ArkPageBounceChanged"), object: nil) }
                 Toggle("Show loading line above pages", isOn: $showPageLoadingLine)
             }
             Section {

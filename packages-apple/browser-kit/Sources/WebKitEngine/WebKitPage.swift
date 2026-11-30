@@ -199,6 +199,9 @@ public final class WebKitPage: NSObject, EnginePage {
         NotificationCenter.default.addObserver(self, selector: #selector(updateBackspaceNavigation),
                                                name: .init("ArkBackspaceNavigationChanged"), object: nil)
         webView.allowsMagnification = true
+        updatePageBounce()
+        NotificationCenter.default.addObserver(self, selector: #selector(updatePageBounce),
+                                               name: .init("ArkPageBounceChanged"), object: nil)
         webView.allowsLinkPreview = true
         if #available(macOS 13.3, *) { webView.isInspectable = true }
         observe()
@@ -218,9 +221,24 @@ public final class WebKitPage: NSObject, EnginePage {
             preferences, setter, UserDefaults.standard.bool(forKey: "ark.backspaceNavigation"))
     }
 
+    /// WebKit's edge mask avoids CSS overscroll changes that can break wheel scrolling.
+    @objc private func updatePageBounce() {
+        let setter = NSSelectorFromString("_setRubberBandingEnabled:")
+        guard webView.responds(to: setter) else { return }
+        guard UserDefaults.standard.object(forKey: "ark.pages.reduceBounce") != nil else { return }
+        let reduced = UserDefaults.standard.bool(forKey: "ark.pages.reduceBounce")
+        let horizontal: UInt = webView.magnification > 1 || !reduced ? (1 << 0) | (1 << 2) : 0
+        let vertical: UInt = reduced ? 0 : (1 << 1) | (1 << 3)
+        typealias Setter = @convention(c) (AnyObject, Selector, UInt) -> Void
+        unsafeBitCast(webView.method(for: setter), to: Setter.self)(webView, setter, horizontal | vertical)
+    }
+
     private func observe() {
         let state = self.state
         observations = [
+            webView.observe(\.magnification, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.updatePageBounce() }
+            },
             webView.observe(\.url, options: [.initial, .new]) { [weak self] wv, _ in
                 MainActor.assumeIsolated {
                     guard let u = wv.url else { return }
