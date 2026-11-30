@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.151 · Search suggestion requests
+
+Suggestion requests do not follow redirects or use stored cookies and credentials.
+
 ## 1.0.150 · Search suggestion privacy
 
 Filters address-like input, local paths, site shortcuts and likely credentials from remote suggestion requests. Ordinary searches can still receive suggestions when enabled.

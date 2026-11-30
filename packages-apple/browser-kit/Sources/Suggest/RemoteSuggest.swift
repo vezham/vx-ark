@@ -209,12 +209,37 @@ public struct RemoteSuggestAggregator: SuggestionProvider {
 }
 
 extension URLSession {
-    /// Keeps no cookies, so a suggestion service can't recognise you between keystrokes or launches.
+    /// Suggestions use no cookie or credential storage, disk cache, or redirects.
     public static let suggestions: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieAcceptPolicy = .never
         config.httpShouldSetCookies = false
         config.httpCookieStorage = nil
-        return URLSession(configuration: config)
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpMaximumConnectionsPerHost = 2
+        return URLSession(configuration: config, delegate: SuggestionSessionDelegate.shared, delegateQueue: nil)
     }()
+}
+
+/// Do not forward a query to a redirect target or answer a password challenge.
+/// Adapted from Search's EngineSuggest transport (MIT); see THIRD-PARTY-NOTICES.md.
+private final class SuggestionSessionDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    static let shared = SuggestionSessionDelegate()
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
+            completionHandler(.performDefaultHandling, nil)
+        } else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+        }
+    }
 }
