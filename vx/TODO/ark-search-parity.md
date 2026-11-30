@@ -68,6 +68,7 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 
 | Search setting | Reachable Ark control | Verification still needed |
 | --- | --- | --- |
+| `news.note` | Mac General settings → **Show what’s new after updates**. | Enabled by default; the first launch records its version without showing a note. A later version change presents the bundled notes once, and disabled updates are still recorded. Multi-window, upgrade and live presentation behavior need verification. |
 | `about.notes` | Mac General settings → **What’s New…**. | Bundles the docs app's release notes at build time for offline reading. The Mac build passed and contains the current notes. Live sheet presentation and formatted content need verification. |
 | Link context menu → background tab | Mac page link menu → **Open Link in Background Tab**. | Uses the original WebKit link action and retains the selected tab. Search makes background opening the default menu action; Ark keeps its existing foreground action and adds a separate background choice. Live menu selection and tab ordering need verification. |
 | Link context menu → Private Tab | Mac page link menu → **Open Link in Private Tab**. | The menu action opens HTTP(S) links in Ark's private space using a fresh private page, without adopting the original WebKit popup configuration. Other request types are not replayed. Live menu selection and storage isolation need verification. |

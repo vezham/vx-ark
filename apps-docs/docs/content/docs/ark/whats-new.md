@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.226 · Notes after updates
+
+On Mac, Ark can show its release notes once after an update. Change this in General settings.
+
 ## 1.0.225 · What’s New in Ark
 
 On Mac, read the release notes offline from General settings.

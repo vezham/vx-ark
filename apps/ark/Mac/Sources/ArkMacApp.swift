@@ -54,6 +54,7 @@ struct ArkMacApp: App {
 private struct WindowRoot: View {
     let library: Library
     @State private var browser: Browser?
+    @State private var showingUpdateNotes = false
     /// The window's key, kept by SwiftUI with the window so it comes back with its own tabs.
     @SceneStorage("windowKey") private var windowKey = ""
     @SceneStorage("splitView") private var savedSplits = Data()
@@ -77,6 +78,7 @@ private struct WindowRoot: View {
             }
         }
         .frame(minWidth: 640, minHeight: 420)
+        .sheet(isPresented: $showingUpdateNotes) { ArkReleaseNotes() }
         .onAppear {
             if browser == nil, library.startedFresh, !windowKey.isEmpty, !library.windows.isEmpty {
                 dismiss()
@@ -94,6 +96,7 @@ private struct WindowRoot: View {
                 let folded = (try? JSONDecoder().decode(Set<UUID>.self, from: foldedData)) ?? []
                 browser = Browser(library: library, windowKey: key, isNewWindow: saved == nil,
                                   splits: splits, splitSpace: UUID(uuidString: splitSpace), foldedGroups: folded)
+                showNotesAfterUpdateIfNeeded()
             }
         }
         .onChange(of: browser?.splitBySpace) { _, splits in
@@ -107,6 +110,18 @@ private struct WindowRoot: View {
         .onDisappear {
             if let browser { library.unregister(browser) }
         }
+    }
+
+    private func showNotesAfterUpdateIfNeeded() {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              !version.isEmpty else { return }
+        let defaults = UserDefaults.standard
+        let key = "ark.releaseNotes.lastSeenVersion"
+        let previous = defaults.string(forKey: key)
+        guard previous != version else { return }
+        defaults.set(version, forKey: key)
+        let enabled = defaults.object(forKey: "ark.releaseNotes.showAfterUpdates") as? Bool ?? true
+        if previous != nil && enabled { showingUpdateNotes = true }
     }
 }
 

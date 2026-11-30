@@ -188,6 +188,7 @@ private struct SyncSettings: View {
 
 private struct GeneralSettings: View {
     @State private var showingReleaseNotes = false
+    @AppStorage("ark.releaseNotes.showAfterUpdates") private var showNotesAfterUpdates = true
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage("ark.confirmQuit") private var confirmQuit = false
     @State private var mailHandlerStatus = ""
@@ -630,6 +631,7 @@ private struct GeneralSettings: View {
             }
             ArkSignupLink()
             Section("About Ark") {
+                Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates)
                 Button("What’s New…") { showingReleaseNotes = true }
                     .sheet(isPresented: $showingReleaseNotes) { ArkReleaseNotes() }
             }
@@ -659,7 +661,7 @@ private struct GeneralSettings: View {
     }
 }
 
-private struct ArkReleaseNotes: View {
+struct ArkReleaseNotes: View {
     @Environment(\.dismiss) private var dismiss
 
     private var notes: String {
