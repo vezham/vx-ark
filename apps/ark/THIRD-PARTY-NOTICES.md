@@ -28,7 +28,7 @@ SOFTWARE.
 
 ## Search
 
-Ark adapts Search’s PDF rasterization approach, hidden-frame zoom workaround, video sizing, fullscreen return, extension panel focus handling, image-document backdrop, CSS overview, inactive CSS checks, Backspace navigation, Zen session decoding, webmail draft formatting, on-device page translation, bookmarks HTML parsing, internationalized host display, mouse-wheel smoothing, middle-button autoscroll, video autoplay policy, remote-suggestion privacy filter and transport, read-only AppleScript interface, password CSV parsing, Chromium and Gecko password decryption, sign-in save-offer behavior, contact-form field recognition, password-fill authentication grace, and registrable-domain matching.
+Ark adapts Search’s PDF rasterization approach, hidden-frame zoom workaround, video sizing, fullscreen return and placeholder handling, extension panel focus handling, image-document backdrop, CSS overview, inactive CSS checks, Backspace navigation, Zen session decoding, webmail draft formatting, on-device page translation, bookmarks HTML parsing, internationalized host display, mouse-wheel smoothing, middle-button autoscroll, video autoplay policy, remote-suggestion privacy filter and transport, read-only AppleScript interface, password CSV parsing, Chromium and Gecko password decryption, sign-in save-offer behavior, contact-form field recognition, password-fill authentication grace, and registrable-domain matching.
 
 MIT License
 

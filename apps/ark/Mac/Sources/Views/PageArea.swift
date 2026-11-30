@@ -178,6 +178,10 @@ struct PageHost: NSViewRepresentable {
 
     final class Container: NSView {
         var onClick: (() -> Void)?
+        private weak var wantedPage: NSView?
+        private weak var awayPage: WKWebView?
+        private var fullscreenWatch: NSKeyValueObservation?
+        private var landingDeadline: Date?
         var holdsWidth = false {
             didSet { if holdsWidth != oldValue { needsLayout = true } }
         }
@@ -193,6 +197,11 @@ struct PageHost: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
         func show(_ page: NSView, focus: Bool) {
+            if UserDefaults.standard.bool(forKey: "ark.fullscreen.keepBrowserWindow") || awayPage != nil {
+                showKeepingFullscreen(page, focus: focus)
+                return
+            }
+            wantedPage = page
             if page.superview !== self {
                 subviews.forEach { $0.removeFromSuperview() }
                 page.removeFromSuperview()
@@ -204,6 +213,84 @@ struct PageHost: NSViewRepresentable {
             }
         }
 
+        private static func isFullscreenPlaceholder(_ view: NSView) -> Bool {
+            String(describing: type(of: view)).contains("FullScreenPlaceholder")
+        }
+
+        private func showKeepingFullscreen(_ page: NSView, focus: Bool) {
+            if let old = wantedPage as? WKWebView, old !== page, old.fullscreenState != .notInFullscreen,
+               subviews.contains(where: Self.isFullscreenPlaceholder) {
+                awayPage = old
+                fullscreenWatch = old.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
+                    MainActor.assumeIsolated {
+                        guard web.fullscreenState == .notInFullscreen, let self else { return }
+                        if self.wantedPage === web {
+                            self.awayPage = nil
+                            self.fullscreenWatch = nil
+                            DispatchQueue.main.async { [weak self, weak web] in
+                                guard let self, let web, self.wantedPage === web else { return }
+                                self.showKeepingFullscreen(web, focus: true)
+                            }
+                            return
+                        }
+                        self.landingDeadline = Date().addingTimeInterval(2)
+                        DispatchQueue.main.async { [weak self] in self?.settleFullscreenViews() }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.05) { [weak self] in self?.settleFullscreenViews() }
+                    }
+                }
+            }
+            wantedPage = page
+            if page === awayPage { landingDeadline = nil }
+            // WebKit owns the page while full screen. Its placeholder stays here.
+            if let web = page as? WKWebView, web.fullscreenState != .notInFullscreen, web.superview !== self {
+                settleFullscreenViews()
+                return
+            }
+            settleFullscreenViews()
+            if page.superview !== self {
+                page.removeFromSuperview()
+                page.translatesAutoresizingMaskIntoConstraints = true
+                page.autoresizingMask = []
+                addSubview(page, positioned: .above, relativeTo: nil)
+                if focus { focusPage(page) }
+            }
+            layoutPage()
+        }
+
+        private func settleFullscreenViews() {
+            let placeholderPresent = subviews.contains(where: Self.isFullscreenPlaceholder)
+            let awayFullscreen = awayPage.map { $0.fullscreenState != .notInFullscreen } ?? false
+            let waitingForPaint = landingDeadline.map { Date() < $0 } ?? false
+            for view in subviews where view !== wantedPage {
+                if Self.isFullscreenPlaceholder(view), awayFullscreen || (awayPage?.superview === self && waitingForPaint) { continue }
+                if let web = view as? WKWebView, web === awayPage, placeholderPresent, waitingForPaint {
+                    web.alphaValue = 0
+                    continue
+                }
+                if view === awayPage { view.alphaValue = 1; awayPage = nil; fullscreenWatch = nil; landingDeadline = nil }
+                view.removeFromSuperview()
+            }
+            if let wantedPage, wantedPage.superview === self {
+                wantedPage.alphaValue = 1
+                addSubview(wantedPage, positioned: .above, relativeTo: nil)
+            }
+            layoutPage()
+        }
+
+        override func didAddSubview(_ subview: NSView) {
+            super.didAddSubview(subview)
+            if subview === awayPage, subview !== wantedPage {
+                DispatchQueue.main.async { [weak self] in self?.settleFullscreenViews() }
+            }
+        }
+
+        override func willRemoveSubview(_ subview: NSView) {
+            super.willRemoveSubview(subview)
+            if Self.isFullscreenPlaceholder(subview), window != nil {
+                DispatchQueue.main.async { [weak self] in self?.settleFullscreenViews() }
+            }
+        }
+
         override func layout() {
             super.layout()
             layoutPage()
@@ -212,13 +299,14 @@ struct PageHost: NSViewRepresentable {
         /// Pinned to the leading edge, so the page moves with the card's edge and the far side is
         /// clipped rather than squeezed.
         private func layoutPage() {
-            guard let page = subviews.first else { return }
             var width = bounds.width
             if holdsWidth, let window {
                 width = max(width, window.contentLayoutRect.width - PageCard.inset * 2)
             }
             let frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
-            if page.frame != frame { page.frame = frame }
+            for page in subviews where page === wantedPage || Self.isFullscreenPlaceholder(page) || page === awayPage || wantedPage == nil {
+                if page.frame != frame { page.frame = frame }
+            }
         }
 
         // MARK: Hover while Ark isn't in front

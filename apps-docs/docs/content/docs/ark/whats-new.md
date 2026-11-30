@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.206 · Full-screen page return
+
+On Mac, Ark keeps a full-screen page’s place while you switch tabs, so it can return to the browser window when full screen ends.
+
 ## 1.0.205 · Full-screen browsing
 
 On Mac, optionally keep the browser window available on its desktop while a video is full screen on another.
