@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 /// Manual Keychain management; page autofill and browser imports are separate work.
 struct PasswordSettings: View {
+    @AppStorage("ark.passwords.suggestions") private var suggestions = true
     @State private var unlocked = false
     @State private var entries: [PasswordVault.Entry] = []
     @State private var search = ""
@@ -29,6 +30,7 @@ struct PasswordSettings: View {
 
     var body: some View {
         Form {
+            Toggle("Offer saved accounts on password fields", isOn: $suggestions)
             if unlocked {
                 Section("Saved accounts") {
                     if let feedback { Text(feedback).font(.caption).foregroundStyle(.secondary) }

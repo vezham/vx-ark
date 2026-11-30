@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.172 · Saved account suggestions
+
+On Mac, saved accounts for a site appear when you focus its password field. Select an account and authenticate to fill it.
+
 ## 1.0.171 · Password field menu
 
 On Mac, right-click a password field to save or fill an Ark password.

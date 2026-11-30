@@ -84,7 +84,7 @@ extension Browser {
 
     /// Explicit fill only: no page receives a secret until the person picks an
     /// account and authenticates. Subframes and private tabs are excluded.
-    func fillSavedPassword() {
+    func fillSavedPassword(chosen: PasswordVault.Entry? = nil) {
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, let url = webView.url,
@@ -96,16 +96,22 @@ extension Browser {
         let accounts = all.filter { $0.host == host && (scheme == "https" || PasswordVault.permitsHTTP($0)) }
         guard !accounts.isEmpty else { showToast("No saved accounts for this site"); return }
 
-        let alert = NSAlert()
-        alert.messageText = "Fill a saved password?"
-        alert.informativeText = "Choose an account for \(host). Click in the password field before filling."
-        alert.addButton(withTitle: "Continue")
-        alert.addButton(withTitle: "Cancel")
-        let choices = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
-        choices.addItems(withTitles: accounts.map { $0.account.isEmpty ? "No account name" : $0.account })
-        alert.accessoryView = choices
-        guard alert.runModal() == .alertFirstButtonReturn, accounts.indices.contains(choices.indexOfSelectedItem) else { return }
-        let selected = accounts[choices.indexOfSelectedItem]
+        let selected: PasswordVault.Entry
+        if let chosen {
+            guard accounts.contains(chosen) else { return }
+            selected = chosen
+        } else {
+            let alert = NSAlert()
+            alert.messageText = "Fill a saved password?"
+            alert.informativeText = "Choose an account for \(host). Click in the password field before filling."
+            alert.addButton(withTitle: "Continue")
+            alert.addButton(withTitle: "Cancel")
+            let choices = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+            choices.addItems(withTitles: accounts.map { $0.account.isEmpty ? "No account name" : $0.account })
+            alert.accessoryView = choices
+            guard alert.runModal() == .alertFirstButtonReturn, accounts.indices.contains(choices.indexOfSelectedItem) else { return }
+            selected = accounts[choices.indexOfSelectedItem]
+        }
         let context = LAContext()
         Task { @MainActor [weak self, weak webView] in
             guard let self, let webView else { return }

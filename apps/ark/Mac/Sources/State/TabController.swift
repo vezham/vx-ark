@@ -323,6 +323,7 @@ final class TabController: EnginePageDelegate {
     // MARK: EnginePageDelegate
 
     func pageDidStartNavigation(_ page: any EnginePage) {
+        PasswordOffer.shared.dismiss(for: page)
         closeDocumentPiP()
         navigationGeneration &+= 1
         if dnsRetryStarting {
@@ -331,6 +332,12 @@ final class TabController: EnginePageDelegate {
         }
         guard let typed = typedRedirectSource else { return }
         typedRedirectSource = typed.started ? nil : (typed.url, typed.at, true)
+    }
+
+    func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect) {
+        guard let browser = window, browser.currentTab === tab, !tab.isPrivate,
+              !browser.currentSpace.isPrivate else { return }
+        PasswordOffer.shared.show(for: browser, tab: tab, page: page, rect: rect)
     }
 
     func page(_ page: any EnginePage, decide request: NavigationRequest) async -> NavigationDecision {

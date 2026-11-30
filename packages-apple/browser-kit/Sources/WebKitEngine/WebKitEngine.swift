@@ -465,6 +465,18 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         controller.addUserScript(ImageBackdrop.userScript)
         controller.addUserScript(PageActivity.script)
         controller.addUserScript(PageActivity.hiddenFrameZoom)
+        controller.addUserScript(PasswordFocus.script)
+        controller.removeScriptMessageHandler(forName: PasswordFocus.name, contentWorld: PasswordFocus.world)
+        controller.add(PasswordFocus.Handler { [weak self] webView, frame, rect in
+            guard let page = self?.page(for: webView), let url = webView.url,
+                  let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased(),
+                  frame.securityOrigin.protocol.lowercased() == scheme,
+                  frame.securityOrigin.host.lowercased() == host else { return }
+            let port = url.port ?? (scheme == "https" ? 443 : scheme == "http" ? 80 : 0)
+            let framePort = frame.securityOrigin.port == 0 ? (scheme == "https" ? 443 : scheme == "http" ? 80 : 0) : frame.securityOrigin.port
+            guard port == framePort else { return }
+            page.delegate?.page(page, didFocusPasswordField: rect)
+        }, contentWorld: PasswordFocus.world, name: PasswordFocus.name)
         if darkPagesEnabled, let url = Bundle.module.url(forResource: "dark-pages", withExtension: "js"),
            let source = try? String(contentsOf: url, encoding: .utf8) {
             controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart,
