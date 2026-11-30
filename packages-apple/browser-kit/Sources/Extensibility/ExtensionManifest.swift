@@ -196,6 +196,7 @@ public func describePermission(_ permission: String) -> String? {
     case "nativeMessaging": "Talk to an app on your Mac"
     case "cookies": "Read and change cookies"
     case "downloads": "Manage your downloads"
+    case "system.storage": "See mounted storage devices and capacity"
     case "clipboardRead": "Read what you copy"
     case "ark.sidebar": "Add a section to your sidebar"
     case "ark.panel": "Add a panel on the right"

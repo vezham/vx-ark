@@ -6,6 +6,7 @@ import BrowserEngine
 import IOKit.pwr_mgt
 import CoreGraphics
 import CoreFoundation
+import CryptoKit
 
 /// Chrome APIs WebKit doesn't have, done for real by Ark: the compat script's stand-ins send
 /// native messages to these names, answered in-process.
@@ -27,12 +28,13 @@ enum ExtensionBridges {
     static let cpu = "ark.system.cpu"
     static let memory = "ark.system.memory"
     static let display = "ark.system.display"
+    static let storage = "ark.system.storage"
     static let sessions = "ark.sessions"
     static let topSites = "ark.topSites"
     static let history = "ark.history"
     static let bookmarks = "ark.bookmarks"
     static let browsingData = "ark.browsingData"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, sessions, topSites, history, bookmarks, browsingData]
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, storage, sessions, topSites, history, bookmarks, browsingData]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -202,6 +204,20 @@ enum ExtensionBridges {
             guard pageSize > 0 else { reply(nil, error("Memory page size is unavailable")); return }
             let reclaimable = (UInt64(statistics.free_count) + UInt64(statistics.inactive_count)) * UInt64(pageSize)
             reply(["capacity": Double(capacity), "availableCapacity": Double(min(capacity, reclaimable))], nil)
+        case storage:
+            let action = body["action"] as? String ?? "info"
+            guard action == "info" || action == "available" else { reply(nil, error("Storage operation is not supported")); return }
+            let requestedID = body["id"] as? String
+            guard action != "available" || (requestedID.map { !$0.isEmpty && $0.count <= 256 } == true) else {
+                reply(nil, error("Invalid storage identifier")); return
+            }
+            Task {
+                let volumes = await Task.detached(priority: .utility) { storageVolumes() }.value
+                if action == "info" { reply(volumes.map { $0.info }, nil) }
+                else if let volume = volumes.first(where: { $0.id == requestedID }) {
+                    reply(["id": volume.id, "availableCapacity": volume.available], nil)
+                } else { reply(nil, error("Storage device is unavailable")) }
+            }
         case display:
             let mainTop = NSScreen.screens.first?.frame.maxY ?? 0
             func rectangle(_ frame: CGRect) -> [String: Double] {
@@ -508,6 +524,30 @@ enum ExtensionBridges {
     private static func extensionDownloadURL(_ item: EngineDownload) -> String {
         guard let url = item.sourceURL else { return "" }
         return url.scheme?.lowercased() == "data" ? "data:" : url.absoluteString
+    }
+
+    private struct StorageVolume: Sendable {
+        let id: String
+        let name: String
+        let type: String
+        let capacity: Double
+        let available: Double
+        var info: [String: Any] { ["id": id, "name": name, "type": type, "capacity": capacity] }
+    }
+
+    private nonisolated static func storageVolumes() -> [StorageVolume] {
+        let keys: [URLResourceKey] = [.volumeLocalizedNameKey, .volumeIsRemovableKey,
+                                      .volumeTotalCapacityKey, .volumeAvailableCapacityKey]
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
+        return urls.compactMap { url in
+            guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                  let capacity = values.volumeTotalCapacity, let available = values.volumeAvailableCapacity else { return nil }
+            let digest = SHA256.hash(data: Data(url.standardizedFileURL.path.utf8))
+            let id = digest.map { String(format: "%02x", $0) }.joined()
+            return StorageVolume(id: id, name: values.volumeLocalizedName ?? url.lastPathComponent,
+                                 type: values.volumeIsRemovable.map { $0 ? "removable" : "fixed" } ?? "unknown",
+                                 capacity: Double(max(0, capacity)), available: Double(max(0, available)))
+        }
     }
 
     private static func error(_ text: String) -> NSError {

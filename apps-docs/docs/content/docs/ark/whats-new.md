@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.298 · Extension storage information
+
+On Mac, extensions with storage-device permission can request mounted volume names and capacity.
+
 ## 1.0.297 · Extension browsing data controls
 
 On Mac, extensions with browsing-data permission can request supported website-data and history removal for the active regular profile.

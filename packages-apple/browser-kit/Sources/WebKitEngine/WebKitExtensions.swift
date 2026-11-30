@@ -660,6 +660,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             case ExtensionBridges.cpu: permission = "system.cpu"
             case ExtensionBridges.memory: permission = "system.memory"
             case ExtensionBridges.display: permission = "system.display"
+            case ExtensionBridges.storage: permission = "system.storage"
             case ExtensionBridges.sessions: permission = "sessions"
             case ExtensionBridges.topSites: permission = "topSites"
             case ExtensionBridges.history: permission = "history"
