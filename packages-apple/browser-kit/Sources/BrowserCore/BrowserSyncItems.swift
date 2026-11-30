@@ -87,12 +87,13 @@ public enum BrowserSyncItems {
             values["space:\(id)"] = BrowserSyncMerge.text(metadata)
 
             let pins = space.pinned.filter { isShareable($0.url) }
-            values["pins:order:\(id)"] = BrowserSyncMerge.text(pins.map { $0.id.uuidString })
+            values["pins:order:\(id)"] = BrowserSyncMerge.text(pins.map { ($0.syncPinID ?? $0.id).uuidString })
             for pin in pins {
-                let item = SyncedPin(id: pin.id, url: pin.url, homeURL: pin.pinnedHomeURL.flatMap(safeWebURL), title: pin.title,
+                let sharedID = pin.syncPinID ?? pin.id
+                let item = SyncedPin(id: sharedID, url: pin.url, homeURL: pin.pinnedHomeURL.flatMap(safeWebURL), title: pin.title,
                                      customTitle: pin.customTitle, favoriteID: pin.favoriteID,
                                      folderID: pin.pinFolderID, pinAsRow: pin.pinAsRow, websiteProfileID: pin.websiteSessionProfileID)
-                values["pin:\(id):\(pin.id.uuidString)"] = BrowserSyncMerge.text(item)
+                values["pin:\(id):\(sharedID.uuidString)"] = BrowserSyncMerge.text(item)
             }
 
             let folders = space.pinFolders ?? []
@@ -214,6 +215,7 @@ public enum BrowserSyncItems {
         guard !syncedSpaces.isEmpty else { return snapshot }
 
         let localSpaces = Dictionary(uniqueKeysWithValues: snapshot.spaces.map { ($0.id, $0) })
+        let localTodayIDs = Set(snapshot.spaces.flatMap { $0.today.map(\.id) })
         let order = (decodeStrings(values["spaces:order"]) ?? []).compactMap(UUID.init(uuidString:))
         let orderedSpaceIDs = ordered(Set(syncedSpaces.keys), by: order, fallback: snapshot.spaces.map(\.id))
         var spaces = orderedSpaceIDs.compactMap { id -> SpaceRecord? in
@@ -223,18 +225,20 @@ public enum BrowserSyncItems {
             let pinsByID = decodeItems(SyncedPin.self, values: values, prefix: pinPrefix)
             let pinOrder = (decodeStrings(values["pins:order:\(id.uuidString)"]) ?? []).compactMap(UUID.init(uuidString:))
             let localOnlyPins = (local?.pinned ?? []).filter { !isShareable($0.url) }
-            let sharedPins = ordered(Set(pinsByID.keys), by: pinOrder, fallback: local?.pinned.map(\.id) ?? [])
+            let sharedPins = ordered(Set(pinsByID.keys), by: pinOrder, fallback: local?.pinned.map { $0.syncPinID ?? $0.id } ?? [])
                 .compactMap { pinID -> TabRecord? in
                     guard let pin = pinsByID[pinID], isShareable(pin.url) else { return nil }
-                    let previous = local?.pinned.first { $0.id == pinID }
+                    let previous = local?.pinned.first { ($0.syncPinID ?? $0.id) == pinID }
                     let samePage = previous?.url == pin.url
-                    return TabRecord(id: pin.id, url: pin.url, title: pin.title, isPinned: true,
+                    let localID = previous?.id ?? (localTodayIDs.contains(pin.id) ? UUID() : pin.id)
+                    return TabRecord(id: localID, url: pin.url, title: pin.title, isPinned: true,
                                      lastActive: previous?.lastActive ?? .distantPast,
                                      interactionState: samePage ? previous?.interactionState : nil,
                                      archiveTimerStartedAt: previous?.archiveTimerStartedAt, favoriteID: pin.favoriteID,
                                      pinnedHomeURL: pin.homeURL.flatMap(safeWebURL) ?? previous?.pinnedHomeURL,
                                      pinAsRow: pin.pinAsRow, windowKey: nil, customTitle: pin.customTitle, pinFolderID: pin.folderID,
-                                     websiteSessionProfileID: pin.websiteProfileID)
+                                     websiteSessionProfileID: pin.websiteProfileID,
+                                     syncPinID: localID == pin.id ? nil : pin.id)
                 }
             let pins = sharedPins + localOnlyPins
 
@@ -292,6 +296,7 @@ public enum BrowserSyncItems {
                 tab.favoriteID = nil
                 tab.pinFolderID = nil
                 tab.pinAsRow = nil
+                tab.syncPinID = nil
                 return tab
             }
             let todayIDs = Set(local.today.map(\.id))

@@ -1580,6 +1580,7 @@ final class Library {
             result.url = record.url
             result.title = record.title
             result.isPinned = record.isPinned
+            result.syncPinID = record.isPinned ? record.syncPinID : nil
             result.pinnedHomeURL = record.resolvedPinnedHomeURL
             result.pinAsRow = record.isPinned ? record.pinAsRow : nil
             result.lastActive = record.lastActive

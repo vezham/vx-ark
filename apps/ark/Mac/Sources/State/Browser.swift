@@ -322,6 +322,11 @@ final class Browser {
             return
         }
         guard space(containing: tab)?.id == currentSpace.id else { return }
+        if tab.isPinned, flags.contains(.command), !flags.contains(.shift),
+           UserDefaults.standard.bool(forKey: "ark.pins.commandOpensTab") {
+            commandClickPin(tab)
+            return
+        }
         if !tab.isPinned {
             let ordered = visibleSidebarTodayTabs(in: currentSpace)
             guard let target = ordered.firstIndex(where: { $0.id == tab.id }) else { return }
@@ -360,6 +365,45 @@ final class Browser {
                 if selectedSidebarPinIDs.isEmpty { sidebarPinSelectionAnchor = nil }
             }
         }
+    }
+
+    /// Keep a wandered page and its controller alive while the saved pin returns home.
+    func commandClickPin(_ tab: BrowserTab) {
+        guard tab.isPinned, !tab.isPrivate, tab.favoriteID == nil,
+              let space = space(containing: tab),
+              let index = space.pinned.firstIndex(where: { $0 === tab }),
+              let home = tab.pinnedHomeURL ?? tab.url else { return }
+        selectedSidebarPinIDs.removeAll()
+        sidebarPinSelectionAnchor = nil
+        selectedSidebarTodayIDs.removeAll()
+        sidebarTodaySelectionAnchor = nil
+        guard tab.canReturnToPinnedPage else {
+            library.openInNewTab(home, from: tab, foreground: false)
+            return
+        }
+
+        let owner = library.window(showing: tab) ?? self
+        let wasCurrent = currentTab === tab
+        let isInSplit = splitBySpace[space.id]?.contains(tab.id) == true || space.splitPair?.contains(tab.id) == true
+        var pinRecord = tab.record
+        pinRecord.id = UUID()
+        pinRecord.syncPinID = tab.syncPinID ?? tab.id
+        pinRecord.url = home
+        pinRecord.interactionState = nil
+        pinRecord.websiteSessionProfileID = nil
+        let replacement = BrowserTab(pinRecord)
+        space.pinned[index] = replacement
+
+        space.setPinFolder(nil, for: tab)
+        tab.isPinned = false
+        tab.pinnedHomeURL = nil
+        tab.customTitle = nil
+        tab.windowKey = owner.windowKey
+        space.today.insert(tab, at: 0)
+        if let page = library.existingController(for: tab)?.page { library.engine.pagePinDidChange(page) }
+        library.controller(for: replacement).load(home, source: .typed)
+        if wasCurrent && !isInSplit { select(replacement) }
+        library.scheduleSave()
     }
 
     /// A bulk pin action applies only when every selected Today tab is an ordinary web page.

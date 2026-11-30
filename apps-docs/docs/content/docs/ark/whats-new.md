@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.141 · Command-click pins
+
+On Mac, optionally Command-click a pin to open its page in the background. If the pin has navigated away, Ark keeps the current page in Today and returns the pin to its saved page.
+
 ## 1.0.140 · Command field input
 
 The Mac command field handles commands safely when the current system event is not a keyboard event.

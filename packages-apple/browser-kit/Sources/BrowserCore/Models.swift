@@ -10,10 +10,18 @@ public final class BrowserTab: Identifiable {
     public var title: String
     public var isPinned: Bool {
         didSet {
-            if isPinned { todayGroup = nil }
-            else if oldValue { pinAsRow = nil; restartArchiveTimer() }
+            if isPinned {
+                todayGroup = nil
+                // A Today tab can retain the old tab ID after its pin was handed over.
+                // A fresh pin therefore needs its own shared identity.
+                if !oldValue && syncPinID == nil { syncPinID = UUID() }
+            }
+            else if oldValue { pinAsRow = nil; syncPinID = nil; restartArchiveTimer() }
         }
     }
+    /// Stable shared identity when a pin's live tab has been replaced locally.
+    /// Older pins use their tab ID and do not need a separate value.
+    public var syncPinID: UUID?
     public var todayGroup: TodayTabGroup? {
         didSet { if oldValue != nil && todayGroup == nil { restartArchiveTimer() } }
     }
@@ -733,6 +741,7 @@ public struct TabRecord: Codable, Sendable {
     public var todayGroup: TodayTabGroup? = nil
     public var pinFolderID: UUID? = nil
     public var websiteSessionProfileID: UUID? = nil
+    public var syncPinID: UUID? = nil
 }
 
 public struct SpaceRecord: Codable, Sendable {
@@ -863,7 +872,7 @@ extension BrowserTab {
                   pinnedHomeURL: isPinned ? pinnedHomeURL : nil, pinAsRow: isPinned ? pinAsRow : nil,
                   windowKey: isPinned || favoriteID != nil ? nil : windowKey, customTitle: customTitle,
                   todayGroup: isPinned ? nil : todayGroup, pinFolderID: isPinned ? pinFolderID : nil,
-                  websiteSessionProfileID: websiteSessionProfileID)
+                  websiteSessionProfileID: websiteSessionProfileID, syncPinID: isPinned ? syncPinID : nil)
     }
     public convenience init(_ r: TabRecord) {
         self.init(id: r.id, url: r.url, title: r.title, isPinned: r.isPinned,
@@ -877,6 +886,7 @@ extension BrowserTab {
         pinAsRow = r.isPinned ? r.pinAsRow : nil
         archiveTimerStartedAt = r.archiveTimerStartedAt
         websiteSessionProfileID = r.websiteSessionProfileID
+        syncPinID = r.isPinned ? r.syncPinID : nil
     }
 }
 
