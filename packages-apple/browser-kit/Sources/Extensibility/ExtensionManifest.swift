@@ -193,6 +193,7 @@ public func describePermission(_ permission: String) -> String? {
     case "tabs": "See the titles and addresses of your tabs"
     case "history": "Read and change your browsing history"
     case "bookmarks": "Read and change your bookmarks"
+    case "readingList": "Read and change your saved pages"
     case "nativeMessaging": "Talk to an app on your Mac"
     case "cookies": "Read and change cookies"
     case "downloads": "Manage your downloads"

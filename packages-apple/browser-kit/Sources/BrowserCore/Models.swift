@@ -664,13 +664,18 @@ public struct SavedSite: Codable, Identifiable, Equatable, Sendable {
     public var savedAt: Date
     /// Nil means the entry predates privacy provenance and must stay local.
     public var isSyncable: Bool?
+    public var isRead: Bool?
+    public var updatedAt: Date?
 
-    public init(id: UUID = UUID(), url: URL, title: String, savedAt: Date = .now, isSyncable: Bool? = nil) {
+    public init(id: UUID = UUID(), url: URL, title: String, savedAt: Date = .now, isSyncable: Bool? = nil,
+                isRead: Bool? = nil, updatedAt: Date? = nil) {
         self.id = id
         self.url = url
         self.title = title
         self.savedAt = savedAt
         self.isSyncable = isSyncable
+        self.isRead = isRead
+        self.updatedAt = updatedAt
     }
 }
 

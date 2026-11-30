@@ -1581,6 +1581,62 @@ final class Library {
         scheduleSave()
     }
 
+    func setSavedRead(_ id: UUID, read: Bool) {
+        guard let index = savedSites.firstIndex(where: { $0.id == id }), (savedSites[index].isRead ?? false) != read else { return }
+        savedSites[index].isRead = read
+        savedSites[index].updatedAt = .now
+        scheduleSave()
+    }
+
+    func extensionReadingList(action: String, query: [String: Any]) -> Any? {
+        guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true,
+              query.keys.allSatisfy({ ["url", "title", "hasBeenRead"].contains($0) }),
+              query["url"] == nil || query["url"] is String,
+              query["title"] == nil || query["title"] is String,
+              query["hasBeenRead"] == nil || query["hasBeenRead"] is Bool else { return nil }
+        let rawURL = query["url"] as? String
+        let title = query["title"] as? String
+        let read = query["hasBeenRead"] as? Bool
+        guard (rawURL?.count ?? 0) <= 8192, (title?.count ?? 0) <= 4096 else { return nil }
+        func safe(_ url: URL) -> Bool {
+            ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host != nil && url.user == nil && url.password == nil
+        }
+        func record(_ site: SavedSite) -> [String: Any] {
+            ["url": site.url.absoluteString, "title": site.title, "hasBeenRead": site.isRead ?? false,
+             "creationTime": site.savedAt.timeIntervalSince1970 * 1000,
+             "lastUpdateTime": (site.updatedAt ?? site.savedAt).timeIntervalSince1970 * 1000]
+        }
+        if action == "query" {
+            return savedSites.filter { site in
+                site.isSyncable == true && safe(site.url)
+                    && (rawURL == nil || site.url.absoluteString == rawURL)
+                    && (title == nil || site.title == title)
+                    && (read == nil || (site.isRead ?? false) == read)
+            }.map(record)
+        }
+        guard let rawURL, let url = URL(string: rawURL), safe(url) else { return nil }
+        let index = savedSites.firstIndex { $0.isSyncable == true && safe($0.url) && $0.url.absoluteString == rawURL }
+        switch action {
+        case "add":
+            guard index == nil, let title else { return nil }
+            savedSites.insert(SavedSite(url: url, title: title, isSyncable: true, isRead: read ?? false), at: 0)
+            scheduleSave()
+            return true
+        case "update":
+            guard let index, title != nil || read != nil else { return nil }
+            if let title { savedSites[index].title = title }
+            if let read { savedSites[index].isRead = read }
+            savedSites[index].updatedAt = .now
+            scheduleSave()
+            return true
+        case "remove":
+            guard let index else { return nil }
+            removeSavedSite(savedSites[index].id)
+            return true
+        default: return nil
+        }
+    }
+
     func loadSavedPreview(_ id: UUID) async {
         guard savedPreviewImages[id] == nil, let savedPreviewStore,
               let data = await savedPreviewStore.load(id), savedSites.contains(where: { $0.id == id }),

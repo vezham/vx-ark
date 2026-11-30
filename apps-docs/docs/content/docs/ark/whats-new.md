@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.304 · Reading-list extensions
+
+On Mac, extensions with reading-list permission can manage regular saved pages. Saved entries can also be marked read or unread from the panel.
+
 ## 1.0.303 · Rotate Easel images
 
 On Mac, rotate an Easel image clockwise from its card menu. Annotations rotate with the image.

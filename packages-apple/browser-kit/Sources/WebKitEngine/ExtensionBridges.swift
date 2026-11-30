@@ -34,7 +34,8 @@ enum ExtensionBridges {
     static let history = "ark.history"
     static let bookmarks = "ark.bookmarks"
     static let browsingData = "ark.browsingData"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, storage, sessions, topSites, history, bookmarks, browsingData]
+    static let readingList = "ark.readingList"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, storage, sessions, topSites, history, bookmarks, browsingData, readingList]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -44,6 +45,12 @@ enum ExtensionBridges {
         case sidePanel: panel(body, extensionID: extensionID, baseURL: baseURL, defaultPath: defaultPanelPath, state: panelState, host: host, reply: reply)
         case downloads: download(body, extensionID: extensionID, host: host, reply: reply)
         case power: powerRequest(body, extensionID: extensionID, displayName: displayName, reply: reply)
+        case readingList:
+            guard let action = body["action"] as? String, ["query", "add", "update", "remove"].contains(action),
+                  let result = host?.extensionReadingList(action: action, query: body["query"] as? [String: Any] ?? [:]) else {
+                reply(nil, error("Reading list request is invalid or unavailable")); return
+            }
+            reply(result, nil)
         case browsingData:
             let supported: Set<String> = ["cache", "cacheStorage", "appcache", "cookies", "localStorage", "indexedDB", "serviceWorkers", "webSQL", "fileSystems", "history"]
             let action = body["action"] as? String ?? ""

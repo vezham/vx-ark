@@ -53,13 +53,19 @@ struct SavedSitesPanel: View {
                             .frame(width: 56, height: 42).clipShape(.rect(cornerRadius: 6))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(site.title.isEmpty ? URLNormalizer.displayHost(site.url) : site.title).lineLimit(2)
-                                Text(URLNormalizer.displayHost(site.url)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                HStack(spacing: 5) {
+                                    Text(URLNormalizer.displayHost(site.url)).lineLimit(1)
+                                    if site.isRead == true { Text("Read") }
+                                }.font(.caption).foregroundStyle(.secondary)
                             }
                         }.contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .task(id: site.id) { await browser.library.loadSavedPreview(site.id) }
                     .contextMenu {
+                        Button(site.isRead == true ? "Mark Unread" : "Mark Read") {
+                            browser.library.setSavedRead(site.id, read: site.isRead != true)
+                        }
                         Button("Copy Address") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(site.url.absoluteString, forType: .string)

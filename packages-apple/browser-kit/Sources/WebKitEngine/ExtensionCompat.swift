@@ -105,7 +105,7 @@ enum ExtensionCompat {
             permissions.append("scripting")
             manifest["permissions"] = permissions
         }
-        let bridgedPermissions: Set<String> = ["management", "sidePanel", "notifications", "downloads", "power", "search", "idle", "fontSettings", "system.cpu", "system.memory", "system.display", "system.storage", "privacy", "userScripts", "sessions", "topSites", "history", "bookmarks", "browsingData"]
+        let bridgedPermissions: Set<String> = ["management", "sidePanel", "notifications", "downloads", "power", "search", "idle", "fontSettings", "system.cpu", "system.memory", "system.display", "system.storage", "privacy", "userScripts", "sessions", "topSites", "history", "bookmarks", "browsingData", "readingList"]
         let needsArkBridge = manifest["background"] != nil
             || !(bridgedPermissions.isDisjoint(with: permissions + optionalPermissions))
         if needsArkBridge, !permissions.contains("nativeMessaging") {

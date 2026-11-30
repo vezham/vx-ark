@@ -426,6 +426,20 @@
       }
       return api;
     },
+    readingList: () => {
+      const call = (action, query, cb, returnsValue = false) => {
+        const p = bridge('ark.readingList', { action, query: query || {} }).then((value) => returnsValue ? value : undefined);
+        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
+        return p;
+      };
+      return {
+        query: (query, cb) => call('query', query, cb, true),
+        addEntry: (entry, cb) => call('add', entry, cb),
+        updateEntry: (entry, cb) => call('update', entry, cb),
+        removeEntry: (entry, cb) => call('remove', entry, cb),
+        onEntryAdded: event(), onEntryRemoved: event(), onEntryUpdated: event(),
+      };
+    },
     history: () => {
       const read = (action) => (query, cb) => {
         const p = bridge('ark.history', { action, query: query || {} });
@@ -756,7 +770,7 @@
             try { root.system[key] = ours[key]; missing.push(`system.${key}`); } catch (_) {}
           }
         }
-      } else if (name === 'sidePanel' || name === 'bookmarks' || name === 'browsingData') {
+      } else if (name === 'sidePanel' || name === 'bookmarks' || name === 'browsingData' || name === 'readingList') {
         // Route these APIs to Ark's panel and profile-scoped data stores.
         const ours = keep(make());
         try { Object.defineProperty(root, name, { value: ours, configurable: true, writable: true }); }
@@ -898,7 +912,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'system.storage', 'privacy', 'userScripts', 'sessions', 'topSites', 'history', 'bookmarks', 'browsingData'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'system.storage', 'privacy', 'userScripts', 'sessions', 'topSites', 'history', 'bookmarks', 'browsingData', 'readingList'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;

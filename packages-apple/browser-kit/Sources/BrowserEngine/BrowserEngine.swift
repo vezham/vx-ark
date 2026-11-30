@@ -237,6 +237,7 @@ public protocol EngineExtensionHost: AnyObject {
     func mutateExtensionHistory(_ mutation: EngineHistoryMutation) async -> Bool
     /// Read the current ordinary profile's bookmark tree for an authorized extension.
     func extensionBookmarks(action: String, query: [String: Any]) -> Any?
+    func extensionReadingList(action: String, query: [String: Any]) -> Any?
     /// Clear supported data from the active ordinary profile only.
     func removeExtensionBrowsingData(types: Set<String>, since: Date) async -> Bool
     func focusExtensionWindow(_ id: UUID)
@@ -272,6 +273,7 @@ public extension EngineExtensionHost {
     func extensionHistory(text: String, start: Date, end: Date, limit: Int) async -> [EngineHistoryEntry] { [] }
     func mutateExtensionHistory(_ mutation: EngineHistoryMutation) async -> Bool { false }
     func extensionBookmarks(action: String, query: [String: Any]) -> Any? { nil }
+    func extensionReadingList(action: String, query: [String: Any]) -> Any? { nil }
     func removeExtensionBrowsingData(types: Set<String>, since: Date) async -> Bool { false }
     func extensionActionsDidChange() {}
     func showExtensionPanel(extensionID: String, pageURL: URL? = nil) -> Bool { false }
