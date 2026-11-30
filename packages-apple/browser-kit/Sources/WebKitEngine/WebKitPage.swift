@@ -1153,6 +1153,20 @@ final class ArkWebView: WKWebView {
     var onVisibilityChanged: (() -> Void)?
     private lazy var wheelGlide = WheelGlide(self)
 
+    override func otherMouseDown(with event: NSEvent) {
+        switch event.buttonNumber {
+        case 3 where canGoBack: goBack()
+        case 4 where canGoForward: goForward()
+        default: super.otherMouseDown(with: event)
+        }
+    }
+
+    override func swipe(with event: NSEvent) {
+        if event.deltaX > 0, canGoBack { goBack() }
+        else if event.deltaX < 0, canGoForward { goForward() }
+        else { super.swipe(with: event) }
+    }
+
     override func scrollWheel(with event: NSEvent) {
         if wheelGlide.take(event) { return }
         if event.hasPreciseScrollingDeltas || !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
