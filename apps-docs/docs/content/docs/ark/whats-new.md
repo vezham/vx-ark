@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.167 · Copy saved passwords
+
+On Mac, copy a saved password from the unlocked Passwords screen. Ark clears it after 30 seconds if the clipboard has not changed.
+
 ## 1.0.166 · Firefox password imports
 
 On Mac, Passwords settings can import Firefox-family profiles without a primary password. Protected profiles can be imported from a CSV export.

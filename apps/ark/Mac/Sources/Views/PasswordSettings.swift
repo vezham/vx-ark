@@ -22,6 +22,7 @@ struct PasswordSettings: View {
     @State private var importing = false
     @State private var importTask: Task<Void, Never>?
     @State private var importMessage: String?
+    @State private var feedback: String?
     @State private var browserSources: [ChromiumPasswords.Source] = []
     @State private var geckoSources: [GeckoPasswords.Source] = []
 
@@ -29,6 +30,7 @@ struct PasswordSettings: View {
         Form {
             if unlocked {
                 Section("Saved accounts") {
+                    if let feedback { Text(feedback).font(.caption).foregroundStyle(.secondary) }
                     if entries.isEmpty { Text("No passwords saved in Ark.").foregroundStyle(.secondary) }
                     ForEach(entries) { entry in
                         HStack {
@@ -38,6 +40,7 @@ struct PasswordSettings: View {
                             }
                             Spacer()
                             Button(revealed == entry ? "Hide" : "Show") { toggleReveal(entry) }
+                            Button("Copy") { copy(entry) }
                             Button("Remove…", role: .destructive) { deleting = entry }
                         }
                         if revealed == entry { Text(revealedPassword).textSelection(.enabled) }
@@ -146,6 +149,15 @@ struct PasswordSettings: View {
         hideTask?.cancel(); hideTask = nil; revealed = nil; revealedPassword = ""
     }
 
+    private func copy(_ entry: PasswordVault.Entry) {
+        switch PasswordVault.password(for: entry) {
+        case .success(let secret):
+            if PasswordClipboard.copy(secret) { feedback = "Password copied for 30 seconds." }
+            else { error = "Could not copy the password." }
+        case .failure(let failure): error = failure.localizedDescription
+        }
+    }
+
     private func refresh() {
         switch PasswordVault.list() {
         case .success(let items): entries = items; error = nil
@@ -194,6 +206,6 @@ struct PasswordSettings: View {
         authentication?.invalidate(); authentication = nil; authenticationID = nil
         lockTask?.cancel(); lockTask = nil
         importTask?.cancel(); importTask = nil; importMessage = nil; importing = false; browserSources = []; geckoSources = []
-        clearReveal(); unlocked = false; entries = []; password = ""; deleting = nil
+        clearReveal(); unlocked = false; entries = []; password = ""; deleting = nil; feedback = nil
     }
 }
