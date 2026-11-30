@@ -209,6 +209,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(handleIncomingURL(_:reply:)),
+            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL)
+        )
         NotificationCenter.default.addObserver(
             self, selector: #selector(didFinishRestoringWindows),
             name: NSApplication.didFinishRestoringWindowsNotification, object: NSApp
@@ -385,11 +389,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    /// Links from other apps, when Ark is the default browser. Handled here so they open as
-    /// tabs in the window in use rather than in a new window.
+    /// The URL Apple event carries the originating PID before AppKit converts it to `open urls`.
+    @objc private func handleIncomingURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+              let url = URL(string: text) else { return }
+        let sender = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value
+        let sourceApp = sender.flatMap { $0 > 0 ? NSRunningApplication(processIdentifier: $0)?.bundleIdentifier : nil }
+        openIncomingURLs([url], sourceApp: sourceApp)
+    }
+
+    /// AppKit still delivers files and other open requests through the delegate.
     func application(_ application: NSApplication, open urls: [URL]) {
         let sender = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value
         let sourceApp = sender.flatMap { $0 > 0 ? NSRunningApplication(processIdentifier: $0)?.bundleIdentifier : nil }
+        openIncomingURLs(urls, sourceApp: sourceApp)
+    }
+
+    private func openIncomingURLs(_ urls: [URL], sourceApp: String?) {
         for url in urls {
             if url.scheme?.lowercased() == "mailto" {
                 if let compose = Webmail.composeURL(for: url) {

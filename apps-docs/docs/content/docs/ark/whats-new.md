@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.135 · Incoming link sources
+
+On Mac, incoming links retain the sending app when macOS provides it, so source-app routing and the Space chooser can identify it.
+
 ## 1.0.134 · Choose a Space for incoming links
 
 On Mac, optionally choose which Space opens a link from another app. The chooser can remember the last Space for a site or save a routing rule.
