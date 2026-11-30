@@ -218,6 +218,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePageDuringAddressEntry = false
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
     @AppStorage("ark.newTab.recentPlaces") private var recentPlacesInNewTab = false
+    @AppStorage("ark.newTab.findTabs") private var newTabFindTabs = false
     @AppStorage(WebKitEngine.downloadsFolderKey) private var downloadsFolder = URL.downloadsDirectory.path
     @AppStorage(WebKitEngine.askDownloadFolderKey) private var askDownloadFolder = false
     @AppStorage(DownloadsPresentation.preference) private var downloadsPresentation = DownloadsPresentation.sidePanel
@@ -307,6 +308,9 @@ private struct GeneralSettings: View {
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
                 Toggle("Show recent places in New Tab", isOn: $recentPlacesInNewTab)
                 Text("Shows recently visited pages that are not already open. Private Spaces do not show history.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Find open tabs in New Tab", isOn: $newTabFindTabs)
+                Text("Matching tabs appear first. Press Return to switch, or Up Arrow to open what you typed.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let engine = browser.engine as? WebKitEngine {
                     LabeledContent("Download folder") {

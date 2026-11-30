@@ -19,6 +19,8 @@ final class CommandBarModel {
     /// The row across the top (⌘K's tools, or ⌘T's favourites), when the arrow keys are in it: which item.
     /// nil = not in the row.
     private(set) var toolHighlighted: Int?
+    private(set) var matchingTabs: [Suggestion] = []
+    private var releasedMatchingTab = false
     /// How many items that row has (⌘K: tools plus Get More; ⌘T: favourites), set by the view.
     var toolCount = 0
     /// ⌘T shows the favourites in the row across the top, so the list doesn't repeat them.
@@ -27,14 +29,25 @@ final class CommandBarModel {
     /// Return would open (the one already shown as selected).
     var fieldText = ""
 
-    var inline: InlineCompletion? { results?.inline }
+    var inline: InlineCompletion? { matchingTabs.isEmpty ? results?.inline : nil }
     var isTyping: Bool { !typed.trimmingCharacters(in: .whitespaces).isEmpty }
+    var automaticallySelectedTab: Suggestion? {
+        guard !releasedMatchingTab, SuggestEngine.specialRow(for: typed) == nil else { return nil }
+        return matchingTabs.first
+    }
 
     var rows: [Suggestion] {
         if commandSource != nil { return commandRows }
         if isTyping {
-            guard let r = results else { return [] }
+            guard let r = results, r.query == typed else { return matchingTabs }
             let primary = r.primary.map { [$0] } ?? []
+            if !matchingTabs.isEmpty {
+                let keys = Set(matchingTabs.compactMap { $0.url.map(Self.pageIdentity) })
+                let local = r.local.filter { row in row.url.map { !keys.contains(Self.pageIdentity($0)) } ?? true }
+                let special = SuggestEngine.specialRow(for: typed)
+                if let special { return [special] + matchingTabs + local.filter { $0.id != special.id } + primary + r.remote }
+                return matchingTabs + local + primary + r.remote
+            }
             // Without an inline completion, Return searches, so that row leads, like Arc.
             return r.inline == nil ? primary + r.local + r.remote : r.local + primary + r.remote
         }
@@ -59,13 +72,47 @@ final class CommandBarModel {
     private let commandSource: (@MainActor () -> [BrowserCommand])?
     /// Commands shown before you type in ⌘K mode, by id, in order.
     private let featured: [String]
+    private let tabSource: (@MainActor () -> [BrowserTab])?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    init(engine: SuggestEngine, isPrivate: Bool, commands: (@MainActor () -> [BrowserCommand])? = nil, featured: [String] = []) {
+    init(engine: SuggestEngine, isPrivate: Bool, commands: (@MainActor () -> [BrowserCommand])? = nil, featured: [String] = [], tabSource: (@MainActor () -> [BrowserTab])? = nil) {
         self.engine = engine
         self.isPrivate = isPrivate
         self.commandSource = commands
         self.featured = featured
+        self.tabSource = tabSource
+    }
+
+    private static func pageIdentity(_ url: URL) -> String {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+        parts.scheme = parts.scheme?.lowercased()
+        parts.host = parts.host?.lowercased()
+        parts.user = nil
+        parts.password = nil
+        parts.fragment = nil
+        if parts.percentEncodedPath.isEmpty { parts.percentEncodedPath = "/" }
+        return parts.string ?? url.absoluteString
+    }
+
+    private func matchingOpenTabs(_ text: String) -> [Suggestion] {
+        let whole = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let words = whole.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return [] }
+        let candidates = (tabSource?() ?? []).compactMap { tab -> (BrowserTab, URL, Int)? in
+            guard let url = tab.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+            let name = tab.displayTitle.lowercased()
+            let address = (url.host() ?? "") + url.path() + (url.query().map { "?" + $0 } ?? "")
+            let combined = name + " " + address.lowercased()
+            let parts = combined.split { !$0.isLetter && !$0.isNumber }
+            let score = name.hasPrefix(whole) || address.lowercased().hasPrefix(whole) ? 3
+                : words.allSatisfy { word in parts.contains { $0.hasPrefix(word) } } ? 2
+                : whole.count >= 2 && words.allSatisfy { combined.contains($0) } ? 1 : 0
+            return score > 0 ? (tab, url, score) : nil
+        }.sorted { a, b in a.2 == b.2 ? a.0.lastActive > b.0.lastActive : a.2 > b.2 }
+        let ordered = Array(candidates.filter { !$0.0.isPinned }.prefix(3)) + Array(candidates.filter { $0.0.isPinned }.prefix(2))
+        return ordered.map { tab, url, score in
+            Suggestion(kind: .openTab, title: tab.displayTitle, subtitle: "Switch to tab", action: .switchToTab(id: tab.id, url: url), score: Double(score), dedupeKey: "tab:\(tab.id)")
+        }
     }
 
     /// ⌘K: commands that match, best first, then searching the web as a way out.
@@ -115,6 +162,8 @@ final class CommandBarModel {
         fieldText = text
         highlighted = nil
         toolHighlighted = nil
+        releasedMatchingTab = false
+        matchingTabs = matchingOpenTabs(text)
         task?.cancel()
         guard commandSource == nil else { return }
         guard !text.isEmpty else { results = nil; return }
@@ -144,6 +193,10 @@ final class CommandBarModel {
     func moveHighlight(_ delta: Int) {
         let rows = self.rows
         let count = rows.count
+        if delta < 0, highlighted == nil, automaticallySelectedTab != nil {
+            releasedMatchingTab = true
+            return
+        }
         if toolHighlighted != nil {
             if delta > 0, count > 0 { toolHighlighted = nil; highlighted = 0 }
             else if delta < 0 { toolHighlighted = nil; highlighted = nil }
@@ -161,6 +214,7 @@ final class CommandBarModel {
             let j = i + delta
             if j < 0 {
                 highlighted = nil
+                if automaticallySelectedTab != nil { releasedMatchingTab = true }
                 if hasToolRow { toolHighlighted = 0 }
             } else {
                 highlighted = min(j, count - 1)
@@ -187,8 +241,9 @@ final class CommandBarModel {
         if let highlighted, rows.indices.contains(highlighted) { return rows[highlighted].action }
         // ⌘K: Return runs the best match.
         if commandSource != nil { return isTyping ? rows.first?.action : nil }
+        if let tab = automaticallySelectedTab, fieldText == typed { return tab.action }
         if let inline, inline.fullText == fieldText { return .open(inline.url) }
-        if results?.query == typed, let d = results?.defaultAction, fieldText == typed { return d }
+        if !releasedMatchingTab, results?.query == typed, let d = results?.defaultAction, fieldText == typed { return d }
         let t = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
         if let url = URLNormalizer.urlIfNavigable(t) { return .open(url) }
@@ -209,6 +264,7 @@ struct CommandBar: View {
     @State private var fieldText = ""
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
     @AppStorage("ark.newTab.recentPlaces") private var recentPlacesEnabled = false
+    @AppStorage("ark.newTab.findTabs") private var newTabFindTabs = false
     @State private var tileFocusRequest = 0
     @State private var fieldFocusRequest = 0
 
@@ -220,11 +276,12 @@ struct CommandBar: View {
                 overlay
             }
         }
-        .task(id: "\(browser.currentSpace.id)-\(String(describing: browser.currentSpace.websiteProfileID))-\(recentPlacesEnabled)") {
+        .task(id: "\(browser.currentSpace.id)-\(String(describing: browser.currentSpace.websiteProfileID))-\(recentPlacesEnabled)-\(newTabFindTabs)") {
+            let tabSource: (@MainActor () -> [BrowserTab])? = mode == .newTab && newTabFindTabs ? matchingTabSource : nil
             let m = mode == .commands
                 ? CommandBarModel(engine: browser.suggest, isPrivate: browser.currentSpace.isPrivate,
                                   commands: { [browser] in browser.availableCommands() }, featured: Self.featured)
-                : CommandBarModel(engine: browser.suggest, isPrivate: browser.currentSpace.isPrivate)
+                : CommandBarModel(engine: browser.suggest, isPrivate: browser.currentSpace.isPrivate, tabSource: tabSource)
             model = m
             if mode == .newTab && recentPlacesEnabled {
                 // Private Spaces never offer history, including the profile's normal history.
@@ -248,6 +305,10 @@ struct CommandBar: View {
         .task(id: browser.extensionNewTabFocusWatch?.requestID) {
             await yieldToExtensionFieldIfNeeded()
         }
+    }
+
+    @MainActor private func matchingTabSource() -> [BrowserTab] {
+        browser.currentSpace.allTabs.filter { $0.id != browser.currentTab?.id && browser.lists($0) }
     }
 
     private var overlay: some View {
@@ -473,7 +534,7 @@ struct CommandBar: View {
     }
 
     private func submit(_ text: String) {
-        if mode != .commands, model?.highlighted == nil, model?.toolHighlighted == nil,
+        if mode != .commands, model?.highlighted == nil, model?.toolHighlighted == nil, model?.automaticallySelectedTab == nil,
            browser.handOffTypedAppAddress(text) { return }
         if let t = model?.toolHighlighted, mode == .newTab {
             let favourites = browser.sortedFavorites
