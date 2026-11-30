@@ -811,10 +811,12 @@ struct FavoriteTile: View {
                 guard !Task.isCancelled else { return }
                 let spaceID = browser.selectedSpaceID
                 let profileID = browser.currentSpace.websiteProfileID
+                let profileRevision = browser.currentSpace.websiteProfileRevision
                 let history = browser.library.profileHistory.store(for: profileID)
                 let pages = await history.recentVisits(forHost: appPreview.host, limit: 5, includingSubdomains: appPreview.includingSubdomains)
                 guard !Task.isCancelled else { return }
                 guard browser.selectedSpaceID == spaceID, browser.currentSpace.websiteProfileID == profileID,
+                      browser.currentSpace.websiteProfileRevision == profileRevision,
                       let currentPreview = self.appPreview,
                       currentPreview.host == appPreview.host,
                       currentPreview.includingSubdomains == appPreview.includingSubdomains else { return }
@@ -871,7 +873,7 @@ struct FavoriteTile: View {
                 isPreviewHovered = false
                 previewPages = []
             }
-            .onChange(of: browser.currentSpace.websiteProfileID) { _, _ in
+            .onChange(of: browser.currentSpace.websiteProfileRevision) { _, _ in
                 previewTask?.cancel()
                 previewTask = nil
                 isAppPreviewPresented = false

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.130 · Mac favorite previews
+
+Recent-page previews close and discard outdated results when a Space changes profiles during a lookup.
+
 ## 1.0.129 · Recent page previews
 
 Mobile recent-page previews discard outdated results when a Space changes profiles during a lookup.

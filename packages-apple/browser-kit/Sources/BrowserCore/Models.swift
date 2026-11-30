@@ -159,7 +159,7 @@ public final class Space: Identifiable {
     @ObservationIgnored var refreshingLiveFolderIDs: Set<UUID> = []
     public var today: [BrowserTab]
     public var selectedTabID: UUID?
-    @ObservationIgnored public private(set) var websiteProfileRevision: UInt64 = 0
+    public private(set) var websiteProfileRevision: UInt64 = 0
     public var websiteProfileID: UUID? {
         didSet { if websiteProfileID != oldValue { websiteProfileRevision &+= 1 } }
     }

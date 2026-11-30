@@ -207,7 +207,7 @@ struct FavoritesGrid: View {
             FavoriteRecentPages(favorite: favorite)
         }
         .onChange(of: browser.selectedSpaceID) { _, _ in previewFavorite = nil }
-        .onChange(of: browser.currentSpace.websiteProfileID) { _, _ in previewFavorite = nil }
+        .onChange(of: browser.currentSpace.websiteProfileRevision) { _, _ in previewFavorite = nil }
         .onChange(of: browser.currentTab?.isPrivate) { _, isPrivate in
             if isPrivate == true { previewFavorite = nil }
         }
