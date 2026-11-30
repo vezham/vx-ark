@@ -23,6 +23,7 @@ struct PasswordSettings: View {
     @State private var importTask: Task<Void, Never>?
     @State private var importMessage: String?
     @State private var browserSources: [ChromiumPasswords.Source] = []
+    @State private var geckoSources: [GeckoPasswords.Source] = []
 
     var body: some View {
         Form {
@@ -51,12 +52,15 @@ struct PasswordSettings: View {
                 Section("Import passwords") {
                     Button("Import CSV…") { importing = true }.disabled(importTask != nil)
                     Menu("Import from Browser") {
-                        if browserSources.isEmpty { Text("No supported browser profiles found") }
+                        if browserSources.isEmpty && geckoSources.isEmpty { Text("No supported browser profiles found") }
                         ForEach(browserSources) { source in
                             Button(source.name) { importBrowser(source) }
                         }
+                        ForEach(geckoSources) { source in
+                            Button(source.name) { runImport { GeckoPasswords.run(source) } }
+                        }
                     }.disabled(importTask != nil)
-                    Text("macOS may ask to access the selected browser’s Safe Storage key.")
+                    Text("macOS may ask for a Chromium browser’s Safe Storage key. Firefox profiles with a primary password require CSV export.")
                         .font(.caption).foregroundStyle(.secondary)
                     Text("Existing accounts are kept. The original file stays where you saved it.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -110,7 +114,7 @@ struct PasswordSettings: View {
                 guard authenticationID == requestID else { return }
                 authentication = nil; authenticationID = nil
                 if success {
-                    unlocked = true; refresh(); browserSources = ChromiumPasswords.sources()
+                    unlocked = true; refresh(); browserSources = ChromiumPasswords.sources(); geckoSources = GeckoPasswords.sources()
                     lockTask?.cancel()
                     lockTask = Task { @MainActor in
                         try? await Task.sleep(for: .seconds(60))
@@ -189,7 +193,7 @@ struct PasswordSettings: View {
     private func lock() {
         authentication?.invalidate(); authentication = nil; authenticationID = nil
         lockTask?.cancel(); lockTask = nil
-        importTask?.cancel(); importTask = nil; importMessage = nil; importing = false; browserSources = []
+        importTask?.cancel(); importTask = nil; importMessage = nil; importing = false; browserSources = []; geckoSources = []
         clearReveal(); unlocked = false; entries = []; password = ""; deleting = nil
     }
 }
