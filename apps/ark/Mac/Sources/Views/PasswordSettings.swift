@@ -30,6 +30,7 @@ struct PasswordSettings: View {
     @State private var feedback: String?
     @State private var browserSources: [ChromiumPasswords.Source] = []
     @State private var geckoSources: [GeckoPasswords.Source] = []
+    @State private var neverSites: [String] = []
 
     var body: some View {
         Form {
@@ -83,6 +84,17 @@ struct PasswordSettings: View {
                     Text("Existing accounts are kept. The original file stays where you saved it.")
                         .font(.caption).foregroundStyle(.secondary)
                     if let importMessage { Text(importMessage).font(.caption) }
+                }
+                if !neverSites.isEmpty {
+                    Section("Sites never asked to save") {
+                        ForEach(neverSites, id: \.self) { site in
+                            HStack {
+                                Text(site)
+                                Spacer()
+                                Button("Allow Offers") { PasswordSavePolicy.allow(site); neverSites = PasswordSavePolicy.sites }
+                            }
+                        }
+                    }
                 }
                 Button("Lock") { lock() }
             } else {
@@ -180,6 +192,7 @@ struct PasswordSettings: View {
     }
 
     private func refresh() {
+        neverSites = PasswordSavePolicy.sites
         switch PasswordVault.list() {
         case .success(let items): entries = items; error = nil
         case .failure(let failure): error = failure.localizedDescription
@@ -227,6 +240,6 @@ struct PasswordSettings: View {
         authentication?.invalidate(); authentication = nil; authenticationID = nil
         lockTask?.cancel(); lockTask = nil
         importTask?.cancel(); importTask = nil; importMessage = nil; importing = false; browserSources = []; geckoSources = []
-        clearReveal(); unlocked = false; entries = []; password = ""; search = ""; deleting = nil; feedback = nil
+        clearReveal(); unlocked = false; entries = []; neverSites = []; password = ""; search = ""; deleting = nil; feedback = nil
     }
 }

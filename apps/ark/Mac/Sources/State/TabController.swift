@@ -361,6 +361,7 @@ final class TabController: EnginePageDelegate {
     func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL) {
         guard self.page === page, !tab.isPrivate, library?.space(containing: tab)?.isPrivate != true,
               !((library?.agents.isInAgentSpace(tab)) ?? true), let host = origin.host()?.lowercased(),
+              !PasswordSavePolicy.isBlocked(host),
               let scheme = origin.scheme?.lowercased(), ["http", "https"].contains(scheme),
               origin.port == nil || (scheme == "https" && origin.port == 443) || (scheme == "http" && origin.port == 80) else { return }
         let id = UUID()
@@ -376,6 +377,7 @@ final class TabController: EnginePageDelegate {
         guard self.page === page, !tab.isPrivate, library?.space(containing: tab)?.isPrivate != true,
               !((library?.agents.isInAgentSpace(tab)) ?? true),
               let host = origin.host()?.lowercased(), let scheme = origin.scheme?.lowercased(),
+              !PasswordSavePolicy.isBlocked(host),
               ["http", "https"].contains(scheme), origin.port == nil || (scheme == "https" && origin.port == 443) || (scheme == "http" && origin.port == 80)
         else { return }
         let prior = signInName
@@ -405,6 +407,7 @@ final class TabController: EnginePageDelegate {
             try? await Task.sleep(for: .milliseconds(1500))
             guard let self, self.submittedPassword?.id == pending.id, Date().timeIntervalSince(pending.at) < 45,
                   self.page === page, !self.tab.isPrivate,
+                  !PasswordSavePolicy.isBlocked(pending.host),
                   self.library?.space(containing: self.tab)?.isPrivate != true,
                   (UserDefaults.standard.object(forKey: "ark.passwords.offerSave") as? Bool ?? true),
                   let browser = self.window, browser.currentTab === self.tab, let window = browser.nsWindow,
@@ -427,12 +430,19 @@ final class TabController: EnginePageDelegate {
             alert.informativeText = "Account: \(account). An existing Ark password for this account will be updated."
             alert.addButton(withTitle: "Save")
             alert.addButton(withTitle: "Not Now")
+            alert.addButton(withTitle: "Never for This Site")
             alert.beginSheetModal(for: window) { [weak self, weak browser, weak web] response in
-                guard response == .alertFirstButtonReturn, let self, let browser, let web,
+                guard let self, let browser, let web,
                       Date().timeIntervalSince(pending.at) < 45,
                       self.page === page, browser.currentTab === self.tab, !self.tab.isPrivate,
                       !browser.currentSpace.isPrivate, web.url == pageURL,
                       (UserDefaults.standard.object(forKey: "ark.passwords.offerSave") as? Bool ?? true) else { return }
+                if response == .alertThirdButtonReturn {
+                    PasswordSavePolicy.block(pending.host)
+                    browser.showToast("Ark won’t offer to save passwords for \(pending.host)")
+                    return
+                }
+                guard response == .alertFirstButtonReturn, !PasswordSavePolicy.isBlocked(pending.host) else { return }
                 let status = PasswordVault.save(.init(host: pending.host, account: pending.username), password: pending.password, scheme: pending.scheme)
                 browser.showToast(status == errSecSuccess ? "Password saved" : "Could not save the password")
             }

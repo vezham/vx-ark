@@ -19,7 +19,7 @@ enum PasswordSite {
         return leftSite == rightSite
     }
 
-    private static func registrable(_ host: String) -> String? {
+    static func registrable(_ host: String) -> String? {
         let labels = host.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard let lookup = suffixLookup, labels.count > 1, labels.allSatisfy({ !$0.isEmpty }),
               !host.contains(":"), !labels.allSatisfy({ $0.allSatisfy(\.isNumber) }),

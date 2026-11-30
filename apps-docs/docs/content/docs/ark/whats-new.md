@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.179 · Choose where to save passwords
+
+On Mac, choose **Never for This Site** on a save offer. You can allow offers again in Passwords settings.
+
 ## 1.0.178 · Account suggestions
 
 On Mac, saved-account suggestions can fill supported username fields, including the first step of a sign-in.
