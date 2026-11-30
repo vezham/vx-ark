@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.153 · Dia Space colours
+
+On Mac, importing Spaces from Dia now carries over recognised Space colours.
+
 ## 1.0.152 · Suggestion sources
 
 Choose whether suggestions come only from your selected search engine or also from Ark’s additional sources.

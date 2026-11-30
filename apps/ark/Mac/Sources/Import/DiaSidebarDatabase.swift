@@ -191,7 +191,8 @@ enum DiaSidebarDatabase {
         guard let nodes = rows("SELECT id, kind, entity_id, parent_id, space_id FROM nodes WHERE deleted_at IS NULL ORDER BY \"order\", id"),
               let groups = rows("SELECT id, title FROM tab_groups"),
               let panes = rows("SELECT p.id AS id, p.custom_title AS custom, w.url AS url, w.title AS title FROM content_panes p JOIN web_contents w ON w.content_pane_id = p.id"),
-              let allSpaces = rows("SELECT id, title FROM spaces ORDER BY creation_date, id") else { return nil }
+              let allSpaces = rows("SELECT id, title, theme FROM spaces ORDER BY creation_date, id")
+                ?? rows("SELECT id, title FROM spaces ORDER BY creation_date, id") else { return nil }
         var children: [String: [[String: String]]] = [:]
         for node in nodes { if let parent = node["parent_id"] { children[parent, default: []].append(node) } }
         var groupsByID: [String: String] = [:]
@@ -229,7 +230,17 @@ enum DiaSidebarDatabase {
                     walk(child, parent: nil, depth: 0, favorite: container["kind"] == "favorites")
                 }
             }
-            return ImportedData.Space(sourceID: "dia:\(profile):\(spaceID)", name: space["title"] ?? "Space", pinned: pins, folders: folders, open: [], favorites: favorites)
+            // Search groups Dia's named themes by colour; use Ark's equivalent hue.
+            let hue: Double?
+            switch space["theme"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "blue", "sky", "cyan", "teal": hue = 208
+            case "green", "sage", "mint": hue = 135
+            case "orange", "yellow", "peach", "amber": hue = 24
+            case "red", "pink", "coral", "rose", "plum": hue = 340
+            case "purple", "violet", "lavender", "indigo": hue = 276
+            default: hue = nil
+            }
+            return ImportedData.Space(sourceID: "dia:\(profile):\(spaceID)", name: space["title"] ?? "Space", pinned: pins, folders: folders, open: [], favorites: favorites, themeHue: hue)
         }
     }
 }
