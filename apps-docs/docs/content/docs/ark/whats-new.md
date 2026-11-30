@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.218 · Tab group contrast
+
+On Mac, the high-contrast tab title setting also applies to Today group names.
+
 ## 1.0.217 · Tab title contrast
 
 On Mac, keep sidebar tab titles at full contrast even when sleeping tabs are dimmed.

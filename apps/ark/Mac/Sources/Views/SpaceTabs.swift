@@ -27,6 +27,7 @@ struct SpaceTabs: View {
     @State private var offset: CGFloat = 0
     @State private var maxOffset: CGFloat = 0
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
+    @AppStorage(Preferences.highContrastTabTextKey) private var highContrastTabText = false
     @AppStorage("ark.tabs.shortcutHints") private var showShortcutHints = false
     @State private var shortcutModifierHeld = false
     @State private var shortcutModifierMonitor: Any?
@@ -162,7 +163,7 @@ struct SpaceTabs: View {
                                     if let number = hints[group.id] {
                                         Text("\(number)").fontWeight(.semibold)
                                     }
-                                }.font(.caption).foregroundStyle(.secondary)
+                                }.font(.caption).foregroundStyle(highContrastTabText ? Color.primary : Color.secondary)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("\(folded ? "Expand" : "Collapse") \(group.name)")
@@ -553,7 +554,7 @@ struct TabRow: View {
                                     .lineLimit(1).truncationMode(showAddress ? .head : .tail).foregroundStyle(.primary)
                             }
                             if let group = tab.todayGroup {
-                                TodayGroupLabel(group: group)
+                                TodayGroupLabel(group: group, highContrast: highContrastTabText)
                             }
                         }
                     }

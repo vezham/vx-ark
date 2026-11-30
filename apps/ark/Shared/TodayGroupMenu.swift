@@ -103,11 +103,12 @@ struct TodayGroupEditor: View {
 
 struct TodayGroupLabel: View {
     let group: TodayTabGroup
+    var highContrast = false
 
     var body: some View {
         HStack(spacing: 4) {
             if let colour = group.colour { Circle().fill(tint(colour)).frame(width: 6, height: 6) }
-            Text(group.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            Text(group.name).font(.caption2).foregroundStyle(highContrast ? Color.primary : Color.secondary).lineLimit(1)
         }
     }
 
