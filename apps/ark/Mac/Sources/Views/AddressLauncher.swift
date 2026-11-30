@@ -18,6 +18,8 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate, 
     private let resultsScroll = NSScrollView()
     private var results: [Suggestion] = []
     private var selectedResult: Int?
+    private weak var resultsBrowser: Browser?
+    private var resultsSpaceID: UUID?
     private static let signature: OSType = 0x41726B4C // ArkL
 
     var recording = false { didSet { refreshRegistration() } }
@@ -182,6 +184,8 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate, 
             self.setResults(matches.local.filter { row in
                 switch row.action { case .open, .switchToTab, .search: true; case .command: false }
             })
+            self.resultsBrowser = window
+            self.resultsSpaceID = space
             guard let inline = matches.inline else { return }
             editor.string = inline.fullText
             editor.setSelectedRange(NSRange(location: text.utf16.count, length: inline.completion.utf16.count))
@@ -198,7 +202,7 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate, 
         guard !text.isEmpty else { return }
         let accepted = completion.flatMap { $0.fullText == text ? $0.url : nil }
         let url = accepted ?? library.settings.searchShortcuts.lazy.compactMap { $0.resolve(text) }.first
-            ?? URLNormalizer.urlIfNavigable(text) ?? library.settings.searchEngine.searchURL(for: text)
+            ?? Bangs.resolve(text)?.url ?? URLNormalizer.urlIfNavigable(text) ?? library.settings.searchEngine.searchURL(for: text)
         panel?.orderOut(nil)
         field.stringValue = ""
         lastInput = ""
@@ -207,6 +211,7 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate, 
 
     private func setResults(_ matches: [Suggestion]) {
         results = matches
+        if matches.isEmpty { resultsBrowser = nil; resultsSpaceID = nil }
         resultsView.reloadData()
         guard let panel else { return }
         let height = CGFloat(min(matches.count, 5)) * 36
@@ -236,17 +241,20 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate, 
     }
 
     private func take(_ suggestion: Suggestion) {
-        guard let library else { return }
+        guard let library, let browser = resultsBrowser, let space = resultsSpaceID,
+              library.windows.contains(where: { $0 === browser }), browser.currentSpace.id == space,
+              !browser.currentSpace.isPrivate, space != Preferences.agentSpaceID else { return }
         completionTask?.cancel()
         panel?.orderOut(nil)
         field.stringValue = ""; lastInput = ""; selectedResult = nil
         setResults([])
         let preview = UserDefaults.standard.bool(forKey: Self.previewKey)
         switch suggestion.action {
-        case .switchToTab where !preview:
-            if let browser = library.activeWindow { NSApp.activate(); browser.perform(suggestion.action, mode: .newTab) }
-            else if let url = suggestion.url { library.openExternal(url, inLinkWindow: false) }
-        case .open(let url), .switchToTab(_, let url): library.openExternal(url, inLinkWindow: preview)
+        case .switchToTab:
+            NSApp.activate()
+            browser.perform(suggestion.action, mode: .newTab)
+            browser.nsWindow?.makeKeyAndOrderFront(nil)
+        case .open(let url): library.openExternal(url, inLinkWindow: preview)
         case .search(let query):
             let url = library.settings.searchShortcuts.lazy.compactMap { $0.resolve(query) }.first
                 ?? Bangs.resolve(query)?.url ?? library.settings.searchEngine.searchURL(for: query)

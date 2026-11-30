@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.202 · Open tabs from the launcher
+
+On Mac, selecting an open-tab suggestion in the global launcher returns to that tab, including when preview-window mode is enabled.
+
 ## 1.0.201 · Global launcher suggestions
 
 On Mac, the global launcher shows local matches as you type. Use the arrow keys or click a result to open it.
