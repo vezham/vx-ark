@@ -508,7 +508,9 @@ struct EaselView: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
-        .onAppear { store.rememberSelection(boardID) }
+        .onAppear {
+            if let preferred = store.preferredBoard { boardID = preferred.id }
+        }
         .onChange(of: boardID) { _, id in store.rememberSelection(id) }
         .onChange(of: store.boards.map(\.id)) { _, ids in
             if !ids.contains(boardID), let first = ids.first { boardID = first }

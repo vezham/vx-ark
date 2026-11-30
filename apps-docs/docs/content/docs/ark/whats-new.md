@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.245 · Reopen the selected Easel
+
+On Mac, reopening Easels returns to the latest selected board, including after switching windows.
+
 ## 1.0.244 · Capture to the selected Easel
 
 On Mac, page links and captures go to the Easel you most recently selected.
