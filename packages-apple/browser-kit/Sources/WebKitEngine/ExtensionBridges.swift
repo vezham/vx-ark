@@ -22,7 +22,8 @@ enum ExtensionBridges {
     static let power = "ark.power"
     static let search = "ark.search"
     static let idle = "ark.idle"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle]
+    static let fonts = "ark.fontSettings"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -39,6 +40,15 @@ enum ExtensionBridges {
             let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
             let quiet = CGEventType(rawValue: ~0).map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) } ?? 0
             reply(locked ? "locked" : (quiet >= threshold ? "idle" : "active"), nil)
+        case fonts:
+            switch body["action"] as? String {
+            case "list": reply(NSFontManager.shared.availableFontFamilies.map { ["fontId": $0, "displayName": $0] }, nil)
+            case "font": reply(["fontId": "", "levelOfControl": "not_controllable"], nil)
+            case "defaultSize": reply(["pixelSize": 16, "levelOfControl": "not_controllable"], nil)
+            case "fixedSize": reply(["pixelSize": 13, "levelOfControl": "not_controllable"], nil)
+            case "minimumSize": reply(["pixelSize": 0, "levelOfControl": "not_controllable"], nil)
+            default: reply(nil, error("Changing browser font settings is not supported"))
+            }
         case search:
             if body["action"] as? String == "url" {
                 guard let text = body["text"] as? String, let url = host?.extensionSearchURL(text) else {

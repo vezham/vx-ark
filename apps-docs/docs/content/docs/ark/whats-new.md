@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.264 · Extension font information
+
+On Mac, extensions with font settings permission can read the installed font list and compatibility defaults.
+
 ## 1.0.263 · Extension idle detection
 
 On Mac, extensions with idle permission can check whether the session is active, idle or locked.

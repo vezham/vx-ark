@@ -277,6 +277,23 @@
       releaseKeepAwake: () => { bridge('ark.power', { action: 'release' }).catch(() => {}); },
       reportActivity: () => { bridge('ark.power', { action: 'activity' }).catch(() => {}); },
     }),
+    fontSettings: () => {
+      const read = (action) => (details, cb) => {
+        if (typeof details === 'function') cb = details;
+        const p = bridge('ark.fontSettings', { action });
+        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
+        return p;
+      };
+      return {
+        getFontList: read('list'), getFont: read('font'), getDefaultFontSize: read('defaultSize'),
+        getDefaultFixedFontSize: read('fixedSize'), getMinimumFontSize: read('minimumSize'),
+        setFont: unsupported('fontSettings.setFont'), clearFont: unsupported('fontSettings.clearFont'),
+        setDefaultFontSize: unsupported('fontSettings.setDefaultFontSize'), clearDefaultFontSize: unsupported('fontSettings.clearDefaultFontSize'),
+        setDefaultFixedFontSize: unsupported('fontSettings.setDefaultFixedFontSize'), clearDefaultFixedFontSize: unsupported('fontSettings.clearDefaultFixedFontSize'),
+        setMinimumFontSize: unsupported('fontSettings.setMinimumFontSize'), clearMinimumFontSize: unsupported('fontSettings.clearMinimumFontSize'),
+        onFontChanged: event(), onDefaultFontSizeChanged: event(), onDefaultFixedFontSizeChanged: event(), onMinimumFontSizeChanged: event(),
+      };
+    },
     search: () => ({
       query: (details = {}, cb) => {
         const p = (async () => {
@@ -605,7 +622,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;
