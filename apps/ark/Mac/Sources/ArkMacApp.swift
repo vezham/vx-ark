@@ -516,6 +516,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             defer { self.fullscreenWindowBeforeDeactivation = nil }
+            if UserDefaults.standard.bool(forKey: "ark.fullscreen.keepBrowserWindow") { return }
             guard NSEvent.pressedMouseButtons == 0, let window = self.fullscreenWindowBeforeDeactivation,
                   window.isVisible, window !== NSApp.keyWindow, self.holdsFullscreenPage(window) else { return }
             window.makeKeyAndOrderFront(nil)

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.205 · Full-screen browsing
+
+On Mac, optionally keep the browser window available on its desktop while a video is full screen on another.
+
 ## 1.0.204 · Full-screen reminder
 
 On Mac, the Escape reminder closes when the full-screen page or window closes by another route.

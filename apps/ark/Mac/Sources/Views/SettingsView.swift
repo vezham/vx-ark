@@ -213,6 +213,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.automaticVideoPiPOnSpaceSwitchKey) private var automaticVideoPiPOnSpaceSwitch = true
     @AppStorage(Preferences.videoKeyControlsKey) private var videoKeyControls = false
     @AppStorage(FullscreenEscape.preferenceKey) private var fullscreenEscapeTwice = false
+    @AppStorage("ark.fullscreen.keepBrowserWindow") private var keepBrowserWindowInFullscreen = false
     @AppStorage(Preferences.pinnedLinkActionKey) private var pinnedLinkAction = Preferences.pinnedLinkAction.rawValue
     @AppStorage(PinFolderPreview.enabledKey) private var folderPreviewEnabled = true
     @AppStorage(Preferences.closeTabGoesBackKey) private var closeTabGoesBack = false
@@ -288,6 +289,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle("Open links from other apps in a preview window", isOn: $externalLinksInPreview)
                 Toggle("Press Escape twice to leave full screen", isOn: $fullscreenEscapeTwice)
+                Toggle("Keep the browser window usable during full-screen video", isOn: $keepBrowserWindowInFullscreen)
                 Toggle("Ask which Space opens links from other apps", isOn: $askExternalLinkSpace)
                 Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab)
                 Text("When a link from another app is already open in Ark, switch to that tab instead of opening another copy. Space routes take precedence.")

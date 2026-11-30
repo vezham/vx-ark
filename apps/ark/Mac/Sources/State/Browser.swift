@@ -652,12 +652,14 @@ final class Browser {
 
     func returnFromFullscreenPlaceholder() {
         guard let window = nsWindow, window.isKeyWindow, NSApp.isActive else { return }
+        if UserDefaults.standard.bool(forKey: "ark.fullscreen.keepBrowserWindow"), window.isOnActiveSpace { return }
         if let event = NSApp.currentEvent, event.window === window,
            [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
            ProcessInfo.processInfo.systemUptime - event.timestamp < 1 { return }
         DispatchQueue.main.async { [weak self, weak window] in
             guard let self, let window, window.isKeyWindow, NSApp.isActive, window.attachedSheet == nil,
                   let tab = self.currentTab else { return }
+            if UserDefaults.standard.bool(forKey: "ark.fullscreen.keepBrowserWindow"), window.isOnActiveSpace { return }
             let now = ProcessInfo.processInfo.systemUptime
             if now - self.lastFullscreenReturn > 1, self.frontFullscreenVideo(for: tab) {
                 self.lastFullscreenReturn = now
