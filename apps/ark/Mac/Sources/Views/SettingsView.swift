@@ -237,6 +237,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
     @AppStorage("ark.tabs.shortcutHints") private var showTabShortcutHints = false
     @AppStorage("ark.tabs.groupedNumbers") private var groupedTabNumbers = false
+    @AppStorage("ark.tabs.showActiveAddress") private var showActiveTabAddress = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.askExternalLinkSpaceKey) private var askExternalLinkSpace = false
@@ -513,6 +514,9 @@ private struct GeneralSettings: View {
                 Toggle("Show tab shortcut numbers while holding the modifier", isOn: $showTabShortcutHints)
                 Toggle("Count folded tab groups as one shortcut", isOn: $groupedTabNumbers)
                 Text("Numbered shortcuts skip sleeping grouped tabs and count split rows once.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Show the active tab’s site in the sidebar", isOn: $showActiveTabAddress)
+                Text("Unsecured and potentially deceptive addresses are marked even when this is off.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows)
                 Toggle("Preview pinned tabs on hover", isOn: $pinPreviews)

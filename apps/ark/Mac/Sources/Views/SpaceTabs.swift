@@ -468,6 +468,7 @@ struct TabRow: View {
     @Environment(Browser.self) private var browser
     @Environment(\.tabNumberHints) private var tabNumberHints
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
+    @AppStorage("ark.tabs.showActiveAddress") private var showActiveAddress = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.clickActiveTabRenamesKey) private var clickActiveTabRenames = false
@@ -493,6 +494,8 @@ struct TabRow: View {
         let dimmed = dimSleepingTabs && !selected && !bulkSelected && !hovering && !isLifted && draft == nil
             && !tab.hasLiveMacPage && tab.url != nil && !browser.isShowing(tab.id)
         let square = tab.isPinned && (!showPinnedRows || (tab.pinFolderID == nil && tab.pinAsRow == false))
+        let address = selected && draft == nil ? TabAddressAtRest.make(tab.url) : nil
+        let showAddress = address.map { $0.warns || (showActiveAddress && !hovering) } ?? false
         HStack(spacing: square ? 0 : 10) {
             ZStack {
                 if tab.canReturnToPinnedPage {
@@ -541,7 +544,13 @@ struct TabRow: View {
                             .onChange(of: browser.currentTab?.id) { commitRename() }
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(tab.displayTitle).lineLimit(1).foregroundStyle(.primary)
+                            HStack(spacing: 4) {
+                                if showAddress, address?.warns == true {
+                                    Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
+                                }
+                                Text(showAddress ? (address?.text ?? tab.displayTitle) : tab.displayTitle)
+                                    .lineLimit(1).truncationMode(showAddress ? .head : .tail).foregroundStyle(.primary)
+                            }
                             if let group = tab.todayGroup {
                                 TodayGroupLabel(group: group)
                             }
@@ -604,6 +613,13 @@ struct TabRow: View {
             if square, let number = tabNumberHints[tab.id], draft == nil {
                 shortcutNumber(number)
                     .padding(3)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if square, address?.warns == true {
+                Image(systemName: "exclamationmark.shield.fill")
+                    .font(.system(size: 9, weight: .bold)).foregroundStyle(.orange)
+                    .padding(3).allowsHitTesting(false)
             }
         }
         .background {
@@ -675,7 +691,7 @@ struct TabRow: View {
             }
             .padding(12).frame(width: 264, alignment: .leading)
         }
-        .accessibilityLabel(Text(tab.displayTitle), isEnabled: square)
+        .accessibilityLabel(Text(address?.warns == true ? "\(tab.displayTitle), \(address?.text ?? "")" : tab.displayTitle), isEnabled: square)
         .popover(isPresented: Binding(get: { square && draft != nil }, set: { if !$0 { commitRename() } })) {
             TextField("Tab Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }))
                 .focused($nameFocused)

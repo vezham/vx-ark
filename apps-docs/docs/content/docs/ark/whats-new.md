@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.144 · Active tab address
+
+On Mac, optionally show the active tab’s site in the sidebar. Unsecured and potentially deceptive addresses are marked.
+
 ## 1.0.143 · Grouped tab shortcuts
 
 On Mac, optionally count folded tab groups and split rows as single numbered shortcut targets.
