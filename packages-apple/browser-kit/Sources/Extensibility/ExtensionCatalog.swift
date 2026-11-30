@@ -105,6 +105,7 @@ public final class ExtensionInstaller {
         case invalidUpdateRequest
         case hashMismatch
         case noManifest
+        case symbolicLink
         case unsupportedTheme
 
         public var errorDescription: String? {
@@ -114,6 +115,7 @@ public final class ExtensionInstaller {
             case .invalidUpdateRequest: "The store update request could not be created."
             case .hashMismatch: "The download didn't match what the store said it would be."
             case .noManifest: "The package has no manifest.json."
+            case .symbolicLink: "The extension package contains a symbolic link."
             case .unsupportedTheme: "Chrome themes aren't supported. Use a Space's theme settings to change its appearance."
             }
         }
@@ -258,17 +260,38 @@ public final class ExtensionInstaller {
             let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             guard actual == expected else { throw Failure.hashMismatch }
         }
-        let zip = try CRX.zipPayload(of: data)
+        let zip: Data
+        switch source {
+        case .chromeWebStore(let id):
+            #if os(macOS)
+            zip = try CRX.verifiedZip(of: data, id: id)
+            #else
+            zip = try CRX.zipPayload(of: data)
+            #endif
+        default:
+            zip = try CRX.zipPayload(of: data)
+        }
         let fm = FileManager.default
         let safeKey = source.key.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "-")
-        let folder = root.appending(path: safeKey).appending(path: release.version)
-        try? fm.removeItem(at: folder)
+        let parent = root.appending(path: safeKey)
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
+        let version = String(release.version.prefix(100)).addingPercentEncoding(withAllowedCharacters: allowed) ?? "unknown"
+        let original = parent.appending(path: "v-\(version)")
+        // A preview or retry must not replace a version currently in use.
+        let folder = fm.fileExists(atPath: original.path) ? parent.appending(path: "v-\(version)-\(UUID().uuidString)") : original
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        var complete = false
+        defer { if !complete { try? fm.removeItem(at: folder) } }
         let zipFile = fm.temporaryDirectory.appending(path: "\(UUID().uuidString).zip")
         try zip.write(to: zipFile)
         defer { try? fm.removeItem(at: zipFile) }
         try await unzip(zipFile, folder)
         guard fm.fileExists(atPath: folder.appending(path: "manifest.json").path(percentEncoded: false)) else { throw Failure.noManifest }
+        guard let files = fm.enumerator(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey]) else { throw CocoaError(.fileReadNoPermission) }
+        while let item = files.nextObject() as? URL {
+            if try item.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true { throw Failure.symbolicLink }
+        }
+        complete = true
         return folder
     }
 }

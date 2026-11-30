@@ -194,10 +194,21 @@ public final class UpdateManifestParser: NSObject, XMLParserDelegate {
 
 /// A Chrome extension package: a small signed header, then an ordinary zip.
 public enum CRX {
-    public enum Failure: Error, Equatable { case notACRX, unsupportedVersion(UInt32), truncated }
+    public enum Failure: LocalizedError, Equatable {
+        case notACRX, unsupportedVersion(UInt32), truncated, invalidSignature
 
-    /// The zip inside a CRX2 or CRX3 file. Signatures aren't checked: the package came straight
-    /// from Google over HTTPS, and the hash in the update check is checked by the caller.
+        public var errorDescription: String? {
+            switch self {
+            case .notACRX: "The download is not a supported Chrome extension package."
+            case .unsupportedVersion(let version): "Chrome extension package version \(version) is not supported."
+            case .truncated: "The Chrome extension package is incomplete."
+            case .invalidSignature: "The extension package signature does not match its publisher ID."
+            }
+        }
+    }
+
+    /// Extracts a payload without authenticating it. Store installations must
+    /// use verifiedZip with the expected extension ID instead.
     public static func zipPayload(of data: Data) throws -> Data {
         let bytes = [UInt8](data)
         // A plain zip (Firefox .xpi, or an already unwrapped package) passes straight through.

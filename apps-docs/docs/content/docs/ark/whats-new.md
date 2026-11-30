@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.214 · Chrome extension packages
+
+On Mac, Ark checks a Chrome Web Store package’s publisher signature against the requested extension ID before installing or updating it.
+
 ## 1.0.213 · Background presets
 
 On Mac, choose from solid-colour and gradient presets for blank-tab backgrounds.
