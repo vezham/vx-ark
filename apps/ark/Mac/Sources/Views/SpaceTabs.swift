@@ -567,11 +567,11 @@ struct TabRow: View {
         .contentShape(.rect)
         .onTapGesture {
             let modifiers = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
-            if selected, !square, draft == nil,
+            if selected, draft == nil,
                modifiers.intersection([.command, .shift, .option, .control]).isEmpty {
-                if clickActiveTabRenames {
+                if clickActiveTabRenames, !square {
                     startRename()
-                } else if clickActiveTabEditsAddress {
+                } else if clickActiveTabEditsAddress && !clickActiveTabRenames {
                     browser.showCommandBar(.editCurrent)
                 } else {
                     browser.clickSidebarTab(tab, modifiers: modifiers)

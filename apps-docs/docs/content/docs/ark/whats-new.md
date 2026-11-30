@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.128 · Address editing from pinned tiles
+
+The Mac active-tab address option also works on pinned tiles.
+
 ## 1.0.127 · Edit an active tab’s address
 
 On Mac, choose to open the address editor when clicking the active sidebar tab.
