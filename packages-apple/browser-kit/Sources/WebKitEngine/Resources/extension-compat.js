@@ -445,7 +445,20 @@
   const bridge = (name, body) => chrome.runtime.sendNativeMessage(name, body);
   function userScriptsAPI(root) {
     const scripting = root.scripting, tag = 'ark-us-';
-    const call = (action, data = {}) => root.runtime.sendNativeMessage('ark.userScripts', { action, ...data });
+    let token = '';
+    const native = (body) => root.runtime.sendNativeMessage('ark.userScripts', body);
+    const call = (action, data = {}) => native({ action, token, ...data });
+    const locked = async (work) => {
+      const deadline = Date.now() + 10000;
+      while (!token) {
+        token = await native({ action: 'acquire' });
+        if (token) break;
+        if (Date.now() >= deadline) throw new Error('Another user-script operation is still running');
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      try { return await work(); }
+      finally { const held = token; token = ''; await native({ action: 'release', token: held }).catch(() => {}); }
+    };
     const list = () => call('list');
     const save = (scripts) => call('save', { scripts });
     const validate = (script) => {
@@ -521,12 +534,12 @@
       },
     };
     let restoreError;
-    let queue = sync().catch(error => { restoreError = error; });
+    let queue = locked(sync).catch(error => { restoreError = error; });
     const wrapped = Object.fromEntries(Object.entries(api).map(([name, fn]) => [name, (...args) => {
       const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null;
       const result = queue.then(() => {
         if (restoreError) { const error = restoreError; restoreError = undefined; throw error; }
-        return fn(...args);
+        return locked(() => fn(...args));
       });
       queue = result.catch(() => {});
       if (callback) { result.then(value => callback(value), () => callback(undefined)); return; }

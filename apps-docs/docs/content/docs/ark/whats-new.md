@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.272 · User-script coordination
+
+On Mac, user-script registration operations are coordinated across an extension’s open contexts.
+
 ## 1.0.271 · User-script registration
 
 On Mac, extension user-script operations wait for restoration and recover registrations if saving a removal fails.

@@ -6,6 +6,14 @@ import BrowserCore
 /// Files WebKit can register and extension-scoped definitions that survive a prepared-copy rebuild.
 @MainActor
 enum ExtensionUserScripts {
+    private struct Lease {
+        let token: String
+        let expires: Date
+    }
+    private static var leases: [String: Lease] = [:]
+
+    static func releaseLease(for id: String) { leases.removeValue(forKey: id) }
+
     private static func failure(_ message: String) -> NSError {
         NSError(domain: "Ark.ExtensionUserScripts", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
@@ -17,7 +25,17 @@ enum ExtensionUserScripts {
     }
 
     static func handle(_ body: [String: Any], id: String, folder: URL) throws -> Any {
-        switch body["action"] as? String {
+        let action = body["action"] as? String
+        if action == "acquire" {
+            if let current = leases[id], current.expires > .now { return "" }
+            let token = UUID().uuidString
+            leases[id] = Lease(token: token, expires: Date().addingTimeInterval(120))
+            return token
+        }
+        guard let token = body["token"] as? String, let lease = leases[id],
+              lease.token == token, lease.expires > .now else { throw failure("User-script operation lease expired") }
+        if action == "release" { leases.removeValue(forKey: id); return true }
+        switch action {
         case "list":
             let url = store(id)
             guard FileManager.default.fileExists(atPath: url.path) else { return [] }

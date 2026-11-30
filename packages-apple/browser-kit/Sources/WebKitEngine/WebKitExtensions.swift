@@ -143,6 +143,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             } catch {
                 guard generation == loadGeneration else { return problems }
                 ExtensionBridges.releasePower(for: id)
+                ExtensionUserScripts.releaseLease(for: id)
                 contexts.removeValue(forKey: id)
                 refreshPasswordCapture()
                 preparedFolders.removeValue(forKey: id)
@@ -220,6 +221,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         var unloaded = false
         do {
             ExtensionBridges.releasePower(for: id)
+            ExtensionUserScripts.releaseLease(for: id)
             ExtensionOffscreen.close(for: context)
             if let origin = nativeOrigins[id] { ExtensionNative.stopHosts(of: origin) }
             keepAliveTimers.removeValue(forKey: id)?.invalidate()
@@ -380,7 +382,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         keepAlives.values.forEach { $0.stopLoading() }
         keepAlives.removeAll()
         keepAliveLastPing.removeAll()
-        for (id, c) in contexts { ExtensionBridges.releasePower(for: id); ExtensionOffscreen.close(for: c); try? controller.unload(c) }
+        for (id, c) in contexts { ExtensionBridges.releasePower(for: id); ExtensionUserScripts.releaseLease(for: id); ExtensionOffscreen.close(for: c); try? controller.unload(c) }
         panelState.options.removeAll()
         contexts = [:]
         refreshPasswordCapture()
