@@ -785,3 +785,170 @@ private struct AddSiteRow: View {
         }
     }
 }
+
+/// Holds incoming web links until the user chooses a regular Space for each one.
+@MainActor @Observable
+final class ExternalLinkChooser {
+    struct Request: Identifiable {
+        let id = UUID()
+        let url: URL
+        let sourceApp: String?
+        let inLinkWindow: Bool
+        let suggested: UUID
+    }
+
+    private static let choicesKey = "ark.links.lastSpaces"
+    @ObservationIgnored private weak var library: Library?
+    @ObservationIgnored private var panel: NSPanel?
+    private(set) var queue: [Request] = []
+    var selectedID: UUID?
+    var always = false
+
+    init(library: Library) { self.library = library }
+
+    var current: Request? { queue.first }
+    var eligibleSpaces: [Space] {
+        (library?.regularSpaces ?? []).filter { $0.id != Preferences.agentSpaceID }
+    }
+
+    func profileName(for space: Space) -> String {
+        guard let id = space.websiteProfileID else { return "Default" }
+        return library?.settings.websiteProfiles.first(where: { $0.id == id })?.name ?? "Default"
+    }
+
+    func enqueue(url: URL, sourceApp: String?, inLinkWindow: Bool, suggested: UUID) {
+        queue.append(Request(url: url, sourceApp: sourceApp, inLinkWindow: inLinkWindow, suggested: suggested))
+        guard queue.count == 1 else { return }
+        prepareCurrent()
+        present()
+    }
+
+    private func prepareCurrent() {
+        always = false
+        guard let current else { selectedID = nil; return }
+        let host = current.url.host()?.lowercased() ?? ""
+        let saved = rememberedChoices.first { $0["host"] == host }?["space"].flatMap(UUID.init(uuidString:))
+        let valid = Set(eligibleSpaces.map(\.id))
+        selectedID = [saved, current.suggested, eligibleSpaces.first?.id].compactMap { $0 }.first { valid.contains($0) }
+    }
+
+    func choose(_ id: UUID) {
+        guard let library, let request = current,
+              let space = eligibleSpaces.first(where: { $0.id == id }) else { return }
+        if let host = request.url.host()?.lowercased(), !host.isEmpty {
+            remember(host: host, space: id)
+            if always && SpaceRouter.shared.isEnabled { SpaceRouter.shared.add(pattern: host, to: space) }
+        }
+        finishCurrent()
+        library.deliverExternal(request.url, to: space, inLinkWindow: request.inLinkWindow)
+        if !queue.isEmpty { present() }
+    }
+
+    func reconcileSelection() {
+        guard let selectedID, eligibleSpaces.contains(where: { $0.id == selectedID }) else {
+            self.selectedID = eligibleSpaces.first?.id
+            return
+        }
+    }
+
+    func cancel() { finishCurrent() }
+
+    private func finishCurrent() {
+        guard !queue.isEmpty else { return }
+        queue.removeFirst()
+        if queue.isEmpty {
+            selectedID = nil
+            panel?.orderOut(nil)
+        } else {
+            prepareCurrent()
+        }
+    }
+
+    private var rememberedChoices: [[String: String]] {
+        UserDefaults.standard.array(forKey: Self.choicesKey) as? [[String: String]] ?? []
+    }
+
+    private func remember(host: String, space: UUID) {
+        let choices = [["host": host, "space": space.uuidString]] + rememberedChoices.filter { $0["host"] != host }
+        UserDefaults.standard.set(Array(choices.prefix(200)), forKey: Self.choicesKey)
+    }
+
+    func clearRememberedChoices() { UserDefaults.standard.removeObject(forKey: Self.choicesKey) }
+
+    private func present() {
+        if panel == nil {
+            let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: 430),
+                                styleMask: [.titled, .utilityWindow], backing: .buffered, defer: false)
+            panel.title = "Choose a Space"
+            panel.isReleasedWhenClosed = false
+            panel.level = .floating
+            panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+            panel.contentView = NSHostingView(rootView: ExternalLinkChooserView(chooser: self))
+            panel.center()
+            self.panel = panel
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        panel?.makeKeyAndOrderFront(nil)
+    }
+}
+
+private struct ExternalLinkChooserView: View {
+    @Bindable var chooser: ExternalLinkChooser
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Open a link in a Space").font(.headline)
+            if let request = chooser.current {
+                Text(request.url.host() ?? "Link").font(.subheadline).foregroundStyle(.secondary)
+                if let source = request.sourceApp {
+                    Text("From \(source)").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(Array(chooser.eligibleSpaces.enumerated()), id: \.element.id) { index, space in
+                        if index < 10 {
+                            spaceButton(space, index: index)
+                                .keyboardShortcut(KeyEquivalent(Character(index == 9 ? "0" : "\(index + 1)")), modifiers: [])
+                        } else {
+                            spaceButton(space, index: index)
+                        }
+                    }
+                }
+            }
+            if SpaceRouter.shared.isEnabled {
+                Toggle("Always open this site in the chosen Space", isOn: $chooser.always)
+            }
+            HStack {
+                if chooser.queue.count > 1 { Text("\(chooser.queue.count - 1) more waiting").font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Button("Cancel") { chooser.cancel() }.keyboardShortcut(.cancelAction)
+                Button("Open") { if let id = chooser.selectedID { chooser.choose(id) } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(chooser.selectedID == nil)
+            }
+        }
+        .padding(20)
+        .frame(minWidth: 440, minHeight: 360)
+        .onChange(of: chooser.eligibleSpaces.map(\.id)) { _, _ in chooser.reconcileSelection() }
+    }
+
+    private func spaceButton(_ space: Space, index: Int) -> some View {
+        Button { chooser.choose(space.id) } label: {
+            HStack {
+                Image(systemName: space.symbol).frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(space.name)
+                    Text(chooser.profileName(for: space)).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if index < 10 { Text(index == 9 ? "0" : "\(index + 1)").foregroundStyle(.secondary) }
+            }
+            .padding(8)
+            .background(chooser.selectedID == space.id ? Color.accentColor.opacity(0.15) : .clear,
+                        in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}

@@ -234,6 +234,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
+    @AppStorage(Preferences.askExternalLinkSpaceKey) private var askExternalLinkSpace = false
     @AppStorage(Preferences.clickActiveTabRenamesKey) private var clickActiveTabRenames = false
     @AppStorage(Preferences.clickActiveTabEditsAddressKey) private var clickActiveTabEditsAddress = false
     @AppStorage(Preferences.newTabPositionKey) private var newTabPosition = "top"
@@ -271,6 +272,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle("Open links from other apps in a preview window", isOn: $externalLinksInPreview)
                     .onChange(of: externalLinksInPreview) { AddressLauncher.shared.refreshRegistration() }
+                Toggle("Ask which Space opens links from other apps", isOn: $askExternalLinkSpace)
                 Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab)
                 Text("When a link from another app is already open in Ark, switch to that tab instead of opening another copy. Space routes take precedence.")
                     .font(.caption).foregroundStyle(.secondary)

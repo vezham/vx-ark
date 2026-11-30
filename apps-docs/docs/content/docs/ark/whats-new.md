@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.134 · Choose a Space for incoming links
+
+On Mac, optionally choose which Space opens a link from another app. The chooser can remember the last Space for a site or save a routing rule.
+
 ## 1.0.133 · Space shortcuts across windows
 
 Hidden Spaces no longer retain active numbered shortcuts when switching Mac windows.

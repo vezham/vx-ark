@@ -1220,6 +1220,7 @@ enum WindowRequest {
 enum Preferences {
     private static var d: UserDefaults { .standard }
     static let showPageLoadingLineKey = "ark.showPageLoadingLine"
+    static let askExternalLinkSpaceKey = "ark.links.askSpace"
     static let externalLinksInPreviewKey = "externalLinksInPreview"
     static var externalLinksInPreview: Bool { d.bool(forKey: externalLinksInPreviewKey) }
     static let externalLinksFindExistingTabKey = "externalLinksFindExistingTab"

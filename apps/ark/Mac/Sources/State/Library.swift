@@ -150,6 +150,7 @@ final class Library {
     let workbench = Workbench()
     /// Coding agents over MCP. Made after everything else, since it reaches back into the library.
     @ObservationIgnored private(set) var agents: AgentBridge!
+    @ObservationIgnored lazy var externalLinkChooser = ExternalLinkChooser(library: self)
     var downloads: [EngineDownload] = []
     /// Permission answers given in private tabs, by host. Kept in memory and dropped with the private space.
     @ObservationIgnored var privatePermissions: [String: [String: Bool]] = [:]
@@ -517,7 +518,18 @@ final class Library {
         let opensPreview = inLinkWindow && LinkPreviewWindow.supports(url)
         let launchSpace = window == nil && !opensPreview ? regularSpaces.first { $0.id == launchSpaceID } : nil
         let target = externalLinkDestination(for: url, sourceApp: sourceApp, fallback: launchSpace)
-        if opensPreview {
+        if !hasExplicitRoute, UserDefaults.standard.bool(forKey: Preferences.askExternalLinkSpaceKey),
+           ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host() != nil,
+           externalLinkChooser.eligibleSpaces.count > 1 {
+            externalLinkChooser.enqueue(url: url, sourceApp: sourceApp, inLinkWindow: opensPreview, suggested: target.id)
+            return
+        }
+        deliverExternal(url, to: target, inLinkWindow: opensPreview)
+    }
+
+    func deliverExternal(_ url: URL, to target: Space, inLinkWindow: Bool) {
+        let window = activeWindow
+        if inLinkWindow {
             showLinkPreview(url, destination: target)
             return
         }
@@ -1404,6 +1416,7 @@ final class Library {
 
     func clearHistory() async {
         await profileHistory.clearAll(profileIDs: Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)))
+        externalLinkChooser.clearRememberedChoices()
         archive.removeAll()
         recentlyClosed.removeAll()
         recentlyClosedPositions.removeAll()
