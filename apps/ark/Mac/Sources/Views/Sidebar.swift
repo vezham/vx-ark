@@ -12,6 +12,8 @@ struct Sidebar: View {
     /// Floating over the page (undocked), rather than beside it.
     var isFloating = false
     @AppStorage(Preferences.alwaysShowDownloadsKey) private var alwaysShowDownloads = true
+    @AppStorage("ark.bookmarks.bar") private var bookmarksBar = false
+    @AppStorage("ark.bookmarks.sidebar") private var bookmarksSidebar = false
     @State private var dragging = SidebarDragging()
 
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
@@ -49,6 +51,9 @@ struct Sidebar: View {
                 addressPill
             }
             favorites
+            if bookmarksBar && bookmarksSidebar && !browser.currentSpace.isPrivate && browser.currentTab?.isPrivate != true {
+                SidebarBookmarkBar().padding(.horizontal, 10)
+            }
             tabs
             backgroundAudio
             toolSections

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.296 · Sidebar bookmarks
+
+On Mac, the optional bookmarks bar can be placed in the sidebar as rows or compact icons.
+
 ## 1.0.295 · Bookmarks bar
 
 On Mac, optionally show profile bookmarks above the page, with folder menus and options for icons only or new tabs only.

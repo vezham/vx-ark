@@ -223,10 +223,11 @@ private struct PageColumn: View {
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePage = false
     @AppStorage("ark.bookmarks.bar") private var bookmarksBar = false
     @AppStorage("ark.bookmarks.newTabOnly") private var bookmarksNewTabOnly = false
+    @AppStorage("ark.bookmarks.sidebar") private var bookmarksSidebar = false
 
     var body: some View {
         VStack(spacing: 0) {
-            if bookmarksBar, !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true,
+            if bookmarksBar, !bookmarksSidebar, !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true,
                !bookmarksNewTabOnly || browser.currentTab?.url == nil {
                 BookmarkBar()
             }
