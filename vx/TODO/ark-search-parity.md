@@ -68,6 +68,7 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 
 | Search setting | Reachable Ark control | Verification still needed |
 | --- | --- | --- |
+| `scrollbars.fade` | Mac General settings → **Fade scrollbars when scrolling stops**. | Off by default; the optional AppKit preference override affects Ark's lists and WebKit and posts the standard style-change notification. Live switching, WebKit process propagation and restoration of the system setting need verification. |
 | Mouse Back and Forward | Mac WebKit page → mouse buttons 3 and 4, or driver-generated swipe events. | Navigates page history when available and otherwise passes the event to WebKit. Physical mice, driver-specific gestures and page interactions need verification. |
 | `pages.120` | Mac General settings → **High-refresh pages**. | Defaults to WebKit's normal behavior; optional On power and Always modes adapt Search's guarded WebKit feature flag and track power changes. Actual frame rate, energy use, focus preservation and power transitions remain unverified and require suitable hardware; the private WebKit selector may be unavailable. |
 | Split pane focus shortcuts | Mac Tabs menu and customizable shortcuts. | The Ark preset uses Control-Command-Left and Right to move to the adjacent pane, without wrapping; other presets leave them unassigned. The shortcuts are intercepted while a split is active so a page cannot consume them first. Live keyboard, editable controls and multi-pane behavior need verification. |

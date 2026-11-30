@@ -259,6 +259,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.tabs.showActiveAddress") private var showActiveTabAddress = false
     @AppStorage("ark.popups.sizedWindows") private var sizedPopupWindows = false
     @AppStorage("ark.wheel.smooth") private var smoothMouseWheel = false
+    @AppStorage(Scrollbars.preference) private var fadeScrollbars = false
     @AppStorage(WebKitEngine.pageFrameRateKey) private var pageFrameRate = "never"
     @AppStorage("ark.autoscroll") private var autoScroll = false
     @AppStorage("ark.video.waitForClick") private var videosWaitForClick = false
@@ -336,6 +337,8 @@ private struct GeneralSettings: View {
                 Toggle("Reduce Ark animations", isOn: $instantMotion)
                     .onChange(of: instantMotion) { _, enabled in Motion.instant = enabled }
                 Toggle("Smooth scrolling with a mouse wheel", isOn: $smoothMouseWheel)
+                Toggle("Fade scrollbars when scrolling stops", isOn: $fadeScrollbars)
+                    .onChange(of: fadeScrollbars) { _, enabled in Scrollbars.apply(enabled) }
                 Picker("High-refresh pages", selection: $pageFrameRate) {
                     Text("Off").tag("never")
                     Text("On power").tag("onPower")

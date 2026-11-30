@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.234 · Fading scrollbars
+
+On Mac, optionally use scrollbars that fade when scrolling stops, regardless of the system scrollbar preference.
+
 ## 1.0.233 · Mouse navigation
 
 On Mac, use supported mouse Back and Forward buttons to navigate page history.
