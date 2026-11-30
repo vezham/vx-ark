@@ -143,6 +143,7 @@ targets:
         NSCameraUsageDescription: Websites you allow can use the camera, for example for video calls.
         NSMicrophoneUsageDescription: Websites you allow can use the microphone, for example for video calls.
         NSLocationUsageDescription: Websites you allow can see your location, for example to show nearby places.
+        NSContactsUsageDescription: Ark can fill your own contact details into a form when you choose to.
         # vx-bot/NOTE: Sign-ins can use a passkey on a phone nearby (Bluetooth); without this macOS ends the app.
         NSBluetoothAlwaysUsageDescription: Sign-ins can use a passkey on your phone nearby.
         # vx-bot/NOTE: Lets Ark be picked as the default web browser in System Settings > Desktop & Dock.

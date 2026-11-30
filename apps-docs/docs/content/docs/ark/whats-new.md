@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.188 · Fill contact details
+
+On Mac, use **Fill My Contact Details** to review details from your own Contacts card and fill recognized, empty fields in the selected form.
+
 ## 1.0.187 · More sign-in forms
 
 On Mac, Ark can offer to save user-entered credentials when a site submits a sign-in form through JavaScript.
