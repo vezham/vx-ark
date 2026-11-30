@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.213 · Background presets
+
+On Mac, choose from solid-colour and gradient presets for blank-tab backgrounds.
+
 ## 1.0.212 · Background controls
 
 On Mac, choose exact blank-tab colours, adjust gradient direction and intensity, or remove your copied image.

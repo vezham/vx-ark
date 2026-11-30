@@ -226,6 +226,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.home.hue") private var homeHue = 0.58
     @AppStorage("ark.home.secondHue") private var homeSecondHue = 0.76
     @AppStorage("ark.home.color") private var homeColor = ""
+    @AppStorage("ark.home.solidColor") private var homeSolidColor = ""
     @AppStorage("ark.home.secondColor") private var homeSecondColor = ""
     @AppStorage("ark.home.intensity") private var homeIntensity = 1.0
     @AppStorage("ark.home.angle") private var homeAngle = 135.0
@@ -458,10 +459,28 @@ private struct GeneralSettings: View {
                 }
                 if homeTheme == "solid" || homeTheme == "gradient" {
                     ColorPicker("Colour", selection: Binding(
-                        get: { Color(nsColor: HomeWallpaper.color(hex: homeColor) ?? NSColor(calibratedHue: homeHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
-                        set: { if let hex = HomeWallpaper.hex($0) { homeColor = hex } }), supportsOpacity: false)
+                        get: { Color(nsColor: HomeWallpaper.color(hex: homeTheme == "solid" && !homeSolidColor.isEmpty ? homeSolidColor : homeColor) ?? NSColor(calibratedHue: homeHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
+                        set: { if let hex = HomeWallpaper.hex($0) { if homeTheme == "solid" { homeSolidColor = hex } else { homeColor = hex } } }), supportsOpacity: false)
+                }
+                if homeTheme == "solid" {
+                    HStack {
+                        Text("Presets")
+                        ForEach(["E8DFD0", "F3D9CF", "D9E4D3", "D3DFEA", "E4D8EC", "2B2B2E"], id: \.self) { hex in
+                            Button { homeSolidColor = hex } label: {
+                                Circle().fill(Color(nsColor: HomeWallpaper.color(hex: hex) ?? .gray)).frame(width: 22, height: 22)
+                                    .overlay(Circle().strokeBorder(.primary.opacity(homeSolidColor == hex ? 0.8 : 0.15), lineWidth: homeSolidColor == hex ? 2 : 1))
+                            }.buttonStyle(.plain).accessibilityLabel("Colour \(hex)")
+                        }
+                    }
                 }
                 if homeTheme == "gradient" {
+                    Menu("Gradient Presets") {
+                        ForEach(HomeGradientPreset.allCases) { preset in
+                            Button(preset.rawValue.capitalized) {
+                                (homeColor, homeSecondColor, homeAngle) = preset.colors
+                            }
+                        }
+                    }
                     ColorPicker("Second colour", selection: Binding(
                         get: { Color(nsColor: HomeWallpaper.color(hex: homeSecondColor) ?? NSColor(calibratedHue: homeSecondHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
                         set: { if let hex = HomeWallpaper.hex($0) { homeSecondColor = hex } }), supportsOpacity: false)

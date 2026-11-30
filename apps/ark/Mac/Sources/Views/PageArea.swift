@@ -496,6 +496,7 @@ private struct HomeBackground: View {
     @AppStorage("ark.home.hue") private var hue = 0.58
     @AppStorage("ark.home.secondHue") private var secondHue = 0.76
     @AppStorage("ark.home.color") private var colorHex = ""
+    @AppStorage("ark.home.solidColor") private var solidColorHex = ""
     @AppStorage("ark.home.secondColor") private var secondColorHex = ""
     @AppStorage("ark.home.intensity") private var intensity = 1.0
     @AppStorage("ark.home.angle") private var angle = 135.0
@@ -512,7 +513,7 @@ private struct HomeBackground: View {
 
     var body: some View {
         ZStack {
-            if theme == "solid" { color(colorHex, fallback: hue) }
+            if theme == "solid" { color(solidColorHex.isEmpty ? colorHex : solidColorHex, fallback: hue) }
             else if theme == "gradient" {
                 let radians = angle * .pi / 180
                 let dx = cos(radians) / 2, dy = sin(radians) / 2
@@ -527,6 +528,20 @@ private struct HomeBackground: View {
         .clipped()
         .task(id: "\(theme):\(imageVersion)") {
             image = theme == "image" ? NSImage(contentsOf: HomeWallpaper.url) : nil
+        }
+    }
+}
+
+enum HomeGradientPreset: String, CaseIterable, Identifiable {
+    case dusk, sea, peach, mint, mono
+    var id: String { rawValue }
+    var colors: (String, String, Double) {
+        switch self {
+        case .dusk: ("E9B8A0", "8E86B8", 150)
+        case .sea: ("BFE0DC", "5E8FA8", 160)
+        case .peach: ("FBE0C8", "F0A58F", 135)
+        case .mint: ("DDF0DC", "8FC7AA", 140)
+        case .mono: ("F1EFEB", "B9B5AE", 90)
         }
     }
 }
