@@ -251,6 +251,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.switcherBackgroundFirstKey) private var switcherBackgroundFirst = false
     @AppStorage(Preferences.lazyBackgroundLinksKey) private var lazyBackgroundLinks = false
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
+    @AppStorage(Preferences.highContrastTabTextKey) private var highContrastTabText = false
     @AppStorage("ark.tabs.shortcutHints") private var showTabShortcutHints = false
     @AppStorage("ark.tabs.groupedNumbers") private var groupedTabNumbers = false
     @AppStorage("ark.tabs.showActiveAddress") private var showActiveTabAddress = false
@@ -602,6 +603,7 @@ private struct GeneralSettings: View {
                 Text("Releases inactive page memory and restores the tab when you return. Pages loading, playing media, on calls, or holding unsaved text stay open.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Dim sleeping tabs in the sidebar", isOn: $dimSleepingTabs)
+                Toggle("Keep tab titles high contrast", isOn: $highContrastTabText)
                 Toggle("Show tab shortcut numbers while holding the modifier", isOn: $showTabShortcutHints)
                 Toggle("Count folded tab groups as one shortcut", isOn: $groupedTabNumbers)
                 Text("Numbered shortcuts skip sleeping grouped tabs and count split rows once.")

@@ -1348,6 +1348,7 @@ enum Preferences {
     static let switcherBackgroundFirstKey = "ark.switcher.backgroundFirst"
     static let lazyBackgroundLinksKey = "ark.tabs.lazyBackgroundLinks"
     static let dimSleepingTabsKey = "ark.tabs.dimSleeping"
+    static let highContrastTabTextKey = "ark.tabs.highContrastText"
     static let showPinnedRowsKey = "ark.pins.showRows"
     static let pinPreviewsKey = "ark.pins.previewOnHover"
     static let spacesOnCommandKey = "ark.spaces.commandNumbers"

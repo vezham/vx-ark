@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.217 · Tab title contrast
+
+On Mac, keep sidebar tab titles at full contrast even when sleeping tabs are dimmed.
+
 ## 1.0.216 · Extension companion connections
 
 On Mac, eligible Chrome extensions that declare companion-app access as optional can also connect to their registered apps.

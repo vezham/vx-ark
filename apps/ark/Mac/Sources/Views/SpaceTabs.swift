@@ -468,6 +468,7 @@ struct TabRow: View {
     @Environment(Browser.self) private var browser
     @Environment(\.tabNumberHints) private var tabNumberHints
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
+    @AppStorage(Preferences.highContrastTabTextKey) private var highContrastTabText = false
     @AppStorage("ark.tabs.showActiveAddress") private var showActiveAddress = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
@@ -557,7 +558,7 @@ struct TabRow: View {
                         }
                     }
                 }
-                .opacity(dimmed ? 0.55 : 1)
+                .opacity(dimmed && !highContrastTabText ? 0.55 : 1)
                 // Give the title the row's remaining width directly. A Spacer adds an HStack gap
                 // before itself, which needlessly shortens long titles before trailing badges/buttons.
                 .frame(maxWidth: .infinity, alignment: .leading)
