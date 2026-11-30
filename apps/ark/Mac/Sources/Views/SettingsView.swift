@@ -188,6 +188,7 @@ private struct SyncSettings: View {
 
 private struct GeneralSettings: View {
     @State private var showingReleaseNotes = false
+    @State private var homeImportStatus = ""
     @AppStorage("ark.releaseNotes.showAfterUpdates") private var showNotesAfterUpdates = true
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage("ark.confirmQuit") private var confirmQuit = false
@@ -361,6 +362,11 @@ private struct GeneralSettings: View {
                 Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
                     .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
+                Button("Import Search Home Sites…") { importSearchHomeSites() }
+                    .disabled(browser.activeWindow?.currentSpace.isPrivate != false)
+                if !homeImportStatus.isEmpty {
+                    Text(homeImportStatus).font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle("Open sized site pop-ups in small windows", isOn: $sizedPopupWindows)
                 Toggle("Show recent places in New Tab", isOn: $recentPlacesInNewTab)
                 Text("Shows recently visited pages that are not already open. Private Spaces do not show history.")
@@ -668,6 +674,47 @@ private struct GeneralSettings: View {
     private func refreshDefault() {
         let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
         isDefault = handler?.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
+    }
+
+    private func importSearchHomeSites() {
+        guard let space = browser.activeWindow?.currentSpace, !space.isPrivate else { return }
+        let profileID = space.websiteProfileID
+        let panel = NSOpenPanel()
+        panel.title = "Import Search Home Sites"
+        panel.message = "Choose Search's bookmarks.json file. Existing sites will be kept."
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size <= 10 * 1024 * 1024 else { homeImportStatus = "The bookmarks file is too large."; return }
+            let data = try Data(contentsOf: url)
+            guard data.count <= 10 * 1024 * 1024,
+                  let roots = try JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+                  let home = roots.first(where: {
+                      $0["url"] is NSNull || $0["url"] == nil
+                          ? ($0["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("Home") == .orderedSame
+                          : false
+                  }), let children = home["children"] as? [[String: Any]] else {
+                homeImportStatus = "No Home folder was found in that Search bookmarks file."
+                return
+            }
+            guard browser.spaces.contains(where: { $0 === space }), space.websiteProfileID == profileID else {
+                homeImportStatus = "The destination profile changed. Try importing again."
+                return
+            }
+            var count = 0
+            for entry in children {
+                guard let address = entry["url"] as? String,
+                      let parsed = URL(string: address), ["http", "https"].contains(parsed.scheme?.lowercased() ?? "") else { continue }
+                if browser.saveNewTabTile(id: nil, name: entry["title"] as? String ?? "", address: address, profileID: profileID) {
+                    count += 1
+                }
+            }
+            homeImportStatus = count == 1 ? "Imported 1 Home site." : "Imported \(count) Home sites. Existing sites were kept."
+        } catch {
+            homeImportStatus = "Couldn’t read that bookmarks file."
+        }
     }
 
     private func makeDefault() {

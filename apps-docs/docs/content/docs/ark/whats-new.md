@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.238 · Import Search Home sites
+
+On Mac, import sites from Search’s Home bookmark folder into the current profile’s New Tab tiles. Existing tiles are kept.
+
 ## 1.0.237 · Private browsing icons
 
 On Mac, icons fetched for private tabs are kept out of the shared in-memory icon cache.
