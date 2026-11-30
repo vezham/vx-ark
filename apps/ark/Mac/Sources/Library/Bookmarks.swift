@@ -198,6 +198,7 @@ struct BookmarksPanel: View {
     @State private var showingName = false
     @State private var editProfile: UUID?
     @State private var importMessage: String?
+    @State private var query = ""
 
     private var profile: UUID? { browser.currentSpace.websiteProfileID }
     private var store: BookmarkStore { browser.library.bookmarks }
@@ -217,10 +218,35 @@ struct BookmarksPanel: View {
             }.padding(10)
             if let error = store.error { Text(error).foregroundStyle(.red).padding(8) }
             if let importMessage { Text(importMessage).font(.caption).foregroundStyle(.secondary).padding(8) }
+            if !browser.currentSpace.isPrivate, !store.nodes(for: profile).isEmpty {
+                TextField("Search bookmarks", text: $query).textFieldStyle(.roundedBorder).padding(8)
+            }
             if browser.currentSpace.isPrivate {
                 ContentUnavailableView("Bookmarks Unavailable", systemImage: "hand.raised", description: Text("Open a regular Space to manage bookmarks."))
             } else if store.nodes(for: profile).isEmpty {
                 ContentUnavailableView("No Bookmarks", systemImage: "bookmark", description: Text("Save a page or create a folder."))
+            } else if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let found = matches(store.nodes(for: profile), query: query)
+                if found.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    List {
+                        ForEach(found, id: \.node.id) { result in
+                            VStack(alignment: .leading, spacing: 2) {
+                                if let url = result.node.url {
+                                    Button { browser.newTab(url: url, in: browser.currentSpace, source: .bookmark) } label: {
+                                        Label(result.node.title.isEmpty ? url.absoluteString : result.node.title, systemImage: "bookmark")
+                                    }.buttonStyle(.plain)
+                                } else {
+                                    Label(result.node.title, systemImage: "folder")
+                                }
+                                if !result.path.isEmpty {
+                                    Text(result.path.joined(separator: " / ")).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }.contextMenu { menu(result.node) }
+                        }
+                    }.listStyle(.plain)
+                }
             } else {
                 List { rows(store.nodes(for: profile)) }.listStyle(.plain)
             }
@@ -262,6 +288,16 @@ struct BookmarksPanel: View {
         if node.isFolder {
             Button("Save Current Page Here") { addCurrent(to: node.id) }.disabled(browser.currentTab?.url == nil)
             Button("New Folder") { newFolder(in: node.id) }
+            Button("Open All in New Tabs") {
+                for url in folderURLs(node.children ?? []) {
+                    browser.newTab(url: url, in: browser.currentSpace, source: .bookmark, select: false)
+                }
+            }.disabled(folderURLs(node.children ?? []).isEmpty)
+        } else if let url = node.url {
+            Button("Copy Address") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            }
         }
         Button("Edit") {
             renaming = node.id; editProfile = profile; name = node.title
@@ -274,6 +310,23 @@ struct BookmarksPanel: View {
             folderDestinations(store.nodes(for: profile), excluding: node.id)
         }
         Button("Remove", role: .destructive) { store.remove(node.id, profile: profile) }
+    }
+
+    private func matches(_ nodes: [ArkBookmark], query: String) -> [(node: ArkBookmark, path: [String])] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        func walk(_ nodes: [ArkBookmark], path: [String]) -> [(node: ArkBookmark, path: [String])] {
+            nodes.flatMap { node in
+                let text = node.title + " " + (node.url?.absoluteString ?? "")
+                let matched = words.allSatisfy { text.localizedCaseInsensitiveContains($0) }
+                let item: [(node: ArkBookmark, path: [String])] = matched ? [(node, path)] : []
+                return item + walk(node.children ?? [], path: path + [node.title])
+            }
+        }
+        return walk(nodes, path: [])
+    }
+
+    private func folderURLs(_ nodes: [ArkBookmark]) -> [URL] {
+        nodes.flatMap { node in node.url.map { [$0] } ?? folderURLs(node.children ?? []) }
     }
 
     private func folderDestinations(_ nodes: [ArkBookmark], excluding id: UUID) -> AnyView {

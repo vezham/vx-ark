@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.287 · Find and open bookmarks
+
+On Mac, search bookmark titles and addresses, copy a saved address, or open a folder’s links in background tabs.
+
 ## 1.0.286 · Import Search bookmarks
 
 On Mac, import a Search bookmarks JSON file from the Bookmarks panel to bring its folders and links into the current profile.
