@@ -159,10 +159,13 @@ public struct ExtensionFolder: Sendable, Hashable {
     /// Stable id, e.g. "chrome:<extension id>". The engine uses it as the extension's unique identifier.
     public let id: String
     public let url: URL
+    /// A verified store publisher or a path-derived unpacked extension ID.
+    public let nativeMessagingID: String?
 
-    public init(id: String, url: URL) {
+    public init(id: String, url: URL, nativeMessagingID: String? = nil) {
         self.id = id
         self.url = url
+        self.nativeMessagingID = nativeMessagingID
     }
 }
 

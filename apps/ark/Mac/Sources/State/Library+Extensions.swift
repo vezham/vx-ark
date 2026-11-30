@@ -2,6 +2,7 @@ import AppKit
 import BrowserEngine
 import BrowserCore
 import Extensibility
+import CryptoKit
 
 /// Adding, updating and removing extensions that don't come from an app: Chrome Web Store and
 /// Firefox Add-ons links, and unpacked folders. Ark keeps them current itself, once a day.
@@ -58,15 +59,27 @@ extension Library {
     /// What the engine loads: every enabled catalog extension that has files.
     func extensionFolders() -> [ExtensionFolder] {
         extensionCatalog.enabled.compactMap { item in
+            func folder(_ url: URL) -> ExtensionFolder {
+                let nativeID: String?
+                switch item.source {
+                case .chromeWebStore(let id): nativeID = item.verifiedPublisherID == id ? id : nil
+                case .folder:
+                    let path = url.resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false)
+                    let hash = SHA256.hash(data: Data(path.utf8)).prefix(16)
+                    nativeID = String(hash.flatMap { [$0 >> 4, $0 & 15] }.map { Character(UnicodeScalar(UInt8(97) + $0)) })
+                case .firefoxAddons, .safariApp: nativeID = nil
+                }
+                return ExtensionFolder(id: item.id, url: url, nativeMessagingID: nativeID)
+            }
             if let bookmark = item.folderBookmark {
                 var stale = false
                 // Outside the sandbox a folder needs no security scope, so a bookmark made inside it
                 // still counts when the scope can't be started.
                 guard let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale),
                       url.startAccessingSecurityScopedResource() || !AppFolders.isSandboxed else { return nil }
-                return ExtensionFolder(id: item.id, url: url)
+                return folder(url)
             }
-            return item.folderPath.map { ExtensionFolder(id: item.id, url: URL(filePath: $0)) }
+            return item.folderPath.map { folder(URL(filePath: $0)) }
         }
     }
 

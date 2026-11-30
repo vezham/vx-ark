@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.215 · Extension companion apps
+
+On Mac, eligible Chrome extensions can communicate with a registered companion app when both the extension and the app allow the connection.
+
 ## 1.0.214 · Chrome extension packages
 
 On Mac, Ark checks a Chrome Web Store package’s publisher signature against the requested extension ID before installing or updating it.

@@ -16,6 +16,8 @@ public struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
     public var folderBookmark: Data?
     /// What the running version was allowed, for comparing with an update.
     public var permissions: Set<String>
+    /// Present only after this installed version passed CRX publisher verification.
+    public var verifiedPublisherID: String?
     public var addedAt: Date
     public var checkedAt: Date?
     /// Backoff state for failed store checks; absent in catalogs saved before retry support.
@@ -28,6 +30,7 @@ public struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
         public var version: String
         public var folderPath: String
         public var newPermissions: Set<String>
+        public var verifiedPublisherID: String?
     }
 
     public init(source: ExtensionSource, name: String, version: String, isEnabled: Bool = true,
@@ -39,6 +42,7 @@ public struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
         self.folderPath = folderPath
         self.folderBookmark = folderBookmark
         self.permissions = permissions
+        verifiedPublisherID = nil
         self.addedAt = addedAt
         updateFailures = nil
         updateRetryAt = nil
@@ -153,8 +157,11 @@ public final class ExtensionInstaller {
         let folder = try await unpack(release, source: source)
         let manifest = try ExtensionManifest(data: Data(contentsOf: folder.appending(path: "manifest.json")))
         guard !manifest.isChromeTheme else { throw Failure.unsupportedTheme }
-        let item = InstalledExtension(source: source, name: manifest.localizedName(in: folder), version: manifest.version,
+        var item = InstalledExtension(source: source, name: manifest.localizedName(in: folder), version: manifest.version,
                                       folderPath: folder.path(percentEncoded: false), permissions: manifest.allPermissions)
+        #if os(macOS)
+        if case .chromeWebStore(let id) = source { item.verifiedPublisherID = id }
+        #endif
         return (item, manifest)
     }
 
@@ -178,7 +185,12 @@ public final class ExtensionInstaller {
         guard !manifest.isChromeTheme else { throw Failure.unsupportedTheme }
         let added = manifest.allPermissions.subtracting(item.permissions)
         if !added.isEmpty {
-            item.pendingUpdate = .init(version: manifest.version, folderPath: folder.path(percentEncoded: false), newPermissions: added)
+            #if os(macOS)
+            let verifiedID: String? = { if case .chromeWebStore(let id) = item.source { return id }; return nil }()
+            #else
+            let verifiedID: String? = nil
+            #endif
+            item.pendingUpdate = .init(version: manifest.version, folderPath: folder.path(percentEncoded: false), newPermissions: added, verifiedPublisherID: verifiedID)
             catalog.upsert(item)
             return .needsApproval(version: manifest.version, newPermissions: added)
         }
@@ -186,6 +198,9 @@ public final class ExtensionInstaller {
         let oldFolder = item.folderPath
         item.version = manifest.version
         item.folderPath = folder.path(percentEncoded: false)
+        #if os(macOS)
+        if case .chromeWebStore(let id) = item.source { item.verifiedPublisherID = id }
+        #endif
         item.pendingUpdate = nil
         catalog.upsert(item)
         if let oldFolder, oldFolder != folder.path(percentEncoded: false) { try? FileManager.default.removeItem(atPath: oldFolder) }
@@ -198,6 +213,7 @@ public final class ExtensionInstaller {
         let oldFolder = item.folderPath
         item.version = pending.version
         item.folderPath = pending.folderPath
+        item.verifiedPublisherID = pending.verifiedPublisherID
         item.permissions.formUnion(pending.newPermissions)
         item.pendingUpdate = nil
         catalog.upsert(item)

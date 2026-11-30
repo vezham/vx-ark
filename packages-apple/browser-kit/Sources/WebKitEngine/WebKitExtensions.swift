@@ -26,6 +26,10 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     private(set) var loaded: [EngineExtension] = []
     private var contexts: [String: WKWebExtensionContext] = [:]
     private var preparedFolders: [String: URL] = [:]
+    /// Only IDs established from a verified CRX or a canonical unpacked path,
+    /// whose original manifest requested native messaging, are eligible.
+    private var nativeOrigins: [String: String] = [:]
+    private var nativeEpochs: [String: UUID] = [:]
     private let panelState = ExtensionBridges.PanelState()
     private var loadGeneration = UUID()
     private struct WindowKey: Hashable {
@@ -107,6 +111,14 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                 try controller.load(context)
                 contexts[id] = context
                 preparedFolders[id] = url
+                if let nativeID = folder.nativeMessagingID,
+                   nativeID.count == 32, nativeID.allSatisfy({ ("a"..."p").contains($0) }),
+                   let data = try? Data(contentsOf: folder.url.appending(path: "manifest.json")),
+                   let original = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   (original["permissions"] as? [String] ?? []).contains("nativeMessaging") {
+                    nativeOrigins[id] = nativeID
+                    nativeEpochs[id] = UUID()
+                }
                 startKeepAlive(context, folder: url)
                 loaded.append(describe(ext, context: context, id: id))
                 problems += (ext.errors + context.errors).map { "\(id): \($0.localizedDescription)" }
@@ -177,11 +189,13 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         let revoking = context.hasAccessToPrivateData && !allowed
         context.hasAccessToPrivateData = allowed
         guard revoking else { return nil }
+        nativeEpochs[id] = UUID()
         // WebKit can still deliver messages through ports opened before access was revoked.
         // Restart the affected context to invalidate its existing connections.
         var unloaded = false
         do {
             ExtensionOffscreen.close(for: context)
+            if let origin = nativeOrigins[id] { ExtensionNative.stopHosts(of: origin) }
             keepAliveTimers.removeValue(forKey: id)?.invalidate()
             keepAlives.removeValue(forKey: id)?.stopLoading()
             keepAliveLastPing.removeValue(forKey: id)
@@ -194,6 +208,8 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             if unloaded {
                 contexts.removeValue(forKey: id)
                 preparedFolders.removeValue(forKey: id)
+                nativeOrigins.removeValue(forKey: id)
+                nativeEpochs.removeValue(forKey: id)
                 loaded.removeAll { $0.id == id }
             }
             engineLog.error("extension private access restart failed for \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
@@ -252,6 +268,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         keepAliveTimers[id] = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self, weak web] _ in
             MainActor.assumeIsolated {
                 guard let self, let web else { return }
+                ExtensionNative.stopOrphans()
                 // A slow answer means the extension's process was paused.
                 let sent = Date()
                 let gap = sent.timeIntervalSince(self.keepAliveLastPing[id] ?? sent)
@@ -308,6 +325,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
 
     func unloadAll() {
         loadGeneration = UUID()
+        ExtensionNative.stopAll()
         keepAliveTimers.values.forEach { $0.invalidate() }
         keepAliveTimers.removeAll()
         keepAlives.values.forEach { $0.stopLoading() }
@@ -317,6 +335,8 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         panelState.options.removeAll()
         contexts = [:]
         preparedFolders.removeAll()
+        nativeOrigins.removeAll()
+        nativeEpochs.removeAll()
         announcedWindows.removeAll()
         popupNavigationDelegates.removeAll()
         loaded = []
@@ -506,7 +526,26 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                                     host: host, reply: replyHandler)
             return
         }
-        replyHandler(nil, Self.noNativeMessaging(applicationIdentifier))
+        guard let name = applicationIdentifier, let origin = nativeOrigins[extensionContext.uniqueIdentifier],
+              let epoch = nativeEpochs[extensionContext.uniqueIdentifier],
+              contexts[extensionContext.uniqueIdentifier] === extensionContext else {
+            replyHandler(nil, Self.noNativeMessaging(applicationIdentifier)); return
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: message, options: [.fragmentsAllowed]) else {
+            replyHandler(nil, Self.noNativeMessaging(applicationIdentifier)); return
+        }
+        let contextID = extensionContext.uniqueIdentifier
+        Task { [weak self, weak extensionContext] in
+            do {
+                let response = try await ExtensionNative.send(data, to: name, from: origin)
+                guard let self, let extensionContext, self.contexts[contextID] === extensionContext,
+                      self.nativeOrigins[contextID] == origin, self.nativeEpochs[contextID] == epoch else {
+                    replyHandler(nil, Self.noNativeMessaging(name)); return
+                }
+                replyHandler(try JSONSerialization.jsonObject(with: response, options: [.fragmentsAllowed]), nil)
+            }
+            catch { replyHandler(nil, error) }
+        }
     }
 
     /// chrome.management is implemented here so the caller's manifest permission is checked by
@@ -626,6 +665,12 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         if port.applicationIdentifier == ExtensionWebSocket.portName {
             ExtensionWebSocket.accept(port, for: extensionContext)
             completionHandler(nil)
+            return
+        }
+        if let origin = nativeOrigins[extensionContext.uniqueIdentifier],
+           contexts[extensionContext.uniqueIdentifier] === extensionContext {
+            do { try ExtensionNative.connect(port, from: origin); completionHandler(nil) }
+            catch { completionHandler(error) }
             return
         }
         completionHandler(Self.noNativeMessaging(port.applicationIdentifier))
