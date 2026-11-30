@@ -1075,7 +1075,7 @@ struct CommandField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            if let event = NSApp.currentEvent, [36, 76].contains(event.keyCode),
+            if let event = NSApp.currentEvent, event.type == .keyDown, [36, 76].contains(event.keyCode),
                event.modifierFlags.intersection([.shift, .command, .option, .control]) == .shift,
                !textView.hasMarkedText() {
                 if parent?.onShiftSubmit(typed) != true { parent?.onSubmit(textView.string) }

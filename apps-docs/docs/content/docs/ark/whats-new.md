@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.140 · Command field input
+
+The Mac command field handles commands safely when the current system event is not a keyboard event.
+
 ## 1.0.139 · Find tabs from New Tab
 
 On Mac, optionally find open tabs while typing in New Tab. Return switches to the first match; Up Arrow lets you open or search what you typed instead.
