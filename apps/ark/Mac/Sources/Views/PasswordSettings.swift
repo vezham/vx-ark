@@ -22,6 +22,7 @@ struct PasswordSettings: View {
     @State private var importing = false
     @State private var importTask: Task<Void, Never>?
     @State private var importMessage: String?
+    @State private var browserSources: [ChromiumPasswords.Source] = []
 
     var body: some View {
         Form {
@@ -49,6 +50,14 @@ struct PasswordSettings: View {
                 }
                 Section("Import passwords") {
                     Button("Import CSV…") { importing = true }.disabled(importTask != nil)
+                    Menu("Import from Browser") {
+                        if browserSources.isEmpty { Text("No supported browser profiles found") }
+                        ForEach(browserSources) { source in
+                            Button(source.name) { importBrowser(source) }
+                        }
+                    }.disabled(importTask != nil)
+                    Text("macOS may ask to access the selected browser’s Safe Storage key.")
+                        .font(.caption).foregroundStyle(.secondary)
                     Text("Existing accounts are kept. The original file stays where you saved it.")
                         .font(.caption).foregroundStyle(.secondary)
                     if let importMessage { Text(importMessage).font(.caption) }
@@ -101,7 +110,7 @@ struct PasswordSettings: View {
                 guard authenticationID == requestID else { return }
                 authentication = nil; authenticationID = nil
                 if success {
-                    unlocked = true; refresh()
+                    unlocked = true; refresh(); browserSources = ChromiumPasswords.sources()
                     lockTask?.cancel()
                     lockTask = Task { @MainActor in
                         try? await Task.sleep(for: .seconds(60))
@@ -141,10 +150,18 @@ struct PasswordSettings: View {
     }
 
     private func importCSV(_ url: URL) {
+        runImport { PasswordCSV.run(file: url) }
+    }
+
+    private func importBrowser(_ source: ChromiumPasswords.Source) {
+        runImport { ChromiumPasswords.run(source) }
+    }
+
+    private func runImport(_ operation: @escaping @Sendable () -> PasswordCSV.Report) {
         clearReveal()
         importMessage = "Importing…"
         importTask = Task { @MainActor in
-            let worker = Task.detached(priority: .userInitiated) { PasswordCSV.run(file: url) }
+            let worker = Task.detached(priority: .userInitiated) { operation() }
             let report = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
             guard !Task.isCancelled, unlocked else { return }
             importTask = nil
@@ -172,7 +189,7 @@ struct PasswordSettings: View {
     private func lock() {
         authentication?.invalidate(); authentication = nil; authenticationID = nil
         lockTask?.cancel(); lockTask = nil
-        importTask?.cancel(); importTask = nil; importMessage = nil; importing = false
+        importTask?.cancel(); importTask = nil; importMessage = nil; importing = false; browserSources = []
         clearReveal(); unlocked = false; entries = []; password = ""; deleting = nil
     }
 }
