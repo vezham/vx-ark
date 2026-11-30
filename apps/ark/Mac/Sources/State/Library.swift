@@ -1721,6 +1721,24 @@ final class Library {
 extension Library: EngineExtensionHost {
     var extensionDownloadItems: [EngineDownload] { downloads.filter { !$0.isPrivate } }
 
+    func searchFromExtension(_ text: String, disposition: String) -> Bool {
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty, query.count <= 8_192, let window = activeWindow,
+              !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return false }
+        let url = settings.searchEngine.searchURL(for: query)
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return false }
+        switch disposition {
+        case "CURRENT_TAB":
+            window.navigate(to: url, replacing: true, source: .link)
+        case "NEW_TAB":
+            window.newTab(url: url, in: window.currentSpace, source: .link)
+        case "NEW_WINDOW":
+            openWindow(.externalLink(url, spaceID: window.currentSpace.id))
+        default: return false
+        }
+        return true
+    }
+
     var extensionWindows: [EngineWindowInfo] {
         let focused = activeWindow
         let ordered = focused.map { f in [f] + windows.filter { $0 !== f } } ?? windows

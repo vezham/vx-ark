@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.261 · Extension search
+
+On Mac, extensions with search permission can search using Ark’s selected search engine in an ordinary tab or window.
+
 ## 1.0.260 · Extension power controls
 
 On Mac, extensions with power permission can request that the system or display stay awake. Ark releases their requests when they unload.

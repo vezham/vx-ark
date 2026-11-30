@@ -19,7 +19,8 @@ enum ExtensionBridges {
     static let sidePanel = "ark.sidepanel"
     static let downloads = "ark.downloads"
     static let power = "ark.power"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power]
+    static let search = "ark.search"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -29,6 +30,12 @@ enum ExtensionBridges {
         case sidePanel: panel(body, extensionID: extensionID, baseURL: baseURL, defaultPath: defaultPanelPath, state: panelState, host: host, reply: reply)
         case downloads: download(body, extensionID: extensionID, host: host, reply: reply)
         case power: powerRequest(body, extensionID: extensionID, displayName: displayName, reply: reply)
+        case search:
+            guard body["tabId"] == nil, let text = body["text"] as? String,
+                  host?.searchFromExtension(text, disposition: body["disposition"] as? String ?? "CURRENT_TAB") == true else {
+                reply(nil, error("Search requires an ordinary browser window and a supported destination")); return
+            }
+            reply(true, nil)
         default: reply(nil, error("Unknown bridge \(name)"))
         }
     }
