@@ -425,6 +425,7 @@ struct TabRow: View {
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.clickActiveTabRenamesKey) private var clickActiveTabRenames = false
+    @AppStorage(Preferences.clickActiveTabEditsAddressKey) private var clickActiveTabEditsAddress = false
     let tab: BrowserTab
     let selected: Bool
     var bulkSelected = false
@@ -566,9 +567,15 @@ struct TabRow: View {
         .contentShape(.rect)
         .onTapGesture {
             let modifiers = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
-            if clickActiveTabRenames, selected, !square, draft == nil,
+            if selected, !square, draft == nil,
                modifiers.intersection([.command, .shift, .option, .control]).isEmpty {
-                startRename()
+                if clickActiveTabRenames {
+                    startRename()
+                } else if clickActiveTabEditsAddress {
+                    browser.showCommandBar(.editCurrent)
+                } else {
+                    browser.clickSidebarTab(tab, modifiers: modifiers)
+                }
             } else {
                 browser.clickSidebarTab(tab, modifiers: modifiers)
             }

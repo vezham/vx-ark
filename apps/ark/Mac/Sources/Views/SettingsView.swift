@@ -235,6 +235,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.clickActiveTabRenamesKey) private var clickActiveTabRenames = false
+    @AppStorage(Preferences.clickActiveTabEditsAddressKey) private var clickActiveTabEditsAddress = false
     @AppStorage(Preferences.newTabPositionKey) private var newTabPosition = "top"
     @AppStorage(Preferences.foregroundLinksBesideKey) private var foregroundLinksBeside = true
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
@@ -496,6 +497,8 @@ private struct GeneralSettings: View {
                 Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows)
                 Toggle("Preview pinned tabs on hover", isOn: $pinPreviews)
                 Toggle("Click the active tab to rename it", isOn: $clickActiveTabRenames)
+                Toggle("Click the active tab to edit its address", isOn: $clickActiveTabEditsAddress)
+                    .disabled(clickActiveTabRenames)
                 Picker("Open links from other apps in", selection: $browser.settings.externalLinksSpaceID) {
                     Text("Current space").tag(UUID?.none)
                     ForEach(browser.regularSpaces) { s in Text(s.name).tag(UUID?.some(s.id)) }

@@ -1265,6 +1265,7 @@ enum Preferences {
     static let showPinnedRowsKey = "ark.pins.showRows"
     static let pinPreviewsKey = "ark.pins.previewOnHover"
     static let clickActiveTabRenamesKey = "ark.tabs.clickActiveRenames"
+    static let clickActiveTabEditsAddressKey = "ark.tabs.clickActiveEditsAddress"
     static let newTabPositionKey = "ark.tabs.newPosition"
     static let foregroundLinksBesideKey = "ark.tabs.foregroundLinksBeside"
     static var foregroundLinksBeside: Bool {

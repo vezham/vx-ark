@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.127 · Edit an active tab’s address
+
+On Mac, choose to open the address editor when clicking the active sidebar tab.
+
 ## 1.0.126 · Site fonts and accents on mobile
 
 On iPhone and iPad, choose a font and accent color for a site in the site-style editor.
