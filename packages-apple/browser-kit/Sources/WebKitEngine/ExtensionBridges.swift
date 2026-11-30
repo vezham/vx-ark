@@ -7,7 +7,7 @@ import BrowserEngine
 /// Chrome APIs WebKit doesn't have, done for real by Ark: the compat script's stand-ins send
 /// native messages to these names, answered in-process.
 ///
-/// - `ark.notifications`: `chrome.notifications.create/clear` as macOS notifications.
+/// - `ark.notifications`: `chrome.notifications` as macOS notifications.
 /// - `ark.sidepanel`: `chrome.sidePanel.open` and `setPanelBehavior` show the extension's page in
 ///   Ark's right panel.
 /// - `ark.downloads`: `chrome.downloads.download` saves through the app's Downloads list.
@@ -35,7 +35,8 @@ enum ExtensionBridges {
     private static var asked = false
 
     private static func notify(_ body: [String: Any], extensionID: String, from name: String, reply: @escaping (Any?, (any Error)?) -> Void) {
-        let id = "\(extensionID)|\(body["id"] as? String ?? UUID().uuidString)"
+        let prefix = "\(extensionID)|"
+        let id = prefix + (body["id"] as? String ?? UUID().uuidString)
         let center = UNUserNotificationCenter.current()
         switch body["action"] as? String {
         case "permission":
@@ -53,6 +54,34 @@ enum ExtensionBridges {
                 center.removeDeliveredNotifications(withIdentifiers: [id])
                 center.removePendingNotificationRequests(withIdentifiers: [id])
                 reply(existed, nil)
+            }
+        case "getAll":
+            Task { @MainActor in
+                let delivered = await center.deliveredNotifications()
+                let pending = await center.pendingNotificationRequests()
+                var result: [String: Bool] = [:]
+                for identifier in delivered.map(\.request.identifier) + pending.map(\.identifier) where identifier.hasPrefix(prefix) {
+                    result[String(identifier.dropFirst(prefix.count))] = true
+                }
+                reply(result, nil)
+            }
+        case "update":
+            Task { @MainActor in
+                let delivered = await center.deliveredNotifications()
+                let pending = await center.pendingNotificationRequests()
+                guard let request = delivered.first(where: { $0.request.identifier == id })?.request
+                    ?? pending.first(where: { $0.identifier == id }),
+                    let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
+                    reply(false, nil)
+                    return
+                }
+                if let title = body["title"] as? String { content.title = title.isEmpty ? name : title }
+                if let message = body["message"] as? String { content.body = message }
+                content.subtitle = content.title == name ? "" : name
+                do {
+                    try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: request.trigger))
+                    reply(true, nil)
+                } catch { reply(nil, error) }
             }
         case "create":
             let content = UNMutableNotificationContent()

@@ -199,9 +199,21 @@
         }
         return bridge('ark.notifications', body).then(() => id);
       },
-      update: resolves(false),
+      update: (id, options = {}, cb) => {
+        options = options || {};
+        const body = { action: 'update', id };
+        if (typeof options.title === 'string') body.title = options.title;
+        if (typeof options.message === 'string') body.message = options.message;
+        const p = bridge('ark.notifications', body).then(Boolean);
+        if (typeof cb === 'function') { p.then(cb, () => cb(false)); return; }
+        return p;
+      },
       clear: (id, cb) => { const p = bridge('ark.notifications', { action: 'clear', id }).then(Boolean, () => false); if (cb) p.then(cb); return p; },
-      getAll: (cb) => { const p = Promise.resolve({}); if (cb) p.then(cb); return p; },
+      getAll: (cb) => {
+        const p = bridge('ark.notifications', { action: 'getAll' });
+        if (typeof cb === 'function') { p.then(cb, () => cb({})); return; }
+        return p;
+      },
       getPermissionLevel: (cb) => {
         if (typeof cb === 'function') { chrome.runtime.sendNativeMessage('ark.notifications', { action: 'permission' }, cb); return; }
         return bridge('ark.notifications', { action: 'permission' });
