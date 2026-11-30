@@ -196,6 +196,8 @@ public protocol EngineExtensionHost: AnyObject {
     var extensionWindows: [EngineWindowInfo] { get }
     /// Installed extension details used by chrome.management. Includes disabled catalog entries.
     var extensionManagementEntries: [EngineExtensionManagementEntry] { get }
+    /// Downloads visible to extensions; private-tab downloads are excluded by the host.
+    var extensionDownloadItems: [EngineDownload] { get }
     func focusExtensionWindow(_ id: UUID)
     /// A new tab, in `windowID` or the focused window. Returns its page.
     func openExtensionTab(url: URL?, windowID: UUID?, active: Bool) -> (any EnginePage)?
@@ -220,6 +222,7 @@ public extension EngineExtensionHost {
     func isExtensionTabPinned(_ page: any EnginePage) -> Bool { false }
     func setExtensionTabPinned(_ page: any EnginePage, pinned: Bool) -> Bool { false }
     var extensionManagementEntries: [EngineExtensionManagementEntry] { [] }
+    var extensionDownloadItems: [EngineDownload] { [] }
     func extensionActionsDidChange() {}
     func showExtensionPanel(extensionID: String, pageURL: URL? = nil) -> Bool { false }
     func openExtensionPanels(extensionID: String) -> [URL] { [] }
@@ -743,6 +746,7 @@ public final class EngineDownload: Identifiable {
     /// A negative value means the server hasn't supplied a length.
     public var totalBytes: Int64 = -1
     public var fileSize: Int64 = -1
+    public var isPrivate = false
     public var status: Status = .running {
         didSet { if status != oldValue { statusChanged?(oldValue, status) } }
     }

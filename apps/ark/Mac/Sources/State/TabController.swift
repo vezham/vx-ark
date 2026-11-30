@@ -1026,6 +1026,7 @@ final class TabController: EnginePageDelegate {
 
     func page(_ page: any EnginePage, didStartDownload download: EngineDownload) {
         guard let library else { return }
+        download.isPrivate = tab.isPrivate || library.space(containing: tab)?.isPrivate == true
         library.downloads.insert(download, at: 0)
         (window ?? library.activeWindow)?.showToast("Downloading \(download.filename)")
         library.watchDownload(download, from: window)

@@ -167,6 +167,14 @@ enum ExtensionBridges {
         let item: EngineDownload
     }
     private static var extensionDownloads: [Int: ExtensionDownload] = [:]
+    private static var downloadIDs: [UUID: Int] = [:]
+
+    private static func downloadID(for item: EngineDownload) -> Int {
+        if let id = downloadIDs[item.id] { return id }
+        nextDownloadID += 1
+        downloadIDs[item.id] = nextDownloadID
+        return nextDownloadID
+    }
 
     private static func download(_ body: [String: Any], extensionID: String, host: (any EngineExtensionHost)?,
                                  reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -177,18 +185,15 @@ enum ExtensionBridges {
                 reply(nil, error("This downloads.search filter is not supported yet"))
                 return
             }
-            var found = extensionDownloads.filter { id, entry in
-                guard entry.extensionID == extensionID else { return false }
+            var found = (host?.extensionDownloadItems ?? []).map { (key: downloadID(for: $0), item: $0) }.filter { id, item in
                 if let wanted = query["id"] as? Int, wanted != id { return false }
-                let item = entry.item
                 if let state = query["state"] as? String, state != downloadState(item) { return false }
                 let text = "\(item.filename) \(extensionDownloadURL(item))".lowercased()
                 if let terms = query["query"] as? [String], !terms.allSatisfy({ text.contains($0.lowercased()) }) { return false }
                 return true
             }.sorted { $0.key > $1.key }
             if let limit = query["limit"] as? Int, limit > 0 { found = Array(found.prefix(limit)) }
-            reply(found.map { id, entry -> [String: Any] in
-                let item = entry.item
+            reply(found.map { id, item -> [String: Any] in
                 let state = downloadState(item)
                 return ["id": id, "url": extensionDownloadURL(item), "filename": item.fileURL?.path ?? item.filename,
                         "startTime": ISO8601DateFormatter().string(from: item.startedAt), "state": state,
@@ -223,6 +228,7 @@ enum ExtensionBridges {
         let filename = body["filename"] as? String
         page.webView.startDownload(using: URLRequest(url: url)) { download in
             let item = engine.downloads.adopt(download, from: page, filename: filename)
+            downloadIDs[item.id] = downloadID
             extensionDownloads[downloadID] = ExtensionDownload(extensionID: extensionID, item: item)
             item.statusChanged = { [weak engine] old, new in
                 let delta: [String: Any] = ["id": downloadID, "state": ["previous": downloadState(old), "current": downloadState(new)]]

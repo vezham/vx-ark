@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.257 · Extension download search
+
+On Mac, extensions with download permission can search the current session’s ordinary downloads. Private-tab downloads stay excluded.
+
 ## 1.0.256 · Extension download events
 
 On Mac, compatible extensions can receive creation and state-change events for downloads they start.

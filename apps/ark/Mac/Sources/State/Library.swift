@@ -1658,6 +1658,8 @@ final class Library {
 
 /// Windows and tabs as extensions see them: each window's current space, its live tabs in order.
 extension Library: EngineExtensionHost {
+    var extensionDownloadItems: [EngineDownload] { downloads.filter { !$0.isPrivate } }
+
     var extensionWindows: [EngineWindowInfo] {
         let focused = activeWindow
         let ordered = focused.map { f in [f] + windows.filter { $0 !== f } } ?? windows
@@ -1666,7 +1668,7 @@ extension Library: EngineExtensionHost {
             return EngineWindowInfo(id: w.id,
                                     pages: space.allTabs.filter(w.lists).compactMap { existingController(for: $0)?.page },
                                     activePage: w.currentTab.flatMap { existingController(for: $0)?.page },
-                                    isFocused: w === focused, isPrivate: space.isPrivate,
+                                    isFocused: w === focused, isPrivate: space.isPrivate || w.currentTab?.isPrivate == true,
                                     frame: w.nsWindow?.frame ?? .zero)
         }
     }
