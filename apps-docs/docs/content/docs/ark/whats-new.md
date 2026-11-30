@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.275 · Extension top sites
+
+On Mac, extensions with top-sites permission can read the active ordinary profile’s frequently visited sites.
+
 ## 1.0.274 · Extension session updates
 
 On Mac, loaded extensions with sessions permission can receive changes to the recently closed list.

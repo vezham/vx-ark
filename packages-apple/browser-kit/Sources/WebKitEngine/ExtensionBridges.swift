@@ -27,7 +27,8 @@ enum ExtensionBridges {
     static let memory = "ark.system.memory"
     static let display = "ark.system.display"
     static let sessions = "ark.sessions"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, sessions]
+    static let topSites = "ark.topSites"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, sessions, topSites]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -37,6 +38,12 @@ enum ExtensionBridges {
         case sidePanel: panel(body, extensionID: extensionID, baseURL: baseURL, defaultPath: defaultPanelPath, state: panelState, host: host, reply: reply)
         case downloads: download(body, extensionID: extensionID, host: host, reply: reply)
         case power: powerRequest(body, extensionID: extensionID, displayName: displayName, reply: reply)
+        case topSites:
+            guard let host else { reply(nil, error("No browser window is available")); return }
+            Task { @MainActor in
+                let sites = await host.extensionTopSites()
+                reply(sites.map { ["url": $0.url.absoluteString, "title": $0.title] }, nil)
+            }
         case sessions:
             func record(_ session: EngineClosedSession) -> [String: Any] {
                 ["lastModified": Int(session.closedAt.timeIntervalSince1970),

@@ -215,6 +215,7 @@ public protocol EngineExtensionHost: AnyObject {
     func extensionSearchURL(_ text: String) -> URL?
     var extensionClosedSessions: [EngineClosedSession] { get }
     func restoreExtensionSession(_ id: UUID?) -> EngineClosedSession?
+    func extensionTopSites() async -> [(url: URL, title: String)]
     func focusExtensionWindow(_ id: UUID)
     /// A new tab, in `windowID` or the focused window. Returns its page.
     func openExtensionTab(url: URL?, windowID: UUID?, active: Bool) -> (any EnginePage)?
@@ -244,6 +245,7 @@ public extension EngineExtensionHost {
     func extensionSearchURL(_ text: String) -> URL? { nil }
     var extensionClosedSessions: [EngineClosedSession] { [] }
     func restoreExtensionSession(_ id: UUID?) -> EngineClosedSession? { nil }
+    func extensionTopSites() async -> [(url: URL, title: String)] { [] }
     func extensionActionsDidChange() {}
     func showExtensionPanel(extensionID: String, pageURL: URL? = nil) -> Bool { false }
     func openExtensionPanels(extensionID: String) -> [URL] { [] }

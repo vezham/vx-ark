@@ -1743,6 +1743,20 @@ final class Library {
 extension Library: EngineExtensionHost {
     var extensionDownloadItems: [EngineDownload] { downloads.filter { !$0.isPrivate } }
 
+    func extensionTopSites() async -> [(url: URL, title: String)] {
+        guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return [] }
+        let spaceID = window.currentSpace.id, profileID = window.currentSpace.websiteProfileID
+        let sites = await profileHistory.store(for: profileID).topSites(limit: 10)
+        guard activeWindow === window, window.currentSpace.id == spaceID, window.currentSpace.websiteProfileID == profileID,
+              !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return [] }
+        return sites.compactMap { site in
+            guard site.frecency > 0, ["http", "https"].contains(site.url.scheme?.lowercased() ?? ""),
+                  var parts = URLComponents(url: site.url, resolvingAgainstBaseURL: false), parts.host != nil else { return nil }
+            parts.user = nil; parts.password = nil
+            return parts.url.map { (url: $0, title: site.title) }
+        }
+    }
+
     var extensionClosedSessions: [EngineClosedSession] {
         recentlyClosed.reversed().compactMap { tab in
             guard !tab.isPrivate, let url = tab.url,
