@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.198 · More contact suggestions
+
+On Mac, opt-in contact suggestions can appear on recognizable contact fields even when a page omits autocomplete labels.
+
 ## 1.0.197 · Contact suggestions
 
 On Mac, turn on contact suggestions in Passwords settings to offer contact filling under supported fields. Ark asks before accessing Contacts or filling a form.
