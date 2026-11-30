@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.281 · Import bookmarks on Mac
+
+Imported bookmarks appear in the Bookmarks panel. Chromium and Safari imports also preserve their bookmark folders.
+
 ## 1.0.280 · Organize bookmarks on Mac
 
 Edit bookmark addresses, move items between folders, and change their order in the Bookmarks panel.

@@ -2,9 +2,10 @@ import Foundation
 import Observation
 import SwiftUI
 import BrowserCore
+import Suggest
 
 /// A separate, profile-scoped tree: bookmarks are not read-later items or Space pins.
-struct ArkBookmark: Codable, Identifiable {
+struct ArkBookmark: Codable, Identifiable, Sendable {
     var id = UUID()
     var title: String
     var url: URL?
@@ -43,6 +44,31 @@ final class BookmarkStore {
                 guard folder.children != nil else { return false }
                 folder.children?.append(node)
                 return true
+            }
+        }
+    }
+
+    /// Merge matching folders and URLs so a repeated import does not duplicate a tree.
+    func merge(_ incoming: [ArkBookmark], profile: UUID?) {
+        guard !incoming.isEmpty else { return }
+        change(profile: profile) { nodes in
+            Self.merge(incoming, into: &nodes)
+            return true
+        }
+    }
+
+    private static func merge(_ incoming: [ArkBookmark], into nodes: inout [ArkBookmark]) {
+        for item in incoming {
+            if let children = item.children,
+               let index = nodes.firstIndex(where: { $0.isFolder && $0.title == item.title }) {
+                var existing = nodes[index].children ?? []
+                merge(children, into: &existing)
+                nodes[index].children = existing
+            } else if let url = item.url,
+                      nodes.contains(where: { $0.url.map { URLNormalizer.key(for: $0) == URLNormalizer.key(for: url) } ?? false }) {
+                continue
+            } else {
+                nodes.append(item)
             }
         }
     }

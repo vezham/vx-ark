@@ -166,6 +166,7 @@ struct ImportedData: Sendable {
     }
 
     var bookmarks: [(title: String, url: URL)] = []
+    var bookmarkTree: [ArkBookmark] = []
     /// The bookmarks bar, or Arc's top apps: the best candidates for Favourites.
     var bar: [(title: String, url: URL)] = []
     var history: [HistoryStore.ImportedVisit] = []
@@ -358,7 +359,7 @@ enum BrowserImport {
                     return file
                 }
                 if options.bookmarks != .skip {
-                    (out.bookmarks, out.bar) = chromiumBookmarks(try checkedFile("Bookmarks"))
+                    (out.bookmarks, out.bar, out.bookmarkTree) = chromiumBookmarks(try checkedFile("Bookmarks"))
                 }
                 if options.history {
                     let historyFile = try checkedFile("History")
@@ -463,7 +464,7 @@ enum BrowserImport {
             case .safari:
                 guard canReadSafari else { throw ImportError.needsFullDiskAccess }
                 if options.bookmarks != .skip {
-                    (out.bookmarks, out.bar) = safariBookmarks(safariFolder.appending(path: "Bookmarks.plist"))
+                    (out.bookmarks, out.bar, out.bookmarkTree) = safariBookmarks(safariFolder.appending(path: "Bookmarks.plist"))
                 }
                 if options.history {
                     out.history = try safariHistory(safariFolder.appending(path: "History.db"), since: options.historyRange.since)
@@ -709,10 +710,18 @@ enum BrowserImport {
 
     // MARK: Chromium
 
-    private static func chromiumBookmarks(_ file: URL) -> ([(title: String, url: URL)], [(title: String, url: URL)]) {
+    private static func chromiumBookmarks(_ file: URL) -> ([(title: String, url: URL)], [(title: String, url: URL)], [ArkBookmark]) {
         guard let data = try? Data(contentsOf: file),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let roots = json["roots"] as? [String: Any] else { return ([], []) }
+              let roots = json["roots"] as? [String: Any] else { return ([], [], []) }
+        func tree(_ node: [String: Any]) -> ArkBookmark? {
+            let title = node["name"] as? String ?? ""
+            if node["type"] as? String == "url", let raw = node["url"] as? String, let url = URL(string: raw) {
+                return ArkBookmark(title: title, url: url)
+            }
+            guard node["type"] as? String == "folder" else { return nil }
+            return ArkBookmark(title: title, children: (node["children"] as? [[String: Any]] ?? []).compactMap(tree))
+        }
         func walk(_ node: [String: Any], into list: inout [(title: String, url: URL)]) {
             if node["type"] as? String == "url", let s = node["url"] as? String, let url = URL(string: s) {
                 list.append((node["name"] as? String ?? "", url))
@@ -731,7 +740,8 @@ enum BrowserImport {
         for key in ["bookmark_bar", "other", "synced"] {
             if let node = roots[key] as? [String: Any] { walk(node, into: &all) }
         }
-        return (all, bar)
+        let folders = ["bookmark_bar", "other", "synced"].compactMap { roots[$0] as? [String: Any] }.compactMap(tree)
+        return (all, bar, folders)
     }
 
     /// Chromium keeps visit times in microseconds since 1601.
@@ -791,9 +801,9 @@ enum BrowserImport {
 
     // MARK: Safari
 
-    private static func safariBookmarks(_ file: URL) -> ([(title: String, url: URL)], [(title: String, url: URL)]) {
+    private static func safariBookmarks(_ file: URL) -> ([(title: String, url: URL)], [(title: String, url: URL)], [ArkBookmark]) {
         guard let data = try? Data(contentsOf: file),
-              let root = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return ([], []) }
+              let root = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return ([], [], []) }
         func link(_ node: [String: Any]) -> (String, URL)? {
             guard node["WebBookmarkType"] as? String == "WebBookmarkTypeLeaf",
                   let s = node["URLString"] as? String, let url = URL(string: s) else { return nil }
@@ -808,7 +818,13 @@ enum BrowserImport {
         walk(root, into: &all)
         let barNode = (root["Children"] as? [[String: Any]] ?? []).first { $0["Title"] as? String == "BookmarksBar" }
         let bar = (barNode?["Children"] as? [[String: Any]] ?? []).compactMap(link)
-        return (all, bar)
+        func tree(_ node: [String: Any]) -> ArkBookmark? {
+            if node["Title"] as? String == "com.apple.ReadingList" { return nil }
+            if let (title, url) = link(node) { return ArkBookmark(title: title, url: url) }
+            guard let children = node["Children"] as? [[String: Any]] else { return nil }
+            return ArkBookmark(title: node["Title"] as? String ?? "Bookmarks", children: children.compactMap(tree))
+        }
+        return (all, bar, (root["Children"] as? [[String: Any]] ?? []).compactMap(tree))
     }
 
     private static func safariHistory(_ file: URL, since: Date?) throws -> [HistoryStore.ImportedVisit] {
@@ -976,6 +992,16 @@ extension Library {
         if options.bookmarks != .skip {
             var seen = Set<String>()
             let marks = data.bookmarks.filter { seen.insert(URLNormalizer.key(for: $0.url)).inserted }
+            func treeKeys(_ nodes: [ArkBookmark]) -> Set<String> {
+                nodes.reduce(into: Set<String>()) { keys, node in
+                    if let url = node.url { keys.insert(URLNormalizer.key(for: url)) }
+                    if let children = node.children { keys.formUnion(treeKeys(children)) }
+                }
+            }
+            let contained = treeKeys(data.bookmarkTree)
+            let tree = data.bookmarkTree + marks.filter { !contained.contains(URLNormalizer.key(for: $0.url)) }
+                .map { ArkBookmark(title: $0.title, url: $0.url) }
+            bookmarks.merge(tree, profile: importedProfile)
             _ = await importedHistory.importVisits(marks.map { .init(url: $0.url, title: $0.title, visitCount: 1, lastVisit: now, isBookmark: true) })
             result.bookmarks = marks.count
             if options.bookmarks == .searchAndFavourites {
