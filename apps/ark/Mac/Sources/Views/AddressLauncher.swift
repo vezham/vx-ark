@@ -6,6 +6,7 @@ import Suggest
 @MainActor
 final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
     static let preferenceKey = "ark.globalAddressLauncher"
+    static let previewKey = "ark.globalAddressLauncher.preview"
     static let shared = AddressLauncher()
     weak var library: Library?
 
@@ -32,6 +33,9 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
 
     func start(library: Library) {
         self.library = library
+        if UserDefaults.standard.object(forKey: Self.previewKey) == nil {
+            UserDefaults.standard.set(Preferences.externalLinksInPreview, forKey: Self.previewKey)
+        }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
                      NSWindow.didBecomeKeyNotification, NSWindow.didMiniaturizeNotification,
                      NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification] {
@@ -48,7 +52,7 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
         let browserInFront = NSApp.isActive && library?.windows.contains {
             $0.nsWindow?.isVisible == true && $0.nsWindow?.isMiniaturized == false
         } == true
-        if enabled && !recording && (panel?.isVisible == true || Preferences.externalLinksInPreview || !browserInFront) {
+        if enabled && !recording && (panel?.isVisible == true || UserDefaults.standard.bool(forKey: Self.previewKey) || !browserInFront) {
             _ = register()
         } else {
             unregister()
@@ -172,7 +176,7 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
         panel?.orderOut(nil)
         field.stringValue = ""
         lastInput = ""
-        library.openExternal(url)
+        library.openExternal(url, inLinkWindow: UserDefaults.standard.bool(forKey: Self.previewKey))
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {

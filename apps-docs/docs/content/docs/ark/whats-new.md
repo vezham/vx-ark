@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.200 · Global launcher
+
+On Mac, choose separately whether results from the global address launcher open in a preview window.
+
 ## 1.0.199 · Address selection lists
 
 On Mac, contact filling can replace an untouched default selection while preserving choices you made in the form.

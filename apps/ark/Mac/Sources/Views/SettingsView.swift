@@ -206,6 +206,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.showPageLoadingLineKey) private var showPageLoadingLine = true
     @State private var launcherShortcutUnavailable = false
     @AppStorage(AddressLauncher.preferenceKey) private var addressLauncher = false
+    @AppStorage(AddressLauncher.previewKey) private var launcherPreview = false
     @AppStorage(Preferences.externalLinksInPreviewKey) private var externalLinksInPreview = false
     @AppStorage(Preferences.externalLinksFindExistingTabKey) private var externalLinksFindExistingTab = false
     @AppStorage(Preferences.automaticVideoPiPKey) private var automaticVideoPiP = false
@@ -278,12 +279,13 @@ private struct GeneralSettings: View {
                     }
                 if addressLauncher {
                     LauncherKeyRecorder { launcherShortcutUnavailable = !$0 }
+                    Toggle("Open launcher results in a preview window", isOn: $launcherPreview)
+                        .onChange(of: launcherPreview) { AddressLauncher.shared.refreshRegistration() }
                 }
                 if launcherShortcutUnavailable {
                     Text("The shortcut is already in use.").foregroundStyle(.secondary)
                 }
                 Toggle("Open links from other apps in a preview window", isOn: $externalLinksInPreview)
-                    .onChange(of: externalLinksInPreview) { AddressLauncher.shared.refreshRegistration() }
                 Toggle("Ask which Space opens links from other apps", isOn: $askExternalLinkSpace)
                 Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab)
                 Text("When a link from another app is already open in Ark, switch to that tab instead of opening another copy. Space routes take precedence.")
