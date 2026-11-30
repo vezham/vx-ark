@@ -86,6 +86,21 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             }
         }
     }
+    /// Offer to save submitted sign-ins on persistent Mac pages.
+    public var passwordCaptureEnabled = UserDefaults.standard.object(forKey: PasswordCapture.preference) as? Bool ?? true {
+        didSet {
+            guard passwordCaptureEnabled != oldValue else { return }
+            UserDefaults.standard.set(passwordCaptureEnabled, forKey: PasswordCapture.preference)
+            for controller in allContentControllers { install(on: controller, rules: false) }
+            let enabled = passwordCaptureEnabled
+            for page in livePages.values.compactMap(\.page) where page.webView.configuration.websiteDataStore.isPersistent {
+                Task { [weak self, weak page] in
+                    guard let self, let page, self.passwordCaptureEnabled == enabled else { return }
+                    _ = try? await page.evaluate("window.__arkSavePasswords = \(enabled ? "true" : "false");", inFrame: nil, inWorld: "ark.password-capture")
+                }
+            }
+        }
+    }
     /// Apply to newly created page views; existing views also follow on their next navigation
     /// where WebKit exposes a per-navigation autoplay policy.
     public var videosWaitForClick = UserDefaults.standard.bool(forKey: "ark.video.waitForClick") {
@@ -465,6 +480,23 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         controller.addUserScript(ImageBackdrop.userScript)
         controller.addUserScript(PageActivity.script)
         controller.addUserScript(PageActivity.hiddenFrameZoom)
+        controller.removeScriptMessageHandler(forName: PasswordCapture.name, contentWorld: PasswordCapture.world)
+        if controller !== ephemeralConfiguration.userContentController {
+            controller.addUserScript(PasswordCapture.script(enabled: passwordCaptureEnabled))
+            controller.add(PasswordCapture.Handler { [weak self] webView, frame, body in
+                guard let self, self.passwordCaptureEnabled, let page = self.page(for: webView), let url = webView.url,
+                      let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                      let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
+                      frame.securityOrigin.protocol.lowercased() == scheme, frame.securityOrigin.host.lowercased() == host else { return }
+                let port = url.port ?? (scheme == "https" ? 443 : 80)
+                let framePort = frame.securityOrigin.port == 0 ? (scheme == "https" ? 443 : 80) : frame.securityOrigin.port
+                guard port == framePort, let kind = body["kind"] as? String else { return }
+                if kind == "settled" { page.delegate?.pagePasswordFormSettled(page); return }
+                guard kind == "submit", let user = body["user"] as? String, user.count <= 1024,
+                      let password = body["password"] as? String, !password.isEmpty, password.count <= 4096 else { return }
+                page.delegate?.page(page, didSubmitPassword: user, password: password, origin: url)
+            }, contentWorld: PasswordCapture.world, name: PasswordCapture.name)
+        }
         controller.addUserScript(PasswordFocus.script)
         controller.removeScriptMessageHandler(forName: PasswordFocus.name, contentWorld: PasswordFocus.world)
         controller.add(PasswordFocus.Handler { [weak self] webView, frame, rect in

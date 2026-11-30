@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.174 · Save sign-ins
+
+On Mac, Ark can offer to save a password after a submitted sign-in leaves its password field. Control this in Passwords settings.
+
 ## 1.0.173 · Passwords in embedded sign-ins
 
 On Mac, saved account suggestions also work in same-origin embedded sign-in frames.

@@ -28,7 +28,7 @@ SOFTWARE.
 
 ## Search
 
-BrowserKit adapts Search’s mouse-wheel smoothing, middle-button autoscroll, video autoplay policy, remote-suggestion privacy filter and transport, and Arc Space icon mapping.
+BrowserKit adapts Search’s mouse-wheel smoothing, middle-button autoscroll, video autoplay policy, remote-suggestion privacy filter and transport, Arc Space icon mapping, and sign-in save-offer behavior.
 
 MIT License
 

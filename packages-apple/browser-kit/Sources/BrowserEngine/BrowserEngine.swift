@@ -509,6 +509,9 @@ public protocol EnginePageDelegate: AnyObject {
     func page(_ page: any EnginePage, closeNotification id: String, tag: String?)
     /// A password field in the main frame or a same-origin subframe; rect uses main viewport CSS pixels.
     func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect, frameID: String?)
+    /// A main-frame sign-in submitted by the person, held only for a possible save prompt.
+    func page(_ page: any EnginePage, didSubmitPassword username: String, password: String, origin: URL)
+    func pagePasswordFormSettled(_ page: any EnginePage)
 }
 
 /// A notification from a web page. The host is derived from the page's security origin.
@@ -580,6 +583,8 @@ public extension EnginePageDelegate {
     func page(_ page: any EnginePage, showNotification notification: WebNotification) async -> Bool { false }
     func page(_ page: any EnginePage, closeNotification id: String, tag: String?) {}
     func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect, frameID: String?) {}
+    func page(_ page: any EnginePage, didSubmitPassword username: String, password: String, origin: URL) {}
+    func pagePasswordFormSettled(_ page: any EnginePage) {}
 }
 
 public struct PopupRequest: Sendable {

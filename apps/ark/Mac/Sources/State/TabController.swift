@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import Network
+import Security
 import BrowserCore
 import BrowserEngine
 import Suggest
@@ -78,6 +79,15 @@ final class TabController: EnginePageDelegate {
     private var lastTermination: Date?
     private var askingApps: Set<String> = []
     private var declinedApps: Set<String> = []
+    private struct SubmittedPassword {
+        let id: UUID
+        let host: String
+        let scheme: String
+        let username: String
+        let password: String
+        let at: Date
+    }
+    private var submittedPassword: SubmittedPassword?
     private var approvedDocumentPiP: (width: Double, height: Double, automatic: Bool)?
     private var rejectDocumentPiPPopup = false
     private var documentPiPPanel: CallDocumentPanel?
@@ -340,6 +350,70 @@ final class TabController: EnginePageDelegate {
         PasswordOffer.shared.show(for: browser, tab: tab, page: page, rect: rect, frameID: frameID)
     }
 
+    func page(_ page: any EnginePage, didSubmitPassword username: String, password: String, origin: URL) {
+        guard self.page === page, !tab.isPrivate, library?.space(containing: tab)?.isPrivate != true,
+              !((library?.agents.isInAgentSpace(tab)) ?? true),
+              let host = origin.host()?.lowercased(), let scheme = origin.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), origin.port == nil || (scheme == "https" && origin.port == 443) || (scheme == "http" && origin.port == 80)
+        else { return }
+        let id = UUID()
+        submittedPassword = SubmittedPassword(id: id, host: host, scheme: scheme, username: username, password: password, at: .now)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(45))
+            guard let self, self.submittedPassword?.id == id else { return }
+            self.submittedPassword = nil
+        }
+    }
+
+    func pagePasswordFormSettled(_ page: any EnginePage) { considerSavingPassword(on: page) }
+
+    private func considerSavingPassword(on page: any EnginePage) {
+        guard let pending = submittedPassword else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let self, self.submittedPassword?.id == pending.id, Date().timeIntervalSince(pending.at) < 45,
+                  self.page === page, !self.tab.isPrivate,
+                  self.library?.space(containing: self.tab)?.isPrivate != true,
+                  (UserDefaults.standard.object(forKey: "ark.passwords.offerSave") as? Bool ?? true),
+                  let browser = self.window, browser.currentTab === self.tab, let window = browser.nsWindow,
+                  window.attachedSheet == nil, let web = page.view as? WKWebView, !web.isLoading else { return }
+            let script = """
+            return Array.from(document.querySelectorAll('input[type="password"]')).some(e =>
+              !e.disabled && e.getClientRects().length && (!e.checkVisibility || e.checkVisibility({opacityProperty:true, visibilityProperty:true})));
+            """
+            guard let stillPresent = try? await page.evaluate(script, inWorld: "ark.password-capture"),
+                  let stillPresent = stillPresent as? Bool, !stillPresent,
+                  self.submittedPassword?.id == pending.id, self.page === page,
+                  browser.currentTab === self.tab, !self.tab.isPrivate,
+                  !browser.currentSpace.isPrivate, window.attachedSheet == nil,
+                  (UserDefaults.standard.object(forKey: "ark.passwords.offerSave") as? Bool ?? true) else { return }
+            self.submittedPassword = nil
+            let pageURL = web.url
+            let alert = NSAlert()
+            alert.messageText = "Save password for \(pending.host)?"
+            let account = pending.username.isEmpty ? "No account name" : pending.username
+            alert.informativeText = "Account: \(account). An existing Ark password for this account will be updated."
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Not Now")
+            alert.beginSheetModal(for: window) { [weak self, weak browser, weak web] response in
+                guard response == .alertFirstButtonReturn, let self, let browser, let web,
+                      Date().timeIntervalSince(pending.at) < 45,
+                      self.page === page, browser.currentTab === self.tab, !self.tab.isPrivate,
+                      !browser.currentSpace.isPrivate, web.url == pageURL,
+                      (UserDefaults.standard.object(forKey: "ark.passwords.offerSave") as? Bool ?? true) else { return }
+                let status = PasswordVault.save(.init(host: pending.host, account: pending.username), password: pending.password, scheme: pending.scheme)
+                browser.showToast(status == errSecSuccess ? "Password saved" : "Could not save the password")
+            }
+            let submittedAt = pending.at
+            Task { @MainActor [weak alert, weak window] in
+                let remaining = max(0, 45 - Date().timeIntervalSince(submittedAt))
+                try? await Task.sleep(for: .seconds(remaining))
+                guard let alert, let window, alert.window.sheetParent === window else { return }
+                window.endSheet(alert.window, returnCode: .alertSecondButtonReturn)
+            }
+        }
+    }
+
     func page(_ page: any EnginePage, decide request: NavigationRequest) async -> NavigationDecision {
         guard let library else { return .allow }
         if request.wantsGlance {
@@ -564,6 +638,7 @@ final class TabController: EnginePageDelegate {
     }
 
     func page(_ page: any EnginePage, didFinish url: URL, title: String) {
+        considerSavingPassword(on: page)
         library?.scheduleSave()
         let typed = typedRedirectSource
         typedRedirectSource = nil

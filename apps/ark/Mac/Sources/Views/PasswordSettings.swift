@@ -3,10 +3,13 @@ import LocalAuthentication
 import Security
 import AppKit
 import UniformTypeIdentifiers
+import WebKitEngine
 
 /// Manual Keychain management; page autofill and browser imports are separate work.
 struct PasswordSettings: View {
+    @Environment(Library.self) private var library
     @AppStorage("ark.passwords.suggestions") private var suggestions = true
+    @AppStorage("ark.passwords.offerSave") private var offerSave = true
     @State private var unlocked = false
     @State private var entries: [PasswordVault.Entry] = []
     @State private var search = ""
@@ -31,6 +34,10 @@ struct PasswordSettings: View {
     var body: some View {
         Form {
             Toggle("Offer saved accounts on password fields", isOn: $suggestions)
+            Toggle("Offer to save submitted passwords", isOn: $offerSave)
+                .onChange(of: offerSave) { _, enabled in
+                    (library.engine as? WebKitEngine)?.passwordCaptureEnabled = enabled
+                }
             if unlocked {
                 Section("Saved accounts") {
                     if let feedback { Text(feedback).font(.caption).foregroundStyle(.secondary) }
