@@ -42,17 +42,19 @@ final class Browser {
 
     func backgroundLinkInsertionIndex(from opener: BrowserTab, in space: Space) -> Int {
         let tabs = space.today
+        let splitEnd = splitBySpace[space.id].flatMap { split -> Int? in
+            guard split.contains(opener.id) else { return nil }
+            let members = Set(split.tabs)
+            return tabs.indices.filter { members.contains(tabs[$0].id) }.max()
+        }
         if let run = backgroundLinkRun, run.opener == opener.id, run.url == opener.url,
            let last = tabs.firstIndex(where: { $0.id == run.last && $0.todayGroup?.id == opener.todayGroup?.id }),
            tabs.firstIndex(where: { $0.id == opener.id }).map({ last > $0 }) ?? opener.isPinned {
-            return last + 1
+            return max(last, splitEnd ?? last) + 1
         }
-        guard let index = tabs.firstIndex(where: { $0.id == opener.id }) else { return 0 }
-        if let split = splitBySpace[space.id], split.contains(opener.id) {
-            let members = Set(split.tabs)
-            return (tabs.indices.filter { members.contains(tabs[$0].id) }.max() ?? index) + 1
-        }
-        return index + 1
+        let index = tabs.firstIndex(where: { $0.id == opener.id })
+        if let splitEnd { return splitEnd + 1 }
+        return index.map { $0 + 1 } ?? 0
     }
 
     func rememberBackgroundLink(_ tab: BrowserTab, from opener: BrowserTab) {
