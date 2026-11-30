@@ -69,11 +69,15 @@ enum ExtensionUserScripts {
             let include = try globs("includeGlobs"), exclude = try globs("excludeGlobs")
             let text = #"""
             ark_user_script: {
-              const href = location.href;
-              const glob = g => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
-              const include = \#(include), exclude = \#(exclude);
-              if ((include.length && !include.some(g => glob(g).test(href))) || exclude.some(g => glob(g).test(href))) break ark_user_script;
+              if ((() => {
+                const href = location.href;
+                const glob = g => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
+                const include = \#(include), exclude = \#(exclude);
+                return (include.length && !include.some(g => glob(g).test(href))) || exclude.some(g => glob(g).test(href));
+              })()) break ark_user_script;
+              {
             \#(code)
+              }
             }
             """#
             let name = "us-" + SHA256.hash(data: Data(text.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined() + ".js"

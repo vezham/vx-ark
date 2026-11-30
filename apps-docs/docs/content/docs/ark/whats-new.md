@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.271 · User-script registration
+
+On Mac, extension user-script operations wait for restoration and recover registrations if saving a removal fails.
+
 ## 1.0.270 · Extension user scripts
 
 On Mac, extensions with user-script permission can register, update and execute scripts in the page’s main world. The restricted user-script world remains unsupported.

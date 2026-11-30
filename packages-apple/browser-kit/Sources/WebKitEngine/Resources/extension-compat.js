@@ -467,7 +467,12 @@
       const [saved, current] = await Promise.all([list(), registered()]);
       const existing = new Set(current.map(s => s.id));
       const missing = saved.filter(s => !existing.has(tag + s.id));
-      if (missing.length) await scripting.registerContentScripts(await Promise.all(missing.map(content)));
+      for (const script of missing) {
+        try { await scripting.registerContentScripts([await content(script)]); }
+        catch (error) {
+          if (!(await registered()).some(s => s.id === tag + script.id)) throw error;
+        }
+      }
     };
     const api = {
       register: async (scripts) => {
@@ -476,7 +481,7 @@
         for (const script of scripts) { validate(script); if (ids.has(script.id)) throw new Error('Duplicate script id'); ids.add(script.id); }
         await scripting.registerContentScripts(await Promise.all(scripts.map(content)));
         try { await save([...saved, ...scripts]); }
-        catch (error) { await scripting.unregisterContentScripts({ ids: scripts.map(s => tag + s.id) }); throw error; }
+        catch (error) { await scripting.unregisterContentScripts({ ids: scripts.map(s => tag + s.id) }).catch(() => {}); throw error; }
       },
       update: async (scripts) => {
         if (!Array.isArray(scripts) || !scripts.length) throw new Error('No scripts supplied');
@@ -502,7 +507,11 @@
       unregister: async (filter) => {
         const saved = await list(), gone = select(filter, saved);
         if (gone.length) await scripting.unregisterContentScripts({ ids: gone.map(s => tag + s.id) });
-        await save(saved.filter(s => !gone.includes(s)));
+        try { await save(saved.filter(s => !gone.includes(s))); }
+        catch (error) {
+          if (gone.length) await scripting.registerContentScripts(await Promise.all(gone.map(content))).catch(() => {});
+          throw error;
+        }
       },
       getScripts: async (filter) => select(filter, await list()),
       execute: async (injection) => {
@@ -511,13 +520,18 @@
         return scripting.executeScript({ target: injection.target, files: [file], world: 'MAIN', injectImmediately: !!injection.injectImmediately });
       },
     };
+    let restoreError;
+    let queue = sync().catch(error => { restoreError = error; });
     const wrapped = Object.fromEntries(Object.entries(api).map(([name, fn]) => [name, (...args) => {
       const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null;
-      const result = fn(...args);
+      const result = queue.then(() => {
+        if (restoreError) { const error = restoreError; restoreError = undefined; throw error; }
+        return fn(...args);
+      });
+      queue = result.catch(() => {});
       if (callback) { result.then(value => callback(value), () => callback(undefined)); return; }
       return result;
     }]));
-    sync().catch(() => {});
     return { ...wrapped, ExecutionWorld: { MAIN: 'MAIN', USER_SCRIPT: 'USER_SCRIPT' } };
   }
   function managementAPI(root, previous = {}) {
