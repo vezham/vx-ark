@@ -12,7 +12,7 @@ enum PasswordCapture {
           if (window.__arkCaptureInstalled) return;
           window.__arkCaptureInstalled = true;
           const touched = new WeakSet(), touchedNames = new WeakSet();
-          let sentAt = 0, offeredAt = 0, settle = null, expiry = null;
+          let sentAt = 0, offeredAt = 0, settle = null, expiry = null, lastPassword = null;
           const observer = new MutationObserver(() => {
             if (!window.__arkSavePasswords || !sentAt || Date.now() - sentAt > 45000) { observer.disconnect(); return; }
             clearTimeout(settle);
@@ -25,7 +25,7 @@ enum PasswordCapture {
           });
           document.addEventListener('input', event => {
             if (!event.isTrusted || !(event.target instanceof HTMLInputElement)) return;
-            if (event.target.type === 'password') touched.add(event.target);
+            if (event.target.type === 'password') { touched.add(event.target); lastPassword = event.target; }
             const tokens = event.target.autocomplete.toLowerCase().split(/\s+/);
             if (!tokens.includes('one-time-code') && (tokens.includes('username') || event.target.type === 'email')) touchedNames.add(event.target);
           }, true);
@@ -45,14 +45,23 @@ enum PasswordCapture {
               }
               return;
             }
-            if (passwords.length !== 1) return;
-            const names = Array.from(scope.querySelectorAll('input')).filter(e =>
-              !e.disabled && e.value && e.getClientRects().length && !e.autocomplete.toLowerCase().split(/\s+/).includes('one-time-code') && (e.autocomplete.toLowerCase().split(/\s+/).includes('username') || ['text', 'email'].includes(e.type)));
-            const user = names.length === 1 ? names[0].value : '';
-            if (user.length > 1024 || passwords[0].value.length > 4096) return;
+            const password = passwords.length === 1 ? passwords[0] : passwords.find(e => e === lastPassword);
+            if (!password) return;
+            const accountScope = password.form || scope;
+            const names = Array.from(accountScope.querySelectorAll('input')).filter(e => {
+              const tokens = e.autocomplete.toLowerCase().split(/\s+/);
+              const words = [e.name, e.id, e.placeholder, e.getAttribute('aria-label')].join(' ').toLowerCase();
+              return e.form === password.form && !e.disabled && e.value && e.getClientRects().length &&
+                !!(e.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+                !tokens.includes('one-time-code') && !/search|query|code|otp|captcha|coupon|promo|recipient|friend/.test(words) &&
+                (tokens.includes('username') || ['text', 'email', 'tel'].includes(e.type));
+            });
+            const labelled = names.filter(e => e.autocomplete.toLowerCase().split(/\s+/).includes('username'));
+            const user = (labelled.at(-1) || names.at(-1))?.value || '';
+            if (user.length > 1024 || password.value.length > 4096) return;
             sentAt = Date.now();
             offeredAt = sentAt;
-            const result = {kind:'submit', user:user, password:passwords[0].value};
+            const result = {kind:'submit', user:user, password:password.value};
             if (native) return result;
             window.webkit.messageHandlers.arkPasswordCapture.postMessage(result);
             observer.observe(document, {childList:true, subtree:true, attributes:true, attributeFilter:['style','class','hidden']});

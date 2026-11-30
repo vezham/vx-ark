@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.195 · Saving sign-ins
+
+On Mac, Ark can offer to save the last password you entered on pages with multiple password fields.
+
 ## 1.0.194 · More sign-in pages
 
 On Mac, saved account suggestions recognize more labelled username fields alongside passwords, including supported pages without an HTML form.
