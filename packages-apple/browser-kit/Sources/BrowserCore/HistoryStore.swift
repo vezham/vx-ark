@@ -144,14 +144,21 @@ public actor HistoryStore: HistoryIndex {
         .map { ImportedVisit(url: $0.url, title: $0.title, visitCount: $0.visitCount, lastVisit: $0.lastUpdate, isBookmark: $0.isBookmark) }
     }
 
+    public func extensionHistoryEntry(for url: URL) -> ImportedVisit? {
+        guard let record = records[Self.historyKey(for: url)], record.visitCount > 0 else { return nil }
+        return ImportedVisit(url: record.url, title: record.title, visitCount: record.visitCount,
+                             lastVisit: record.lastUpdate, isBookmark: record.isBookmark)
+    }
+
     /// This store has one aggregate per URL, so a range matches the aggregate's last visit.
-    public func removeExtensionVisits(url: URL? = nil, start: Date = .distantPast, end: Date = .distantFuture) {
+    @discardableResult public func removeExtensionVisits(url: URL? = nil, start: Date = .distantPast, end: Date = .distantFuture) -> [URL] {
         let wanted = url.map { Self.historyKey(for: $0) }
         let keys = records.compactMap { key, record -> String? in
             guard record.visitCount > 0, (wanted == nil || wanted == key),
                   record.lastUpdate >= start, record.lastUpdate <= end else { return nil }
             return key
         }
+        let removed = keys.compactMap { records[$0]?.url }
         for key in keys {
             guard var record = records[key] else { continue }
             if record.isBookmark {
@@ -161,6 +168,7 @@ public actor HistoryStore: HistoryIndex {
             } else { records.removeValue(forKey: key) }
         }
         if !keys.isEmpty { scheduleSave() }
+        return removed
     }
 
     // MARK: HistoryIndex

@@ -1497,6 +1497,9 @@ final class Library {
         recentlyClosedPositions.removeAll()
         recentlyClosedAt.removeAll()
         recentlyClosedStepCount = 0
+        if let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true {
+            (engine as? WebKitEngine)?.extensionHistoryEvent(kind: "removed", detail: ["allHistory": true, "urls": []])
+        }
         forgetDownloadSources()
         scheduleSave()
     }
@@ -1771,16 +1774,52 @@ extension Library: EngineExtensionHost {
         }
     }
 
+    private func historyProfileIsActive(_ profileID: UUID?) -> Bool {
+        guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return false }
+        return window.currentSpace.websiteProfileID == profileID
+    }
+
+    private func extensionHistoryURL(_ url: URL) -> URL? {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              ["http", "https"].contains(parts.scheme?.lowercased() ?? ""), parts.host != nil else { return nil }
+        parts.user = nil; parts.password = nil
+        return parts.url
+    }
+
+    func reportExtensionHistoryVisit(_ url: URL, profileID: UUID?) async {
+        guard (engine as? WebKitEngine)?.hasExtensionHistoryRecipients == true, historyProfileIsActive(profileID),
+              let entry = await profileHistory.store(for: profileID).extensionHistoryEntry(for: url),
+              historyProfileIsActive(profileID), let clean = extensionHistoryURL(entry.url) else { return }
+        (engine as? WebKitEngine)?.extensionHistoryEvent(kind: "visited", detail: ["id": clean.absoluteString,
+            "url": clean.absoluteString, "title": entry.title, "lastVisitTime": entry.lastVisit.timeIntervalSince1970 * 1000,
+            "visitCount": entry.visitCount, "typedCount": 0])
+    }
+
     func mutateExtensionHistory(_ mutation: EngineHistoryMutation) async -> Bool {
         guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return false }
-        let store = profileHistory.store(for: window.currentSpace.websiteProfileID)
+        let profileID = window.currentSpace.websiteProfileID
+        let store = profileHistory.store(for: profileID)
         switch mutation {
-        case .add(let url): await store.recordVisit(url: url, title: "", source: .link)
-        case .removeURL(let url): await store.removeExtensionVisits(url: url)
-        case .removeRange(let start, let end): await store.removeExtensionVisits(start: start, end: end)
-        case .removeAll: await store.removeExtensionVisits()
+        case .add(let url):
+            await store.recordVisit(url: url, title: "", source: .link)
+            await reportExtensionHistoryVisit(url, profileID: profileID)
+        case .removeURL(let url):
+            let removed = await store.removeExtensionVisits(url: url)
+            reportExtensionHistoryRemoval(removed, profileID: profileID, allHistory: false)
+        case .removeRange(let start, let end):
+            let removed = await store.removeExtensionVisits(start: start, end: end)
+            reportExtensionHistoryRemoval(removed, profileID: profileID, allHistory: false)
+        case .removeAll:
+            let removed = await store.removeExtensionVisits()
+            reportExtensionHistoryRemoval(removed, profileID: profileID, allHistory: true)
         }
         return true
+    }
+
+    private func reportExtensionHistoryRemoval(_ urls: [URL], profileID: UUID?, allHistory: Bool) {
+        guard !urls.isEmpty, historyProfileIsActive(profileID) else { return }
+        let clean = allHistory ? [] : urls.compactMap { extensionHistoryURL($0)?.absoluteString }
+        (engine as? WebKitEngine)?.extensionHistoryEvent(kind: "removed", detail: ["allHistory": allHistory, "urls": clean])
     }
 
     var extensionClosedSessions: [EngineClosedSession] {

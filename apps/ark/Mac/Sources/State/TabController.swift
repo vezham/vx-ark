@@ -721,7 +721,7 @@ final class TabController: EnginePageDelegate {
         library?.scheduleSave()
         let typed = typedRedirectSource
         typedRedirectSource = nil
-        guard !tab.isPrivate, let library else { pendingSource = nil; return }
+        guard !tab.isPrivate, let library, library.space(containing: tab)?.isPrivate != true else { pendingSource = nil; return }
         let profileID = (page.view as? WKWebView)?.configuration.websiteDataStore.identifier
         let history = library.profileHistory.store(for: profileID)
         let source = pendingSource ?? .link
@@ -729,9 +729,11 @@ final class TabController: EnginePageDelegate {
         pendingSource = nil
         Task {
             await history.recordVisit(url: url, title: title, source: source)
+            if mayRecordTyped { await library.reportExtensionHistoryVisit(url, profileID: profileID) }
             if mayRecordTyped, let typed, Date().timeIntervalSince(typed.at) < 30,
                typed.url.host()?.lowercased() != url.host()?.lowercased() {
                 await history.recordVisit(url: typed.url, title: title, source: .typed)
+                await library.reportExtensionHistoryVisit(typed.url, profileID: profileID)
             }
         }
     }

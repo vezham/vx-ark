@@ -280,6 +280,26 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     private var keepAliveLastPing: [String: Date] = [:]
     private var sessionChangeQueued = false
 
+    var hasHistoryRecipients: Bool {
+        contexts.contains { id, context in
+            let manifest = context.webExtension.manifest
+            let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+            return permissions.contains("history") && keepAlives[id] != nil
+        }
+    }
+
+    func historyEvent(kind: String, detail: [String: Any]) {
+        for (id, context) in contexts {
+            let manifest = context.webExtension.manifest
+            let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+            guard permissions.contains("history"), let web = keepAlives[id] else { continue }
+            Task { @MainActor in
+                _ = try? await web.callAsyncJavaScript("return chrome.runtime.sendMessage({what:'ark-history-event', kind, detail});",
+                                                       arguments: ["kind": kind, "detail": detail], in: nil, contentWorld: .page)
+            }
+        }
+    }
+
     func sessionsChanged() {
         guard !sessionChangeQueued else { return }
         sessionChangeQueued = true

@@ -370,6 +370,15 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         if #available(macOS 15.4, *) { webExtensions?.sessionsChanged() }
     }
 
+    public func extensionHistoryEvent(kind: String, detail: [String: Any]) {
+        if #available(macOS 15.4, *) { webExtensions?.historyEvent(kind: kind, detail: detail) }
+    }
+
+    public var hasExtensionHistoryRecipients: Bool {
+        if #available(macOS 15.4, *) { return webExtensions?.hasHistoryRecipients ?? false }
+        return false
+    }
+
     public func extensionNotificationClicked(extensionID: String, notificationID: String) {
         if #available(macOS 15.4, *) { webExtensions?.notificationClicked(extensionID: extensionID, notificationID: notificationID) }
     }

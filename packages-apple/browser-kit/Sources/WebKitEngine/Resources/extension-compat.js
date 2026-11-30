@@ -191,6 +191,7 @@
     };
   })();
   const downloadCreated = event(), downloadChanged = event(), displayChanged = event(), passwordSavingChanged = event(), sessionsChanged = event();
+  const historyVisited = event(), historyRemoved = event();
   function passwordSavingSetting(root) {
     const call = (action, details, cb) => {
       if (typeof details === 'function') { cb = details; details = {}; }
@@ -379,7 +380,7 @@
       return { search: read('search'), getVisits: read('visits'),
         addUrl: write('add'), deleteUrl: write('deleteURL'),
         deleteRange: write('deleteRange'), deleteAll: write('deleteAll'),
-        onVisited: event(), onVisitRemoved: event() };
+        onVisited: historyVisited, onVisitRemoved: historyRemoved };
     },
     management: (previous = {}, root = globalThis.chrome || globalThis.browser) => managementAPI(root, previous),
     privacy: () => {
@@ -719,7 +720,7 @@
     }
     if ((root.notifications?.onClicked === notificationClicked || root.downloads?.onChanged === downloadChanged
          || root.system?.display?.onDisplayChanged === displayChanged || root.privacy?.services?.passwordSavingEnabled?.onChange === passwordSavingChanged
-         || root.sessions?.onChanged === sessionsChanged)
+         || root.sessions?.onChanged === sessionsChanged || root.history?.onVisited === historyVisited)
         && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
       notificationRuntimes.add(root.runtime);
       root.runtime.onMessage.addListener((message, sender) => {
@@ -732,6 +733,10 @@
         if (message?.what === 'ark-display-changed' && (!sender?.id || sender.id === root.runtime.id)) displayChanged.dispatch();
         if (message?.what === 'ark-password-setting-changed' && message.detail && (!sender?.id || sender.id === root.runtime.id)) passwordSavingChanged.dispatch(message.detail);
         if (message?.what === 'ark-sessions-changed' && (!sender?.id || sender.id === root.runtime.id)) sessionsChanged.dispatch();
+        if (message?.what === 'ark-history-event' && message.detail && (!sender?.id || sender.id === root.runtime.id)) {
+          if (message.kind === 'visited') historyVisited.dispatch(message.detail);
+          else if (message.kind === 'removed') historyRemoved.dispatch(message.detail);
+        }
       });
     }
     // WebKit can return just the reason phrase; Chrome extensions expect a complete status line.

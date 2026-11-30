@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.278 · Extension history events
+
+On Mac, loaded extensions with history permission can receive ordinary profile visit and removal events.
+
 ## 1.0.277 · Extension history changes
 
 On Mac, extensions with history permission can add and remove visits in the active ordinary profile. Bookmarks are retained.
