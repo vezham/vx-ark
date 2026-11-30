@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.161 · Password storage
+
+On Mac, add and remove Ark passwords in Settings after authenticating. Password import and page autofill are still being built.
+
 ## 1.0.160 · Arc Space icons
 
 Imported Arc Spaces now retain a matching icon on Mac, iPhone and iPad.

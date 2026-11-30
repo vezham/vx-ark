@@ -26,6 +26,7 @@ struct SettingsView: View {
         Pane(id: "routing", title: "Routing", symbol: "arrow.triangle.branch"),
         Pane(id: "shortcuts", title: "Shortcuts", symbol: "keyboard"),
         Pane(id: "privacy", title: "Privacy", symbol: "hand.raised"),
+        Pane(id: "passwords", title: "Passwords", symbol: "key"),
         Pane(id: "audio", title: "Audio", symbol: "waveform"),
         Pane(id: "sync", title: "Sync", symbol: "arrow.triangle.2.circlepath"),
         Pane(id: "agents", title: "Agents", symbol: AgentIdentity.symbol),
@@ -50,6 +51,7 @@ struct SettingsView: View {
         case "routing": SpaceRoutingSettings()
         case "shortcuts": ShortcutSettings()
         case "privacy": PrivacySettings()
+        case "passwords": PasswordSettings()
         case "audio": AudioSettings()
         case "sync": SyncSettings()
         case "agents": AgentSettings()
