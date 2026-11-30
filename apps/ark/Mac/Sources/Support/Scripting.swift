@@ -7,12 +7,10 @@ import BrowserCore
 @objc(ArkScriptTab)
 final class ArkScriptTab: NSObject {
     private let tab: BrowserTab
-    private let index: Int
     private weak var window: NSWindow?
 
-    init(_ tab: BrowserTab, index: Int, window: NSWindow) {
+    init(_ tab: BrowserTab, window: NSWindow) {
         self.tab = tab
-        self.index = index
         self.window = window
     }
 
@@ -32,7 +30,8 @@ final class ArkScriptTab: NSObject {
     @objc var name: String { visible ? tab.title : "" }
 
     override var objectSpecifier: NSScriptObjectSpecifier? {
-        guard visible, let window, let container = window.objectSpecifier,
+        guard let window, let index = ArkScripting.tabs(in: window).firstIndex(where: { $0 === tab }),
+              let container = window.objectSpecifier,
               let description = container.keyClassDescription else { return nil }
         return NSIndexSpecifier(containerClassDescription: description, containerSpecifier: container,
                                 key: "arkScriptTabs", index: index)
@@ -60,11 +59,11 @@ private enum ArkScripting {
 
 extension NSWindow {
     @MainActor @objc var arkScriptTabs: [ArkScriptTab] {
-        ArkScripting.tabs(in: self).enumerated().map { ArkScriptTab($0.element, index: $0.offset, window: self) }
+        ArkScripting.tabs(in: self).map { ArkScriptTab($0, window: self) }
     }
 
     @MainActor @objc var arkScriptCurrentTab: ArkScriptTab? {
-        ArkScripting.front(in: self).map { ArkScriptTab($0.1, index: $0.2, window: self) }
+        ArkScripting.front(in: self).map { ArkScriptTab($0.1, window: self) }
     }
 
     @MainActor @objc var arkScriptSpace: String? {

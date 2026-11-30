@@ -779,6 +779,7 @@ enum BrowserImport {
                                folders: source.folders.map { .init(sourceID: $0.id, name: $0.name, parentID: $0.parentID, isExpanded: $0.isExpanded) },
                                open: source.tabs.map { (title: $0.title, url: $0.url) })
             space.profileKey = source.profileKey
+            space.symbol = source.symbol
             space.favorites = (sidebar.favoritesByProfile[source.profileKey ?? ""] ?? []).map { (title: $0.title, url: $0.url) }
             return space
         }

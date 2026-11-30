@@ -19,6 +19,7 @@ extension BrowserState {
         }
         for source in sidebar.spaces {
             let space = Space(name: source.name, colorIndex: regularSpaces.count + imported.count)
+            space.symbol = source.symbol
             space.websiteProfileID = destinationProfile(source.profileKey)
             var folders: [String: UUID] = [:]
             for folder in source.folders {

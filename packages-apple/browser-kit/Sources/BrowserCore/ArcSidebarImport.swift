@@ -16,6 +16,8 @@ public struct ArcSidebarImport: Sendable {
     public struct ImportedSpace: Sendable {
         public let id: String
         public let name: String
+        /// Closest supported SF Symbol for Arc's icon, emoji or Space name.
+        public let symbol: String
         /// Arc's custom profile directory identifier; nil denotes its default profile.
         public let profileKey: String?
         public let pins: [Link]
@@ -103,7 +105,9 @@ public struct ArcSidebarImport: Sendable {
             let pinned = try container("pinned", in: item).map { try contents($0, keepFolders: true) }
             let tabs = try container("unpinned", in: item).map { try contents($0, keepFolders: false).pins } ?? []
             let name = (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Space"
+            let icon = (item["customInfo"] as? [String: Any])?["iconType"] as? [String: Any]
             result.append(ImportedSpace(id: item["id"] as? String ?? name, name: name,
+                                        symbol: Self.spaceSymbol(icon: icon?["icon"] as? String, emoji: icon?["emoji_v2"] as? String, name: name),
                                         profileKey: profileKey(item["profile"]),
                                         pins: pinned?.pins ?? [], folders: pinned?.folders ?? [], tabs: tabs))
         }
@@ -123,5 +127,44 @@ public struct ArcSidebarImport: Sendable {
         spaces = result
         favorites = top
         favoritesByProfile = grouped
+    }
+
+    /// Search's Arc icon families, adapted to the symbols Ark uses for Spaces.
+    private static func spaceSymbol(icon: String?, emoji: String?, name: String) -> String {
+        let icons = ["construction": "chevron.left.forwardslash.chevron.right", "people": "heart",
+                     "star": "sparkles", "bulb": "lightbulb", "leaf": "leaf", "pizza": "cup.and.saucer"]
+        if let icon, let result = icons[icon.lowercased()] { return result }
+        let groups: [(String, [String])] = [
+            ("briefcase", ["💼", "👔", "📊", "📈", "🗂"]), ("building.2", ["🏢", "🏛", "🏙"]),
+            ("house", ["🏠", "🏡", "🛋"]), ("desktopcomputer", ["🖥"]), ("laptopcomputer", ["💻"]),
+            ("terminal", ["⌨", "🧑‍💻", "👨‍💻", "👩‍💻"]),
+            ("chevron.left.forwardslash.chevron.right", ["🧑‍🔧", "🛠", "🔧", "⚙"]),
+            ("sparkles", ["✨", "🤖", "🪄", "⭐", "🌟"]), ("brain.head.profile", ["🧠"]),
+            ("lightbulb", ["💡"]), ("gamecontroller", ["🎮", "🕹", "👾"]),
+            ("beach.umbrella", ["🏖", "🌴", "⛱", "🏝"]), ("cup.and.saucer", ["☕", "🍵", "🫖"]),
+            ("music.note", ["🎵", "🎶", "🎧", "🎸", "🎹"]), ("film", ["🎬", "🍿", "📺", "🎥"]),
+            ("paintpalette", ["🎨", "🖌", "🖍", "✏"]), ("camera", ["📷", "📸"]),
+            ("book", ["📚", "📖", "📕", "📘", "📰"]), ("graduationcap", ["🎓", "🏫", "✍"]),
+            ("cart", ["🛒", "🛍", "💸", "💰", "💳"]), ("airplane", ["✈", "🧳", "🌍", "🌎", "🌏", "🗺"]),
+            ("dumbbell", ["🏋", "💪", "🏃", "⚽", "🏀"]), ("leaf", ["🌿", "🌱", "🍃", "🦋", "🌸", "🌳"]),
+            ("heart", ["❤", "💖", "💕", "🥰", "😍"]),
+        ]
+        if let emoji {
+            let bare = String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0.value != 0xFE0F }))
+            if let result = groups.first(where: { $0.1.contains(bare) }) { return result.0 }
+        }
+        let words = name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let names: [(String, [String])] = [
+            ("briefcase", ["work", "job", "office", "boulot", "travail", "client"]),
+            ("house", ["home", "perso", "personal", "maison", "family", "famille"]),
+            ("chevron.left.forwardslash.chevron.right", ["code", "dev", "github", "eng"]),
+            ("sparkles", ["ai", "gpt", "claude", "llm"]),
+            ("graduationcap", ["school", "study", "studies", "course", "cours", "uni", "école"]),
+            ("book", ["read", "lecture", "news", "research"]), ("paintpalette", ["design", "art", "creative", "figma"]),
+            ("music.note", ["music", "musique"]), ("gamecontroller", ["game", "gaming", "jeu"]),
+            ("cart", ["shop", "achat", "money", "finance"]), ("airplane", ["travel", "trip", "voyage"]),
+            ("dumbbell", ["sport", "gym", "fitness"]), ("film", ["film", "movie", "video", "watch"]),
+        ]
+        return names.first { _, keys in keys.contains { key in words.contains { $0 == key || (key.count >= 4 && $0.hasPrefix(key)) } } }?.0 ?? "briefcase"
     }
 }

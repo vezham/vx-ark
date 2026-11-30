@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.160 · Arc Space icons
+
+Imported Arc Spaces now retain a matching icon on Mac, iPhone and iPad.
+
 ## 1.0.159 · Read-only AppleScript
 
 On Mac, apps allowed to automate Ark can read non-private tab addresses and names, and the current Space and profile.
