@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.216 · Extension companion connections
+
+On Mac, eligible Chrome extensions that declare companion-app access as optional can also connect to their registered apps.
+
 ## 1.0.215 · Extension companion apps
 
 On Mac, eligible Chrome extensions can communicate with a registered companion app when both the extension and the app allow the connection.

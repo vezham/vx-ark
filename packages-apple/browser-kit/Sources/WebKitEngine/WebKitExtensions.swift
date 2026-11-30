@@ -108,22 +108,28 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                 context.isInspectable = true
                 context.hasAccessToPrivateData = WebKitExtensionsPrivacy.isAllowed(id)
                 grantRequestedPermissions(context)
-                try controller.load(context)
                 contexts[id] = context
                 preparedFolders[id] = url
                 if let nativeID = folder.nativeMessagingID,
                    nativeID.count == 32, nativeID.allSatisfy({ ("a"..."p").contains($0) }),
                    let data = try? Data(contentsOf: folder.url.appending(path: "manifest.json")),
                    let original = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   (original["permissions"] as? [String] ?? []).contains("nativeMessaging") {
+                   ((original["permissions"] as? [String] ?? []) +
+                    (original["optional_permissions"] as? [String] ?? [])).contains("nativeMessaging") {
                     nativeOrigins[id] = nativeID
                     nativeEpochs[id] = UUID()
                 }
+                // A background worker may contact its host while WebKit is loading it.
+                try controller.load(context)
                 startKeepAlive(context, folder: url)
                 loaded.append(describe(ext, context: context, id: id))
                 problems += (ext.errors + context.errors).map { "\(id): \($0.localizedDescription)" }
             } catch {
                 guard generation == loadGeneration else { return problems }
+                contexts.removeValue(forKey: id)
+                preparedFolders.removeValue(forKey: id)
+                nativeOrigins.removeValue(forKey: id)
+                nativeEpochs.removeValue(forKey: id)
                 problems.append("\(id): \(error)")
             }
         }
