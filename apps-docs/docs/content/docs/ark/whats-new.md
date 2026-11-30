@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.203 · Full-screen Escape
+
+On Mac, optionally require two Escape presses to leave a full-screen window or webpage.
+
 ## 1.0.202 · Open tabs from the launcher
 
 On Mac, selecting an open-tab suggestion in the global launcher returns to that tab, including when preview-window mode is enabled.

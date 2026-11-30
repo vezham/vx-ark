@@ -241,8 +241,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Keys menus can't take: Cmd-= zooms (the menu shows Cmd-+), Close Tab's key closes the tab
         // rather than the window while a tab is open, and actions' second keys.
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .leftMouseDown, .rightMouseDown]) { [weak self] event in
             let handled = MainActor.assumeIsolated {
+                if event.type == .keyUp { return FullscreenEscape.shared.keyUp(event) }
                 guard event.type == .keyDown else {
                     if let window = event.window, let browser = self?.library.window(for: window) {
                         browser.clearSidebarPinMoveUndo()
@@ -297,6 +298,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handle(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers ?? ""
+        if flags.isEmpty, event.keyCode == 53, UserDefaults.standard.bool(forKey: FullscreenEscape.preferenceKey),
+           let window = event.window, holdsFullscreenPage(window) {
+            return FullscreenEscape.shared.keyDown(event, in: window, pageFullscreen: true)
+        }
         // Sheets, the settings window and other windows keep their own keys.
         guard let window = event.window, window.attachedSheet == nil,
               let browser = library.window(for: window) else { return false }
@@ -362,6 +367,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if browser.find != nil { browser.closeFind(); return true }
             if browser.isReaderShowing, browser.commandBar == nil { browser.closeReader(); return true }
             if browser.currentTab?.isLoading == true, browser.commandBar == nil { browser.stopLoading(); return false }
+            if browser.commandBar == nil, browser.panel == nil, window.styleMask.contains(.fullScreen),
+               UserDefaults.standard.bool(forKey: FullscreenEscape.preferenceKey) {
+                return FullscreenEscape.shared.keyDown(event, in: window, pageFullscreen: false)
+            }
         }
         return false
     }
