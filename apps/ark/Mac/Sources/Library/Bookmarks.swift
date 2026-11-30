@@ -10,6 +10,8 @@ struct ArkBookmark: Codable, Identifiable, Sendable {
     var title: String
     var url: URL?
     var children: [ArkBookmark]?
+    /// Older bookmark files have no creation timestamp; keep that unknown on decode.
+    var createdAt: Date? = Date()
 
     var isFolder: Bool { children != nil }
 }

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.285 · Recent bookmarks
+
+New Mac bookmarks retain their creation time for extension recent-bookmark queries. Removed-folder events include their saved descendants.
+
 ## 1.0.284 · Extension bookmark events
 
 On Mac, loaded extensions with bookmark permission can receive bookmark creation, change, move and removal events for the active regular profile.

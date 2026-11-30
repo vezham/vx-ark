@@ -21,10 +21,16 @@ extension Library {
             parts.user = nil; parts.password = nil
             return parts.url?.absoluteString
         }
-        func nodeRecord(_ entry: Entry) -> [String: Any] {
+        func nodeRecord(_ entry: Entry, deep: Bool = false) -> [String: Any] {
             var result: [String: Any] = ["id": entry.node.id.uuidString, "title": entry.node.title,
                                          "parentId": entry.parent, "index": entry.index]
             if let address = url(entry.node) { result["url"] = address }
+            if let date = entry.node.createdAt { result["dateAdded"] = date.timeIntervalSince1970 * 1000 }
+            if deep, let children = entry.node.children {
+                result["children"] = children.enumerated().map {
+                    nodeRecord(($0.element, entry.node.id.uuidString, $0.offset), deep: true)
+                }
+            }
             return result
         }
         for entry in new where oldByID[entry.node.id] == nil && (target == nil || target == entry.node.id) {
@@ -42,7 +48,7 @@ extension Library {
             }
         } else if let previous = oldByID[target] {
             engine.extensionBookmarkEvent(kind: "removed", id: target.uuidString,
-                detail: ["parentId": previous.parent, "index": previous.index, "node": nodeRecord(previous)])
+                detail: ["parentId": previous.parent, "index": previous.index, "node": nodeRecord(previous, deep: true)])
         }
     }
 
@@ -58,6 +64,7 @@ extension Library {
         let all = flatten(roots, parent: "1")
         func record(_ node: ArkBookmark, parent: String, index: Int, deep: Bool) -> [String: Any] {
             var output: [String: Any] = ["id": node.id.uuidString, "parentId": parent, "index": index, "title": node.title]
+            if let date = node.createdAt { output["dateAdded"] = date.timeIntervalSince1970 * 1000 }
             if let url = node.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
                 parts.user = nil; parts.password = nil
                 output["url"] = parts.url?.absoluteString ?? ""
@@ -159,15 +166,21 @@ extension Library {
             return nodes.count == ids.count ? nodes : nil
         case "getRecent":
             guard let count = query["count"] as? Int, (0...1000).contains(count) else { return nil }
-            return all.filter { !$0.node.isFolder }.suffix(count).reversed().map { record($0.node, parent: $0.parent, index: $0.index, deep: false) }
+            let recent = all.enumerated().filter { !$0.element.node.isFolder }.sorted {
+                let left = $0.element.node.createdAt ?? .distantPast
+                let right = $1.element.node.createdAt ?? .distantPast
+                return left == right ? $0.offset > $1.offset : left > right
+            }.prefix(count)
+            return recent.map { record($0.element.node, parent: $0.element.parent, index: $0.element.index, deep: false) }
         case "search":
             let text = query["text"] as? String ?? ""
             let title = query["title"] as? String
             let url = query["url"] as? String
+            let terms = text.split(whereSeparator: \.isWhitespace).map(String.init)
             guard text.count <= 8192, (title?.count ?? 0) <= 8192, (url?.count ?? 0) <= 8192 else { return nil }
             return all.filter { entry in
                 let address = entry.node.url?.absoluteString ?? ""
-                return (text.isEmpty || entry.node.title.localizedCaseInsensitiveContains(text) || address.localizedCaseInsensitiveContains(text))
+                return terms.allSatisfy { entry.node.title.localizedCaseInsensitiveContains($0) || address.localizedCaseInsensitiveContains($0) }
                     && (title == nil || entry.node.title == title)
                     && (url == nil || address == url)
             }.map { record($0.node, parent: $0.parent, index: $0.index, deep: false) }
