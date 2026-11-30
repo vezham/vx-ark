@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.175 · More sign-in forms
+
+On Mac, password save offers also support Enter and common sign-in buttons when a site does not submit a standard form.
+
 ## 1.0.174 · Save sign-ins
 
 On Mac, Ark can offer to save a password after a submitted sign-in leaves its password field. Control this in Passwords settings.

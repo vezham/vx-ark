@@ -26,13 +26,12 @@ enum PasswordCapture {
           document.addEventListener('input', event => {
             if (event.isTrusted && event.target instanceof HTMLInputElement && event.target.type === 'password') touched.add(event.target);
           }, true);
-          document.addEventListener('submit', event => {
-            if (!window.__arkSavePasswords || !event.isTrusted || !(event.target instanceof HTMLFormElement)) return;
-            const form = event.target;
-            const passwords = Array.from(form.querySelectorAll('input[type="password"]')).filter(e =>
+          function offer(scope) {
+            if (!window.__arkSavePasswords || !scope || Date.now() - sentAt < 250) return;
+            const passwords = Array.from(scope.querySelectorAll('input[type="password"]')).filter(e =>
               !e.disabled && !e.readOnly && e.value && touched.has(e));
             if (passwords.length !== 1) return;
-            const names = Array.from(form.querySelectorAll('input')).filter(e =>
+            const names = Array.from(scope.querySelectorAll('input')).filter(e =>
               !e.disabled && e.value && e.getClientRects().length && (e.autocomplete === 'username' || ['text', 'email'].includes(e.type)));
             const user = names.length === 1 ? names[0].value : '';
             if (user.length > 1024 || passwords[0].value.length > 4096) return;
@@ -41,6 +40,23 @@ enum PasswordCapture {
             observer.observe(document, {childList:true, subtree:true, attributes:true, attributeFilter:['style','class','hidden']});
             clearTimeout(expiry);
             expiry = setTimeout(() => { sentAt = 0; observer.disconnect(); }, 45000);
+          }
+          document.addEventListener('submit', event => {
+            if (event.isTrusted && event.target instanceof HTMLFormElement) offer(event.target);
+          }, true);
+          document.addEventListener('keydown', event => {
+            const field = event.target;
+            if (!event.isTrusted || event.key !== 'Enter' || !(field instanceof HTMLInputElement)) return;
+            if (field.type === 'password' || field.autocomplete === 'username' || ['text', 'email'].includes(field.type)) offer(field.form || document);
+          }, true);
+          document.addEventListener('click', event => {
+            if (!event.isTrusted || !(event.target instanceof Element)) return;
+            const button = event.target.closest('button, input[type="submit"], [role="button"]');
+            if (!button) return;
+            const label = (button.innerText || button.value || button.getAttribute('aria-label') || '').trim();
+            const submits = (button instanceof HTMLButtonElement && button.type === 'submit') ||
+              (button instanceof HTMLInputElement && button.type === 'submit');
+            if (submits || /\b(sign\s*in|log\s*in|login|continue|submit)\b/i.test(label)) offer(button.form || button.closest('form') || document);
           }, true);
         })();
         """#
