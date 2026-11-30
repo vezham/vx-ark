@@ -126,6 +126,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
+        NSAppleScriptEnabled: true
+        OSAScriptingDefinition: Ark.sdef
         ITSAppUsesNonExemptEncryption: false
         # vx-bot/NOTE: Sparkle. Only builds from tools/release-mac.sh switch updates on (VX_SPARKLE_UPDATES=YES), so
         # vx-bot/NOTE: Xcode and install-mac.sh builds never replace themselves with a release.
