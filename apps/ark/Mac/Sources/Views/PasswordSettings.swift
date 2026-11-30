@@ -217,8 +217,9 @@ struct PasswordSettings: View {
             importTask = nil
             if let problem = report.error { error = problem; importMessage = nil }
             else {
+                PasswordSavePolicy.block(report.neverSites)
                 refresh()
-                importMessage = "Imported \(report.saved); \(report.duplicates) already existed; \(report.skipped) skipped."
+                importMessage = "Imported \(report.saved); \(report.duplicates) already existed; \(report.skipped) skipped; \(report.neverSites.count) sites set to never ask."
             }
         }
     }

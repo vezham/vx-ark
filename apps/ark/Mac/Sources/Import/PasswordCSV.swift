@@ -8,7 +8,16 @@ enum PasswordCSV {
         var saved = 0
         var duplicates = 0
         var skipped = 0
+        var neverSites: Set<String> = []
         var error: String?
+    }
+
+    static func siteHost(_ raw: String) -> String? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !value.contains("://") { value = "https://" + value }
+        guard let url = URL(string: value), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil else { return nil }
+        return host
     }
 
     static func run(file: URL) -> Report {

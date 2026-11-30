@@ -82,8 +82,12 @@ enum ChromiumPasswords {
             defer { sqlite3_finalize(statement) }
             opened = true
             while !Task.isCancelled && sqlite3_step(statement) == SQLITE_ROW {
-                guard sqlite3_column_int(statement, 3) == 0,
-                      let origin = sqlite3_column_text(statement, 0).map({ String(cString: $0) }),
+                guard let origin = sqlite3_column_text(statement, 0).map({ String(cString: $0) }) else { report.skipped += 1; continue }
+                if sqlite3_column_int(statement, 3) != 0 {
+                    if let host = PasswordCSV.siteHost(origin) { report.neverSites.insert(host) }
+                    continue
+                }
+                guard
                       let url = URL(string: origin), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
                       let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil, url.port == nil,
                       sqlite3_column_bytes(statement, 2) <= 1_048_576,

@@ -46,6 +46,10 @@ enum GeckoPasswords {
         guard let data = try? handle.read(upToCount: limit + 1), data.count <= limit,
               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let logins = json["logins"] as? [[String: Any]] else { report.error = "The browser's password file is invalid or too large."; return report }
+        for origin in json["disabledHosts"] as? [String] ?? [] {
+            if Task.isCancelled { break }
+            if let host = PasswordCSV.siteHost(origin) { report.neverSites.insert(host) }
+        }
         for row in logins {
             if Task.isCancelled { break }
             guard let origin = row["hostname"] as? String, let url = URL(string: origin),

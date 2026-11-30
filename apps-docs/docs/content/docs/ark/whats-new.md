@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.180 · Imported password preferences
+
+On Mac, browser password imports also carry over sites where you chose not to save passwords.
+
 ## 1.0.179 · Choose where to save passwords
 
 On Mac, choose **Never for This Site** on a save offer. You can allow offers again in Passwords settings.

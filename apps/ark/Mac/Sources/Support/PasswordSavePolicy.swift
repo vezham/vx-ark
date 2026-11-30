@@ -15,9 +15,13 @@ enum PasswordSavePolicy {
     }
 
     static func block(_ host: String) {
-        let name = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        guard !name.isEmpty else { return }
-        var saved = Set(sites); saved.insert(name)
+        block([host])
+    }
+
+    static func block(_ hosts: some Sequence<String>) {
+        let names = hosts.map { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) }.filter { !$0.isEmpty }
+        guard !names.isEmpty else { return }
+        var saved = Set(sites); saved.formUnion(names)
         UserDefaults.standard.set(saved.sorted(), forKey: key)
     }
 
