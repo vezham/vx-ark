@@ -230,7 +230,7 @@ enum DiaSidebarDatabase {
                     walk(child, parent: nil, depth: 0, favorite: container["kind"] == "favorites")
                 }
             }
-            return ImportedData.Space(sourceID: "dia:\(profile):\(spaceID)", name: space["title"] ?? "Space", pinned: pins, folders: folders, open: [], favorites: favorites, themeHue: BrowserImport.namedThemeHue(space["theme"]))
+            return ImportedData.Space(sourceID: "dia:\(profile):\(spaceID)", name: space["title"] ?? "Space", pinned: pins, folders: folders, open: [], favorites: favorites, themeHue: BrowserImport.namedThemeHue(space["theme"]), profileKey: profile == "Default" || profile == "." ? nil : profile)
         }
     }
 }

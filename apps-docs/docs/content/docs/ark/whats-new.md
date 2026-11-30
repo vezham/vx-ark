@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.156 · Imported profiles
+
+On Mac, Spaces and favourites imported from separate Ardia, Yab and Dia profiles retain their profile grouping.
+
 ## 1.0.155 · Imported Space icons
 
 On Mac, supported Space icons from Ardia and Yab are retained. Yab open tabs also use their current address.

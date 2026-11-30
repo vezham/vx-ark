@@ -383,12 +383,15 @@ enum BrowserImport {
                         let data = (try? handle.read(upToCount: 10 * 1024 * 1024 + 1)) ?? Data()
                         if data.count <= 10 * 1024 * 1024 {
                             out.spaces = ardiaSpaces(data, profile: folder)
+                            out.sourceProfileKey = out.spaces.first?.profileKey
                         }
                     }
                 } else if source.id == "yab", options.arcSpaces {
                     out.spaces = yabSpaces(in: dir.deletingLastPathComponent(), profile: folder)
+                    out.sourceProfileKey = out.spaces.first?.profileKey
                 } else if source.id == "dia", options.arcSpaces {
                     out.spaces = try diaSpaces(in: profile, folder: folder)
+                    out.sourceProfileKey = out.spaces.first?.profileKey
                 }
             case .gecko(let root):
                 guard let folder = options.profile ?? source.profiles.first?.folder,
@@ -588,7 +591,7 @@ enum BrowserImport {
                 pins.append(.init(title: title, url: url, folderID: parent))
             }
             let paint = item["paint"] as? [String: Any]
-            return ImportedData.Space(sourceID: id, name: item["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(paint?["swatch"] as? String), symbol: importedSpaceSymbol(item["icon"] as? String))
+            return ImportedData.Space(sourceID: id, name: item["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(paint?["swatch"] as? String), symbol: importedSpaceSymbol(item["icon"] as? String), profileKey: folder.caseInsensitiveCompare(sharedFolder) == .orderedSame ? nil : folder)
         }
     }
 
@@ -681,7 +684,7 @@ enum BrowserImport {
                 }
                 for tab in parked["tabs"] as? [[String: Any]] ?? [] { take(tab, groupMap: parkedGroups, folderID: tab["groupId"] as? String) }
             }
-            return ImportedData.Space(sourceID: id, name: profile["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(profile["color"] as? String), symbol: importedSpaceSymbol(profile["icon"] as? String))
+            return ImportedData.Space(sourceID: id, name: profile["name"] as? String ?? "Space", pinned: pins, folders: folders, open: open, favorites: favorites, themeHue: namedThemeHue(profile["color"] as? String), symbol: importedSpaceSymbol(profile["icon"] as? String), profileKey: profileKey == "Default" ? nil : profileKey)
         }
     }
 
