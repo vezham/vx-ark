@@ -93,7 +93,7 @@ extension Browser {
               url.port == nil || (scheme == "https" && url.port == 443) || (scheme == "http" && url.port == 80),
               !webView.isLoading else { showToast("Select a loaded, non-private webpage first"); return }
         guard case .success(let all) = PasswordVault.list() else { showToast("Could not read saved accounts"); return }
-        let accounts = all.filter { $0.host == host && (scheme == "https" || PasswordVault.permitsHTTP($0)) }
+        let accounts = all.filter { PasswordSite.sameSite($0.host, host) && (scheme == "https" || PasswordVault.permitsHTTP($0)) }
         guard !accounts.isEmpty else { showToast("No saved accounts for this site"); return }
 
         let selected: PasswordVault.Entry
@@ -107,7 +107,10 @@ extension Browser {
             alert.addButton(withTitle: "Continue")
             alert.addButton(withTitle: "Cancel")
             let choices = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
-            choices.addItems(withTitles: accounts.map { $0.account.isEmpty ? "No account name" : $0.account })
+            choices.addItems(withTitles: accounts.map {
+                let name = $0.account.isEmpty ? "No account name" : $0.account
+                return $0.host == host ? name : "\(name) · \($0.host)"
+            })
             alert.accessoryView = choices
             guard alert.runModal() == .alertFirstButtonReturn, accounts.indices.contains(choices.indexOfSelectedItem) else { return }
             selected = accounts[choices.indexOfSelectedItem]

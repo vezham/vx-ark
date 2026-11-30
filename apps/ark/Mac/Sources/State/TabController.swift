@@ -379,7 +379,7 @@ final class TabController: EnginePageDelegate {
               ["http", "https"].contains(scheme), origin.port == nil || (scheme == "https" && origin.port == 443) || (scheme == "http" && origin.port == 80)
         else { return }
         let prior = signInName
-        let canUsePrior = prior.map { $0.host == host && Date().timeIntervalSince($0.at) < 300
+        let canUsePrior = prior.map { PasswordSite.sameSite($0.host, host) && Date().timeIntervalSince($0.at) < 300
             && ($0.scheme == scheme || ($0.scheme == "http" && scheme == "https")) } ?? false
         let name = username.isEmpty && canUsePrior ? (prior?.username ?? "") : username
         signInName = nil

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.177 · Related sign-in pages
+
+On Mac, saved accounts and multi-step sign-ins can match related subdomains of the same site.
+
 ## 1.0.176 · Multi-step sign-ins
 
 On Mac, Ark can retain the account name briefly when a site asks for it before the password.

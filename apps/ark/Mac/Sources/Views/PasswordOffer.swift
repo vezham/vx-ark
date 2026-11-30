@@ -28,7 +28,7 @@ final class PasswordOffer: NSObject, NSPopoverDelegate {
               let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
               url.port == nil || (scheme == "https" && url.port == 443) || (scheme == "http" && url.port == 80),
               case .success(let all) = PasswordVault.list() else { return }
-        let accounts = all.filter { $0.host == host && (scheme == "https" || PasswordVault.permitsHTTP($0)) }
+        let accounts = all.filter { PasswordSite.sameSite($0.host, host) && (scheme == "https" || PasswordVault.permitsHTTP($0)) }
         guard !accounts.isEmpty else { return }
         let zoom = web.pageZoom
         let target = CGRect(x: rect.minX * zoom,
@@ -39,7 +39,7 @@ final class PasswordOffer: NSObject, NSPopoverDelegate {
         let panel = NSPopover()
         panel.behavior = .transient
         panel.delegate = self
-        panel.contentViewController = NSHostingController(rootView: PasswordOfferList(accounts: accounts) { [weak self, weak browser, weak web] entry in
+        panel.contentViewController = NSHostingController(rootView: PasswordOfferList(accounts: accounts, host: host) { [weak self, weak browser, weak web] entry in
             self?.popover?.close(); self?.popover = nil; self?.page = nil
             guard let browser, let web, browser.currentTab === tab, !tab.isPrivate,
                   !browser.currentSpace.isPrivate, browser.currentController?.page === page, web.url == url else { return }
@@ -53,6 +53,7 @@ final class PasswordOffer: NSObject, NSPopoverDelegate {
 
 private struct PasswordOfferList: View {
     let accounts: [PasswordVault.Entry]
+    let host: String
     let select: (PasswordVault.Entry) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -60,11 +61,15 @@ private struct PasswordOfferList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(accounts) { account in
-                        Button(account.account.isEmpty ? "No account name" : account.account) { select(account) }
+                        Button(label(account)) { select(account) }
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }.frame(maxHeight: 180)
         }.padding(10).frame(width: 240)
+    }
+    private func label(_ account: PasswordVault.Entry) -> String {
+        let name = account.account.isEmpty ? "No account name" : account.account
+        return account.host == host ? name : "\(name) · \(account.host)"
     }
 }
