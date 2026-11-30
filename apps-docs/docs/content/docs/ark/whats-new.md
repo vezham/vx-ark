@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.231 · Extension companion connections
+
+On Mac, extension workers can wait for their companion-app connection and keep it active while in use.
+
 ## 1.0.230 · Focus split panes
 
 On Mac, use Control-Command-Left or Right to move focus between split panes. The shortcuts can be changed in Settings.

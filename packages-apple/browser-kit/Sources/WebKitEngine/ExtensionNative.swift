@@ -18,6 +18,7 @@ import WebKit
 
 @available(macOS 15.4, *)
 enum ExtensionNative {
+    @MainActor private static var workerSessions: [String: String] = [:]
     /// Why an app's connection ended (#1122: iCloud Passwords' helper went
     /// after a couple of minutes): the host's name and how, never a message.
     /// `log show --predicate 'subsystem == "app.vezham.ark" AND
@@ -156,7 +157,31 @@ enum ExtensionNative {
         do { try pipe.start() } catch { pipe.stop(); throw error }
         let writer = DispatchQueue(label: "app.vezham.ark.native-message.\(UUID().uuidString)")
         let capacity = DispatchSemaphore(value: 8)
+        var heartbeat: Timer?
         port.messageHandler = { message, _ in
+            if let message = message as? [String: Any], let word = message["__arkNative"] as? String,
+               (word == "beat" && message.count == 1 || word == "here?" && message.count == 2) {
+                if word == "here?", let session = message["session"] as? String,
+                   !session.isEmpty, session.count <= 80,
+                   session.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) {
+                    if workerSessions[extensionID] != session {
+                        for live in Array(Live.pipes.values) where live.worker && live.extensionID == extensionID && live.pipe !== pipe {
+                            live.pipe.stop()
+                            if !live.port.isDisconnected { live.port.disconnect() }
+                        }
+                        workerSessions[extensionID] = session
+                    }
+                    Live.pipes[ObjectIdentifier(pipe)]?.worker = true
+                    port.sendMessage(["__arkNative": "here"], completionHandler: nil)
+                    if heartbeat == nil {
+                        heartbeat = Timer.scheduledTimer(withTimeInterval: 25, repeats: true) { timer in
+                            guard !port.isDisconnected else { timer.invalidate(); return }
+                            port.sendMessage(["__arkNative": "alive"], completionHandler: nil)
+                        }
+                    }
+                }
+                return
+            }
             guard let message, let data = try? JSONSerialization.data(withJSONObject: message, options: [.fragmentsAllowed]) else { return }
             guard data.count <= HostPipe.frameCap, capacity.wait(timeout: .now()) == .success else {
                 pipe.stop()
@@ -172,6 +197,7 @@ enum ExtensionNative {
             }
         }
         port.disconnectHandler = { error in
+            heartbeat?.invalidate()
             // Said at the default level, as the host's end is: a port the
             // extension lets go a moment after its host started was only
             // in the info log, and the log seemed to say nothing. Said a
@@ -202,6 +228,7 @@ enum ExtensionNative {
     }
 
     @MainActor static func stopAll() {
+        workerSessions.removeAll()
         for live in Array(Live.pipes.values) {
             live.pipe.stop()
             if !live.port.isDisconnected { live.port.disconnect() }
@@ -209,6 +236,7 @@ enum ExtensionNative {
     }
 
     @MainActor static func stopHosts(of extensionID: String) {
+        workerSessions.removeValue(forKey: extensionID)
         for live in Array(Live.pipes.values) where live.extensionID == extensionID {
             live.pipe.stop()
             if !live.port.isDisconnected { live.port.disconnect() }

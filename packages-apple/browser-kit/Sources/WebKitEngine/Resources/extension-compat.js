@@ -62,6 +62,88 @@
   const keep = (o) => { kept.push(o); return o; };
   globalThis.__arkCompatKept = kept;
 
+  // WebKit can echo a worker's first native-port messages before the browser
+  // receives the connection. Wait for the browser before sending them, and
+  // answer its heartbeat so WebKit does not retire a worker holding a port.
+  if (isWorker && typeof chrome?.runtime?.connectNative === 'function') {
+    try {
+      const workerSession = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const probe = chrome.runtime.connectNative('ark.websocket');
+      const portProto = Object.getPrototypeOf(probe);
+      const eventProto = Object.getPrototypeOf(probe.onMessage);
+      probe.disconnect();
+      const post = portProto.postMessage, add = eventProto.addListener;
+      const remove = eventProto.removeListener, has = eventProto.hasListener;
+      if (typeof post === 'function' && typeof add === 'function' && typeof remove === 'function' && typeof has === 'function') {
+        const toPages = new WeakSet(), nativeEvents = new WeakSet(), ports = new WeakMap();
+        for (const [space, name] of [[chrome.runtime, 'connect'], [chrome.tabs, 'connect']]) {
+          const original = space && space[name];
+          if (typeof original !== 'function') continue;
+          try { Object.defineProperty(space, name, { configurable: true, writable: true, value: function (...args) {
+            const port = original.apply(space, args); toPages.add(port); return port;
+          } }); } catch (_) {}
+        }
+        const wrapped = new WeakMap();
+        const wrapper = (event, listener, create) => {
+          let listeners = wrapped.get(event);
+          if (!listeners && create) { listeners = new Map(); wrapped.set(event, listeners); }
+          let result = listeners?.get(listener);
+          if (!result && create) {
+            result = function (message, ...rest) {
+              if (nativeEvents.has(event) && message && typeof message === 'object'
+                  && Object.keys(message).length === 1 && ['here', 'alive'].includes(message.__arkNative)) return;
+              return listener.call(this, message, ...rest);
+            };
+            listeners.set(listener, result);
+          }
+          return result;
+        };
+        Object.defineProperty(eventProto, 'addListener', { configurable: true, writable: true, value: function (fn) {
+          return add.call(this, typeof fn === 'function' ? wrapper(this, fn, true) : fn);
+        } });
+        Object.defineProperty(eventProto, 'removeListener', { configurable: true, writable: true, value: function (fn) {
+          const w = typeof fn === 'function' && wrapper(this, fn, false);
+          if (w) wrapped.get(this).delete(fn);
+          return remove.call(this, w || fn);
+        } });
+        Object.defineProperty(eventProto, 'hasListener', { configurable: true, writable: true, value: function (fn) {
+          return has.call(this, (typeof fn === 'function' && wrapper(this, fn, false)) || fn);
+        } });
+        Object.defineProperty(portProto, 'postMessage', { configurable: true, writable: true, value: function (message) {
+          let state = ports.get(this);
+          if (!state) {
+            const native = !toPages.has(this) && this.sender == null && typeof this.name === 'string' && !/^ark(\.|$)/.test(this.name);
+            state = { held: native ? [] : null };
+            ports.set(this, state);
+            if (native) {
+              const port = this;
+              nativeEvents.add(port.onMessage);
+              const flush = () => { const list = state.held; state.held = null; for (const m of list || []) post.call(port, m); };
+              let tries = 0;
+              const again = () => {
+                if (!state.held) return;
+                if (tries++ >= 20) { flush(); return; }
+                try { post.call(port, { __arkNative: 'here?', session: workerSession }); } catch (_) {}
+                setTimeout(again, 100 * Math.min(tries, 5));
+              };
+              add.call(port.onMessage, (m) => {
+                if (m?.__arkNative === 'here' && state.held) flush();
+                if (m?.__arkNative === 'alive') { try { post.call(port, { __arkNative: 'beat' }); } catch (_) {} }
+              });
+              add.call(port.onDisconnect, () => { state.held = null; });
+              again();
+            }
+          }
+          if (state.held) {
+            if (state.held.length >= 128) throw new Error('Native messaging connection is not ready');
+            state.held.push(message); return;
+          }
+          return post.call(this, message);
+        } });
+      }
+    } catch (_) { /* Leave WebKit's native port behavior unchanged if its API cannot be patched. */ }
+  }
+
   // Chrome exposes these well-known symbols to extension bundles (Bitwarden uses them as
   // disposal keys); WebKit may not. Keep the fallbacks stable across extension contexts.
   for (const name of ['dispose', 'asyncDispose']) {
