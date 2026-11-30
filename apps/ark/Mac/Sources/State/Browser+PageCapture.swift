@@ -38,7 +38,7 @@ extension Browser {
     func capturePageToEasel() {
         guard !isCapturingPage, let tab = currentTab, !tab.isPrivate,
               let url = tab.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
-        guard let boardID = library.easels.firstBoard?.id ?? library.easels.addBoard()?.id else {
+        guard let boardID = library.easels.preferredBoard?.id ?? library.easels.addBoard()?.id else {
             showToast("Couldn’t create an Easel")
             return
         }

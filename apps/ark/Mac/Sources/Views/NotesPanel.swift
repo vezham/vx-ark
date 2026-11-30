@@ -59,7 +59,7 @@ final class NotesUI {
                 let easel = ClosureMenuItem(title: "Add Page Link to Easel") {
                     Task { @MainActor in
                         guard let tab = browser.currentTab, !tab.isPrivate, tab.url == url else { return }
-                        guard let boardID = library.easels.firstBoard?.id ?? library.easels.addBoard()?.id,
+                        guard let boardID = library.easels.preferredBoard?.id ?? library.easels.addBoard()?.id,
                               library.easels.addPage(url, title: tab.title, to: boardID) else {
                             browser.showToast("Couldn’t add the page to an Easel")
                             return

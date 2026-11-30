@@ -67,10 +67,21 @@ struct EaselBoard: Codable, Equatable, Identifiable, Sendable {
 
 @MainActor @Observable
 final class EaselStore {
+    private static let selectedBoardKey = "ark.easels.selectedBoardID"
     private(set) var boards: [EaselBoard]
     private(set) var hasUnsavedChanges = false
     private let fileURL: URL
     private let imageDirectory: URL
+
+    var preferredBoard: EaselBoard? {
+        guard let id = UserDefaults.standard.string(forKey: Self.selectedBoardKey).flatMap(UUID.init(uuidString:)) else { return firstBoard }
+        return boards.first(where: { $0.id == id }) ?? firstBoard
+    }
+
+    func rememberSelection(_ id: UUID) {
+        guard boards.contains(where: { $0.id == id }) else { return }
+        UserDefaults.standard.set(id.uuidString, forKey: Self.selectedBoardKey)
+    }
 
     init(fileURL: URL) {
         self.fileURL = fileURL
@@ -464,7 +475,7 @@ struct EaselView: View {
 
     init(store: EaselStore) {
         self.store = store
-        _boardID = State(initialValue: store.firstBoard?.id ?? UUID())
+        _boardID = State(initialValue: store.preferredBoard?.id ?? UUID())
     }
 
     private var board: EaselBoard? { store.boards.first(where: { $0.id == boardID }) ?? store.firstBoard }
@@ -497,6 +508,8 @@ struct EaselView: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
+        .onAppear { store.rememberSelection(boardID) }
+        .onChange(of: boardID) { _, id in store.rememberSelection(id) }
         .onChange(of: store.boards.map(\.id)) { _, ids in
             if !ids.contains(boardID), let first = ids.first { boardID = first }
         }

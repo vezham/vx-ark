@@ -3,9 +3,13 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.244 · Capture to the selected Easel
+
+On Mac, page links and captures go to the Easel you most recently selected.
+
 ## 1.0.243 · Capture pages to Easels
 
-On Mac, capture a regular web page to your first Easel from the page menu, File menu or command bar.
+On Mac, capture a regular web page to an Easel from the page menu, File menu or command bar.
 
 ## 1.0.242 · Easel card names and colors
 
