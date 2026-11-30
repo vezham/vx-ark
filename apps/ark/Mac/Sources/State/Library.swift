@@ -61,9 +61,11 @@ final class Library {
     func saveNewTabTile(id: UUID?, name: String, address: String, profileID: UUID?) -> Bool {
         guard let url = URLNormalizer.urlIfNavigable(address),
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              url.host != nil, url.user == nil, url.password == nil else { return false }
+              url.host != nil, url.user == nil, url.password == nil,
+              url.absoluteString.utf8.count <= 2048 else { return false }
         let key = FavoriteProfileKey.key(for: profileID)
         var tiles = newTabTilesByProfile[key] ?? []
+        guard !tiles.contains(where: { $0.id != id && URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: url) }) else { return false }
         let title = NewTabTile.cleanTitle(name, url: url)
         if let id {
             guard let index = tiles.firstIndex(where: { $0.id == id }) else { return false }

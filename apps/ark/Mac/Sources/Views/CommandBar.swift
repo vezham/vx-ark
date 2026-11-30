@@ -758,7 +758,7 @@ private struct NewTabTilesStrip: View {
                                 if browser.currentSpace.isPrivate {
                                     Text(tile.title.prefix(1).uppercased()).font(.headline)
                                 } else {
-                                    FaviconView(url: tile.url, size: 22, chip: true, letter: tile.title)
+                                    FaviconView(url: tile.url, size: 22, chip: true, letter: tile.title, cacheOnly: true)
                                 }
                             }
                                 .frame(width: 40, height: 40)
@@ -871,7 +871,7 @@ private struct NewTabTilesStrip: View {
         } message: { Text("Enter a web address and an optional name.") }
         .alert("Couldn't save site", isPresented: $invalid) {
             Button("OK") { }
-        } message: { Text("Enter a valid web address without a username or password.") }
+        } message: { Text("Enter a unique web address without a username or password, up to 2,048 bytes.") }
     }
 
     private func beginEditing(_ tile: NewTabTile?) {
