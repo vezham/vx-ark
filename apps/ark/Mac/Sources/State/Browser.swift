@@ -855,11 +855,45 @@ final class Browser {
     /// Pinned then today: the order the sidebar shows and Cmd-1…9 count.
     var orderedTabs: [BrowserTab] { currentSpace.pinned + today(in: currentSpace) }
 
+    /// Search-style numbered targets: a folded Today group is one place and a split is one row.
+    /// The default remains Ark's existing tab order unless this is explicitly enabled.
+    var numberedTabTargets: [(id: UUID, tab: BrowserTab)] {
+        guard UserDefaults.standard.bool(forKey: "ark.tabs.groupedNumbers") else {
+            return orderedTabs.map { ($0.id, $0) }
+        }
+        let space = currentSpace
+        let pins = sidebarRows(space.pinned, split: sidebarSplitMembers(in: space.pinned, space: space))
+        let todayTabs = today(in: space).filter { $0.favoriteID == nil }
+        let rows = sidebarRows(todayTabs, split: sidebarSplitMembers(in: todayTabs, space: space))
+        let selectedID = currentTab?.id
+        var groups: [UUID] = []
+        var byGroup: [UUID: [BrowserTab]] = [:]
+        var loose: [BrowserTab] = []
+        for tab in rows {
+            guard let group = tab.todayGroup?.id else { loose.append(tab); continue }
+            if byGroup[group] == nil { groups.append(group) }
+            byGroup[group, default: []].append(tab)
+        }
+        var targets = pins.map { (id: $0.id, tab: $0) }
+        for group in groups {
+            let members = byGroup[group] ?? []
+            if foldedTodayGroupIDs.contains(group) {
+                let current = members.first { $0.id == selectedID }
+                let recentLive = members.filter(\.hasLiveMacPage).max { $0.lastActive < $1.lastActive }
+                if let representative = current ?? recentLive { targets.append((id: group, tab: representative)) }
+            } else {
+                targets.append(contentsOf: members.filter { $0.hasLiveMacPage || $0.id == selectedID }.map { (id: $0.id, tab: $0) })
+            }
+        }
+        targets.append(contentsOf: loose.map { (id: $0.id, tab: $0) })
+        return targets
+    }
+
     func selectTab(number n: Int) {
-        let tabs = orderedTabs
-        guard !tabs.isEmpty else { return }
-        let i = n >= 9 ? tabs.count - 1 : n - 1
-        if tabs.indices.contains(i) { select(tabs[i]) }
+        let targets = numberedTabTargets
+        guard !targets.isEmpty else { return }
+        let i = n >= 9 ? targets.count - 1 : n - 1
+        if targets.indices.contains(i) { select(targets[i].tab) }
     }
 
     func selectAdjacentTab(_ delta: Int) {

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.143 · Grouped tab shortcuts
+
+On Mac, optionally count folded tab groups and split rows as single numbered shortcut targets.
+
 ## 1.0.142 · Tab shortcut hints
 
 On Mac, optionally show tab numbers in the sidebar while holding the tab shortcut modifier.

@@ -75,6 +75,7 @@ struct SpaceTabs: View {
         let pinZone = dragging.lift != nil && !space.isPrivate && !rootPins.contains { !dragging.isLifted($0.id) }
         let pinned = slots(rootPins, pinned: true, gapAllowed: !pinZone)
         let today = slots(todayTabs, pinned: false)
+        let hints = shortcutHints
         // The whole list is the unit that slides: its id is the space, and a transition on the list
         // inside a ScrollView is ignored (it only cross-faded).
         ZStack {
@@ -156,9 +157,12 @@ struct SpaceTabs: View {
                                     browser.selectedSidebarTodayIDs.formIntersection(browser.visibleSidebarTodayTabs(in: space).map(\.id))
                                 }
                             } label: {
-                                Label(group.name, systemImage: folded ? "chevron.right" : "chevron.down")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                HStack {
+                                    Label(group.name, systemImage: folded ? "chevron.right" : "chevron.down")
+                                    if let number = hints[group.id] {
+                                        Text("\(number)").fontWeight(.semibold)
+                                    }
+                                }.font(.caption).foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("\(folded ? "Expand" : "Collapse") \(group.name)")
@@ -188,7 +192,7 @@ struct SpaceTabs: View {
                 }
             }
         }
-        .environment(\.tabNumberHints, shortcutHints)
+        .environment(\.tabNumberHints, hints)
         .onAppear {
             guard shortcutModifierMonitor == nil else { return }
             shortcutModifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
@@ -236,9 +240,9 @@ struct SpaceTabs: View {
 
     private var shortcutHints: [UUID: Int] {
         guard showShortcutHints, shortcutModifierHeld else { return [:] }
-        let tabs = browser.orderedTabs
-        var hints = Dictionary(uniqueKeysWithValues: tabs.prefix(8).enumerated().map { ($0.element.id, $0.offset + 1) })
-        if tabs.count > 8, let last = tabs.last { hints[last.id] = 9 }
+        let targets = browser.numberedTabTargets
+        var hints = Dictionary(uniqueKeysWithValues: targets.prefix(8).enumerated().map { ($0.element.id, $0.offset + 1) })
+        if targets.count > 8, let last = targets.last { hints[last.id] = 9 }
         return hints
     }
 
