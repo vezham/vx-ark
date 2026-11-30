@@ -1368,7 +1368,7 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
     private var refused: [RefusedDownload] = []
     private var choosingFolder = false
 
-    func adopt(_ download: WKDownload, from page: WebKitPage, filename: String? = nil) {
+    @discardableResult func adopt(_ download: WKDownload, from page: WebKitPage, filename: String? = nil) -> EngineDownload {
         download.delegate = self
         if let filename, !filename.isEmpty { requestedNames[ObjectIdentifier(download)] = filename }
         let source = download.originalRequest?.url
@@ -1383,6 +1383,7 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
             Task { @MainActor in item.progress = f }
         }
         page.delegate?.page(page, didStartDownload: item)
+        return item
     }
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,

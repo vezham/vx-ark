@@ -162,9 +162,50 @@ enum ExtensionBridges {
     // MARK: Downloads
 
     private static var nextDownloadID = 1
+    private struct ExtensionDownload {
+        let extensionID: String
+        let item: EngineDownload
+    }
+    private static var extensionDownloads: [Int: ExtensionDownload] = [:]
 
     private static func download(_ body: [String: Any], extensionID: String, host: (any EngineExtensionHost)?,
                                  reply: @escaping (Any?, (any Error)?) -> Void) {
+        switch body["action"] as? String {
+        case "search":
+            let query = body["query"] as? [String: Any] ?? [:]
+            guard Set(query.keys).isSubset(of: ["id", "state", "query", "limit"]) else {
+                reply(nil, error("This downloads.search filter is not supported yet"))
+                return
+            }
+            var found = extensionDownloads.filter { id, entry in
+                guard entry.extensionID == extensionID else { return false }
+                if let wanted = query["id"] as? Int, wanted != id { return false }
+                let item = entry.item
+                if let state = query["state"] as? String, state != downloadState(item) { return false }
+                let text = "\(item.filename) \(extensionDownloadURL(item))".lowercased()
+                if let terms = query["query"] as? [String], !terms.allSatisfy({ text.contains($0.lowercased()) }) { return false }
+                return true
+            }.sorted { $0.key > $1.key }
+            if let limit = query["limit"] as? Int, limit > 0 { found = Array(found.prefix(limit)) }
+            reply(found.map { id, entry -> [String: Any] in
+                let item = entry.item
+                let state = downloadState(item)
+                return ["id": id, "url": extensionDownloadURL(item), "filename": item.fileURL?.path ?? item.filename,
+                        "startTime": ISO8601DateFormatter().string(from: item.startedAt), "state": state,
+                        "paused": false, "canResume": false, "bytesReceived": -1, "totalBytes": -1,
+                        "fileSize": -1, "exists": item.fileURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
+                        "danger": "safe", "incognito": false]
+            }, nil)
+            return
+        case "cancel":
+            guard let id = body["id"] as? Int, let entry = extensionDownloads[id], entry.extensionID == extensionID,
+                  entry.item.status == .running else { reply(nil, error("Download is not active")); return }
+            entry.item.cancel()
+            reply(true, nil)
+            return
+        case "download": break
+        default: reply(nil, error("Unknown downloads action")); return
+        }
         guard let raw = body["url"] as? String, let url = URL(string: raw),
               ["http", "https", "data"].contains(url.scheme?.lowercased() ?? "") else {
             reply(nil, error("downloads.download needs an http(s), data: or blob: URL"))
@@ -181,9 +222,23 @@ enum ExtensionBridges {
         let downloadID = nextDownloadID
         let filename = body["filename"] as? String
         page.webView.startDownload(using: URLRequest(url: url)) { download in
-            engine.downloads.adopt(download, from: page, filename: filename)
+            let item = engine.downloads.adopt(download, from: page, filename: filename)
+            extensionDownloads[downloadID] = ExtensionDownload(extensionID: extensionID, item: item)
+            reply(downloadID, nil)
         }
-        reply(downloadID, nil)
+    }
+
+    private static func downloadState(_ item: EngineDownload) -> String {
+        switch item.status {
+        case .running: "in_progress"
+        case .finished: "complete"
+        case .failed, .cancelled: "interrupted"
+        }
+    }
+
+    private static func extensionDownloadURL(_ item: EngineDownload) -> String {
+        guard let url = item.sourceURL else { return "" }
+        return url.scheme?.lowercased() == "data" ? "data:" : url.absoluteString
     }
 
     private static func error(_ text: String) -> NSError {

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.254 · Extension downloads
+
+On Mac, compatible extensions can find and cancel downloads they started during the current session.
+
 ## 1.0.253 · Extension notification clicks
 
 On Mac, notification clicks can be delivered to the owning loaded extension.

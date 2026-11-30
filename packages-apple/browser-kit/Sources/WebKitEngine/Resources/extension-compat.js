@@ -258,7 +258,17 @@
         if (cb) p.then(cb, () => cb(undefined));
         return p;
       },
-      search: resolves([]), open: unsupported('downloads.open'),
+      search: (query = {}, cb) => {
+        const p = bridge('ark.downloads', { action: 'search', query });
+        if (typeof cb === 'function') { p.then(cb, () => cb([])); return; }
+        return p;
+      },
+      cancel: (id, cb) => {
+        const p = bridge('ark.downloads', { action: 'cancel', id }).then(() => undefined);
+        if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
+        return p;
+      },
+      open: unsupported('downloads.open'),
       onCreated: event(), onChanged: event(), onErased: event(), onDeterminingFilename: event(),
     }),
     // A hidden extension page Ark keeps for the extension (ExtensionOffscreen.swift).
