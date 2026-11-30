@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.148 · Search suggestion selection
+
+On Mac, Up Arrow releases an automatically selected suggestion so Return uses what you typed.
+
 ## 1.0.147 · Middle-button scrolling
 
 On Mac, optionally click the middle mouse button on a page and move the pointer to scroll.

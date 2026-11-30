@@ -29,7 +29,10 @@ final class CommandBarModel {
     /// Return would open (the one already shown as selected).
     var fieldText = ""
 
-    var inline: InlineCompletion? { matchingTabs.isEmpty ? results?.inline : nil }
+    var inline: InlineCompletion? {
+        guard matchingTabs.isEmpty, !releasedMatchingTab, results?.query == typed else { return nil }
+        return results?.inline
+    }
     var isTyping: Bool { !typed.trimmingCharacters(in: .whitespaces).isEmpty }
     var automaticallySelectedTab: Suggestion? {
         guard !releasedMatchingTab, SuggestEngine.specialRow(for: typed) == nil else { return nil }
@@ -190,36 +193,42 @@ final class CommandBarModel {
 
     /// ↓ and ↑. Order: field, then ⌘K's tool row (if showing), then the list. With nothing picked,
     /// they start from the row shown as selected, so the first ↓ moves off it rather than onto it.
-    func moveHighlight(_ delta: Int) {
+    @discardableResult func moveHighlight(_ delta: Int) -> Bool {
         let rows = self.rows
         let count = rows.count
-        if delta < 0, highlighted == nil, automaticallySelectedTab != nil {
+        if delta < 0, highlighted == nil, commandSource == nil, isTyping,
+           SuggestEngine.specialRow(for: typed) == nil,
+           automaticallySelectedTab != nil || implicitTarget(in: rows) != nil {
             releasedMatchingTab = true
-            return
+            return true
         }
         if toolHighlighted != nil {
             if delta > 0, count > 0 { toolHighlighted = nil; highlighted = 0 }
             else if delta < 0 { toolHighlighted = nil; highlighted = nil }
-            return
+            return false
         }
         switch highlighted ?? implicitTarget(in: rows) {
         case nil:
             if hasToolRow {
                 if delta > 0 { toolHighlighted = 0 } else if count > 0 { highlighted = count - 1 }
-                return
+                return false
             }
-            guard count > 0 else { return }
+            guard count > 0 else { return false }
             highlighted = delta > 0 ? 0 : count - 1
         case let i?:
             let j = i + delta
             if j < 0 {
                 highlighted = nil
-                if automaticallySelectedTab != nil { releasedMatchingTab = true }
+                if commandSource == nil && isTyping && SuggestEngine.specialRow(for: typed) == nil {
+                    releasedMatchingTab = true
+                    return true
+                }
                 if hasToolRow { toolHighlighted = 0 }
             } else {
                 highlighted = min(j, count - 1)
             }
         }
+        return false
     }
 
     /// ← and → inside ⌘K's tool row. False when the arrows aren't in it, so the field moves its caret.
@@ -405,7 +414,7 @@ struct CommandBar: View {
                         fieldText = text
                         model?.textChanged(text, lastEditWasInsertion: inserted)
                     },
-                    onMove: { model?.moveHighlight($0) },
+                    onMove: { model?.moveHighlight($0) ?? false },
                     onHorizontal: { model?.moveToolHighlight($0) ?? false },
                     onTabToTiles: {
                         guard mode == .newTab, newTabTilesEnabled, model?.isTyping != true,
@@ -938,7 +947,8 @@ struct CommandField: NSViewRepresentable {
     let inline: InlineCompletion?
     var focusRequest = 0
     let onChange: (String, Bool) -> Void
-    let onMove: (Int) -> Void
+    /// True when moving released an automatically selected completion.
+    let onMove: (Int) -> Bool
     /// ← and →: true when handled (⌘K's tool row), false to leave them to the field.
     var onHorizontal: (Int) -> Bool = { _ in false }
     var onTabToTiles: () -> Bool = { false }
@@ -1082,8 +1092,14 @@ struct CommandField: NSViewRepresentable {
                 return true
             }
             switch selector {
-            case #selector(NSResponder.moveDown(_:)): parent?.onMove(1); return true
-            case #selector(NSResponder.moveUp(_:)): parent?.onMove(-1); return true
+            case #selector(NSResponder.moveDown(_:)): _ = parent?.onMove(1); return true
+            case #selector(NSResponder.moveUp(_:)):
+                if parent?.onMove(-1) == true, let inline = lastInline, textView.string == inline.fullText {
+                    textView.string = typed
+                    textView.setSelectedRange(NSRange(location: (typed as NSString).length, length: 0))
+                    lastInline = nil
+                }
+                return true
             case #selector(NSResponder.moveLeft(_:)): return parent?.onHorizontal(-1) ?? false
             case #selector(NSResponder.moveRight(_:)): return parent?.onHorizontal(1) ?? false
             case #selector(NSResponder.insertNewline(_:)): parent?.onSubmit(textView.string); return true
