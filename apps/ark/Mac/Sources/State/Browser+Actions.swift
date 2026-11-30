@@ -167,6 +167,10 @@ extension Browser {
             out.append(BrowserCommand(id: "hide-site-element", title: "Hide Page Element…", keywords: ["boost", "element", "customize"]))
         }
         if shapeableSiteHost != nil { out.append(BrowserCommand(id: "shape-site-element", title: "Move or Resize Page Element…", keywords: ["boost", "element", "customize"])) }
+        if canAddSplitPane {
+            out.append(BrowserCommand(id: ShortcutAction.addSplitPane.rawValue, title: ShortcutAction.addSplitPane.title,
+                                      keywords: ["new", "pane", "split", "side by side"]))
+        }
         if !splitCandidates.isEmpty {
             out.append(BrowserCommand(id: "split-view", title: "Split View With…", keywords: ["pane", "side by side", "stack"]))
         }
@@ -276,6 +280,7 @@ extension Browser {
         case "hide-site-element": selectSiteElementToHide()
         case "shape-site-element": selectSiteElementToShape()
         case "split-view": isSplitPickerPresented = true
+        case ShortcutAction.addSplitPane.rawValue: addBlankSplitPane()
         case "separate-split": separateSplit()
         case "clear-today": withAnimation(Motion.snappy) { clearToday() }
         case "inspector": showWebInspector()
@@ -530,6 +535,7 @@ extension Browser {
         case .previousTab: selectAdjacentTab(-1)
         case .lastUsedTab: selectLastUsedTab()
         case .recentTabs: showRecentTabs()
+        case .addSplitPane: addBlankSplitPane()
         case .pin: if let t = currentTab, !t.isPrivate { withAnimation(Motion.snappy) { pinTabs(from: t) } }
         case .favourite: toggleFavoriteForCurrentTab()
         case .archive: isArchivePresented = true

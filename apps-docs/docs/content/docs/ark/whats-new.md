@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.229 · Split View shortcut
+
+On Mac, press Option-Command-N to add a blank split pane. You can change the shortcut in Settings.
+
 ## 1.0.228 · Blank split panes
 
 On Mac, Option-click the active sidebar tab to open a blank page beside it. The Tabs menu can add a blank pane to an existing split too.
