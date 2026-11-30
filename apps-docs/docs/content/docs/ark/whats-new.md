@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.227 · Split tabs from the sidebar
+
+On Mac, Option-click another sidebar tab to add it to Split View, or Option-click a split pane to remove it.
+
 ## 1.0.226 · Notes after updates
 
 On Mac, Ark can show its release notes once after an update. Change this in General settings.

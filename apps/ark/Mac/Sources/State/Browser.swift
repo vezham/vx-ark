@@ -312,6 +312,24 @@ final class Browser {
     /// selection; Shift-click selects the range between the last anchor and this pin.
     func clickSidebarTab(_ tab: BrowserTab, modifiers: NSEvent.ModifierFlags) {
         let flags = modifiers.intersection(.deviceIndependentFlagsMask)
+        if flags.intersection([.command, .shift, .option, .control]) == .option {
+            selectedSidebarPinIDs.removeAll()
+            sidebarPinSelectionAnchor = nil
+            selectedSidebarTodayIDs.removeAll()
+            sidebarTodaySelectionAnchor = nil
+            if activeSplit?.contains(tab.id) == true {
+                removeSplitPane(tab)
+            } else if currentTab?.id == tab.id {
+                if !splitCandidates.isEmpty { isSplitPickerPresented = true }
+            } else if activeSplit != nil, additionalSplitCandidates.contains(where: { $0 === tab }) {
+                addToSplit(tab)
+            } else if activeSplit == nil, splitCandidates.contains(where: { $0 === tab }) {
+                splitWith(tab)
+            } else {
+                select(tab)
+            }
+            return
+        }
         guard !currentSpace.isPrivate, !tab.isPrivate, tab.favoriteID == nil,
               flags.contains(.command) || flags.contains(.shift) else {
             selectedSidebarPinIDs.removeAll()
