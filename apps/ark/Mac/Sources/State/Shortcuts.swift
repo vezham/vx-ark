@@ -1,6 +1,25 @@
 import AppKit
 import SwiftUI
 
+// MARK: - Numbered Space and tab shortcuts
+
+@MainActor
+enum NumberedShortcuts {
+    /// SwiftUI Commands does not always rebuild its existing NSMenu when AppStorage changes.
+    static func refreshMenus(spacesOnCommand: Bool) {
+        guard let menu = NSApp.mainMenu else { return }
+        for (title, modifiers) in [("Tabs", spacesOnCommand ? NSEvent.ModifierFlags.control : .command),
+                                   ("Spaces", spacesOnCommand ? NSEvent.ModifierFlags.command : .control)] {
+            guard let items = menu.item(withTitle: title)?.submenu?.items else { continue }
+            for item in items where (1...9).contains(Int(item.keyEquivalent) ?? 0) {
+                let existing = item.keyEquivalentModifierMask.intersection([.command, .control, .option, .shift])
+                guard existing == .command || existing == .control else { continue }
+                item.keyEquivalentModifierMask = modifiers
+            }
+        }
+    }
+}
+
 // MARK: - Keys
 
 /// One shortcut: a key and its modifiers, as saved and as shown ("⌥⌘↓").
@@ -77,7 +96,7 @@ struct KeyCombo: Codable, Hashable, Sendable {
     }
 
     /// Kept for macOS and editing everywhere, or fixed in Ark: never offered to an action.
-    static let reserved: [KeyCombo: String] = {
+    static var reserved: [KeyCombo: String] {
         var r: [KeyCombo: String] = [:]
         for (k, name) in [("q", "Quit"), ("h", "Hide"), ("m", "Minimise"), (",", "Settings"), ("c", "Copy"),
                           ("v", "Paste"), ("x", "Cut"), ("z", "Undo"), ("a", "Select All"), ("`", "Cycle Windows"),
@@ -88,12 +107,14 @@ struct KeyCombo: Codable, Hashable, Sendable {
         r[KeyCombo("=", [.command, .shift])] = "Zoom In"
         r[KeyCombo("tab", .control)] = "Next Tab"
         r[KeyCombo("tab", [.control, .shift])] = "Previous Tab"
+        let spacesOnCommand = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
         for n in 1...9 {
-            r[KeyCombo("\(n)")] = n == 9 ? "Last Tab" : "Tab \(n)"
-            r[KeyCombo("\(n)", .control)] = "Space \(n)"
+            let tab = n == 9 ? "Last Tab" : "Tab \(n)"
+            r[KeyCombo("\(n)")] = spacesOnCommand ? "Space \(n)" : tab
+            r[KeyCombo("\(n)", .control)] = spacesOnCommand ? tab : "Space \(n)"
         }
         return r
-    }()
+    }
 }
 
 // MARK: - Actions

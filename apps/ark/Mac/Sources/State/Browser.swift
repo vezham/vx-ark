@@ -1264,6 +1264,7 @@ enum Preferences {
     static let dimSleepingTabsKey = "ark.tabs.dimSleeping"
     static let showPinnedRowsKey = "ark.pins.showRows"
     static let pinPreviewsKey = "ark.pins.previewOnHover"
+    static let spacesOnCommandKey = "ark.spaces.commandNumbers"
     static let clickActiveTabRenamesKey = "ark.tabs.clickActiveRenames"
     static let clickActiveTabEditsAddressKey = "ark.tabs.clickActiveEditsAddress"
     static let newTabPositionKey = "ark.tabs.newPosition"

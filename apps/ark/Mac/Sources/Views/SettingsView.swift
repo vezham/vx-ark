@@ -534,6 +534,7 @@ private struct GeneralSettings: View {
 @MainActor
 private struct SpacesSettings: View {
     @Environment(Library.self) private var browser
+    @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     /// The space being dragged by its handle, how far it has moved, and the slot it would drop into.
     @State private var dragging: UUID?
     @State private var dragOffset: CGFloat = 0
@@ -547,6 +548,10 @@ private struct SpacesSettings: View {
         let spaces = browser.regularSpaces
         ScrollView {
             VStack(spacing: 14) {
+                Toggle("Use Command-1–9 for Spaces and Control-1–9 for tabs", isOn: $spacesOnCommand)
+                    .onChange(of: spacesOnCommand) { _, value in
+                        DispatchQueue.main.async { NumberedShortcuts.refreshMenus(spacesOnCommand: value) }
+                    }
                 VStack(spacing: 0) {
                     ForEach(Array(spaces.enumerated()), id: \.element.id) { i, space in
                         let lifted = dragging == space.id

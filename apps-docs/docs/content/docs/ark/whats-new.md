@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.131 · Space number shortcuts
+
+On Mac, choose Command-1–9 for Spaces and Control-1–9 for tabs.
+
 ## 1.0.130 · Mac favorite previews
 
 Recent-page previews close and discard outdated results when a Space changes profiles during a lookup.

@@ -10,6 +10,7 @@ struct BrowserCommands: Commands {
     let library: Library
     let updates: Updates
     @FocusedValue(\.browser) private var focused
+    @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
 
     private var browser: Browser? { focused ?? library.activeWindow }
     private var tab: BrowserTab? { browser?.currentTab }
@@ -278,7 +279,7 @@ struct BrowserCommands: Commands {
             Divider()
             ForEach(1...9, id: \.self) { n in
                 Button(n == 9 ? "Last Tab" : "Tab \(n)") { browser?.selectTab(number: n) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(n)")))
+                    .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: spacesOnCommand ? .control : .command)
             }
         }
 
@@ -288,9 +289,9 @@ struct BrowserCommands: Commands {
             Button("Previous Space") { browser?.selectAdjacentSpace(-1) }
                 .keyboardShortcut(keys.shortcut(.previousSpace))
             Divider()
-            ForEach(Array(library.spaces.prefix(9).enumerated()), id: \.element.id) { i, s in
-                Button(s.name) { browser?.selectSpace(number: i + 1) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .control)
+            ForEach(Array((browser?.shownSpaces ?? library.regularSpaces).prefix(9).enumerated()), id: \.element.id) { i, s in
+                Button(s.name) { browser?.selectSpace(s) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: spacesOnCommand ? .command : .control)
             }
             Divider()
             Button("New Space") {
