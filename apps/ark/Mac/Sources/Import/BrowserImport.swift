@@ -608,6 +608,24 @@ enum BrowserImport {
             return result
         }
         let tabs = indexed("tabs"), windows = indexed("windows"), groups = indexed("groups")
+        // Ardia lists a subfolder's tabs in each ancestor too. Build the
+        // deepest-folder lookup once instead of scanning every group per tab.
+        func depth(_ id: String) -> Int {
+            var current: String? = id, seen = Set<String>()
+            while let value = current, seen.count < 64, seen.insert(value).inserted {
+                current = groups[value]?["parentId"] as? String
+            }
+            return seen.count
+        }
+        var folderOf: [String: String] = [:], folderDepth: [String: Int] = [:]
+        for (id, group) in groups.sorted(by: { $0.key < $1.key }) where group["pinned"] as? Bool != false {
+            let level = depth(id)
+            folderDepth[id] = level
+            for tabID in group["tabIds"] as? [String] ?? [] {
+                if let previous = folderOf[tabID], (folderDepth[previous] ?? 0) >= level { continue }
+                folderOf[tabID] = id
+            }
+        }
         var profileIDs = Set<String>()
         let order = (top["profileOrder"] as? [String] ?? []).filter { profiles[$0] != nil && profileIDs.insert($0).inserted }
         let ids = order + profiles.keys.filter { !order.contains($0) }.sorted()
@@ -655,18 +673,7 @@ enum BrowserImport {
             for window in windowIDs {
                 for tabID in (windows[window]?["tabIds"] as? [String] ?? []) {
                     guard let tab = tabs[tabID], tab["profileId"] as? String == id else { continue }
-                    let matching = groups.filter { $0.value["pinned"] as? Bool != false && ($0.value["tabIds"] as? [String] ?? []).contains(tabID) }
-                    func depth(_ id: String) -> Int {
-                        var current: String? = id, seen = Set<String>()
-                        while let value = current, seen.count < 64, seen.insert(value).inserted {
-                            current = groups[value]?["parentId"] as? String
-                        }
-                        return seen.count
-                    }
-                    let folder = matching.keys.sorted { left, right in
-                        let a = depth(left), b = depth(right)
-                        return a == b ? left < right : a < b
-                    }.last
+                    let folder = folderOf[tabID]
                     if tab["pin"] != nil || folder != nil {
                         take(tab, groupMap: groups, folderID: folder)
                     } else if open.count < 5000, seenOpen.insert(tabID).inserted,
