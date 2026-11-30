@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftUI
+import AppKit
 import BrowserCore
 import Suggest
 
@@ -52,9 +53,9 @@ final class BookmarkStore {
     }
 
     /// Merge matching folders and URLs so a repeated import does not duplicate a tree.
-    func merge(_ incoming: [ArkBookmark], profile: UUID?) {
-        guard !incoming.isEmpty else { return }
-        change(profile: profile) { nodes in
+    @discardableResult func merge(_ incoming: [ArkBookmark], profile: UUID?) -> Bool {
+        guard !incoming.isEmpty else { return true }
+        return change(profile: profile) { nodes in
             Self.merge(incoming, into: &nodes)
             return true
         }
@@ -196,6 +197,7 @@ struct BookmarksPanel: View {
     @State private var editingURL = false
     @State private var showingName = false
     @State private var editProfile: UUID?
+    @State private var importMessage: String?
 
     private var profile: UUID? { browser.currentSpace.websiteProfileID }
     private var store: BookmarkStore { browser.library.bookmarks }
@@ -206,11 +208,15 @@ struct BookmarksPanel: View {
                 Button { addCurrent(to: nil) } label: { Label("Save Page", systemImage: "bookmark.badge.plus") }
                     .disabled(browser.currentSpace.isPrivate || browser.currentTab?.url == nil)
                 Spacer()
+                Button { importSearchBookmarks() } label: { Image(systemName: "square.and.arrow.down") }
+                    .help("Import Search Bookmarks")
+                    .disabled(browser.currentSpace.isPrivate)
                 Button { newFolder(in: nil) } label: { Image(systemName: "folder.badge.plus") }
                     .help("New Folder")
                     .disabled(browser.currentSpace.isPrivate)
             }.padding(10)
             if let error = store.error { Text(error).foregroundStyle(.red).padding(8) }
+            if let importMessage { Text(importMessage).font(.caption).foregroundStyle(.secondary).padding(8) }
             if browser.currentSpace.isPrivate {
                 ContentUnavailableView("Bookmarks Unavailable", systemImage: "hand.raised", description: Text("Open a regular Space to manage bookmarks."))
             } else if store.nodes(for: profile).isEmpty {
@@ -286,5 +292,35 @@ struct BookmarksPanel: View {
 
     private func newFolder(in parent: UUID?) {
         folderParent = parent; renaming = nil; editProfile = profile; name = ""; editingURL = false; showingName = true
+    }
+
+    private func importSearchBookmarks() {
+        guard !browser.currentSpace.isPrivate else { return }
+        let space = browser.currentSpace, destination = profile
+        let panel = NSOpenPanel()
+        panel.title = "Import Search Bookmarks"
+        panel.message = "Choose Search’s bookmarks.json file. Existing bookmarks will be kept."
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importMessage = "Reading bookmarks…"
+        Task { @MainActor in
+            do {
+                let incoming = try await Task.detached(priority: .userInitiated) {
+                    try SearchBookmarksImport.read(url)
+                }.value
+                guard browser.currentSpace === space, !space.isPrivate, space.websiteProfileID == destination else {
+                    importMessage = "The destination profile changed. Try again."
+                    return
+                }
+                guard store.merge(incoming, profile: destination) else {
+                    importMessage = "Bookmarks could not be saved."
+                    return
+                }
+                importMessage = incoming.isEmpty ? "No bookmarks found." : "Imported Search bookmarks. Existing bookmarks were kept."
+            } catch {
+                importMessage = "Couldn’t read that Search bookmarks file."
+            }
+        }
     }
 }

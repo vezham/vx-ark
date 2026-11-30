@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.286 · Import Search bookmarks
+
+On Mac, import a Search bookmarks JSON file from the Bookmarks panel to bring its folders and links into the current profile.
+
 ## 1.0.285 · Recent bookmarks
 
 New Mac bookmarks retain their creation time for extension recent-bookmark queries. Removed-folder events include their saved descendants.
