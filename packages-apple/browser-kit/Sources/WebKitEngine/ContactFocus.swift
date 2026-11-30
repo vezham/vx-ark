@@ -4,7 +4,18 @@ import WebKit
 /// Reports the geometry of labelled contact fields, never their contents.
 enum ContactFocus {
     @MainActor static let world = WKContentWorld.world(name: "ark.contact-focus")
+    @MainActor static let selectionWorld = WKContentWorld.world(name: "ark.contact-fill")
     static let name = "arkContactFocus"
+    @MainActor static let trackSelections = WKUserScript(source: #"""
+    (() => {
+      if (window.__arkTouchedSelects) return;
+      const touched = new WeakSet();
+      window.__arkTouchedSelects = touched;
+      for (const type of ['input', 'change']) document.addEventListener(type, event => {
+        if (event.isTrusted && event.target instanceof HTMLSelectElement) touched.add(event.target);
+      }, true);
+    })();
+    """#, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: selectionWorld)
     @MainActor static let script = WKUserScript(source: #"""
     (() => {
       if (window.__arkContactFocus) return;

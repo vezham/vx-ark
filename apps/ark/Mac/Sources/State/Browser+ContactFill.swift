@@ -181,7 +181,11 @@ extension Browser {
             const group = groupOf(target.field) || controls.map(groupOf).find(Boolean) || '';
             let filled = 0;
             for (const field of controls) {
-              if (field.value || !visible(field)) continue;
+              if (!visible(field)) continue;
+              if (field instanceof HTMLSelectElement) {
+                const selected = field.options[field.selectedIndex];
+                if (window.__arkTouchedSelects?.has(field) || (selected && selected.value && !selected.disabled && !selected.defaultSelected && field.selectedIndex !== 0)) continue;
+              } else if (field.value) continue;
               if (field instanceof HTMLInputElement && !['text', 'email', 'tel'].includes(field.type)) continue;
               const tokens = tokensOf(field), fieldGroup = groupOf(field);
               if ((fieldGroup && fieldGroup !== group) || tokens.includes('one-time-code') || tokens.includes('username') || tokens.includes('fax') || tokens.includes('pager')) continue;
@@ -195,6 +199,7 @@ extension Browser {
                 const option = Array.from(field.options).find(o => !o.disabled && (wanted.includes(o.value.trim().toLowerCase()) || wanted.includes(o.text.trim().toLowerCase())));
                 if (!option) continue;
                 value = option.value;
+                if (field.value === value) continue;
               } else {
                 if (key === 'country' && values['country-name']) value = values['country-name'];
                 if (key === 'street-address' && !(field instanceof HTMLTextAreaElement)) value = value.replace(/\s*\n\s*/g, ', ');

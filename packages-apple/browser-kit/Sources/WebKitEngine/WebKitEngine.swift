@@ -483,6 +483,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         controller.removeScriptMessageHandler(forName: ContactFocus.name, contentWorld: ContactFocus.world)
         if controller !== ephemeralConfiguration.userContentController {
             controller.addUserScript(ContactFocus.script)
+            controller.addUserScript(ContactFocus.trackSelections)
             controller.add(ContactFocus.Handler { [weak self] webView, rect in
                 guard UserDefaults.standard.bool(forKey: "ark.contacts.suggestions"),
                       let page = self?.page(for: webView) else { return }

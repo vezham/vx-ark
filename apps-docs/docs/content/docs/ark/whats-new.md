@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.199 · Address selection lists
+
+On Mac, contact filling can replace an untouched default selection while preserving choices you made in the form.
+
 ## 1.0.198 · More contact suggestions
 
 On Mac, opt-in contact suggestions can appear on recognizable contact fields even when a page omits autocomplete labels.
