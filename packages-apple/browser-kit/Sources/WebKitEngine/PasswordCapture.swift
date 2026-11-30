@@ -26,7 +26,8 @@ enum PasswordCapture {
           document.addEventListener('input', event => {
             if (!event.isTrusted || !(event.target instanceof HTMLInputElement)) return;
             if (event.target.type === 'password') touched.add(event.target);
-            if (event.target.autocomplete.toLowerCase().split(/\s+/).includes('username') || event.target.type === 'email') touchedNames.add(event.target);
+            const tokens = event.target.autocomplete.toLowerCase().split(/\s+/);
+            if (!tokens.includes('one-time-code') && (tokens.includes('username') || event.target.type === 'email')) touchedNames.add(event.target);
           }, true);
           function offer(scope) {
             if (!window.__arkSavePasswords || !scope || Date.now() - offeredAt < 250) return;

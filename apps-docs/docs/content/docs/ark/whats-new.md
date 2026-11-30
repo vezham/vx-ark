@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.185 · New-password fields
+
+On Mac, saved sign-ins stay out of new-password fields while accommodating sites that mislabel their sign-in forms.
+
 ## 1.0.184 · Sign-in field detection
 
 On Mac, Ark avoids offering or filling saved sign-ins in fields marked for one-time verification codes.

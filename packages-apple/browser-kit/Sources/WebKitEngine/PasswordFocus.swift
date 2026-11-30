@@ -14,6 +14,21 @@ enum PasswordFocus {
         if (!event.isTrusted || !(field instanceof HTMLInputElement) || field.disabled || field.readOnly) return;
         const tokens = field.autocomplete.toLowerCase().split(/\s+/);
         if (tokens.includes('one-time-code')) return;
+        function isNewPassword(pass) {
+          if (!pass.autocomplete.toLowerCase().split(/\s+/).includes('new-password')) return false;
+          const scope = pass.form || pass.getRootNode();
+          const visible = el => !!el.getClientRects().length && (!el.checkVisibility || el.checkVisibility({opacityProperty:true, visibilityProperty:true}));
+          const passwords = Array.from(scope.querySelectorAll('input[type="password"]')).filter(el => !el.disabled && visible(el));
+          const blanket = passwords.length === 1 && passwords[0] === pass && Array.from(scope.querySelectorAll('input')).some(el => {
+            if (el === pass || !(el.compareDocumentPosition(pass) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+            const words = `${el.name} ${el.id} ${el.placeholder}`.toLowerCase();
+            return ['text', 'email', 'tel'].includes(el.type) && !el.disabled && !el.readOnly && visible(el) &&
+              el.autocomplete.toLowerCase().split(/\s+/).includes('new-password') && !/pass|pwd|mot de passe|contrase|kennwort|wachtwoord|senha|parol/.test(words);
+          });
+          return !blanket;
+        }
+        const password = field.type === 'password' ? field : field.form?.querySelector('input[type="password"]');
+        if (password && isNewPassword(password)) return;
         const username = tokens.includes('username') ||
           (field.type === 'email' && !!field.form?.querySelector('input[type="password"]'));
         if (field.type !== 'password' && !username) return;
