@@ -509,6 +509,8 @@ public protocol EnginePageDelegate: AnyObject {
     func page(_ page: any EnginePage, closeNotification id: String, tag: String?)
     /// A sign-in field in the main frame or a same-origin subframe; rect uses main viewport CSS pixels.
     func page(_ page: any EnginePage, didFocusSignInField rect: CGRect, frameID: String?, usernameOnly: Bool)
+    /// A contact field in the main frame, in viewport CSS pixels.
+    func page(_ page: any EnginePage, didFocusContactField rect: CGRect)
     /// A main-frame sign-in submitted by the person, held only for a possible save prompt.
     func page(_ page: any EnginePage, didSubmitPassword username: String, password: String, origin: URL)
     /// The username step of a multi-page sign-in, held briefly in memory.
@@ -585,6 +587,7 @@ public extension EnginePageDelegate {
     func page(_ page: any EnginePage, showNotification notification: WebNotification) async -> Bool { false }
     func page(_ page: any EnginePage, closeNotification id: String, tag: String?) {}
     func page(_ page: any EnginePage, didFocusSignInField rect: CGRect, frameID: String?, usernameOnly: Bool) {}
+    func page(_ page: any EnginePage, didFocusContactField rect: CGRect) {}
     func page(_ page: any EnginePage, didSubmitPassword username: String, password: String, origin: URL) {}
     func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL) {}
     func pagePasswordFormSettled(_ page: any EnginePage) {}

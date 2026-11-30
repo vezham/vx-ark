@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.197 · Contact suggestions
+
+On Mac, turn on contact suggestions in Passwords settings to offer contact filling under supported fields. Ark asks before accessing Contacts or filling a form.
+
 ## 1.0.196 · Sign-in forms
 
 On Mac, Ark can keep track of a user-entered password when a site replaces its password field during sign-in.

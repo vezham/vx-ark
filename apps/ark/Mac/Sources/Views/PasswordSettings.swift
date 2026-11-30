@@ -11,6 +11,7 @@ struct PasswordSettings: View {
     @AppStorage("ark.passwords.suggestions") private var suggestions = true
     @AppStorage("ark.passwords.offerSave") private var offerSave = true
     @AppStorage("ark.passwords.requireFillAuthentication") private var requireFillAuthentication = true
+    @AppStorage("ark.contacts.suggestions") private var contactSuggestions = false
     @State private var unlocked = false
     @State private var entries: [PasswordVault.Entry] = []
     @State private var search = ""
@@ -35,6 +36,7 @@ struct PasswordSettings: View {
 
     var body: some View {
         Form {
+            Toggle("Offer to fill my contact details", isOn: $contactSuggestions)
             Toggle("Offer saved accounts on sign-in fields", isOn: $suggestions)
             Toggle("Require authentication before filling", isOn: $requireFillAuthentication)
                 .onChange(of: requireFillAuthentication) { PasswordFillProof.shared.clear() }

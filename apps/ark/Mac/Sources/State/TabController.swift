@@ -342,6 +342,7 @@ final class TabController: EnginePageDelegate {
 
     func pageDidStartNavigation(_ page: any EnginePage) {
         PasswordOffer.shared.dismiss(for: page)
+        ContactOffer.shared.dismiss(for: page)
         closeDocumentPiP()
         navigationGeneration &+= 1
         if dnsRetryStarting {
@@ -356,6 +357,12 @@ final class TabController: EnginePageDelegate {
         guard let browser = window, browser.currentTab === tab, !tab.isPrivate,
               !browser.currentSpace.isPrivate else { return }
         PasswordOffer.shared.show(for: browser, tab: tab, page: page, rect: rect, frameID: frameID, usernameOnly: usernameOnly)
+    }
+
+    func page(_ page: any EnginePage, didFocusContactField rect: CGRect) {
+        guard let browser = window, browser.currentTab === tab, !tab.isPrivate,
+              !browser.currentSpace.isPrivate else { return }
+        ContactOffer.shared.show(for: browser, tab: tab, page: page, rect: rect)
     }
 
     func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL) {

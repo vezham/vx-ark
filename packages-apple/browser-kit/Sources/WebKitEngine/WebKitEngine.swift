@@ -480,6 +480,15 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         controller.addUserScript(ImageBackdrop.userScript)
         controller.addUserScript(PageActivity.script)
         controller.addUserScript(PageActivity.hiddenFrameZoom)
+        controller.removeScriptMessageHandler(forName: ContactFocus.name, contentWorld: ContactFocus.world)
+        if controller !== ephemeralConfiguration.userContentController {
+            controller.addUserScript(ContactFocus.script)
+            controller.add(ContactFocus.Handler { [weak self] webView, rect in
+                guard UserDefaults.standard.bool(forKey: "ark.contacts.suggestions"),
+                      let page = self?.page(for: webView) else { return }
+                page.delegate?.page(page, didFocusContactField: rect)
+            }, contentWorld: ContactFocus.world, name: ContactFocus.name)
+        }
         controller.removeScriptMessageHandler(forName: PasswordCapture.name, contentWorld: PasswordCapture.world)
         if controller !== ephemeralConfiguration.userContentController {
             controller.addUserScript(PasswordCapture.script(enabled: passwordCaptureEnabled))
