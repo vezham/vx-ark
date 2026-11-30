@@ -151,6 +151,31 @@ extension Browser {
         focusSplitPane(tab)
     }
 
+    func focusOtherSplitPane() {
+        guard let split = activeSplit, let current = currentTab,
+              let index = split.tabs.firstIndex(of: current.id),
+              let next = splitMember(split.tabs[(index + 1) % split.tabs.count], in: currentSpace) else { return }
+        focusSplitPane(next)
+    }
+
+    func reverseSplitPanes() {
+        guard var split = activeSplit else { return }
+        let ids = Set(split.tabs)
+        let reversed = Array(split.tabs.reversed())
+        let shares = Array(split.shares.reversed())
+        func reordered(_ tabs: [BrowserTab]) -> [BrowserTab] {
+            let byID = Dictionary(uniqueKeysWithValues: tabs.filter { ids.contains($0.id) }.map { ($0.id, $0) })
+            var replacements = reversed.compactMap { byID[$0] }.makeIterator()
+            return tabs.map { ids.contains($0.id) ? (replacements.next() ?? $0) : $0 }
+        }
+        currentSpace.pinned = reordered(currentSpace.pinned)
+        currentSpace.today = reordered(currentSpace.today)
+        split.setTabs(reversed)
+        split.setShares(shares)
+        splitBySpace[currentSpace.id] = split
+        library.scheduleSave()
+    }
+
     func setSplitAxis(_ axis: TabSplit.Axis) {
         guard var split = activeSplit else { return }
         split.axis = axis

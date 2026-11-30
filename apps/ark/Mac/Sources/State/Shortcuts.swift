@@ -174,6 +174,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case recentTabs = "recent-tabs"
     case addSplitPane = "add-split-pane"
     case focusPreviousSplitPane = "focus-previous-split-pane", focusNextSplitPane = "focus-next-split-pane"
+    case focusOtherSplitPane = "focus-other-split-pane", reverseSplitPanes = "reverse-split-panes"
     case pin, favourite, archive
     // Spaces and window
     case nextSpace = "next-space", previousSpace = "previous-space"
@@ -196,7 +197,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .newTab, .openLocation, .commands, .newWindow, .privateTab, .close, .reopen, .closeOthers,
              .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane,
-             .focusPreviousSplitPane, .focusNextSplitPane, .pin, .favourite, .archive: .tabs
+             .focusPreviousSplitPane, .focusNextSplitPane, .focusOtherSplitPane, .reverseSplitPanes,
+             .pin, .favourite, .archive: .tabs
         case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
@@ -221,6 +223,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .addSplitPane: "Add Blank Page to Split View"
         case .focusPreviousSplitPane: "Focus Previous Split Pane"
         case .focusNextSplitPane: "Focus Next Split Pane"
+        case .focusOtherSplitPane: "Focus Other Split Pane"
+        case .reverseSplitPanes: "Reverse Split Panes"
         case .pin: "Pin Tab"
         case .favourite: "Add to Favourites"
         case .archive: "Archived Tabs"
@@ -266,6 +270,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.focusPreviousSplitPane, .ark): return [k("left", ctrlCmd)]
         case (.focusNextSplitPane, .ark): return [k("right", ctrlCmd)]
         case (.focusPreviousSplitPane, _), (.focusNextSplitPane, _): return []
+        case (.focusOtherSplitPane, _), (.reverseSplitPanes, _): return []
         case (.close, _): return [k("w")]
         case (.reopen, _): return [k("t", shiftCmd)]
         case (.closeOthers, _): return [k("w", optCmd)]

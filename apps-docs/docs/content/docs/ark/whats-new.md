@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.239 · More split controls
+
+On Mac, cycle focus through split panes or reverse their order from the Tabs menu or command bar. Both actions can be assigned shortcuts.
+
 ## 1.0.238 · Import Search Home sites
 
 On Mac, import sites from Search’s Home bookmark folder into the current profile’s New Tab tiles. Existing tiles are kept.

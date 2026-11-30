@@ -380,6 +380,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if browser.activeSplit != nil, browser.commandBar == nil {
             if shortcuts.matches(.focusPreviousSplitPane, event) { browser.focusAdjacentSplitPane(-1); return true }
             if shortcuts.matches(.focusNextSplitPane, event) { browser.focusAdjacentSplitPane(1); return true }
+            if shortcuts.matches(.focusOtherSplitPane, event) { browser.focusOtherSplitPane(); return true }
+            if shortcuts.matches(.reverseSplitPanes, event) { browser.reverseSplitPanes(); return true }
         }
         // Pages that take ⌘S for themselves (Save in Docs, Notion, Figma…) would otherwise swallow
         // it before the menu sees it, so the sidebar and panel shortcuts are caught here first.

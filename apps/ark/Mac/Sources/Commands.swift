@@ -299,6 +299,12 @@ struct BrowserCommands: Commands {
             Button(ShortcutAction.focusNextSplitPane.title) { browser?.focusAdjacentSplitPane(1) }
                 .keyboardShortcut(keys.shortcut(.focusNextSplitPane))
                 .disabled(browser?.activeSplit == nil)
+            Button(ShortcutAction.focusOtherSplitPane.title) { browser?.focusOtherSplitPane() }
+                .keyboardShortcut(keys.shortcut(.focusOtherSplitPane))
+                .disabled(browser?.activeSplit == nil)
+            Button(ShortcutAction.reverseSplitPanes.title) { browser?.reverseSplitPanes() }
+                .keyboardShortcut(keys.shortcut(.reverseSplitPanes))
+                .disabled(browser?.activeSplit == nil)
             Button("Separate Split Tabs") { browser?.separateSplit() }
                 .disabled(browser?.activeSplit == nil)
             Divider()

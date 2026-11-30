@@ -175,6 +175,8 @@ extension Browser {
             out.append(BrowserCommand(id: "split-view", title: "Split View With…", keywords: ["pane", "side by side", "stack"]))
         }
         if activeSplit != nil {
+            out.append(BrowserCommand(id: ShortcutAction.focusOtherSplitPane.rawValue, title: ShortcutAction.focusOtherSplitPane.title, keywords: ["next", "cycle", "pane"]))
+            out.append(BrowserCommand(id: ShortcutAction.reverseSplitPanes.rawValue, title: ShortcutAction.reverseSplitPanes.title, keywords: ["swap", "order", "pane"]))
             out.append(BrowserCommand(id: "separate-split", title: "Separate Split Tabs", keywords: ["pane", "unsplit"]))
         }
         if !clearableTodayTabs(in: currentSpace).isEmpty {
@@ -281,6 +283,8 @@ extension Browser {
         case "shape-site-element": selectSiteElementToShape()
         case "split-view": isSplitPickerPresented = true
         case ShortcutAction.addSplitPane.rawValue: addBlankSplitPane()
+        case ShortcutAction.focusOtherSplitPane.rawValue: focusOtherSplitPane()
+        case ShortcutAction.reverseSplitPanes.rawValue: reverseSplitPanes()
         case "separate-split": separateSplit()
         case "clear-today": withAnimation(Motion.snappy) { clearToday() }
         case "inspector": showWebInspector()
@@ -538,6 +542,8 @@ extension Browser {
         case .addSplitPane: addBlankSplitPane()
         case .focusPreviousSplitPane: focusAdjacentSplitPane(-1)
         case .focusNextSplitPane: focusAdjacentSplitPane(1)
+        case .focusOtherSplitPane: focusOtherSplitPane()
+        case .reverseSplitPanes: reverseSplitPanes()
         case .pin: if let t = currentTab, !t.isPrivate { withAnimation(Motion.snappy) { pinTabs(from: t) } }
         case .favourite: toggleFavoriteForCurrentTab()
         case .archive: isArchivePresented = true
