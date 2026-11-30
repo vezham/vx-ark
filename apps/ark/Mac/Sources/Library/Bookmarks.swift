@@ -4,6 +4,7 @@ import SwiftUI
 import AppKit
 import BrowserCore
 import Suggest
+import UniformTypeIdentifiers
 
 /// A separate, profile-scoped tree: bookmarks are not read-later items or Space pins.
 struct ArkBookmark: Codable, Identifiable, Sendable {
@@ -100,6 +101,14 @@ final class BookmarkStore {
         }
     }
 
+    @discardableResult func move(_ id: UUID, before target: UUID, profile: UUID?) -> Bool {
+        guard id != target else { return false }
+        return change(profile: profile, target: id) { nodes in
+            guard let node = Self.take(&nodes, id: id) else { return false }
+            return Self.insert(node, before: target, in: &nodes)
+        }
+    }
+
     func reorder(_ id: UUID, by offset: Int, profile: UUID?) {
         change(profile: profile, target: id) { nodes in Self.reorder(&nodes, id: id, by: offset) }
     }
@@ -136,6 +145,17 @@ final class BookmarkStore {
         guard (0...nodes.count).contains(position) else { return false }
         nodes.insert(node, at: position)
         return true
+    }
+
+    private static func insert(_ node: ArkBookmark, before target: UUID, in nodes: inout [ArkBookmark]) -> Bool {
+        if let index = nodes.firstIndex(where: { $0.id == target }) { nodes.insert(node, at: index); return true }
+        for index in nodes.indices {
+            if var children = nodes[index].children, insert(node, before: target, in: &children) {
+                nodes[index].children = children
+                return true
+            }
+        }
+        return false
     }
 
     private static func modify(_ nodes: inout [ArkBookmark], id: UUID, edit: (inout ArkBookmark) -> Bool) -> Bool {
@@ -189,6 +209,7 @@ final class BookmarkStore {
 }
 
 struct BookmarksPanel: View {
+    private static let dragType = UTType(exportedAs: "app.vezham.ark.bookmark")
     @Environment(Browser.self) private var browser
     @State private var folderParent: UUID?
     @State private var renaming: UUID?
@@ -199,6 +220,7 @@ struct BookmarksPanel: View {
     @State private var editProfile: UUID?
     @State private var importMessage: String?
     @State private var query = ""
+    @State private var dragging: (id: UUID, profile: UUID?, space: UUID)?
 
     private var profile: UUID? { browser.currentSpace.websiteProfileID }
     private var store: BookmarkStore { browser.library.bookmarks }
@@ -247,11 +269,21 @@ struct BookmarksPanel: View {
                                     Text(result.path.joined(separator: " / ")).font(.caption).foregroundStyle(.secondary)
                                 }
                             }.contextMenu { menu(result.node) }
+                                .onDrag { drag(result.node) }
+                                .onDrop(of: [Self.dragType], isTargeted: nil) { drop($0, on: result.node) }
                         }
                     }.listStyle(.plain)
                 }
             } else {
-                List { rows(store.nodes(for: profile)) }.listStyle(.plain)
+                List {
+                    rows(store.nodes(for: profile))
+                    if dragging != nil {
+                        Text("Move to top level").font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .contentShape(.rect)
+                            .onDrop(of: [Self.dragType], isTargeted: nil) { drop($0, on: nil) }
+                    }
+                }.listStyle(.plain)
             }
         }
         .alert(renaming == nil ? "New Folder" : "Edit Bookmark", isPresented: $showingName) {
@@ -279,12 +311,49 @@ struct BookmarksPanel: View {
                     rows(children)
                 } label: { Label(node.title, systemImage: "folder") }
                 .contextMenu { menu(node) }
+                .onDrag { drag(node) }
+                .onDrop(of: [Self.dragType], isTargeted: nil) { drop($0, on: node) }
             } else if let url = node.url {
                 Button { browser.newTab(url: url, in: browser.currentSpace, source: .bookmark) } label: {
                     Label(node.title.isEmpty ? url.absoluteString : node.title, systemImage: "bookmark")
                 }.buttonStyle(.plain).contextMenu { menu(node) }
+                    .onDrag { drag(node) }
+                    .onDrop(of: [Self.dragType], isTargeted: nil) { drop($0, on: node) }
             }
         })
+    }
+
+    private func drag(_ node: ArkBookmark) -> NSItemProvider {
+        guard !browser.currentSpace.isPrivate else { return NSItemProvider() }
+        dragging = (node.id, profile, browser.currentSpace.id)
+        let provider = NSItemProvider()
+        let data = Data(node.id.uuidString.utf8)
+        provider.registerDataRepresentation(forTypeIdentifier: Self.dragType.identifier, visibility: .ownProcess) { completion in
+            completion(data, nil)
+            return nil
+        }
+        return provider
+    }
+
+    private func drop(_ providers: [NSItemProvider], on target: ArkBookmark?) -> Bool {
+        guard let dragged = dragging, !browser.currentSpace.isPrivate,
+              dragged.profile == profile, dragged.space == browser.currentSpace.id,
+              let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(Self.dragType.identifier) }) else {
+            dragging = nil; return false
+        }
+        provider.loadDataRepresentation(forTypeIdentifier: Self.dragType.identifier) { data, _ in
+            Task { @MainActor in
+                guard let data, let raw = String(data: data, encoding: .utf8), raw == dragged.id.uuidString,
+                      dragging?.id == dragged.id, !browser.currentSpace.isPrivate,
+                      dragged.profile == profile, dragged.space == browser.currentSpace.id else { return }
+                dragging = nil
+                if let target {
+                    if target.isFolder { store.move(dragged.id, to: target.id, profile: profile) }
+                    else { store.move(dragged.id, before: target.id, profile: profile) }
+                } else { store.move(dragged.id, to: nil, profile: profile) }
+            }
+        }
+        return true
     }
 
     @ViewBuilder private func menu(_ node: ArkBookmark) -> some View {
