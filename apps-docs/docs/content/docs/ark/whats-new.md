@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.219 · Pinned tab counts
+
+On Mac, pinned tiles show an unread count when a live page places one at the start of its title.
+
 ## 1.0.218 · Tab group contrast
 
 On Mac, the high-contrast tab title setting also applies to Today group names.

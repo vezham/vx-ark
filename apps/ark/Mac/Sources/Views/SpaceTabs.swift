@@ -532,6 +532,23 @@ struct TabRow: View {
             }
             .frame(width: 16, height: 16)
             .opacity(dimmed ? 0.55 : 1)
+            .overlay(alignment: .topTrailing) {
+                if square, tab.hasLiveMacPage, tab.title.trimmingCharacters(in: .whitespaces).hasPrefix("("),
+                   let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
+                    Text(unread)
+                        .font(.system(size: 7, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 2)
+                        .frame(minWidth: 11, minHeight: 11)
+                        .background(Color.red, in: Capsule())
+                        .fixedSize()
+                        .offset(x: 6, y: -5)
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("\(unread) unread")
+                }
+            }
             if !square {
                 Group {
                     if draft != nil {
