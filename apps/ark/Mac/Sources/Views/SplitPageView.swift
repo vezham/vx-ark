@@ -3,6 +3,7 @@ import BrowserCore
 
 struct SplitPageView: View {
     @Environment(Browser.self) private var browser
+    @AppStorage("ark.home.theme") private var homeTheme = "off"
     @GestureState private var drag: DividerDrag?
     let split: TabSplit
     let tabs: [BrowserTab]
@@ -87,6 +88,7 @@ struct SplitPageView: View {
                         }.buttonStyle(.bordered).controlSize(.large)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background { if homeTheme != "off" { HomeBackground() } }
                     .contentShape(Rectangle())
                     .onTapGesture { browser.focusSplitPane(tab) }
                 } else if focused, let reader = browser.reader, browser.isReaderShowing {

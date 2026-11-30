@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.248 · Blank split backgrounds
+
+On Mac, blank panes in Split View now use your blank-tab background.
+
 ## 1.0.247 · Mobile background presets
 
 On iPhone and iPad, choose solid and gradient blank-tab background presets.

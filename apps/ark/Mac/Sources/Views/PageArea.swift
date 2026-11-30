@@ -491,7 +491,7 @@ private struct EmptyPage: View {
     }
 }
 
-private struct HomeBackground: View {
+struct HomeBackground: View {
     @AppStorage("ark.home.theme") private var theme = "off"
     @AppStorage("ark.home.hue") private var hue = 0.58
     @AppStorage("ark.home.secondHue") private var secondHue = 0.76
