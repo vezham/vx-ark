@@ -84,7 +84,7 @@ extension Browser {
 
     /// No page receives a secret until the person picks an account and authenticates.
     /// A suggested subframe must have the same origin as the main page.
-    func fillSavedPassword(chosen: PasswordVault.Entry? = nil, frameID: String? = nil) {
+    func fillSavedPassword(chosen: PasswordVault.Entry? = nil, frameID: String? = nil, usernameOnly: Bool = false) {
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, let url = webView.url,
@@ -124,8 +124,13 @@ extension Browser {
                       self.currentController?.page === page, webView.url == url, !webView.isLoading else {
                     self.showToast("Page changed; password was not filled"); return
                 }
-                guard case .success(let password) = PasswordVault.password(for: selected) else {
-                    self.showToast("Could not read the saved password"); return
+                let password: String
+                if usernameOnly { password = "" }
+                else {
+                    guard case .success(let secret) = PasswordVault.password(for: selected) else {
+                        self.showToast("Could not read the saved password"); return
+                    }
+                    password = secret
                 }
                 // Recheck the live document inside the same isolated-world call
                 // that fills it, so a navigation during authentication cannot
@@ -133,8 +138,18 @@ extension Browser {
                 let script = """
                 if (location.origin !== expectedOrigin) return false;
                 const field = document.activeElement;
-                if (!(field instanceof HTMLInputElement) || field.type !== 'password' || field.disabled || field.readOnly) return false;
+                if (!(field instanceof HTMLInputElement) || field.disabled || field.readOnly) return false;
                 const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                if (usernameOnly) {
+                  const valid = field.autocomplete.toLowerCase().split(/\\s+/).includes('username') ||
+                    (field.type === 'email' && !!field.form?.querySelector('input[type="password"]'));
+                  if (!valid || !account) return false;
+                  setter.call(field, account);
+                  field.dispatchEvent(new Event('input', {bubbles:true}));
+                  field.dispatchEvent(new Event('change', {bubbles:true}));
+                  return true;
+                }
+                if (field.type !== 'password') return false;
                 const form = field.form;
                 if (form && account) {
                   const names = Array.from(form.querySelectorAll('input')).filter(e =>
@@ -147,8 +162,13 @@ extension Browser {
                 return true;
                 """
                 let origin = "\(scheme)://\(host)"
-                let filled = try await page.evaluate(script, arguments: ["expectedOrigin": origin, "account": selected.account, "secret": password], inFrame: frameID, inWorld: "ark.password-fill") as? Bool == true
-                self.showToast(filled ? "Password filled" : "Click a password field on this page first")
+                let filled = try await page.evaluate(script, arguments: ["expectedOrigin": origin, "account": selected.account, "secret": password, "usernameOnly": usernameOnly], inFrame: frameID, inWorld: "ark.password-fill") as? Bool == true
+                if filled && usernameOnly && frameID == nil && webView.url == url && self.currentTab === tab {
+                    // The capture script lives in another isolated world; remember only
+                    // the chosen name there so a subsequent user submission can carry it.
+                    _ = try? await page.evaluate("if (location.origin === expectedOrigin) window.__arkFilledName = {value: account, at: Date.now()};", arguments: ["account": selected.account, "expectedOrigin": origin], inFrame: nil, inWorld: "ark.password-capture")
+                }
+                self.showToast(filled ? (usernameOnly ? "Account filled" : "Password filled") : "Click a sign-in field on this page first")
             } catch {
                 self.showToast("Password was not filled")
             }

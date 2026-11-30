@@ -34,7 +34,8 @@ enum PasswordCapture {
               !e.disabled && !e.readOnly && e.value && touched.has(e));
             if (!passwords.length) {
               const names = Array.from(scope.querySelectorAll('input')).filter(e =>
-                !e.disabled && e.value && e.value.length <= 1024 && e.getClientRects().length && touchedNames.has(e));
+                !e.disabled && e.value && e.value.length <= 1024 && e.getClientRects().length &&
+                (touchedNames.has(e) || (window.__arkFilledName && window.__arkFilledName.value === e.value && Date.now() - window.__arkFilledName.at < 300000)));
               if (names.length === 1) {
                 offeredAt = Date.now();
                 window.webkit.messageHandlers.arkPasswordCapture.postMessage({kind:'name', user:names[0].value});

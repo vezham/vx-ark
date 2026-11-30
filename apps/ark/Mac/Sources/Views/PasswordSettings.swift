@@ -33,7 +33,7 @@ struct PasswordSettings: View {
 
     var body: some View {
         Form {
-            Toggle("Offer saved accounts on password fields", isOn: $suggestions)
+            Toggle("Offer saved accounts on sign-in fields", isOn: $suggestions)
             Toggle("Offer to save submitted passwords", isOn: $offerSave)
                 .onChange(of: offerSave) { _, enabled in
                     (library.engine as? WebKitEngine)?.passwordCaptureEnabled = enabled

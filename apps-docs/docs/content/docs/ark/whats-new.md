@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.178 · Account suggestions
+
+On Mac, saved-account suggestions can fill supported username fields, including the first step of a sign-in.
+
 ## 1.0.177 · Related sign-in pages
 
 On Mac, saved accounts and multi-step sign-ins can match related subdomains of the same site.

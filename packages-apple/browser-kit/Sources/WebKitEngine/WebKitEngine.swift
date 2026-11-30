@@ -503,7 +503,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         }
         controller.addUserScript(PasswordFocus.script)
         controller.removeScriptMessageHandler(forName: PasswordFocus.name, contentWorld: PasswordFocus.world)
-        controller.add(PasswordFocus.Handler { [weak self] webView, frame, rect in
+        controller.add(PasswordFocus.Handler { [weak self] webView, frame, rect, usernameOnly in
             guard let page = self?.page(for: webView), let url = webView.url,
                   let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased(),
                   frame.securityOrigin.protocol.lowercased() == scheme,
@@ -512,7 +512,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             let framePort = frame.securityOrigin.port == 0 ? (scheme == "https" ? 443 : scheme == "http" ? 80 : 0) : frame.securityOrigin.port
             guard port == framePort else { return }
             let frameID = page.rememberPasswordFrame(frame)
-            page.delegate?.page(page, didFocusPasswordField: rect, frameID: frameID)
+            page.delegate?.page(page, didFocusSignInField: rect, frameID: frameID, usernameOnly: usernameOnly)
         }, contentWorld: PasswordFocus.world, name: PasswordFocus.name)
         if darkPagesEnabled, let url = Bundle.module.url(forResource: "dark-pages", withExtension: "js"),
            let source = try? String(contentsOf: url, encoding: .utf8) {

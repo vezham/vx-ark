@@ -352,10 +352,10 @@ final class TabController: EnginePageDelegate {
         typedRedirectSource = typed.started ? nil : (typed.url, typed.at, true)
     }
 
-    func page(_ page: any EnginePage, didFocusPasswordField rect: CGRect, frameID: String?) {
+    func page(_ page: any EnginePage, didFocusSignInField rect: CGRect, frameID: String?, usernameOnly: Bool) {
         guard let browser = window, browser.currentTab === tab, !tab.isPrivate,
               !browser.currentSpace.isPrivate else { return }
-        PasswordOffer.shared.show(for: browser, tab: tab, page: page, rect: rect, frameID: frameID)
+        PasswordOffer.shared.show(for: browser, tab: tab, page: page, rect: rect, frameID: frameID, usernameOnly: usernameOnly)
     }
 
     func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL) {

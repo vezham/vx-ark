@@ -21,14 +21,14 @@ final class PasswordOffer: NSObject, NSPopoverDelegate {
         popover?.close(); popover = nil; self.page = nil
     }
 
-    func show(for browser: Browser, tab: BrowserTab, page: any EnginePage, rect: CGRect, frameID: String?) {
+    func show(for browser: Browser, tab: BrowserTab, page: any EnginePage, rect: CGRect, frameID: String?, usernameOnly: Bool) {
         guard (UserDefaults.standard.object(forKey: "ark.passwords.suggestions") as? Bool ?? true),
               let web = page.view as? WKWebView, let window = web.window, window.isKeyWindow,
               let url = web.url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
               url.port == nil || (scheme == "https" && url.port == 443) || (scheme == "http" && url.port == 80),
               case .success(let all) = PasswordVault.list() else { return }
-        let accounts = all.filter { PasswordSite.sameSite($0.host, host) && (scheme == "https" || PasswordVault.permitsHTTP($0)) }
+        let accounts = all.filter { (!usernameOnly || !$0.account.isEmpty) && PasswordSite.sameSite($0.host, host) && (scheme == "https" || PasswordVault.permitsHTTP($0)) }
         guard !accounts.isEmpty else { return }
         let zoom = web.pageZoom
         let target = CGRect(x: rect.minX * zoom,
@@ -43,7 +43,7 @@ final class PasswordOffer: NSObject, NSPopoverDelegate {
             self?.popover?.close(); self?.popover = nil; self?.page = nil
             guard let browser, let web, browser.currentTab === tab, !tab.isPrivate,
                   !browser.currentSpace.isPrivate, browser.currentController?.page === page, web.url == url else { return }
-            browser.fillSavedPassword(chosen: entry, frameID: frameID)
+            browser.fillSavedPassword(chosen: entry, frameID: frameID, usernameOnly: usernameOnly)
         })
         self.page = page
         popover = panel
