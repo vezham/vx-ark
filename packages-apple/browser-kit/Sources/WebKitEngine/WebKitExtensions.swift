@@ -58,6 +58,20 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     override init() {
         super.init()
         controller.delegate = self
+        NotificationCenter.default.addObserver(self, selector: #selector(displayConfigurationChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    @objc private func displayConfigurationChanged() {
+        for (id, context) in contexts {
+            let manifest = context.webExtension.manifest
+            let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+            guard permissions.contains("system.display"), let web = keepAlives[id] else { continue }
+            Task { @MainActor in
+                _ = try? await web.callAsyncJavaScript("return chrome.runtime.sendMessage({what:'ark-display-changed'});",
+                                                       arguments: [:], in: nil, contentWorld: .page)
+            }
+        }
     }
 
     // MARK: Finding and loading

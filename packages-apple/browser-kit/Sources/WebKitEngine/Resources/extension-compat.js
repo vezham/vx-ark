@@ -177,7 +177,7 @@
       removeListener(fn) { listeners.delete(fn); },
       hasListener(fn) { return listeners.has(fn); },
       hasListeners() { return listeners.size > 0; },
-      dispatch(value) { for (const fn of [...listeners]) { try { fn(value); } catch (error) { setTimeout(() => { throw error; }); } } },
+      dispatch(...args) { for (const fn of [...listeners]) { try { fn(...args); } catch (error) { setTimeout(() => { throw error; }); } } },
     };
   };
   const notificationClicked = (() => {
@@ -190,7 +190,7 @@
       dispatch(id) { for (const fn of [...listeners]) { try { fn(id); } catch (error) { setTimeout(() => { throw error; }); } } },
     };
   })();
-  const downloadCreated = event(), downloadChanged = event();
+  const downloadCreated = event(), downloadChanged = event(), displayChanged = event();
   const unsupported = (name) => () => Promise.reject(new Error(`${name} isn't supported in Ark`));
   const resolves = (value) => () => Promise.resolve(value);
 
@@ -302,7 +302,7 @@
       };
       const display = read('display');
       return { cpu: { getInfo: read('cpu') }, memory: { getInfo: read('memory') },
-        display: { getInfo: (options, cb) => display(typeof options === 'function' ? options : cb), onDisplayChanged: event() } };
+        display: { getInfo: (options, cb) => display(typeof options === 'function' ? options : cb), onDisplayChanged: displayChanged } };
     },
     search: () => ({
       query: (details = {}, cb) => {
@@ -541,7 +541,8 @@
         }
       }
     }
-    if ((root.notifications?.onClicked === notificationClicked || root.downloads?.onChanged === downloadChanged)
+    if ((root.notifications?.onClicked === notificationClicked || root.downloads?.onChanged === downloadChanged
+         || root.system?.display?.onDisplayChanged === displayChanged)
         && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
       notificationRuntimes.add(root.runtime);
       root.runtime.onMessage.addListener((message, sender) => {
@@ -551,6 +552,7 @@
           if (message.kind === 'created') downloadCreated.dispatch(message.detail);
           else if (message.kind === 'changed') downloadChanged.dispatch(message.detail);
         }
+        if (message?.what === 'ark-display-changed' && (!sender?.id || sender.id === root.runtime.id)) displayChanged.dispatch();
       });
     }
     // WebKit can return just the reason phrase; Chrome extensions expect a complete status line.
