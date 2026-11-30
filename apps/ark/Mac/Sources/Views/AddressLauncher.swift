@@ -4,7 +4,7 @@ import Suggest
 
 /// A nonactivating address field that sends accepted links through Ark's ordinary external-link router.
 @MainActor
-final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
+final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     static let preferenceKey = "ark.globalAddressLauncher"
     static let previewKey = "ark.globalAddressLauncher.preview"
     static let shared = AddressLauncher()
@@ -14,6 +14,10 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
     private var handler: EventHandlerRef?
     private var panel: NSPanel?
     private let field = NSSearchField()
+    private let resultsView = NSTableView()
+    private let resultsScroll = NSScrollView()
+    private var results: [Suggestion] = []
+    private var selectedResult: Int?
     private static let signature: OSType = 0x41726B4C // ArkL
 
     var recording = false { didSet { refreshRegistration() } }
@@ -130,6 +134,19 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
             field.action = #selector(submit)
             field.sendsWholeSearchString = true
             panel.contentView?.addSubview(field)
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("suggestion"))
+            resultsView.addTableColumn(column)
+            resultsView.headerView = nil
+            resultsView.rowHeight = 36
+            resultsView.intercellSpacing = .zero
+            resultsView.delegate = self
+            resultsView.dataSource = self
+            resultsView.target = self
+            resultsView.action = #selector(chooseResult)
+            resultsScroll.documentView = resultsView
+            resultsScroll.hasVerticalScroller = true
+            resultsScroll.autohidesScrollers = true
+            panel.contentView?.addSubview(resultsScroll)
             self.panel = panel
         }
         guard let panel else { return }
@@ -145,21 +162,27 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
     func controlTextDidChange(_ notification: Notification) {
         completionTask?.cancel()
         completion = nil
+        selectedResult = nil
+        setResults([])
         let text = field.stringValue
         let inserted = text.count > lastInput.count
         lastInput = text
-        guard inserted, !text.isEmpty, let window = library?.activeWindow,
+        guard !text.isEmpty, let window = library?.activeWindow,
               !window.currentSpace.isPrivate, window.currentSpace.id != Preferences.agentSpaceID,
               let editor = field.currentEditor() as? NSTextView, !editor.hasMarkedText(),
               editor.selectedRange() == NSRange(location: text.utf16.count, length: 0) else { return }
         let space = window.currentSpace.id
         completionTask = Task { [weak self, weak window, weak editor] in
             guard let window else { return }
-            let results = await window.suggest.localResults(for: text, lastEditWasInsertion: true, includeRemote: false)
-            guard !Task.isCancelled, let self, let editor, let inline = results.inline,
+            let matches = await window.suggest.localResults(for: text, lastEditWasInsertion: inserted, includeRemote: false)
+            guard !Task.isCancelled, let self, let editor,
                   panel?.isKeyWindow == true, library?.activeWindow === window, window.currentSpace.id == space,
                   editor.string == text, !editor.hasMarkedText(),
                   editor.selectedRange() == NSRange(location: text.utf16.count, length: 0) else { return }
+            self.setResults(matches.local.filter { row in
+                switch row.action { case .open, .switchToTab, .search: true; case .command: false }
+            })
+            guard let inline = matches.inline else { return }
             editor.string = inline.fullText
             editor.setSelectedRange(NSRange(location: text.utf16.count, length: inline.completion.utf16.count))
             completion = inline
@@ -168,6 +191,9 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
 
     @objc private func submit() {
         guard let library else { return }
+        if let selectedResult, results.indices.contains(selectedResult) {
+            take(results[selectedResult]); return
+        }
         let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let accepted = completion.flatMap { $0.fullText == text ? $0.url : nil }
@@ -179,14 +205,75 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate {
         library.openExternal(url, inLinkWindow: UserDefaults.standard.bool(forKey: Self.previewKey))
     }
 
+    private func setResults(_ matches: [Suggestion]) {
+        results = matches
+        resultsView.reloadData()
+        guard let panel else { return }
+        let height = CGFloat(min(matches.count, 5)) * 36
+        let top = panel.frame.maxY
+        panel.setContentSize(NSSize(width: 480, height: 60 + height))
+        panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: top))
+        field.frame = NSRect(x: 12, y: height + 14, width: 456, height: 32)
+        resultsScroll.frame = NSRect(x: 12, y: 8, width: 456, height: height)
+        resultsScroll.isHidden = matches.isEmpty
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { results.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard results.indices.contains(row) else { return nil }
+        let item = results[row]
+        let text = NSTextField(labelWithString: item.subtitle.map { "\(item.title)  ·  \($0)" } ?? item.title)
+        text.lineBreakMode = .byTruncatingTail
+        text.font = .systemFont(ofSize: 13)
+        return text
+    }
+
+    @objc private func chooseResult() {
+        let index = resultsView.clickedRow
+        guard results.indices.contains(index) else { return }
+        take(results[index])
+    }
+
+    private func take(_ suggestion: Suggestion) {
+        guard let library else { return }
+        completionTask?.cancel()
+        panel?.orderOut(nil)
+        field.stringValue = ""; lastInput = ""; selectedResult = nil
+        setResults([])
+        let preview = UserDefaults.standard.bool(forKey: Self.previewKey)
+        switch suggestion.action {
+        case .switchToTab where !preview:
+            if let browser = library.activeWindow { NSApp.activate(); browser.perform(suggestion.action, mode: .newTab) }
+            else if let url = suggestion.url { library.openExternal(url, inLinkWindow: false) }
+        case .open(let url), .switchToTab(_, let url): library.openExternal(url, inLinkWindow: preview)
+        case .search(let query):
+            let url = library.settings.searchShortcuts.lazy.compactMap { $0.resolve(query) }.first
+                ?? Bangs.resolve(query)?.url ?? library.settings.searchEngine.searchURL(for: query)
+            library.openExternal(url, inLinkWindow: preview)
+        case .command: break
+        }
+    }
+
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if commandSelector == #selector(NSResponder.cancelOperation(_:)) { panel?.orderOut(nil); return true }
+        if commandSelector == #selector(NSResponder.moveDown(_:)) || commandSelector == #selector(NSResponder.moveUp(_:)) {
+            guard !results.isEmpty else { return false }
+            let step = commandSelector == #selector(NSResponder.moveDown(_:)) ? 1 : -1
+            let next = selectedResult.map { $0 + step } ?? (step > 0 ? 0 : results.count - 1)
+            selectedResult = results.indices.contains(next) ? next : nil
+            if let selectedResult { resultsView.selectRowIndexes(IndexSet(integer: selectedResult), byExtendingSelection: false) }
+            else { resultsView.deselectAll(nil) }
+            return true
+        }
         return false
     }
 
     func windowDidResignKey(_ notification: Notification) {
         completionTask?.cancel()
         completion = nil
+        selectedResult = nil
+        setResults([])
         panel?.orderOut(nil)
         refreshRegistration()
     }

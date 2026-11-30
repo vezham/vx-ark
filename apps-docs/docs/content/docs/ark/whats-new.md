@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.201 · Global launcher suggestions
+
+On Mac, the global launcher shows local matches as you type. Use the arrow keys or click a result to open it.
+
 ## 1.0.200 · Global launcher
 
 On Mac, choose separately whether results from the global address launcher open in a preview window.
