@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.162 · Password lock
+
+On Mac, the Passwords screen locks when the screen locks, when the Mac sleeps, or after one minute.
+
 ## 1.0.161 · Password storage
 
 On Mac, add and remove Ark passwords in Settings after authenticating. Password import and page autofill are still being built.

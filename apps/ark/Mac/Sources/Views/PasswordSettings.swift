@@ -17,6 +17,7 @@ struct PasswordSettings: View {
     @State private var hideTask: Task<Void, Never>?
     @State private var authentication: LAContext?
     @State private var authenticationID: UUID?
+    @State private var lockTask: Task<Void, Never>?
 
     var body: some View {
         Form {
@@ -54,6 +55,7 @@ struct PasswordSettings: View {
         .formStyle(.grouped)
         .onDisappear { lock() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in lock() }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.screenIsLocked"))) { _ in lock() }
         .confirmationDialog("Remove this password?", isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
         ), presenting: deleting) { entry in
@@ -81,7 +83,15 @@ struct PasswordSettings: View {
             DispatchQueue.main.async {
                 guard authenticationID == requestID else { return }
                 authentication = nil; authenticationID = nil
-                if success { unlocked = true; refresh() }
+                if success {
+                    unlocked = true; refresh()
+                    lockTask?.cancel()
+                    lockTask = Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(60))
+                        guard !Task.isCancelled else { return }
+                        lock()
+                    }
+                }
                 else { error = failure?.localizedDescription ?? "Authentication was cancelled." }
             }
         }
@@ -128,6 +138,7 @@ struct PasswordSettings: View {
 
     private func lock() {
         authentication?.invalidate(); authentication = nil; authenticationID = nil
+        lockTask?.cancel(); lockTask = nil
         clearReveal(); unlocked = false; entries = []; password = ""; deleting = nil
     }
 }
