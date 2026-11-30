@@ -47,10 +47,31 @@ final class BookmarkStore {
         }
     }
 
-    func rename(_ id: UUID, title: String, profile: UUID?) {
+    func update(_ id: UUID, title: String, url: URL?, profile: UUID?) {
         change(profile: profile) { nodes in
-            Self.modify(&nodes, id: id) { $0.title = title; return true }
+            Self.modify(&nodes, id: id) { node in
+                node.title = title
+                if !node.isFolder { node.url = url }
+                return true
+            }
         }
+    }
+
+    /// The edited copy is only committed when the destination exists and accepts the node.
+    func move(_ id: UUID, to parent: UUID?, profile: UUID?) {
+        change(profile: profile) { nodes in
+            guard let node = Self.take(&nodes, id: id) else { return false }
+            guard let parent else { nodes.append(node); return true }
+            return Self.modify(&nodes, id: parent) { folder in
+                guard folder.children != nil else { return false }
+                folder.children?.append(node)
+                return true
+            }
+        }
+    }
+
+    func reorder(_ id: UUID, by offset: Int, profile: UUID?) {
+        change(profile: profile) { nodes in Self.reorder(&nodes, id: id, by: offset) }
     }
 
     func remove(_ id: UUID, profile: UUID?) {
@@ -97,6 +118,33 @@ final class BookmarkStore {
         }
         return false
     }
+
+    private static func take(_ nodes: inout [ArkBookmark], id: UUID) -> ArkBookmark? {
+        if let index = nodes.firstIndex(where: { $0.id == id }) { return nodes.remove(at: index) }
+        for index in nodes.indices {
+            if var children = nodes[index].children, let result = take(&children, id: id) {
+                nodes[index].children = children
+                return result
+            }
+        }
+        return nil
+    }
+
+    private static func reorder(_ nodes: inout [ArkBookmark], id: UUID, by offset: Int) -> Bool {
+        if let index = nodes.firstIndex(where: { $0.id == id }) {
+            let destination = index + offset
+            guard nodes.indices.contains(destination) else { return false }
+            nodes.swapAt(index, destination)
+            return true
+        }
+        for index in nodes.indices {
+            if var children = nodes[index].children, reorder(&children, id: id, by: offset) {
+                nodes[index].children = children
+                return true
+            }
+        }
+        return false
+    }
 }
 
 struct BookmarksPanel: View {
@@ -104,6 +152,8 @@ struct BookmarksPanel: View {
     @State private var folderParent: UUID?
     @State private var renaming: UUID?
     @State private var name = ""
+    @State private var address = ""
+    @State private var editingURL = false
     @State private var showingName = false
     @State private var editProfile: UUID?
 
@@ -129,13 +179,19 @@ struct BookmarksPanel: View {
                 List { rows(store.nodes(for: profile)) }.listStyle(.plain)
             }
         }
-        .alert(renaming == nil ? "New Folder" : "Rename", isPresented: $showingName) {
+        .alert(renaming == nil ? "New Folder" : "Edit Bookmark", isPresented: $showingName) {
             TextField("Name", text: $name)
+            if editingURL { TextField("Address", text: $address) }
             Button("Cancel", role: .cancel) { }
             Button("Save") {
                 let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !title.isEmpty, !browser.currentSpace.isPrivate, profile == editProfile else { return }
-                if let renaming { store.rename(renaming, title: title, profile: profile) }
+                guard (editingURL || !title.isEmpty), !browser.currentSpace.isPrivate, profile == editProfile else { return }
+                if let renaming {
+                    let url = editingURL ? URL(string: address.trimmingCharacters(in: .whitespacesAndNewlines)) : nil
+                    guard !editingURL || (url?.scheme?.lowercased() == "https" || url?.scheme?.lowercased() == "http"),
+                          !editingURL || url?.host != nil else { return }
+                    store.update(renaming, title: title, url: url, profile: profile)
+                }
                 else { store.add(ArkBookmark(title: title, children: []), to: folderParent, profile: profile) }
             }
         }
@@ -161,8 +217,26 @@ struct BookmarksPanel: View {
             Button("Save Current Page Here") { addCurrent(to: node.id) }.disabled(browser.currentTab?.url == nil)
             Button("New Folder") { newFolder(in: node.id) }
         }
-        Button("Rename") { renaming = node.id; editProfile = profile; name = node.title; showingName = true }
+        Button("Edit") {
+            renaming = node.id; editProfile = profile; name = node.title
+            editingURL = !node.isFolder; address = node.url?.absoluteString ?? ""; showingName = true
+        }
+        Button("Move Up") { store.reorder(node.id, by: -1, profile: profile) }
+        Button("Move Down") { store.reorder(node.id, by: 1, profile: profile) }
+        Menu("Move to Folder") {
+            Button("Bookmarks") { store.move(node.id, to: nil, profile: profile) }
+            folderDestinations(store.nodes(for: profile), excluding: node.id)
+        }
         Button("Remove", role: .destructive) { store.remove(node.id, profile: profile) }
+    }
+
+    private func folderDestinations(_ nodes: [ArkBookmark], excluding id: UUID) -> AnyView {
+        AnyView(ForEach(nodes.filter { $0.isFolder && $0.id != id }) { folder in
+            Menu(folder.title) {
+                Button("Move Here") { store.move(id, to: folder.id, profile: profile) }
+                folderDestinations(folder.children ?? [], excluding: id)
+            }
+        })
     }
 
     private func addCurrent(to parent: UUID?) {
@@ -171,6 +245,6 @@ struct BookmarksPanel: View {
     }
 
     private func newFolder(in parent: UUID?) {
-        folderParent = parent; renaming = nil; editProfile = profile; name = ""; showingName = true
+        folderParent = parent; renaming = nil; editProfile = profile; name = ""; editingURL = false; showingName = true
     }
 }
