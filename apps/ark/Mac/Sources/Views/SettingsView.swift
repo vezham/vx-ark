@@ -217,6 +217,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.backspaceNavigation") private var backspaceNavigation = false
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePageDuringAddressEntry = false
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
+    @AppStorage("ark.newTab.recentPlaces") private var recentPlacesInNewTab = false
     @AppStorage(WebKitEngine.downloadsFolderKey) private var downloadsFolder = URL.downloadsDirectory.path
     @AppStorage(WebKitEngine.askDownloadFolderKey) private var askDownloadFolder = false
     @AppStorage(DownloadsPresentation.preference) private var downloadsPresentation = DownloadsPresentation.sidePanel
@@ -304,6 +305,9 @@ private struct GeneralSettings: View {
                 Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
                     .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
+                Toggle("Show recent places in New Tab", isOn: $recentPlacesInNewTab)
+                Text("Shows recently visited pages that are not already open. Private Spaces do not show history.")
+                    .font(.caption).foregroundStyle(.secondary)
                 if let engine = browser.engine as? WebKitEngine {
                     LabeledContent("Download folder") {
                         Button(URL(fileURLWithPath: downloadsFolder).lastPathComponent + "…") {

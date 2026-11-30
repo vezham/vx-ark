@@ -13,6 +13,7 @@ final class CommandBarModel {
     /// What was actually typed, never the inline completion's tail.
     private(set) var typed = ""
     private(set) var zero: ZeroState?
+    private(set) var recentPlaces: [Suggestion]?
     private(set) var results: SuggestResults?
     private(set) var highlighted: Int?
     /// The row across the top (⌘K's tools, or ⌘T's favourites), when the arrow keys are in it: which item.
@@ -37,6 +38,7 @@ final class CommandBarModel {
             // Without an inline completion, Return searches, so that row leads, like Arc.
             return r.inline == nil ? primary + r.local + r.remote : r.local + primary + r.remote
         }
+        if let recentPlaces { return recentPlaces }
         guard let zero else { return [] }
         let rows = zero.recentTabs.map(Self.row(for:)) + zero.topSites
         // Nothing open or visited yet: offer the favourites, so the bar never opens empty.
@@ -94,6 +96,13 @@ final class CommandBarModel {
     func loadZeroState() async {
         guard commandSource == nil else { return }
         zero = await engine.zeroState()
+    }
+
+    func loadRecentPlaces(_ entries: [HistoryEntry]) {
+        recentPlaces = entries.map {
+            Suggestion(kind: .history, title: $0.title.isEmpty ? URLNormalizer.displayHost($0.url) : $0.title,
+                       subtitle: URLNormalizer.displayHost($0.url), action: .open($0.url), score: 0)
+        }
     }
 
     func textChanged(_ text: String, lastEditWasInsertion: Bool) {
@@ -194,6 +203,7 @@ struct CommandBar: View {
     @State private var model: CommandBarModel?
     @State private var fieldText = ""
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
+    @AppStorage("ark.newTab.recentPlaces") private var recentPlacesEnabled = false
     @State private var tileFocusRequest = 0
     @State private var fieldFocusRequest = 0
 
@@ -205,13 +215,30 @@ struct CommandBar: View {
                 overlay
             }
         }
-        .task {
+        .task(id: "\(browser.currentSpace.id)-\(String(describing: browser.currentSpace.websiteProfileID))-\(recentPlacesEnabled)") {
             let m = mode == .commands
                 ? CommandBarModel(engine: browser.suggest, isPrivate: browser.currentSpace.isPrivate,
                                   commands: { [browser] in browser.availableCommands() }, featured: Self.featured)
                 : CommandBarModel(engine: browser.suggest, isPrivate: browser.currentSpace.isPrivate)
             model = m
-            await m.loadZeroState()
+            if mode == .newTab && recentPlacesEnabled {
+                // Private Spaces never offer history, including the profile's normal history.
+                m.loadRecentPlaces([])
+                await m.loadZeroState()
+                guard !Task.isCancelled else { return }
+                guard !browser.currentSpace.isPrivate else { return }
+                let spaceID = browser.currentSpace.id
+                let profileID = browser.currentSpace.websiteProfileID
+                let openURLs = browser.library.spaces.flatMap { space in
+                    space.pinned + browser.today(in: space)
+                }.compactMap(\.url)
+                let entries = await browser.library.profileHistory.store(for: profileID).recentPages(excluding: openURLs)
+                guard !Task.isCancelled, browser.currentSpace.id == spaceID,
+                      browser.currentSpace.websiteProfileID == profileID, !browser.currentSpace.isPrivate else { return }
+                m.loadRecentPlaces(entries)
+            } else {
+                await m.loadZeroState()
+            }
         }
         .task(id: browser.extensionNewTabFocusWatch?.requestID) {
             await yieldToExtensionFieldIfNeeded()

@@ -163,6 +163,33 @@ public actor HistoryStore: HistoryIndex {
         return byHost.values.sorted { $0.frecency > $1.frecency }.prefix(limit).map { $0 }
     }
 
+    /// Most recently visited pages, excluding pages already open in the requesting window.
+    public func recentPages(excluding openURLs: [URL], limit: Int = 3) -> [HistoryEntry] {
+        guard limit > 0 else { return [] }
+        func identity(_ url: URL) -> String {
+            guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+            parts.scheme = parts.scheme?.lowercased()
+            parts.host = parts.host?.lowercased()
+            parts.user = nil
+            parts.password = nil
+            parts.fragment = nil
+            if parts.percentEncodedPath.isEmpty { parts.percentEncodedPath = "/" }
+            return parts.string ?? url.absoluteString
+        }
+        let open = Set(openURLs.map(identity))
+        var newest: [Record] = []
+        for record in records.values where record.visitCount > 0 && !open.contains(identity(record.url)) {
+            let index = newest.firstIndex {
+                record.lastUpdate > $0.lastUpdate ||
+                    (record.lastUpdate == $0.lastUpdate && record.url.absoluteString < $0.url.absoluteString)
+            } ?? newest.endIndex
+            guard index < limit else { continue }
+            newest.insert(record, at: index)
+            if newest.count > limit { newest.removeLast() }
+        }
+        return newest.map { HistoryEntry(url: $0.url, title: $0.title, frecency: $0.frecency, isBookmark: $0.isBookmark) }
+    }
+
     /// Recently visited pages on a host, for local app previews. Private stores remain in-memory
     /// and callers should avoid requesting these previews while in a private Space.
     public func recentVisits(forHost host: String, limit: Int = 5, includingSubdomains: Bool = true) -> [HistoryEntry] {

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.137 · Recent places in New Tab
+
+On Mac, optionally show recent pages that are not already open when opening a new tab. Private Spaces do not show recent history.
+
 ## 1.0.136 · Incoming links on launch
 
 On Mac, choosing Spaces for links received while Ark starts opens them in the first browser window.
