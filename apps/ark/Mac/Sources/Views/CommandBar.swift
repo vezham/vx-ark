@@ -98,6 +98,11 @@ final class CommandBarModel {
         zero = await engine.zeroState()
     }
 
+    func loadFavoritesOnly() async {
+        guard commandSource == nil else { return }
+        zero = await engine.favoritesOnlyZeroState()
+    }
+
     func loadRecentPlaces(_ entries: [HistoryEntry]) {
         recentPlaces = entries.map {
             Suggestion(kind: .history, title: $0.title.isEmpty ? URLNormalizer.displayHost($0.url) : $0.title,
@@ -224,7 +229,7 @@ struct CommandBar: View {
             if mode == .newTab && recentPlacesEnabled {
                 // Private Spaces never offer history, including the profile's normal history.
                 m.loadRecentPlaces([])
-                await m.loadZeroState()
+                await m.loadFavoritesOnly()
                 guard !Task.isCancelled else { return }
                 guard !browser.currentSpace.isPrivate else { return }
                 let spaceID = browser.currentSpace.id

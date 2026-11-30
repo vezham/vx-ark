@@ -107,6 +107,11 @@ public final class SuggestEngine: Sendable {
 
     // MARK: Zero state
 
+    /// The favourites strip without a history or open-tab lookup.
+    public func favoritesOnlyZeroState() async -> ZeroState {
+        ZeroState(favorites: await favorites().sorted { $0.order < $1.order }, topSites: [], recentTabs: [])
+    }
+
     public func zeroState() async -> ZeroState {
         async let favs = favorites()
         async let top = history.topSites(limit: config.topSitesLimit * 2)

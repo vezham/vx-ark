@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.138 · New Tab suggestions
+
+The optional recent places view avoids loading top sites when they are not shown.
+
 ## 1.0.137 · Recent places in New Tab
 
 On Mac, optionally show recent pages that are not already open when opening a new tab. Private Spaces do not show recent history.
