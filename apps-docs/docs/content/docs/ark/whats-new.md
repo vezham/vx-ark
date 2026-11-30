@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.230 · Focus split panes
+
+On Mac, use Control-Command-Left or Right to move focus between split panes. The shortcuts can be changed in Settings.
+
 ## 1.0.229 · Split View shortcut
 
 On Mac, press Option-Command-N to add a blank split pane. You can change the shortcut in Settings.

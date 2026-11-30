@@ -141,6 +141,14 @@ extension Browser {
         }
     }
 
+    func focusAdjacentSplitPane(_ direction: Int) {
+        guard direction != 0, let split = activeSplit, let current = currentTab,
+              let index = split.tabs.firstIndex(of: current.id) else { return }
+        let next = index + (direction < 0 ? -1 : 1)
+        guard split.tabs.indices.contains(next), let tab = splitMember(split.tabs[next], in: currentSpace) else { return }
+        focusSplitPane(tab)
+    }
+
     func setSplitAxis(_ axis: TabSplit.Axis) {
         guard var split = activeSplit else { return }
         split.axis = axis

@@ -536,6 +536,8 @@ extension Browser {
         case .lastUsedTab: selectLastUsedTab()
         case .recentTabs: showRecentTabs()
         case .addSplitPane: addBlankSplitPane()
+        case .focusPreviousSplitPane: focusAdjacentSplitPane(-1)
+        case .focusNextSplitPane: focusAdjacentSplitPane(1)
         case .pin: if let t = currentTab, !t.isPrivate { withAnimation(Motion.snappy) { pinTabs(from: t) } }
         case .favourite: toggleFavoriteForCurrentTab()
         case .archive: isArchivePresented = true

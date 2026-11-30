@@ -376,6 +376,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         browser.clearSidebarPinMoveUndo()
         if flags == .command, key == "=" { browser.zoom(1); return true }
         let shortcuts = Shortcuts.shared
+        if browser.activeSplit != nil, browser.commandBar == nil {
+            if shortcuts.matches(.focusPreviousSplitPane, event) { browser.focusAdjacentSplitPane(-1); return true }
+            if shortcuts.matches(.focusNextSplitPane, event) { browser.focusAdjacentSplitPane(1); return true }
+        }
         // Pages that take ⌘S for themselves (Save in Docs, Notion, Figma…) would otherwise swallow
         // it before the menu sees it, so the sidebar and panel shortcuts are caught here first.
         if shortcuts.matches(.sidebar, event), browser.commandBar == nil {

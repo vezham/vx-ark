@@ -293,6 +293,12 @@ struct BrowserCommands: Commands {
                 .disabled(browser?.canAddSplitPane != true)
             Button("Split View With…") { browser?.isSplitPickerPresented = true }
                 .disabled(browser?.splitCandidates.isEmpty != false)
+            Button(ShortcutAction.focusPreviousSplitPane.title) { browser?.focusAdjacentSplitPane(-1) }
+                .keyboardShortcut(keys.shortcut(.focusPreviousSplitPane))
+                .disabled(browser?.activeSplit == nil)
+            Button(ShortcutAction.focusNextSplitPane.title) { browser?.focusAdjacentSplitPane(1) }
+                .keyboardShortcut(keys.shortcut(.focusNextSplitPane))
+                .disabled(browser?.activeSplit == nil)
             Button("Separate Split Tabs") { browser?.separateSplit() }
                 .disabled(browser?.activeSplit == nil)
             Divider()
