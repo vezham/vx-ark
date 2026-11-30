@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.252 · Extension permission checks
+
+On Mac, extensions must declare the notification, download or side-panel permission before using the corresponding Ark bridge.
+
 ## 1.0.251 · Extension notifications
 
 On Mac, compatible extensions can list and update their own notifications.

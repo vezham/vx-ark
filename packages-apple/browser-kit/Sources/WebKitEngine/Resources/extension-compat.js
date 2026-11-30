@@ -516,6 +516,15 @@
       if (!original) continue;
       const wrapped = (p = {}, cb) => {
         const asked = Array.isArray(p.permissions) ? p.permissions : [];
+        let declared = [];
+        try {
+          const manifest = root.runtime.getManifest();
+          declared = [...(manifest.permissions || []), ...(manifest.optional_permissions || [])];
+        } catch (_) {}
+        if (asked.some((permission) => bridged.includes(permission) && !declared.includes(permission))) {
+          if (cb) { Promise.resolve().then(() => cb(false)); return undefined; }
+          return Promise.resolve(false);
+        }
         const rest = asked.filter((x) => !bridged.includes(x));
         const origins = Array.isArray(p.origins) ? p.origins : [];
         let result;

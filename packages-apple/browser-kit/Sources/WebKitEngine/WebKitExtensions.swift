@@ -525,6 +525,19 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         }
         if let name = applicationIdentifier, ExtensionBridges.names.contains(name) {
             let manifest = extensionContext.webExtension.manifest
+            let declared = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+            let permission: String
+            switch name {
+            case ExtensionBridges.notifications: permission = "notifications"
+            case ExtensionBridges.downloads: permission = "downloads"
+            case ExtensionBridges.sidePanel: permission = "sidePanel"
+            default: replyHandler(nil, NSError(domain: "Ark.Extensions", code: 3, userInfo: [NSLocalizedDescriptionKey: "Unknown extension bridge."])); return
+            }
+            guard declared.contains(permission) else {
+                replyHandler(nil, NSError(domain: "Ark.Extensions", code: 3,
+                                          userInfo: [NSLocalizedDescriptionKey: "This extension did not request \(permission) permission."]))
+                return
+            }
             let defaultPanelPath = (manifest["side_panel"] as? [String: Any])?["default_path"] as? String
             ExtensionBridges.handle(name, message: message, extensionID: extensionContext.uniqueIdentifier,
                                     displayName: extensionContext.webExtension.displayName ?? "An extension",
