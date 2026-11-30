@@ -29,8 +29,19 @@ enum PasswordFocus {
         }
         const password = field.type === 'password' ? field : field.form?.querySelector('input[type="password"]');
         if (password && isNewPassword(password)) return;
+        function firstStepEmail(el) {
+          if (el.type !== 'email') return false;
+          const scope = el.form || document;
+          const context = [scope.id || '', scope.getAttribute?.('name') || '', scope.getAttribute?.('action') || '', location.pathname].join(' ').toLowerCase();
+          if (/newsletter|subscri|checkout|shipping|billing|payment|contact|feedback|search/.test(context)) return false;
+          const others = Array.from(scope.querySelectorAll('input')).filter(e => e !== el && ['text', 'email', 'tel', 'password'].includes(e.type) && !e.disabled && e.getClientRects().length);
+          if (others.length) return false;
+          const signIn = /log-?in|sign-?in|auth|account|session|sso/;
+          if (signIn.test(context) || /^(login|signin|auth|accounts?|sso|id|identity)\./.test(location.hostname)) return true;
+          return Array.from(scope.querySelectorAll('button, input[type="submit"], [role="button"]')).some(e => /^(next|continue|sign\s*in|log\s*in)\b/i.test((e.innerText || e.value || e.getAttribute('aria-label') || '').trim()));
+        }
         const username = tokens.includes('username') ||
-          (field.type === 'email' && !!field.form?.querySelector('input[type="password"]'));
+          (field.type === 'email' && !!field.form?.querySelector('input[type="password"]')) || firstStepEmail(field);
         if (field.type !== 'password' && !username) return;
         if (!field.getClientRects().length || (field.checkVisibility && !field.checkVisibility({opacityProperty:true, visibilityProperty:true}))) return;
         const r = field.getBoundingClientRect();

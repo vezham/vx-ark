@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.186 · Multi-step sign-in
+
+On Mac, Ark can offer saved account names on eligible email-first sign-in pages.
+
 ## 1.0.185 · New-password fields
 
 On Mac, saved sign-ins stay out of new-password fields while accommodating sites that mislabel their sign-in forms.
