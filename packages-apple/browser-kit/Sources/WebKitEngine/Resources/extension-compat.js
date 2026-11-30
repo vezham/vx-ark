@@ -365,6 +365,21 @@
         return p;
       },
     }),
+    bookmarks: () => {
+      const call = (action, query, cb) => {
+        const p = bridge('ark.bookmarks', { action, query });
+        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
+        return p;
+      };
+      return {
+        getTree: (cb) => call('getTree', {}, cb),
+        getSubTree: (id, cb) => call('getSubTree', { id }, cb),
+        getChildren: (id, cb) => call('getChildren', { id }, cb),
+        get: (id, cb) => call('get', Array.isArray(id) ? { ids: id } : { id }, cb),
+        getRecent: (count, cb) => call('getRecent', { count }, cb),
+        search: (query, cb) => call('search', typeof query === 'string' ? { text: query } : (query || {}), cb),
+      };
+    },
     history: () => {
       const read = (action) => (query, cb) => {
         const p = bridge('ark.history', { action, query: query || {} });
@@ -695,12 +710,12 @@
             try { root.system[key] = ours[key]; missing.push(`system.${key}`); } catch (_) {}
           }
         }
-      } else if (name === 'sidePanel') {
-        // WebKit has its own chrome.sidePanel, which Ark can't show: route its calls to Ark's panel.
+      } else if (name === 'sidePanel' || name === 'bookmarks') {
+        // Route these APIs to Ark's panel and profile-scoped bookmark store.
         const ours = keep(make());
         try { Object.defineProperty(root, name, { value: ours, configurable: true, writable: true }); }
         catch (e) { try { Object.assign(root[name], ours); } catch (e2) {} }
-        missing.push('sidePanel (replaced)');
+        missing.push(`${name} (replaced)`);
       }
     }
     if (root.privacy?.services) {
@@ -825,7 +840,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy', 'userScripts', 'sessions', 'topSites', 'history'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy', 'userScripts', 'sessions', 'topSites', 'history', 'bookmarks'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;

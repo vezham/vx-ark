@@ -235,6 +235,8 @@ public protocol EngineExtensionHost: AnyObject {
     func extensionTopSites() async -> [(url: URL, title: String)]
     func extensionHistory(text: String, start: Date, end: Date, limit: Int) async -> [EngineHistoryEntry]
     func mutateExtensionHistory(_ mutation: EngineHistoryMutation) async -> Bool
+    /// Read the current ordinary profile's bookmark tree for an authorized extension.
+    func extensionBookmarks(action: String, query: [String: Any]) -> Any?
     func focusExtensionWindow(_ id: UUID)
     /// A new tab, in `windowID` or the focused window. Returns its page.
     func openExtensionTab(url: URL?, windowID: UUID?, active: Bool) -> (any EnginePage)?
@@ -267,6 +269,7 @@ public extension EngineExtensionHost {
     func extensionTopSites() async -> [(url: URL, title: String)] { [] }
     func extensionHistory(text: String, start: Date, end: Date, limit: Int) async -> [EngineHistoryEntry] { [] }
     func mutateExtensionHistory(_ mutation: EngineHistoryMutation) async -> Bool { false }
+    func extensionBookmarks(action: String, query: [String: Any]) -> Any? { nil }
     func extensionActionsDidChange() {}
     func showExtensionPanel(extensionID: String, pageURL: URL? = nil) -> Bool { false }
     func openExtensionPanels(extensionID: String) -> [URL] { [] }

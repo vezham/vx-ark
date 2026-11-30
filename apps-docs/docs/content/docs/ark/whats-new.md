@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.282 · Extension bookmark reads
+
+On Mac, extensions with bookmark permission can read and search the active regular profile’s bookmark folders.
+
 ## 1.0.281 · Import bookmarks on Mac
 
 Imported bookmarks appear in the Bookmarks panel. Chromium and Safari imports also preserve their bookmark folders.

@@ -651,6 +651,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             case ExtensionBridges.sessions: permission = "sessions"
             case ExtensionBridges.topSites: permission = "topSites"
             case ExtensionBridges.history: permission = "history"
+            case ExtensionBridges.bookmarks: permission = "bookmarks"
             default: replyHandler(nil, NSError(domain: "Ark.Extensions", code: 3, userInfo: [NSLocalizedDescriptionKey: "Unknown extension bridge."])); return
             }
             guard declared.contains(permission) else {
