@@ -117,11 +117,14 @@ enum GeckoPasswords {
         let iv = cipher[1].body
         let ct = parts[2].body
         let plain: [UInt8]?
-        if oid(cipher[0].body) == "2.16.840.1.101.3.4.1.42" {
+        let cipherOID = oid(cipher[0].body)
+        if cipherOID == "2.16.840.1.101.3.4.1.42" {
             let realIV = iv.count == 14 ? [0x04, 0x0e] + iv : iv
             plain = decryptCBC(ct, algorithm: kCCAlgorithmAES128, key: master, iv: realIV, blockSize: kCCBlockSizeAES128)
-        } else {
+        } else if cipherOID == "1.2.840.113549.3.7" {
             plain = decryptCBC(ct, algorithm: kCCAlgorithm3DES, key: Array(master.prefix(24)), iv: iv, blockSize: kCCBlockSize3DES)
+        } else {
+            return nil
         }
         return plain.flatMap { String(bytes: $0, encoding: .utf8) }
     }

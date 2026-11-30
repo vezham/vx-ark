@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.168 · Find saved accounts
+
+On Mac, search saved passwords by website or account in Passwords settings.
+
 ## 1.0.167 · Copy saved passwords
 
 On Mac, copy a saved password from the unlocked Passwords screen. Ark clears it after 30 seconds if the clipboard has not changed.

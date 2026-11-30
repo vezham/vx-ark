@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct PasswordSettings: View {
     @State private var unlocked = false
     @State private var entries: [PasswordVault.Entry] = []
+    @State private var search = ""
     @State private var host = ""
     @State private var account = ""
     @State private var password = ""
@@ -32,7 +33,11 @@ struct PasswordSettings: View {
                 Section("Saved accounts") {
                     if let feedback { Text(feedback).font(.caption).foregroundStyle(.secondary) }
                     if entries.isEmpty { Text("No passwords saved in Ark.").foregroundStyle(.secondary) }
-                    ForEach(entries) { entry in
+                    if !entries.isEmpty {
+                        TextField("Search sites and accounts", text: $search)
+                        if filteredEntries.isEmpty { Text("No matching accounts.").foregroundStyle(.secondary) }
+                    }
+                    ForEach(filteredEntries) { entry in
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(entry.host)
@@ -99,6 +104,12 @@ struct PasswordSettings: View {
                 deleting = nil
             }
         } message: { entry in Text("Remove the saved password for \(entry.host)?") }
+    }
+
+    private var filteredEntries: [PasswordVault.Entry] {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return entries }
+        return entries.filter { $0.host.localizedStandardContains(term) || $0.account.localizedStandardContains(term) }
     }
 
     private func unlock() {
@@ -206,6 +217,6 @@ struct PasswordSettings: View {
         authentication?.invalidate(); authentication = nil; authenticationID = nil
         lockTask?.cancel(); lockTask = nil
         importTask?.cancel(); importTask = nil; importMessage = nil; importing = false; browserSources = []; geckoSources = []
-        clearReveal(); unlocked = false; entries = []; password = ""; deleting = nil; feedback = nil
+        clearReveal(); unlocked = false; entries = []; password = ""; search = ""; deleting = nil; feedback = nil
     }
 }
