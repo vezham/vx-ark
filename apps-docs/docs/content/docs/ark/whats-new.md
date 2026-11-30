@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.237 · Private browsing icons
+
+On Mac, icons fetched for private tabs are kept out of the shared in-memory icon cache.
+
 ## 1.0.236 · New Tab site privacy
 
 On Mac, New Tab site tiles use already-cached icons without requesting icons when the field opens. Duplicate or excessively long site addresses are rejected.

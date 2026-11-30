@@ -353,7 +353,7 @@ private struct FaviconImage<Content: View>: View {
                 guard let (data, response) = try? await (isPrivate ? FaviconCache.ephemeral : .shared).data(from: url),
                       (response as? HTTPURLResponse)?.statusCode ?? 200 < 400,
                       let loaded = NSImage(data: data) else { return }
-                FaviconCache.images[url] = loaded
+                if !isPrivate { FaviconCache.images[url] = loaded }
                 image = loaded
             }
     }
