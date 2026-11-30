@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.266 · Extension display information
+
+On Mac, extensions with display permission can read connected display names, geometry and basic attributes.
+
 ## 1.0.265 · Extension system information
 
 On Mac, extensions with the corresponding permissions can read basic processor and memory information.

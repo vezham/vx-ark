@@ -561,6 +561,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             case ExtensionBridges.fonts: permission = "fontSettings"
             case ExtensionBridges.cpu: permission = "system.cpu"
             case ExtensionBridges.memory: permission = "system.memory"
+            case ExtensionBridges.display: permission = "system.display"
             default: replyHandler(nil, NSError(domain: "Ark.Extensions", code: 3, userInfo: [NSLocalizedDescriptionKey: "Unknown extension bridge."])); return
             }
             guard declared.contains(permission) else {

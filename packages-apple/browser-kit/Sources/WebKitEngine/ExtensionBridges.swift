@@ -25,7 +25,8 @@ enum ExtensionBridges {
     static let fonts = "ark.fontSettings"
     static let cpu = "ark.system.cpu"
     static let memory = "ark.system.memory"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory]
+    static let display = "ark.system.display"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -79,6 +80,23 @@ enum ExtensionBridges {
             guard pageSize > 0 else { reply(nil, error("Memory page size is unavailable")); return }
             let reclaimable = (UInt64(statistics.free_count) + UInt64(statistics.inactive_count)) * UInt64(pageSize)
             reply(["capacity": Double(capacity), "availableCapacity": Double(min(capacity, reclaimable))], nil)
+        case display:
+            let mainTop = NSScreen.screens.first?.frame.maxY ?? 0
+            func rectangle(_ frame: CGRect) -> [String: Double] {
+                ["left": Double(frame.minX), "top": Double(mainTop - frame.maxY), "width": Double(frame.width), "height": Double(frame.height)]
+            }
+            let screens: [[String: Any]] = NSScreen.screens.compactMap { screen in
+                guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+                let id = CGDirectDisplayID(number.uint32Value)
+                let physical = CGDisplayScreenSize(id)
+                let dpiX = physical.width > 0 ? Double(CGDisplayPixelsWide(id)) * 25.4 / physical.width : 96 * screen.backingScaleFactor
+                let dpiY = physical.height > 0 ? Double(CGDisplayPixelsHigh(id)) * 25.4 / physical.height : 96 * screen.backingScaleFactor
+                return ["id": String(id), "name": screen.localizedName, "isPrimary": id == CGMainDisplayID(),
+                        "isInternal": CGDisplayIsBuiltin(id) != 0, "isEnabled": CGDisplayIsActive(id) != 0,
+                        "dpiX": dpiX, "dpiY": dpiY, "rotation": CGDisplayRotation(id),
+                        "bounds": rectangle(screen.frame), "workArea": rectangle(screen.visibleFrame)]
+            }
+            reply(screens, nil)
         case search:
             if body["action"] as? String == "url" {
                 guard let text = body["text"] as? String, let url = host?.extensionSearchURL(text) else {
