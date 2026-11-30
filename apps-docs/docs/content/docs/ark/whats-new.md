@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.295 · Bookmarks bar
+
+On Mac, optionally show profile bookmarks above the page, with folder menus and options for icons only or new tabs only.
+
 ## 1.0.294 · Profile bookmark cleanup
 
 On Mac, deleting a website profile also removes its locally stored bookmarks.

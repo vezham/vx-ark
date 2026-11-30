@@ -221,17 +221,25 @@ private struct PageColumn: View {
     @Environment(Browser.self) private var browser
 
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePage = false
+    @AppStorage("ark.bookmarks.bar") private var bookmarksBar = false
+    @AppStorage("ark.bookmarks.newTabOnly") private var bookmarksNewTabOnly = false
 
     var body: some View {
-        PageArea()
-            .overlay {
-                if hidePage, let mode = browser.commandBar, mode != .commands {
-                    Color(nsColor: .windowBackgroundColor)
-                        .onTapGesture { browser.commandBar = nil }
-                }
+        VStack(spacing: 0) {
+            if bookmarksBar, !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true,
+               !bookmarksNewTabOnly || browser.currentTab?.url == nil {
+                BookmarkBar()
             }
-            .background(PageCardMarker(browser: browser))
-            .padding(.vertical, PageCard.inset)
+            PageArea()
+                .overlay {
+                    if hidePage, let mode = browser.commandBar, mode != .commands {
+                        Color(nsColor: .windowBackgroundColor)
+                            .onTapGesture { browser.commandBar = nil }
+                    }
+                }
+                .background(PageCardMarker(browser: browser))
+                .padding(.vertical, PageCard.inset)
+        }
     }
 }
 

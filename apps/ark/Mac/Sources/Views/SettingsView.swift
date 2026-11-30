@@ -238,6 +238,9 @@ private struct GeneralSettings: View {
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
     @AppStorage("ark.newTab.recentPlaces") private var recentPlacesInNewTab = false
     @AppStorage("ark.newTab.findTabs") private var newTabFindTabs = false
+    @AppStorage("ark.bookmarks.bar") private var bookmarksBar = false
+    @AppStorage("ark.bookmarks.iconsOnly") private var bookmarksIconsOnly = false
+    @AppStorage("ark.bookmarks.newTabOnly") private var bookmarksNewTabOnly = false
     @AppStorage("ark.pins.commandOpensTab") private var commandClickPinOpensTab = false
     @AppStorage(WebKitEngine.downloadsFolderKey) private var downloadsFolder = URL.downloadsDirectory.path
     @AppStorage(WebKitEngine.askDownloadFolderKey) private var askDownloadFolder = false
@@ -362,6 +365,11 @@ private struct GeneralSettings: View {
                 Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
                     .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
+                Toggle("Show bookmarks bar above the page", isOn: $bookmarksBar)
+                if bookmarksBar {
+                    Toggle("Show bookmark icons without titles", isOn: $bookmarksIconsOnly)
+                    Toggle("Show bookmarks bar only on new tabs", isOn: $bookmarksNewTabOnly)
+                }
                 Button("Import Search Home Sites…") { importSearchHomeSites() }
                     .disabled(browser.activeWindow?.currentSpace.isPrivate != false)
                 if !homeImportStatus.isEmpty {
