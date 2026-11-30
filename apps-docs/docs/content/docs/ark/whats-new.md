@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.274 · Extension session updates
+
+On Mac, loaded extensions with sessions permission can receive changes to the recently closed list.
+
 ## 1.0.273 · Extension sessions
 
 On Mac, extensions with sessions permission can list and restore recently closed ordinary web tabs.

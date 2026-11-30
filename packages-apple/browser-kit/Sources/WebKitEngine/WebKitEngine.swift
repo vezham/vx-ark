@@ -366,6 +366,10 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
 
     // MARK: Extensions
 
+    public func extensionSessionsChanged() {
+        if #available(macOS 15.4, *) { webExtensions?.sessionsChanged() }
+    }
+
     public func extensionNotificationClicked(extensionID: String, notificationID: String) {
         if #available(macOS 15.4, *) { webExtensions?.notificationClicked(extensionID: extensionID, notificationID: notificationID) }
     }

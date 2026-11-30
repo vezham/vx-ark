@@ -190,7 +190,7 @@
       dispatch(id) { for (const fn of [...listeners]) { try { fn(id); } catch (error) { setTimeout(() => { throw error; }); } } },
     };
   })();
-  const downloadCreated = event(), downloadChanged = event(), displayChanged = event(), passwordSavingChanged = event();
+  const downloadCreated = event(), downloadChanged = event(), displayChanged = event(), passwordSavingChanged = event(), sessionsChanged = event();
   function passwordSavingSetting(root) {
     const call = (action, details, cb) => {
       if (typeof details === 'function') { cb = details; details = {}; }
@@ -354,7 +354,7 @@
           }
           return call({ action: 'restore', ...(typeof id === 'string' ? { id } : {}) }, typeof id === 'function' ? id : cb);
         },
-        onChanged: event(),
+        onChanged: sessionsChanged,
       };
     },
     management: (previous = {}, root = globalThis.chrome || globalThis.browser) => managementAPI(root, previous),
@@ -694,7 +694,8 @@
       }
     }
     if ((root.notifications?.onClicked === notificationClicked || root.downloads?.onChanged === downloadChanged
-         || root.system?.display?.onDisplayChanged === displayChanged || root.privacy?.services?.passwordSavingEnabled?.onChange === passwordSavingChanged)
+         || root.system?.display?.onDisplayChanged === displayChanged || root.privacy?.services?.passwordSavingEnabled?.onChange === passwordSavingChanged
+         || root.sessions?.onChanged === sessionsChanged)
         && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
       notificationRuntimes.add(root.runtime);
       root.runtime.onMessage.addListener((message, sender) => {
@@ -706,6 +707,7 @@
         }
         if (message?.what === 'ark-display-changed' && (!sender?.id || sender.id === root.runtime.id)) displayChanged.dispatch();
         if (message?.what === 'ark-password-setting-changed' && message.detail && (!sender?.id || sender.id === root.runtime.id)) passwordSavingChanged.dispatch(message.detail);
+        if (message?.what === 'ark-sessions-changed' && (!sender?.id || sender.id === root.runtime.id)) sessionsChanged.dispatch();
       });
     }
     // WebKit can return just the reason phrase; Chrome extensions expect a complete status line.

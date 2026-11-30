@@ -278,6 +278,26 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     private var keepAlives: [String: WKWebView] = [:]
     private var keepAliveTimers: [String: Timer] = [:]
     private var keepAliveLastPing: [String: Date] = [:]
+    private var sessionChangeQueued = false
+
+    func sessionsChanged() {
+        guard !sessionChangeQueued else { return }
+        sessionChangeQueued = true
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            guard let self else { return }
+            self.sessionChangeQueued = false
+            for (id, context) in self.contexts {
+                let manifest = context.webExtension.manifest
+                let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+                guard permissions.contains("sessions"), let web = self.keepAlives[id] else { continue }
+                Task { @MainActor in
+                    _ = try? await web.callAsyncJavaScript("return chrome.runtime.sendMessage({what:'ark-sessions-changed'});",
+                                                           arguments: [:], in: nil, contentWorld: .page)
+                }
+            }
+        }
+    }
 
     func downloadEvent(extensionID: String, kind: String, detail: [String: Any]) {
         guard let context = contexts[extensionID], let web = keepAlives[extensionID] else { return }

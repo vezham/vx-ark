@@ -169,7 +169,13 @@ final class Library {
     @ObservationIgnored var privateCertificateExceptions: [String: String] = [:]
     var filterStatus = FilterStatus()
     /// Tabs closed this session, newest last, for Shift-Cmd-T. Never private tabs.
-    private(set) var recentlyClosed: [BrowserTab] = []
+    private(set) var recentlyClosed: [BrowserTab] = [] {
+        didSet {
+            if recentlyClosed.map(\.id) != oldValue.map(\.id) {
+                (engine as? WebKitEngine)?.extensionSessionsChanged()
+            }
+        }
+    }
     /// Original placement for restoring a closed tab. This stays in memory with the tab.
     private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int, batchID: UUID?)] = [:]
     private var recentlyClosedAt: [UUID: Date] = [:]
