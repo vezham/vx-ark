@@ -256,6 +256,17 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
     private var keepAliveTimers: [String: Timer] = [:]
     private var keepAliveLastPing: [String: Date] = [:]
 
+    func notificationClicked(extensionID: String, notificationID: String) {
+        guard let context = contexts[extensionID], let web = keepAlives[extensionID] else { return }
+        let manifest = context.webExtension.manifest
+        let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+        guard permissions.contains("notifications") else { return }
+        Task { @MainActor in
+            _ = try? await web.callAsyncJavaScript("return chrome.runtime.sendMessage({what:'ark-notification-event', __arkNotificationClicked: id});",
+                                                   arguments: ["id": notificationID], in: nil, contentWorld: .page)
+        }
+    }
+
     /// WebKit runs all of an extension's web content in one process and pauses that process once none of
     /// its pages are in use. A service worker isn't a web view, so `inactiveSchedulingPolicy` doesn't
     /// cover it: 1Password's background froze for minutes after sign-in with the popup closed. A hidden

@@ -179,14 +179,24 @@
       hasListeners() { return listeners.size > 0; },
     };
   };
+  const notificationClicked = (() => {
+    const listeners = new Set();
+    return {
+      addListener(fn) { if (typeof fn === 'function') listeners.add(fn); },
+      removeListener(fn) { listeners.delete(fn); },
+      hasListener(fn) { return listeners.has(fn); },
+      hasListeners() { return listeners.size > 0; },
+      dispatch(id) { for (const fn of [...listeners]) { try { fn(id); } catch (error) { setTimeout(() => { throw error; }); } } },
+    };
+  })();
   const unsupported = (name) => () => Promise.reject(new Error(`${name} isn't supported in Ark`));
   const resolves = (value) => () => Promise.resolve(value);
 
   // Namespaces WebKit doesn't have. Events never fire; calls either answer the way a browser with
   // nothing to report would, or reject.
   const namespaces = {
-    // Real macOS notifications, through Ark (ExtensionBridges.swift). Clicks bring Ark forward;
-    // onClicked/onClosed don't fire yet.
+    // Real macOS notifications, through Ark (ExtensionBridges.swift). Clicks are relayed to the
+    // extension's background while it is loaded; close and button events aren't bridged yet.
     notifications: () => ({
       create: (...args) => {
         const cb = typeof args[args.length - 1] === 'function' ? args.pop() : null;
@@ -218,7 +228,7 @@
         if (typeof cb === 'function') { chrome.runtime.sendNativeMessage('ark.notifications', { action: 'permission' }, cb); return; }
         return bridge('ark.notifications', { action: 'permission' });
       },
-      onClicked: event(), onClosed: event(), onButtonClicked: event(), onShowSettings: event(), onPermissionLevelChanged: event(),
+      onClicked: notificationClicked, onClosed: event(), onButtonClicked: event(), onShowSettings: event(), onPermissionLevelChanged: event(),
     }),
     idle: () => ({
       queryState: resolves('active'), setDetectionInterval() {}, getAutoLockDelay: resolves(0),
@@ -360,6 +370,7 @@
     offscreen: { Reason: offscreenReasons },
   };
   const missing = [];
+  const notificationRuntimes = new WeakSet();
   for (const root of roots) {
     // Dynamic files run in an isolated content world without the manifest prelude.
     const scripting = root.scripting;
@@ -420,6 +431,13 @@
           try { target[name] = event(); missing.push(`${ns}.${name}`); } catch (e) {}
         }
       }
+    }
+    if (root.notifications?.onClicked === notificationClicked && root.runtime?.onMessage && !notificationRuntimes.has(root.runtime)) {
+      notificationRuntimes.add(root.runtime);
+      root.runtime.onMessage.addListener((message, sender) => {
+        if (message?.what === 'ark-notification-event' && typeof message.__arkNotificationClicked === 'string'
+            && (!sender?.id || sender.id === root.runtime.id)) notificationClicked.dispatch(message.__arkNotificationClicked);
+      });
     }
     // WebKit can return just the reason phrase; Chrome extensions expect a complete status line.
     // Wrap all three listener operations together so removal and membership use the same callback.

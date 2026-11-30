@@ -62,11 +62,21 @@ final class SiteNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let extensionID = info["arkExtension"] as? String,
+           let notificationID = info["arkExtensionNotification"] as? String {
+            await extensionClicked(extensionID: extensionID, notificationID: notificationID)
+            return
+        }
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
               let id = (info["arkTab"] as? String).flatMap(UUID.init(uuidString:)),
               let page = (info["arkPage"] as? String).flatMap(UUID.init(uuidString:)),
               let host = info["arkHost"] as? String, let notification = info["arkNotification"] as? String else { return }
         await focus(tab: id, pageID: page, host: host, notification: notification)
+    }
+
+    private func extensionClicked(extensionID: String, notificationID: String) {
+        (library?.engine as? WebKitEngine)?.extensionNotificationClicked(extensionID: extensionID, notificationID: notificationID)
     }
 
     private func focus(tab id: UUID, pageID: UUID, host: String, notification: String) {

@@ -88,6 +88,7 @@ enum ExtensionBridges {
             content.title = (body["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name
             content.body = body["message"] as? String ?? ""
             content.subtitle = content.title == name ? "" : name
+            content.userInfo = ["arkExtension": extensionID, "arkExtensionNotification": body["id"] as? String ?? ""]
             let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
             Task { @MainActor in
                 if !asked {
