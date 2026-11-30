@@ -241,7 +241,7 @@ extension BrowserState {
             showToast("Removed from Saved")
             return
         }
-        let site = SavedSite(url: url, title: tab.displayTitle)
+        let site = SavedSite(url: url, title: tab.displayTitle, isSyncable: !tab.isPrivate && !currentSpace.isPrivate)
         saved.insert(site, at: 0)
         if let image = pool.existingSession(for: tab.id)?.renderThumbnail() ?? thumbnails[tab.id] {
             thumbnails[site.id] = image

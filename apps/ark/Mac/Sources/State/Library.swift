@@ -1565,7 +1565,7 @@ final class Library {
             scheduleSave()
             return false
         }
-        savedSites.insert(SavedSite(url: url, title: tab.displayTitle), at: 0)
+        savedSites.insert(SavedSite(url: url, title: tab.displayTitle, isSyncable: true), at: 0)
         scheduleSave()
         return true
     }
@@ -1780,6 +1780,7 @@ final class Library {
             ?? restored.first?.id ?? launchSpaceID
         favoritesByProfile = snapshot.profileFavorites ?? [FavoriteProfileKey.default: snapshot.favorites]
         newTabTilesByProfile = snapshot.profileNewTabTiles ?? [:]
+        savedSites = snapshot.saved ?? []
         if let settings = snapshot.settings { self.settings = settings }
         saveNow(sync: false)
     }

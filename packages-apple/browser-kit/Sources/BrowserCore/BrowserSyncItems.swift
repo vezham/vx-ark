@@ -127,6 +127,11 @@ public enum BrowserSyncItems {
             for tile in safe { values["newTabTile:\(profile):\(tile.id.uuidString)"] = BrowserSyncMerge.text(tile) }
         }
 
+        // Older Saved entries have unknown privacy provenance and never leave this device.
+        let saved = (snapshot.saved ?? []).filter { $0.isSyncable == true && isShareable($0.url) }
+        values["savedSites:order"] = BrowserSyncMerge.text(saved.map { $0.id.uuidString })
+        for site in saved { values["savedSite:\(site.id.uuidString)"] = BrowserSyncMerge.text(site) }
+
         if let settings = snapshot.settings {
             encode(settings.searchEngine, key: "setting:searchEngine", into: &values)
             encode(settings.remoteSuggestions, key: "setting:remoteSuggestions", into: &values)
@@ -360,10 +365,23 @@ public enum BrowserSyncItems {
 
         let retainedProfiles = Set(localOnlySpaces.compactMap(\.websiteProfileID))
         let settings = applyingSettings(values, to: snapshot.settings, retainingProfiles: retainedProfiles)
+        var saved = snapshot.saved
+        if let rawOrder = values["savedSites:order"], let orderStrings = decodeStrings(rawOrder) {
+            let byID = decodeItems(SavedSite.self, values: values, prefix: "savedSite:")
+                .filter { $0.key == $0.value.id && $0.value.isSyncable == true && isShareable($0.value.url) }
+            let order = orderStrings.compactMap(UUID.init(uuidString:))
+            let localOnly = (snapshot.saved ?? []).filter { $0.isSyncable != true || !isShareable($0.url) }
+            let localOnlyIDs = Set(localOnly.map(\.id))
+            let shared = ordered(Set(byID.keys).subtracting(localOnlyIDs), by: order,
+                                 fallback: (snapshot.saved ?? []).map(\.id)).compactMap { byID[$0] }
+            saved = (shared + localOnly).sorted {
+                $0.savedAt == $1.savedAt ? $0.id.uuidString < $1.id.uuidString : $0.savedAt > $1.savedAt
+            }
+        }
         let selectedSpace = snapshot.selectedSpaceID.flatMap { id in spaces.contains(where: { $0.id == id }) ? id : nil }
         let legacyFavorites = favorites[FavoriteProfileKey.default] ?? []
         return BrowserSnapshot(spaces: spaces, selectedSpaceID: selectedSpace, favorites: legacyFavorites,
-                               archive: snapshot.archive, settings: settings, saved: snapshot.saved,
+                               archive: snapshot.archive, settings: settings, saved: saved,
                                profileFavorites: favorites, profileNewTabTiles: newTabTiles)
     }
 
@@ -372,13 +390,18 @@ public enum BrowserSyncItems {
     /// local deletions.
     public static func understands(key: String, value: String) -> Bool {
         if key == "spaces:order" || key.hasPrefix("pins:order:") || key.hasPrefix("folders:order:")
-            || key.hasPrefix("favorites:order:") || key.hasPrefix("newTabTiles:order:") || key == "websiteProfiles:order" {
+            || key.hasPrefix("favorites:order:") || key.hasPrefix("newTabTiles:order:") || key == "websiteProfiles:order" || key == "savedSites:order" {
             return decodeStrings(value) != nil
         }
         if key.hasPrefix("space:") { return BrowserSyncMerge.value(SyncedSpace.self, from: value) != nil }
         if key.hasPrefix("newTabTile:") {
             guard let tile = BrowserSyncMerge.value(NewTabTile.self, from: value) else { return false }
             return isShareable(tile.url)
+        }
+        if key.hasPrefix("savedSite:") {
+            guard let site = BrowserSyncMerge.value(SavedSite.self, from: value),
+                  key == "savedSite:\(site.id.uuidString)", site.isSyncable == true else { return false }
+            return isShareable(site.url)
         }
         if key.hasPrefix("pin:") {
             guard let pin = BrowserSyncMerge.value(SyncedPin.self, from: value) else { return false }

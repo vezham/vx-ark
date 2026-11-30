@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.301 · Saved pages across devices
+
+Newly saved regular web pages can participate in Ark’s configured sync. Older Saved entries remain local because their original privacy context is unknown; private pages stay local.
+
 ## 1.0.300 · Saved pages on Mac
 
 Save regular web pages for later and open or remove them from the new Saved panel on Mac.
