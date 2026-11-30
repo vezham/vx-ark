@@ -993,6 +993,15 @@ extension WebKitPage: WKUIDelegate {
     public func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let engine, let delegate else { return nil }
+        if (webView as? ArkWebView)?.takePrivateMenuAction() == true {
+            if let url = navigationAction.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+               (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET",
+               navigationAction.request.httpBody == nil, navigationAction.request.httpBodyStream == nil {
+                let request = NavigationRequest(url: url, kind: .link, isMainFrame: true, method: "GET", wantsPrivate: true)
+                Task { _ = await delegate.page(self, decide: request) }
+            }
+            return nil
+        }
         let frame = navigationAction.sourceFrame
         let origin = frame.securityOrigin.host.isEmpty ? nil : frameOrigin(frame)
         let gesture = popupGesture
@@ -1176,10 +1185,18 @@ final class ArkWebView: WKWebView {
     private weak var linkOpenTarget: AnyObject?
     private var linkOpenAction: Selector?
     private var splitMenuActionTime: TimeInterval?
+    private var privateMenuActionTime: TimeInterval?
 
     func takeSplitMenuAction() -> Bool {
         defer { splitMenuActionTime = nil }
         guard let time = splitMenuActionTime else { return false }
+        let elapsed = ProcessInfo.processInfo.systemUptime - time
+        return elapsed >= 0 && elapsed < 1
+    }
+
+    func takePrivateMenuAction() -> Bool {
+        defer { privateMenuActionTime = nil }
+        guard let time = privateMenuActionTime else { return false }
         let elapsed = ProcessInfo.processInfo.systemUptime - time
         return elapsed >= 0 && elapsed < 1
     }
@@ -1205,6 +1222,15 @@ final class ArkWebView: WKWebView {
             split.keyEquivalent = ""
             split.isAlternate = false
             menu.insertItem(split, at: index + 1)
+            if configuration.websiteDataStore.isPersistent, let privateItem = original.copy() as? NSMenuItem {
+                privateItem.title = "Open Link in Private Tab"
+                privateItem.identifier = NSUserInterfaceItemIdentifier("ArkOpenLinkInPrivateTab")
+                privateItem.target = self
+                privateItem.action = #selector(openLinkInPrivate(_:))
+                privateItem.keyEquivalent = ""
+                privateItem.isAlternate = false
+                menu.insertItem(privateItem, at: index + 2)
+            }
         }
         if let index = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierCopyLink" }),
            let clean = menu.items[index].copy() as? NSMenuItem {
@@ -1234,6 +1260,12 @@ final class ArkWebView: WKWebView {
         guard let linkOpenAction else { return }
         splitMenuActionTime = ProcessInfo.processInfo.systemUptime
         if !NSApp.sendAction(linkOpenAction, to: linkOpenTarget, from: item) { splitMenuActionTime = nil }
+    }
+
+    @objc private func openLinkInPrivate(_ item: NSMenuItem) {
+        guard let linkOpenAction else { return }
+        privateMenuActionTime = ProcessInfo.processInfo.systemUptime
+        if !NSApp.sendAction(linkOpenAction, to: linkOpenTarget, from: item) { privateMenuActionTime = nil }
     }
 
     @objc private func copyCleanLink(_ item: NSMenuItem) {

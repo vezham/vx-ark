@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.223 · Open links privately
+
+On Mac, use **Open Link in Private Tab** in a page's link menu to open it in a private session.
+
 ## 1.0.222 · Split links from the page menu
 
 On Mac, use **Open Link in Split View** from a page's link menu to open it beside the current page.

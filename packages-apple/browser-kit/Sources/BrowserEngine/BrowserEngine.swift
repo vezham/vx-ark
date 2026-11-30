@@ -648,11 +648,13 @@ public struct NavigationRequest: Sendable {
     public let wantsGlance: Bool
     /// An opted-in Option-click should open a link beside its source.
     public let wantsSplit: Bool
+    /// The user selected Open Link in Private Tab.
+    public let wantsPrivate: Bool
 
     public init(url: URL, kind: Kind, isMainFrame: Bool, method: String, hasBody: Bool = false, permitsFrameHandoff: Bool = false,
                 sourceIsMainFrame: Bool = true,
                 wantsNewTab: Bool = false, wantsForeground: Bool = false,
-                wantsGlance: Bool = false, wantsSplit: Bool = false, hasModifiers: Bool = false) {
+                wantsGlance: Bool = false, wantsSplit: Bool = false, wantsPrivate: Bool = false, hasModifiers: Bool = false) {
         self.url = url
         self.kind = kind
         self.isMainFrame = isMainFrame
@@ -664,6 +666,7 @@ public struct NavigationRequest: Sendable {
         self.wantsForeground = wantsForeground
         self.wantsGlance = wantsGlance
         self.wantsSplit = wantsSplit
+        self.wantsPrivate = wantsPrivate
         self.hasModifiers = hasModifiers
     }
 }
