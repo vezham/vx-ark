@@ -1050,6 +1050,19 @@ public enum PageMenuItems {
 /// WKWebView with Ark's link menu wording: windows are tabs here.
 final class ArkWebView: WKWebView {
     var onVisibilityChanged: (() -> Void)?
+    private lazy var wheelGlide = WheelGlide(self)
+
+    override func scrollWheel(with event: NSEvent) {
+        if wheelGlide.take(event) { return }
+        if event.hasPreciseScrollingDeltas || !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+            wheelGlide.stop()
+        }
+        super.scrollWheel(with: event)
+    }
+
+    /// Send a smoothed wheel step directly to WebKit without smoothing it again.
+    func glide(_ event: NSEvent) { super.scrollWheel(with: event) }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self, name: NSWindow.didDeminiaturizeNotification, object: nil)

@@ -239,6 +239,7 @@ private struct GeneralSettings: View {
     @AppStorage("ark.tabs.groupedNumbers") private var groupedTabNumbers = false
     @AppStorage("ark.tabs.showActiveAddress") private var showActiveTabAddress = false
     @AppStorage("ark.popups.sizedWindows") private var sizedPopupWindows = false
+    @AppStorage("ark.wheel.smooth") private var smoothMouseWheel = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.askExternalLinkSpaceKey) private var askExternalLinkSpace = false
@@ -308,6 +309,7 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Reduce Ark animations", isOn: $instantMotion)
                     .onChange(of: instantMotion) { _, enabled in Motion.instant = enabled }
+                Toggle("Smooth scrolling with a mouse wheel", isOn: $smoothMouseWheel)
                 Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
                     .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
                 Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)

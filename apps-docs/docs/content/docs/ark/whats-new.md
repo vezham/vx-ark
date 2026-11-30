@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.146 · Mouse-wheel scrolling
+
+On Mac, optionally smooth the movement from a notched mouse wheel. Trackpads and modified wheel gestures keep their normal behavior.
+
 ## 1.0.145 · Sized site pop-ups
 
 On Mac, optionally open site pop-ups that request a size in a small window. Private pop-ups stay private when opened as a tab.
