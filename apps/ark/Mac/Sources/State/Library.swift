@@ -172,6 +172,7 @@ final class Library {
     private(set) var recentlyClosed: [BrowserTab] = []
     /// Original placement for restoring a closed tab. This stays in memory with the tab.
     private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int, batchID: UUID?)] = [:]
+    private var recentlyClosedAt: [UUID: Date] = [:]
     private var recentlyClosedStepCount = 0
     /// The open windows, most recently active first.
     private(set) var windows: [Browser] = []
@@ -744,6 +745,7 @@ final class Library {
         recentlyClosed.removeAll { $0.websiteSessionProfileID == id }
         let remainingClosed = Set(recentlyClosed.map(\.id))
         recentlyClosedPositions = recentlyClosedPositions.filter { remainingClosed.contains($0.key) }
+        recentlyClosedAt = recentlyClosedAt.filter { remainingClosed.contains($0.key) }
         var previousBatch: UUID?
         recentlyClosedStepCount = 0
         for tab in recentlyClosed {
@@ -1059,18 +1061,19 @@ final class Library {
         guard let space = space(containing: tab) else { return }
         for w in windows { w.closeGlanceIfSource(tab.id) }
         for w in windows { w.cancelPrompts(for: tab.id) }
-        if !tab.isPrivate, !tab.isPinned, tab.url != nil {
+        if !space.isPrivate, !tab.isPrivate, !tab.isPinned, tab.url != nil {
             controllers[tab.id]?.freeze()
             let previousBatch = recentlyClosed.last.flatMap { recentlyClosedPositions[$0.id]?.batchID }
             if batchID == nil || batchID != previousBatch { recentlyClosedStepCount += 1 }
             recentlyClosedPositions[tab.id] = (space.id, space.today.firstIndex { $0.id == tab.id } ?? space.today.count, batchID)
+            recentlyClosedAt[tab.id] = .now
             recentlyClosed.append(tab)
             if recentlyClosedStepCount > 30, let oldest = recentlyClosed.first {
                 let oldestBatch = recentlyClosedPositions[oldest.id]?.batchID
                 let count = oldestBatch.map { batch in
                     recentlyClosed.prefix { recentlyClosedPositions[$0.id]?.batchID == batch }.count
                 } ?? 1
-                for removed in recentlyClosed.prefix(count) { recentlyClosedPositions[removed.id] = nil }
+                for removed in recentlyClosed.prefix(count) { recentlyClosedPositions[removed.id] = nil; recentlyClosedAt[removed.id] = nil }
                 recentlyClosed.removeFirst(count)
                 recentlyClosedStepCount -= 1
             }
@@ -1130,10 +1133,22 @@ final class Library {
             if !restored.isEmpty, batch == nil || recentlyClosedPositions[next.id]?.batchID != batch { break }
             let tab = recentlyClosed.removeLast()
             let position = recentlyClosedPositions.removeValue(forKey: tab.id)
+            recentlyClosedAt[tab.id] = nil
             restored.append((tab, position?.spaceID, position?.index))
         }
         recentlyClosedStepCount -= 1
         return (restored, batch != nil)
+    }
+
+    private func popRecentlyClosed(_ id: UUID) -> (tab: BrowserTab, spaceID: UUID?, index: Int?)? {
+        guard let index = recentlyClosed.firstIndex(where: { $0.id == id }) else { return nil }
+        let tab = recentlyClosed.remove(at: index)
+        let position = recentlyClosedPositions.removeValue(forKey: id)
+        recentlyClosedAt[id] = nil
+        if position?.batchID == nil || !recentlyClosed.contains(where: { recentlyClosedPositions[$0.id]?.batchID == position?.batchID }) {
+            recentlyClosedStepCount -= 1
+        }
+        return (tab, position?.spaceID, position?.index)
     }
 
     // MARK: Organising
@@ -1474,6 +1489,7 @@ final class Library {
         archive.removeAll()
         recentlyClosed.removeAll()
         recentlyClosedPositions.removeAll()
+        recentlyClosedAt.removeAll()
         recentlyClosedStepCount = 0
         forgetDownloadSources()
         scheduleSave()
@@ -1720,6 +1736,31 @@ final class Library {
 /// Windows and tabs as extensions see them: each window's current space, its live tabs in order.
 extension Library: EngineExtensionHost {
     var extensionDownloadItems: [EngineDownload] { downloads.filter { !$0.isPrivate } }
+
+    var extensionClosedSessions: [EngineClosedSession] {
+        recentlyClosed.reversed().compactMap { tab in
+            guard !tab.isPrivate, let url = tab.url,
+                  var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  ["http", "https"].contains(parts.scheme?.lowercased() ?? ""), parts.host != nil else { return nil }
+            parts.user = nil; parts.password = nil
+            guard let clean = parts.url else { return nil }
+            return EngineClosedSession(id: tab.id, url: clean, title: tab.displayTitle,
+                                       index: recentlyClosedPositions[tab.id]?.index ?? 0, closedAt: recentlyClosedAt[tab.id] ?? .now)
+        }
+    }
+
+    func restoreExtensionSession(_ id: UUID?) -> EngineClosedSession? {
+        guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true,
+              let session = id.flatMap({ wanted in extensionClosedSessions.first { $0.id == wanted } }) ?? (id == nil ? extensionClosedSessions.first : nil),
+              let entry = popRecentlyClosed(session.id) else { return nil }
+        let target = regularSpaces.first { $0.id == entry.spaceID } ?? window.currentSpace
+        entry.tab.windowKey = window.windowKey
+        target.today.insert(entry.tab, at: min(max(0, entry.index ?? 0), target.today.count))
+        entry.tab.lastActive = .now
+        window.select(entry.tab)
+        scheduleSave()
+        return session
+    }
 
     func extensionSearchURL(_ text: String) -> URL? {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)

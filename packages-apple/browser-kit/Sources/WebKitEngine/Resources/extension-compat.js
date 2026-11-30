@@ -336,6 +336,27 @@
         return p;
       },
     }),
+    sessions: () => {
+      const call = (body, cb) => {
+        const p = bridge('ark.sessions', body);
+        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
+        return p;
+      };
+      return {
+        MAX_SESSION_RESULTS: 25,
+        getRecentlyClosed: (filter, cb) => call({ action: 'recent', ...(typeof filter?.maxResults === 'number' ? { maxResults: filter.maxResults } : {}) }, typeof filter === 'function' ? filter : cb),
+        getDevices: (filter, cb) => call({ action: 'devices' }, typeof filter === 'function' ? filter : cb),
+        restore: (id, cb) => {
+          if (id !== undefined && typeof id !== 'function' && typeof id !== 'string') {
+            const p = Promise.reject(new Error('Invalid session ID'));
+            if (typeof cb === 'function') { p.catch(() => cb(undefined)); return; }
+            return p;
+          }
+          return call({ action: 'restore', ...(typeof id === 'string' ? { id } : {}) }, typeof id === 'function' ? id : cb);
+        },
+        onChanged: event(),
+      };
+    },
     management: (previous = {}, root = globalThis.chrome || globalThis.browser) => managementAPI(root, previous),
     privacy: () => {
       const setting = () => ({ get: resolves({ value: false, levelOfControl: 'not_controllable' }), set: resolves(undefined), clear: resolves(undefined), onChange: event() });
@@ -773,7 +794,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy', 'userScripts'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy', 'userScripts', 'sessions'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;

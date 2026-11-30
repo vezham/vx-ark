@@ -26,7 +26,8 @@ enum ExtensionBridges {
     static let cpu = "ark.system.cpu"
     static let memory = "ark.system.memory"
     static let display = "ark.system.display"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display]
+    static let sessions = "ark.sessions"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, sessions]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -36,6 +37,29 @@ enum ExtensionBridges {
         case sidePanel: panel(body, extensionID: extensionID, baseURL: baseURL, defaultPath: defaultPanelPath, state: panelState, host: host, reply: reply)
         case downloads: download(body, extensionID: extensionID, host: host, reply: reply)
         case power: powerRequest(body, extensionID: extensionID, displayName: displayName, reply: reply)
+        case sessions:
+            func record(_ session: EngineClosedSession) -> [String: Any] {
+                ["lastModified": Int(session.closedAt.timeIntervalSince1970),
+                 "tab": ["sessionId": session.id.uuidString, "url": session.url.absoluteString, "title": session.title,
+                         "index": session.index, "windowId": -1, "active": false, "pinned": false,
+                         "highlighted": false, "incognito": false, "selected": false, "discarded": false,
+                         "autoDiscardable": true, "groupId": -1] as [String: Any]]
+            }
+            switch body["action"] as? String {
+            case "recent":
+                let requested = body["maxResults"] as? Int ?? 25
+                guard (0...25).contains(requested) else { reply(nil, error("Invalid session limit")); return }
+                reply((host?.extensionClosedSessions ?? []).prefix(requested).map(record), nil)
+            case "devices": reply([], nil)
+            case "restore":
+                let rawID = body["id"] as? String
+                let id = rawID.flatMap(UUID.init(uuidString:))
+                guard (rawID == nil || id != nil), let restored = host?.restoreExtensionSession(id) else {
+                    reply(nil, error("Session cannot be restored")); return
+                }
+                reply(record(restored), nil)
+            default: reply(nil, error("Unknown sessions action"))
+            }
         case idle:
             guard let threshold = body["seconds"] as? Double, threshold.isFinite, threshold >= 15 else {
                 reply(nil, error("Idle detection requires at least 15 seconds")); return

@@ -189,6 +189,18 @@ public struct EngineWindowInfo {
     }
 }
 
+public struct EngineClosedSession: Sendable {
+    public let id: UUID
+    public let url: URL
+    public let title: String
+    public let index: Int
+    public let closedAt: Date
+
+    public init(id: UUID, url: URL, title: String, index: Int, closedAt: Date) {
+        self.id = id; self.url = url; self.title = title; self.index = index; self.closedAt = closedAt
+    }
+}
+
 /// The app's side of extensions: its windows and tabs, and what extensions may do with them.
 @MainActor
 public protocol EngineExtensionHost: AnyObject {
@@ -201,6 +213,8 @@ public protocol EngineExtensionHost: AnyObject {
     /// Search using the browser's selected engine, from an eligible ordinary window.
     func searchFromExtension(_ text: String, disposition: String) -> Bool
     func extensionSearchURL(_ text: String) -> URL?
+    var extensionClosedSessions: [EngineClosedSession] { get }
+    func restoreExtensionSession(_ id: UUID?) -> EngineClosedSession?
     func focusExtensionWindow(_ id: UUID)
     /// A new tab, in `windowID` or the focused window. Returns its page.
     func openExtensionTab(url: URL?, windowID: UUID?, active: Bool) -> (any EnginePage)?
@@ -228,6 +242,8 @@ public extension EngineExtensionHost {
     var extensionDownloadItems: [EngineDownload] { [] }
     func searchFromExtension(_ text: String, disposition: String) -> Bool { false }
     func extensionSearchURL(_ text: String) -> URL? { nil }
+    var extensionClosedSessions: [EngineClosedSession] { [] }
+    func restoreExtensionSession(_ id: UUID?) -> EngineClosedSession? { nil }
     func extensionActionsDidChange() {}
     func showExtensionPanel(extensionID: String, pageURL: URL? = nil) -> Bool { false }
     func openExtensionPanels(extensionID: String) -> [URL] { [] }

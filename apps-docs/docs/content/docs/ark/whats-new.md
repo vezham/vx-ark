@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.273 · Extension sessions
+
+On Mac, extensions with sessions permission can list and restore recently closed ordinary web tabs.
+
 ## 1.0.272 · User-script coordination
 
 On Mac, user-script registration operations are coordinated across an extension’s open contexts.
