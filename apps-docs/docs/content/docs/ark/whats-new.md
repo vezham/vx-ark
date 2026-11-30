@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.232 · High-refresh pages
+
+On Mac, choose whether supported pages use higher refresh rates, including an option to enable them only on power.
+
 ## 1.0.231 · Extension companion connections
 
 On Mac, extension workers can wait for their companion-app connection and keep it active while in use.

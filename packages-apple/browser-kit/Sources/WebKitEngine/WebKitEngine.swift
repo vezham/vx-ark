@@ -13,6 +13,8 @@ let engineLog = Logger(subsystem: "app.vezham.ark", category: "webkit")
 /// exactly like the iOS app.
 @MainActor
 public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotificationsConfigurable {
+    public static let pageFrameRateKey = PageFrameRate.preference
+    public static func refreshPageFrameRate() { PageFrameRate.update() }
     public static let siteNotificationsEnabledKey = "ark.notifications.enabled"
     public static var siteNotificationsEnabled: Bool {
         UserDefaults.standard.object(forKey: siteNotificationsEnabledKey) as? Bool ?? true
@@ -259,7 +261,9 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
 
     public func makePage(options: PageOptions, delegate: any EnginePageDelegate) -> any EnginePage {
         if !options.allowsJavaScript {
+            PageFrameRate.prepare(staticConfiguration.preferences)
             let page = WebKitPage(configuration: staticConfiguration, engine: self, profile: .ephemeral)
+            PageFrameRate.register(page.webView)
             page.delegate = delegate
             if let url = options.url { page.load(url) }
             return page
@@ -268,6 +272,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         if #available(macOS 15.4, *), let url = options.url, let own = webExtensions?.configuration(for: url) {
             configuration = own
         }
+        PageFrameRate.prepare(configuration.preferences)
         let page = WebKitPage(configuration: configuration, engine: self, profile: options.profile)
         page.delegate = delegate
         if options.suppressAutomaticFocus {
@@ -294,6 +299,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
     /// A popup WebKit asked for. It must be built from WebKit's own configuration.
     func makePopup(configuration: WKWebViewConfiguration, opener: WebKitPage, isolated: Bool = false) -> WebKitPage {
         if isolated { configuration.userContentController = WKUserContentController() }
+        PageFrameRate.prepare(configuration.preferences)
         let page = WebKitPage(configuration: configuration, engine: self, profile: opener.profile)
         if isolated { isolatedPopupControllers.insert(ObjectIdentifier(configuration.userContentController)) }
         register(page, isolated: isolated)
@@ -303,6 +309,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
     private var isolatedPopupControllers: Set<ObjectIdentifier> = []
 
     func register(_ page: WebKitPage, isolated: Bool = false) {
+        PageFrameRate.register(page.webView)
         livePages[ObjectIdentifier(page.webView)] = WeakPage(page: page)
         livePages = livePages.filter { $0.value.page != nil }
         // A popup can bring its own content controller; give it the current rules and scripts.
