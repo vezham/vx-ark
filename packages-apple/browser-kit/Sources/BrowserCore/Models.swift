@@ -447,6 +447,8 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
     public var searchShortcuts: [SearchShortcut] = []
     /// Send typed text to the search engine for suggestions. Off = local suggestions only.
     public var remoteSuggestions = true
+    /// Keep Ark's blended suggestions by default; optionally ask only the chosen engine.
+    public var suggestionsFromSelectedEngineOnly = false
     public var returnOpensTopPlace = false
     /// Today tabs untouched for this many hours move to the archive.
     public var archiveAfterHours: Double = 12
@@ -540,6 +542,7 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
         searchShortcuts = try c.decodeIfPresent([SearchShortcut].self, forKey: .searchShortcuts) ?? []
         returnOpensTopPlace = try c.decodeIfPresent(Bool.self, forKey: .returnOpensTopPlace) ?? false
         remoteSuggestions = try c.decodeIfPresent(Bool.self, forKey: .remoteSuggestions) ?? true
+        suggestionsFromSelectedEngineOnly = try c.decodeIfPresent(Bool.self, forKey: .suggestionsFromSelectedEngineOnly) ?? false
         keepAwakeHosts = try c.decodeIfPresent(Set<String>.self, forKey: .keepAwakeHosts) ?? []
         archiveAfterHours = try c.decodeIfPresent(Double.self, forKey: .archiveAfterHours) ?? 12
         unloadIdlePagesAfterMinutes = try c.decodeIfPresent(Double.self, forKey: .unloadIdlePagesAfterMinutes) ?? 30

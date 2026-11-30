@@ -130,6 +130,7 @@ public enum BrowserSyncItems {
         if let settings = snapshot.settings {
             encode(settings.searchEngine, key: "setting:searchEngine", into: &values)
             encode(settings.remoteSuggestions, key: "setting:remoteSuggestions", into: &values)
+            encode(settings.suggestionsFromSelectedEngineOnly, key: "setting:suggestionsFromSelectedEngineOnly", into: &values)
             encode(settings.archiveAfterHours, key: "setting:archiveAfterHours", into: &values)
             encode(settings.blockContent, key: "setting:blockContent", into: &values)
             encode(settings.externalLinksSpaceID, key: "setting:externalLinksSpaceID", into: &values)
@@ -396,7 +397,7 @@ public enum BrowserSyncItems {
         }
         switch key {
         case "setting:searchEngine": return BrowserSyncMerge.value(SearchEngine.self, from: value) != nil
-        case "setting:remoteSuggestions", "setting:blockContent", "setting:linkRoutingEnabled",
+        case "setting:remoteSuggestions", "setting:suggestionsFromSelectedEngineOnly", "setting:blockContent", "setting:linkRoutingEnabled",
              "setting:desktopSitesWhenUnfolded", "setting:declineCookieBanners", "setting:cleanLinks", "setting:cleanClickIDsOnly":
             return BrowserSyncMerge.value(Bool.self, from: value) != nil
         case "setting:archiveAfterHours": return BrowserSyncMerge.value(Double.self, from: value) != nil
@@ -417,6 +418,7 @@ public enum BrowserSyncItems {
         var settings = existing ?? BrowserSettings()
         apply(SearchEngine.self, key: "setting:searchEngine", values: values) { settings.searchEngine = $0 }
         apply(Bool.self, key: "setting:remoteSuggestions", values: values) { settings.remoteSuggestions = $0 }
+        apply(Bool.self, key: "setting:suggestionsFromSelectedEngineOnly", values: values) { settings.suggestionsFromSelectedEngineOnly = $0 }
         apply(Double.self, key: "setting:archiveAfterHours", values: values) { settings.archiveAfterHours = $0 }
         apply(Bool.self, key: "setting:blockContent", values: values) { settings.blockContent = $0 }
         apply(UUID?.self, key: "setting:externalLinksSpaceID", values: values) { settings.externalLinksSpaceID = $0 }

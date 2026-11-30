@@ -58,6 +58,7 @@ public final class SuggestEngine: Sendable {
                 remoteSuggestionsEnabled: Bool = true,
                 returnOpensTopPlace: Bool = false,
                 searchShortcuts: [SearchShortcut] = [],
+                selectedEngineOnly: Bool = false,
                 remoteSources: [RemoteSource]? = nil,
                 extraProviders: [any SuggestionProvider] = [],
                 config: Config = Config()) {
@@ -75,7 +76,7 @@ public final class SuggestEngine: Sendable {
             seeds,
         ] + extraProviders
         self.seeds = seeds
-        let sources = remoteSources ?? Self.defaultSources(for: searchEngine)
+        let sources = remoteSources ?? Self.defaultSources(for: searchEngine, selectedEngineOnly: selectedEngineOnly)
         self.remote = remoteSuggestionsEnabled && !sources.isEmpty ? RemoteSuggestAggregator(sources: sources) : nil
     }
 
@@ -83,8 +84,10 @@ public final class SuggestEngine: Sendable {
     /// opinion that improves ordering and covers Google rate-limiting), plus Wikipedia in the
     /// user's language. Choosing DuckDuckGo or Brave never sends keystrokes to Google.
     public static func defaultSources(for engine: SearchEngine,
-                                      language: String = Locale.current.language.languageCode?.identifier ?? "en") -> [RemoteSource] {
+                                      language: String = Locale.current.language.languageCode?.identifier ?? "en",
+                                      selectedEngineOnly: Bool = false) -> [RemoteSource] {
         if case .custom(_, _, let suggestions) = engine { return suggestions == nil ? [] : [.engine(engine)] }
+        if selectedEngineOnly { return [.engine(engine)] }
         var out: [RemoteSource] = [.engine(engine)]
         if engine == .google { out.append(.engine(.duckDuckGo)) }
         out.append(.wikipedia(language: language))

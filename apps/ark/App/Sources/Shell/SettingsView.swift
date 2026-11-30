@@ -96,6 +96,10 @@ struct SettingsView: View {
                             .onSubmit { browser.settings.searchEngine = .brave(apiKey: braveKey) }
                     }
                     Toggle("Search suggestions", isOn: $browser.settings.remoteSuggestions)
+                    Toggle("Use only the selected engine for suggestions", isOn: $browser.settings.suggestionsFromSelectedEngineOnly)
+                        .disabled(!browser.settings.remoteSuggestions)
+                    Text("When off, Ark can also ask DuckDuckGo and Wikipedia for suggestions.")
+                        .font(.caption).foregroundStyle(.secondary)
                     Toggle("Return opens the top matching place", isOn: $browser.settings.returnOpensTopPlace)
                     ForEach(browser.settings.searchShortcuts) { shortcut in
                         HStack {

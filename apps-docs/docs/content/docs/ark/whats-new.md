@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.152 · Suggestion sources
+
+Choose whether suggestions come only from your selected search engine or also from Ark’s additional sources.
+
 ## 1.0.151 · Search suggestion requests
 
 Suggestion requests do not follow redirects or use stored cookies and credentials.

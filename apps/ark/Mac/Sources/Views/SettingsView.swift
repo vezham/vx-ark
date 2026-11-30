@@ -482,6 +482,10 @@ private struct GeneralSettings: View {
                     }
                 }
                 Toggle("Search suggestions as you type", isOn: $browser.settings.remoteSuggestions)
+                Toggle("Use only the selected engine for suggestions", isOn: $browser.settings.suggestionsFromSelectedEngineOnly)
+                    .disabled(!browser.settings.remoteSuggestions)
+                Text("When off, Ark can also ask DuckDuckGo and Wikipedia for suggestions.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Return opens the top matching place", isOn: $browser.settings.returnOpensTopPlace)
                 Text("Sends what you type to the search engine for suggestions. Private tabs never do.")
                     .font(.caption).foregroundStyle(.secondary)
