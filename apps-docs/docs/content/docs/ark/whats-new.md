@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.189 · Choose contact details
+
+On Mac, choose which email address, phone number and postal address to use when filling a form from your Contacts card.
+
 ## 1.0.188 · Fill contact details
 
 On Mac, use **Fill My Contact Details** to review details from your own Contacts card and fill recognized, empty fields in the selected form.

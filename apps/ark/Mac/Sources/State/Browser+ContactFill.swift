@@ -18,7 +18,13 @@ extension Browser {
         Task { @MainActor [weak self, weak web] in
             guard let self, let web else { return }
             let origin = "\(scheme)://\(host)"
-            let focused = try? await page.evaluate("return location.origin === expectedOrigin && document.activeElement instanceof HTMLInputElement && !!document.activeElement.form;", arguments: ["expectedOrigin": origin], inFrame: nil, inWorld: "ark.contact-fill") as? Bool
+            let token = UUID().uuidString
+            let focused = try? await page.evaluate("""
+            const field = document.activeElement;
+            if (location.origin !== expectedOrigin || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !field.form) return false;
+            window.__arkContactTarget = {field, form: field.form, token};
+            return true;
+            """, arguments: ["expectedOrigin": origin, "token": token], inFrame: nil, inWorld: "ark.contact-fill") as? Bool
             guard focused == true else { self.showToast("Click a field in the form first"); return }
             let contacts = CNContactStore()
             guard (try? await contacts.requestAccess(for: .contacts)) == true else {
@@ -31,38 +37,70 @@ extension Browser {
                 self.showToast("Set your card in Contacts first"); return
             }
             let name = [card.givenName, card.middleName, card.familyName].filter { !$0.isEmpty }.joined(separator: " ")
-            let address = card.postalAddresses.first?.value
-            let lines = address?.street.components(separatedBy: .newlines).filter { !$0.isEmpty } ?? []
-            let fields: [String: String] = [
-                "name": name, "given-name": card.givenName, "additional-name": card.middleName,
-                "family-name": card.familyName, "organization": card.organizationName,
-                "email": card.emailAddresses.first.map { $0.value as String } ?? "",
-                "tel": card.phoneNumbers.first?.value.stringValue ?? "",
-                "street-address": address?.street ?? "", "address-line1": lines.first ?? "",
-                "address-line2": lines.dropFirst().joined(separator: ", "),
-                "address-level2": address?.city ?? "", "address-level1": address?.state ?? "",
-                "postal-code": address?.postalCode ?? "", "country-name": address?.country ?? ""
-            ]
-            guard fields.values.contains(where: { !$0.isEmpty }), self.currentTab === tab,
+            guard (!name.isEmpty || !card.organizationName.isEmpty || !card.emailAddresses.isEmpty ||
+                   !card.phoneNumbers.isEmpty || !card.postalAddresses.isEmpty), self.currentTab === tab,
                   self.currentController?.page === page, !self.currentSpace.isPrivate, !tab.isPrivate,
                   web.url == url, !web.isLoading else { return }
             let alert = NSAlert()
             alert.messageText = "Fill your contact details on \(host)?"
-            let preview = [name, card.organizationName, fields["email"] ?? "", fields["tel"] ?? "",
-                           address?.street ?? "", address?.city ?? "", address?.state ?? "",
-                           address?.postalCode ?? "", address?.country ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
-            alert.informativeText = "Ark will fill recognized empty fields with these details:\n\n\(preview)\n\nReview the form before submitting it."
+            alert.informativeText = "Choose details to fill in recognized empty fields. Review the form before submitting it."
+            let choices = NSStackView()
+            choices.orientation = .vertical
+            choices.alignment = .leading
+            choices.spacing = 6
+            choices.frame = NSRect(x: 0, y: 0, width: 380, height: 150)
+            let identity = [name, card.organizationName].filter { !$0.isEmpty }.joined(separator: " · ")
+            if !identity.isEmpty { choices.addArrangedSubview(NSTextField(labelWithString: identity)) }
+            func picker(_ label: String, _ values: [String]) -> NSPopUpButton {
+                let row = NSStackView()
+                row.orientation = .horizontal
+                let title = NSTextField(labelWithString: label)
+                title.widthAnchor.constraint(equalToConstant: 65).isActive = true
+                let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26))
+                menu.addItems(withTitles: ["Don't fill"] + values)
+                if !values.isEmpty { menu.selectItem(at: 1) }
+                menu.widthAnchor.constraint(equalToConstant: 300).isActive = true
+                row.addArrangedSubview(title); row.addArrangedSubview(menu)
+                choices.addArrangedSubview(row)
+                return menu
+            }
+            let emails = card.emailAddresses.map { $0.value as String }
+            let phones = card.phoneNumbers.map { $0.value.stringValue }
+            let addresses = card.postalAddresses.map(\.value)
+            let emailChoice = picker("Email", emails)
+            let phoneChoice = picker("Phone", phones)
+            let addressChoice = picker("Address", addresses.map { [$0.street.replacingOccurrences(of: "\n", with: ", "), $0.city, $0.state, $0.postalCode, $0.country].filter { !$0.isEmpty }.joined(separator: ", ") })
+            alert.accessoryView = choices
             alert.addButton(withTitle: "Fill Form")
             alert.addButton(withTitle: "Cancel")
             guard alert.runModal() == .alertFirstButtonReturn, self.currentTab === tab,
                   self.currentController?.page === page, !self.currentSpace.isPrivate, !tab.isPrivate,
                   web.url == url, !web.isLoading else { return }
+            let emailIndex = emailChoice.indexOfSelectedItem - 1
+            let phoneIndex = phoneChoice.indexOfSelectedItem - 1
+            let addressIndex = addressChoice.indexOfSelectedItem - 1
+            let email = emails.indices.contains(emailIndex) ? emails[emailIndex] : ""
+            let phone = phones.indices.contains(phoneIndex) ? phones[phoneIndex] : ""
+            let address = addresses.indices.contains(addressIndex) ? addresses[addressIndex] : nil
+            let lines = address?.street.components(separatedBy: .newlines).filter { !$0.isEmpty } ?? []
+            let fields: [String: String] = [
+                "name": name, "given-name": card.givenName, "additional-name": card.middleName,
+                "family-name": card.familyName, "organization": card.organizationName,
+                "email": email, "tel": phone,
+                "tel-national": phone.replacingOccurrences(of: #"^\s*\+\d{1,3}[\s.\-]+"#, with: "", options: .regularExpression),
+                "street-address": address?.street ?? "", "address-line1": lines.first ?? "",
+                "address-line2": lines.dropFirst().joined(separator: ", "),
+                "address-level2": address?.city ?? "", "address-level1": address?.state ?? "",
+                "postal-code": address?.postalCode ?? "", "country-name": address?.country ?? "",
+                "country": address?.isoCountryCode.uppercased() ?? ""
+            ]
             let script = #"""
             if (location.origin !== expectedOrigin) return 0;
-            const active = document.activeElement;
-            if (!(active instanceof HTMLInputElement) || !active.form) return 0;
+            const target = window.__arkContactTarget;
+            delete window.__arkContactTarget;
+            if (!target || target.token !== token || !target.field.isConnected || target.field.form !== target.form || document.activeElement !== target.field) return 0;
             let filled = 0;
-            for (const field of active.form.querySelectorAll('input, textarea')) {
+            for (const field of target.form.querySelectorAll('input, textarea')) {
               if (field.disabled || field.readOnly || field.value || !field.getClientRects().length ||
                   (field.checkVisibility && !field.checkVisibility({opacityProperty:true, visibilityProperty:true}))) continue;
               if (field instanceof HTMLInputElement && !['text', 'email', 'tel'].includes(field.type)) continue;
@@ -78,7 +116,7 @@ extension Browser {
             }
             return filled;
             """#
-            let count = (try? await page.evaluate(script, arguments: ["expectedOrigin": origin, "values": fields], inFrame: nil, inWorld: "ark.contact-fill") as? Int) ?? 0
+            let count = (try? await page.evaluate(script, arguments: ["expectedOrigin": origin, "values": fields, "token": token], inFrame: nil, inWorld: "ark.contact-fill") as? Int) ?? 0
             self.showToast(count > 0 ? "Filled \(count) contact fields" : "No empty contact fields found")
         }
     }
