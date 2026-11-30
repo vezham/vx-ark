@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.158 · Browser profile imports
+
+On Mac, bookmarks and history from a separate Ardia, Yab or Dia profile retain their profile grouping even when Spaces are not imported.
+
 ## 1.0.157 · Ardia folder imports
 
 On Mac, Ardia folder membership is indexed once when importing Spaces with many tabs.

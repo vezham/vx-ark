@@ -338,7 +338,12 @@ enum BrowserImport {
                 guard (folder == "." || validProfileFolder(folder, in: dir)), source.profiles.contains(where: { $0.folder == folder }) else {
                     throw ImportError.unreadable("browser profile")
                 }
-                if source.isArc { out.sourceProfileKey = folder == "Default" || folder == "." ? nil : folder }
+                if ["arc", "ardia", "dia"].contains(source.id) {
+                    out.sourceProfileKey = folder == "Default" || folder == "." ? nil : folder
+                } else if source.id == "yab" {
+                    let shared = yabSharedFolder(in: dir.deletingLastPathComponent())
+                    out.sourceProfileKey = folder == "Default" || folder == "." || folder.caseInsensitiveCompare(shared) == .orderedSame ? nil : folder
+                }
                 let profile = folder == "." ? dir : dir.appending(path: folder, directoryHint: .isDirectory)
                 func checkedFile(_ name: String) throws -> URL {
                     let file = profile.appending(path: name)
@@ -383,15 +388,12 @@ enum BrowserImport {
                         let data = (try? handle.read(upToCount: 10 * 1024 * 1024 + 1)) ?? Data()
                         if data.count <= 10 * 1024 * 1024 {
                             out.spaces = ardiaSpaces(data, profile: folder)
-                            out.sourceProfileKey = out.spaces.first?.profileKey
                         }
                     }
                 } else if source.id == "yab", options.arcSpaces {
                     out.spaces = yabSpaces(in: dir.deletingLastPathComponent(), profile: folder)
-                    out.sourceProfileKey = out.spaces.first?.profileKey
                 } else if source.id == "dia", options.arcSpaces {
                     out.spaces = try diaSpaces(in: profile, folder: folder)
-                    out.sourceProfileKey = out.spaces.first?.profileKey
                 }
             case .gecko(let root):
                 guard let folder = options.profile ?? source.profiles.first?.folder,
@@ -526,6 +528,18 @@ enum BrowserImport {
         return GeckoSessionImport.zenSymbol(icon)
     }
 
+    /// The first Yab Space's physical Chromium profile is the shared sign-in.
+    static func yabSharedFolder(in root: URL) -> String {
+        let first = "00000000-0000-0000-0000-000000000001"
+        let receipt = root.appending(path: "ChromiumProfiles/\(first)-shared.json")
+        guard let handle = try? FileHandle(forReadingFrom: receipt) else { return "space-" + first }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 1024 * 1024 + 1), data.count <= 1024 * 1024,
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let value = object["physical"] as? String, let id = UUID(uuidString: value) else { return "space-" + first }
+        return "space-" + id.uuidString
+    }
+
     /// Yab stores a space list and a separate JSON session per space.
     static func yabSpaces(in root: URL, profile wanted: String, sharedOverride: Bool? = nil) -> [ImportedData.Space] {
         let first = "00000000-0000-0000-0000-000000000001"
@@ -539,9 +553,7 @@ enum BrowserImport {
         let listed = read("spaces.json") as? [[String: Any]]
         guard listed != nil || FileManager.default.fileExists(atPath: root.appending(path: "session.json").path) else { return [] }
         let spaces = listed?.isEmpty == false ? (listed ?? []) : [["id": first, "name": "Personal"]]
-        let sharedReceipt = read("ChromiumProfiles/\(first)-shared.json") as? [String: Any]
-        let sharedID = (sharedReceipt?["physical"] as? String).flatMap(UUID.init(uuidString:))?.uuidString ?? first
-        let sharedFolder = "space-" + sharedID
+        let sharedFolder = yabSharedFolder(in: root)
         let sharedEnabled = sharedOverride ?? (UserDefaults(suiteName: "dev.serafim.fast")?.bool(forKey: "pins.everySpace") == true)
         let sharedRows = ((read("session-00000000-0000-0000-0000-000000000A11.json") as? [String: Any])?["tabs"] as? [[String: Any]] ?? [])
         var seenSpaceIDs = Set<String>()
