@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.292 · Firefox-family bookmark folders
+
+On Mac, importing bookmarks from a Firefox-family browser also brings their folders into the Bookmarks panel.
+
 ## 1.0.291 · Bookmark suggestions
 
 On Mac, bookmarks in the current regular profile can appear in address and New Tab search results.

@@ -421,6 +421,7 @@ enum BrowserImport {
                     }
                     out.bookmarks = marks.map { ($0.0, $0.1) }
                     out.bar = marks.filter { $0.2 }.map { ($0.0, $0.1) }
+                    out.bookmarkTree = try geckoBookmarkTree(places)
                 }
                 if options.history {
                     let since = Int64((options.historyRange.since?.timeIntervalSince1970 ?? 0) * 1_000_000)
@@ -846,6 +847,48 @@ enum BrowserImport {
         guard let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased()),
               url.host != nil, url.user == nil, url.password == nil else { return nil }
         return url
+    }
+
+    /// Gecko keeps folders and links as rows in places.sqlite. Rebuild the user-visible roots,
+    /// excluding the internal tags tree and guarding against cycles in damaged databases.
+    private static func geckoBookmarkTree(_ file: URL) throws -> [ArkBookmark] {
+        struct Item {
+            let id: Int64
+            let parent: Int64
+            let kind: Int64
+            let title: String
+            let url: String
+            let guid: String
+        }
+        let rows: [Item] = try query(file, sql: """
+            SELECT b.id,b.parent,b.type,COALESCE(b.title,p.title,''),COALESCE(p.url,''),COALESCE(b.guid,'')
+            FROM moz_bookmarks b LEFT JOIN moz_places p ON p.id=b.fk
+            WHERE b.type IN (1,2) ORDER BY b.parent,b.position
+            """) { row in
+                Item(id: row.int(0), parent: row.int(1), kind: row.int(2), title: row.text(3), url: row.text(4), guid: row.text(5))
+            }
+        let byParent = Dictionary(grouping: rows, by: \.parent)
+        let byGuid = Dictionary(rows.filter { !$0.guid.isEmpty }.map { ($0.guid, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<Int64>()
+        func children(_ parent: Int64, depth: Int) -> [ArkBookmark] {
+            guard depth < 64 else { return [] }
+            return (byParent[parent] ?? []).compactMap { item in
+                if item.kind == 1 {
+                    return importableWebURL(item.url).map { ArkBookmark(title: item.title, url: $0) }
+                }
+                guard item.guid != "tags________", seen.insert(item.id).inserted else { return nil }
+                return ArkBookmark(title: item.title.isEmpty ? "Folder" : item.title,
+                                   children: children(item.id, depth: depth + 1))
+            }
+        }
+        var result: [ArkBookmark] = []
+        for (guid, name) in [("toolbar_____", "Bookmarks Toolbar"), ("menu________", "Bookmarks Menu"),
+                             ("unfiled_____", "Other Bookmarks"), ("mobile______", "Mobile Bookmarks")] {
+            guard let root = byGuid[guid] else { continue }
+            let nodes = children(root.id, depth: 0)
+            if !nodes.isEmpty { result.append(ArkBookmark(title: name, children: nodes)) }
+        }
+        return result
     }
 
     // MARK: SQLite
