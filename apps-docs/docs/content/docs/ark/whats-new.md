@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.211 · Blank-tab backgrounds
+
+On Mac, choose a solid colour, gradient or your own image for blank tabs in General settings.
+
 ## 1.0.210 · Page scrolling
 
 On Mac, optionally reduce the bounce at page edges while retaining horizontal panning on zoomed pages.

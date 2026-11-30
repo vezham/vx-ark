@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 import BrowserCore
 import BrowserEngine
 import Extensibility
@@ -8,6 +9,7 @@ import Extensibility
 /// The page, as a card inset into the window, with its progress line, error page, find bar and toasts.
 struct PageArea: View {
     @Environment(Browser.self) private var browser
+    @AppStorage("ark.home.theme") private var homeTheme = "off"
 
     var body: some View {
         ZStack {
@@ -20,6 +22,9 @@ struct PageArea: View {
                 WelcomePage()
             } else if browser.currentTab.map({ LibraryPage.isLibrary($0.url) }) == true {
                 LibraryView()
+            } else if let tab = browser.currentTab, tab.url == nil, homeTheme != "off" {
+                EmptyPage()
+                    .background(HomeBackground())
             } else if let tab = browser.currentTab {
                 let focuses = browser.commandBar == nil && browser.find == nil && browser.glance == nil
                 if browser.isReaderShowing, let reader = browser.reader {
@@ -473,7 +478,7 @@ private struct EmptyPage: View {
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(SpacePalette.color(for: browser.currentSpace).opacity(0.6))
             Text(browser.currentSpace.name).font(.title3.weight(.semibold))
-            Button { browser.showCommandBar(.newTab) } label: {
+            Button { browser.showCommandBar(browser.currentTab == nil ? .newTab : .editCurrent) } label: {
                 HStack(spacing: 6) {
                     Text("New Tab")
                     if let key = Shortcuts.shared.display(.newTab) { Text(key).foregroundStyle(.secondary) }
@@ -483,6 +488,54 @@ private struct EmptyPage: View {
             .controlSize(.large)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct HomeBackground: View {
+    @AppStorage("ark.home.theme") private var theme = "off"
+    @AppStorage("ark.home.hue") private var hue = 0.58
+    @AppStorage("ark.home.secondHue") private var secondHue = 0.76
+    @AppStorage("ark.home.imageVersion") private var imageVersion = 0
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var image: NSImage?
+
+    private func color(_ hue: Double) -> Color {
+        Color(hue: hue, saturation: 0.38, brightness: colorScheme == .dark ? 0.22 : 0.92)
+    }
+
+    var body: some View {
+        ZStack {
+            if theme == "solid" { color(hue) }
+            else if theme == "gradient" { LinearGradient(colors: [color(hue), color(secondHue)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+            else if theme == "image", let image { Image(nsImage: image).resizable().scaledToFill() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .task(id: "\(theme):\(imageVersion)") {
+            image = theme == "image" ? NSImage(contentsOf: HomeWallpaper.url) : nil
+        }
+    }
+}
+
+@MainActor enum HomeWallpaper {
+    static var url: URL { Library.defaultSnapshotURL().deletingLastPathComponent().appending(path: "home-wallpaper") }
+
+    @MainActor static func choose() -> Bool {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let source = panel.url else { return false }
+        let accessed = source.startAccessingSecurityScopedResource()
+        defer { if accessed { source.stopAccessingSecurityScopedResource() } }
+        guard let values = try? source.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true, let size = values.fileSize, size > 0, size <= 15 * 1_024 * 1_024,
+              let data = try? Data(contentsOf: source), NSImage(data: data) != nil else { return false }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            return true
+        } catch { return false }
     }
 }
 

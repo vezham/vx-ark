@@ -221,6 +221,10 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.keepWindowAfterLastKey) private var keepWindowAfterLast = false
     @AppStorage("ark.backspaceNavigation") private var backspaceNavigation = false
     @AppStorage("ark.pages.reduceBounce") private var reducePageBounce = false
+    @AppStorage("ark.home.theme") private var homeTheme = "off"
+    @AppStorage("ark.home.hue") private var homeHue = 0.58
+    @AppStorage("ark.home.secondHue") private var homeSecondHue = 0.76
+    @AppStorage("ark.home.imageVersion") private var homeImageVersion = 0
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePageDuringAddressEntry = false
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
     @AppStorage("ark.newTab.recentPlaces") private var recentPlacesInNewTab = false
@@ -441,6 +445,23 @@ private struct GeneralSettings: View {
                 }
                 Text("Auto follows your Mac. A space can keep to Light or Dark in its colour settings.")
                     .font(.caption).foregroundStyle(.secondary)
+                Picker("Blank-tab background", selection: $homeTheme) {
+                    Text("Off").tag("off")
+                    Text("Solid colour").tag("solid")
+                    Text("Gradient").tag("gradient")
+                    Text("Image").tag("image")
+                }
+                if homeTheme == "solid" || homeTheme == "gradient" {
+                    LabeledContent("Colour") { Slider(value: $homeHue, in: 0...1).frame(width: 180) }
+                }
+                if homeTheme == "gradient" {
+                    LabeledContent("Second colour") { Slider(value: $homeSecondHue, in: 0...1).frame(width: 180) }
+                }
+                if homeTheme == "image" {
+                    Button("Choose Background Image…") {
+                        if HomeWallpaper.choose() { homeImageVersion += 1 }
+                    }
+                }
                 Toggle("Hide the page while editing an address", isOn: $hidePageDuringAddressEntry)
                 Picker("Default page zoom", selection: $defaultZoom) {
                     ForEach(PageZoom.percentages, id: \.self) { Text("\($0)%").tag($0) }
