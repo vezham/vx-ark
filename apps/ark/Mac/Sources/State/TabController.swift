@@ -910,6 +910,9 @@ final class TabController: EnginePageDelegate {
             return nil
         }
         guard let approved = approvedDocumentPiP else {
+            if request.wantsBackground, linkPreview == nil, let library, window != nil {
+                return library.openPopup(from: tab, page: popup, url: request.url, select: false)
+            }
             if request.wantsSplit, linkPreview == nil, !tab.isPrivate, let library, let window,
                window.isShowing(tab.id), window.canAddSplitPane {
                 if window.currentTab?.id != tab.id { window.focusSplitPane(tab) }

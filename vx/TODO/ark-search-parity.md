@@ -68,6 +68,7 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 
 | Search setting | Reachable Ark control | Verification still needed |
 | --- | --- | --- |
+| Link context menu → background tab | Mac page link menu → **Open Link in Background Tab**. | Uses the original WebKit link action and retains the selected tab. Search makes background opening the default menu action; Ark keeps its existing foreground action and adds a separate background choice. Live menu selection and tab ordering need verification. |
 | Link context menu → Private Tab | Mac page link menu → **Open Link in Private Tab**. | The menu action opens HTTP(S) links in Ark's private space using a fresh private page, without adopting the original WebKit popup configuration. Other request types are not replayed. Live menu selection and storage isolation need verification. |
 | Link context menu → Split View | Mac page link menu → **Open Link in Split View**. | Uses WebKit's original link action and adopts its resulting page beside the opener. If the source cannot accept a split, it follows the existing popup behavior. Live menu selection, request handling and split limits need verification. |
 | `links.optionSplit` | Mac General settings → **Option-click opens links in Split View**. | Off by default. HTTP(S) links open beside their source when a regular tab can accept a split; existing splits can add a pane up to Ark's limit. Peek's configured modifier takes precedence. Live modified clicks, split limits and site behavior need verification. |

@@ -1012,7 +1012,8 @@ extension WebKitPage: WKUIDelegate {
         let request = PopupRequest(url: navigationAction.request.url, sourceIsMainFrame: frame.isMainFrame,
                                    width: windowFeatures.width?.doubleValue, height: windowFeatures.height?.doubleValue,
                                    sourceOrigin: origin, hasRecentMainFrameInteraction: trusted,
-                                   wantsSplit: (webView as? ArkWebView)?.takeSplitMenuAction() == true)
+                                   wantsSplit: (webView as? ArkWebView)?.takeSplitMenuAction() == true,
+                                   wantsBackground: (webView as? ArkWebView)?.takeBackgroundMenuAction() == true)
         let isolated = delegate.page(self, isolatePopup: request)
         let popup = engine.makePopup(configuration: configuration, opener: self, isolated: isolated)
         if #available(macOS 15.4, *), !isolated { ExtensionAuth.registerPopup(from: self, popup: popup) }
@@ -1186,6 +1187,14 @@ final class ArkWebView: WKWebView {
     private var linkOpenAction: Selector?
     private var splitMenuActionTime: TimeInterval?
     private var privateMenuActionTime: TimeInterval?
+    private var backgroundMenuActionTime: TimeInterval?
+
+    func takeBackgroundMenuAction() -> Bool {
+        defer { backgroundMenuActionTime = nil }
+        guard let time = backgroundMenuActionTime else { return false }
+        let elapsed = ProcessInfo.processInfo.systemUptime - time
+        return elapsed >= 0 && elapsed < 1
+    }
 
     func takeSplitMenuAction() -> Bool {
         defer { splitMenuActionTime = nil }
@@ -1215,13 +1224,25 @@ final class ArkWebView: WKWebView {
             let original = menu.items[index]
             linkOpenTarget = original.target as AnyObject?
             linkOpenAction = original.action
+            var insertAt = index + 1
+            if let background = original.copy() as? NSMenuItem {
+                background.title = "Open Link in Background Tab"
+                background.identifier = NSUserInterfaceItemIdentifier("ArkOpenLinkInBackgroundTab")
+                background.target = self
+                background.action = #selector(openLinkInBackground(_:))
+                background.keyEquivalent = ""
+                background.isAlternate = false
+                menu.insertItem(background, at: insertAt)
+                insertAt += 1
+            }
             split.title = "Open Link in Split View"
             split.identifier = NSUserInterfaceItemIdentifier("ArkOpenLinkInSplitView")
             split.target = self
             split.action = #selector(openLinkInSplit(_:))
             split.keyEquivalent = ""
             split.isAlternate = false
-            menu.insertItem(split, at: index + 1)
+            menu.insertItem(split, at: insertAt)
+            insertAt += 1
             if configuration.websiteDataStore.isPersistent, let privateItem = original.copy() as? NSMenuItem {
                 privateItem.title = "Open Link in Private Tab"
                 privateItem.identifier = NSUserInterfaceItemIdentifier("ArkOpenLinkInPrivateTab")
@@ -1229,7 +1250,7 @@ final class ArkWebView: WKWebView {
                 privateItem.action = #selector(openLinkInPrivate(_:))
                 privateItem.keyEquivalent = ""
                 privateItem.isAlternate = false
-                menu.insertItem(privateItem, at: index + 2)
+                menu.insertItem(privateItem, at: insertAt)
             }
         }
         if let index = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierCopyLink" }),
@@ -1260,6 +1281,12 @@ final class ArkWebView: WKWebView {
         guard let linkOpenAction else { return }
         splitMenuActionTime = ProcessInfo.processInfo.systemUptime
         if !NSApp.sendAction(linkOpenAction, to: linkOpenTarget, from: item) { splitMenuActionTime = nil }
+    }
+
+    @objc private func openLinkInBackground(_ item: NSMenuItem) {
+        guard let linkOpenAction else { return }
+        backgroundMenuActionTime = ProcessInfo.processInfo.systemUptime
+        if !NSApp.sendAction(linkOpenAction, to: linkOpenTarget, from: item) { backgroundMenuActionTime = nil }
     }
 
     @objc private func openLinkInPrivate(_ item: NSMenuItem) {

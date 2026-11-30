@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.224 · Open links in the background
+
+On Mac, use **Open Link in Background Tab** in a page's link menu to keep reading the current page.
+
 ## 1.0.223 · Open links privately
 
 On Mac, use **Open Link in Private Tab** in a page's link menu to open it in a private session.
