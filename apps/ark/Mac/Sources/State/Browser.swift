@@ -37,6 +37,27 @@ final class Browser {
     private var tabSelection: [UUID: UUID] = [:]
     private var lastUsedTabIDs: [UUID: UUID] = [:]
     private var backgroundLinksBySpace: [UUID: [UUID]] = [:]
+    /// Background links opened consecutively from one page stay in click order.
+    @ObservationIgnored private var backgroundLinkRun: (opener: UUID, url: URL?, last: UUID)?
+
+    func backgroundLinkInsertionIndex(from opener: BrowserTab, in space: Space) -> Int {
+        let tabs = space.today
+        if let run = backgroundLinkRun, run.opener == opener.id, run.url == opener.url,
+           let last = tabs.firstIndex(where: { $0.id == run.last && $0.todayGroup?.id == opener.todayGroup?.id }),
+           tabs.firstIndex(where: { $0.id == opener.id }).map({ last > $0 }) ?? opener.isPinned {
+            return last + 1
+        }
+        guard let index = tabs.firstIndex(where: { $0.id == opener.id }) else { return 0 }
+        if let split = splitBySpace[space.id], split.contains(opener.id) {
+            let members = Set(split.tabs)
+            return (tabs.indices.filter { members.contains(tabs[$0].id) }.max() ?? index) + 1
+        }
+        return index + 1
+    }
+
+    func rememberBackgroundLink(_ tab: BrowserTab, from opener: BrowserTab) {
+        backgroundLinkRun = (opener.id, opener.url, tab.id)
+    }
     func openedBackgroundLink(_ tab: BrowserTab, in space: Space) {
         let live = Set(space.allTabs.map(\.id))
         let knownSpaces = Set(spaces.map(\.id))
@@ -608,6 +629,7 @@ final class Browser {
             return
         }
         guard let space = space(containing: tab) else { return }
+        if previouslyVisible?.id != tab.id { backgroundLinkRun = nil }
         // A Today tab no open window owns becomes this window's.
         if !tab.isPinned, tab.favoriteID == nil, tab.windowKey != windowKey { tab.windowKey = windowKey }
         if previouslyVisible !== tab { previouslyVisible?.restartArchiveTimer() }
@@ -626,6 +648,7 @@ final class Browser {
 
     private func selectSpace(_ space: Space, resolving: Bool) {
         guard space.id != selectedSpaceID else { return }
+        backgroundLinkRun = nil
         if recentTabCycle != nil { cancelRecentTabCycle() }
         let previouslyVisible = currentTab
         selectedSidebarPinIDs.removeAll()

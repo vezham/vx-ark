@@ -947,14 +947,18 @@ final class Library {
     /// Cmd-click on a link: a new today tab just under the one it came from.
     func openInNewTab(_ url: URL, from opener: BrowserTab, foreground: Bool) {
         let space = space(containing: opener) ?? regularSpaces[0]
-        let after = space.today.firstIndex { $0.id == opener.id }.map { $0 + 1 } ?? 0
         let window = window(showing: opener)
+        let owner = window ?? owner(of: opener)
+        let immediateAfter = space.today.firstIndex { $0.id == opener.id }.map { $0 + 1 } ?? 0
+        let after = foreground ? immediateAfter : (owner?.backgroundLinkInsertionIndex(from: opener, in: space) ?? immediateAfter)
         let tab = insertTab(url: url, in: space, isPrivate: opener.isPrivate, source: .link, at: after,
-                            for: window ?? owner(of: opener),
+                            for: owner,
                             deferLoad: !foreground && UserDefaults.standard.bool(forKey: Preferences.lazyBackgroundLinksKey))
+        if !opener.isPinned { tab.todayGroup = opener.todayGroup }
         if foreground {
             window?.select(tab)
         } else {
+            owner?.rememberBackgroundLink(tab, from: opener)
             window?.openedBackgroundLink(tab, in: space)
             window?.showToast("Opened in background")
         }

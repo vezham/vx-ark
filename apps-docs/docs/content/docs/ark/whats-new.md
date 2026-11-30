@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.118 · Background tab order
+
+On Mac, links opened consecutively in background tabs stay in the order you opened them and remain in their source tab group.
+
 ## 1.0.117 · Rename the active tab
 
 On Mac, an optional setting lets you click the active sidebar tab to rename it.
