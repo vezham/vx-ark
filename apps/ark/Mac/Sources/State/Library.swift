@@ -209,6 +209,7 @@ final class Library {
     @ObservationIgnored var privateSiteShapes: [UUID: SiteStyles] = [:]
     /// Local Mac canvases; intentionally not part of browser sync yet.
     let easels: EaselStore
+    let bookmarks: BookmarkStore
     /// Live pages, by tab. The least recently used are unloaded past `capacity`.
     @ObservationIgnored private(set) var controllers: [UUID: TabController] = [:]
     @ObservationIgnored private var lru: [UUID] = []
@@ -257,6 +258,7 @@ final class Library {
         let support = snapshotURL?.deletingLastPathComponent()
         siteStyles = SiteStyles(fileURL: support?.appending(path: "site-styles.json"))
         easels = EaselStore(fileURL: (support ?? FileManager.default.temporaryDirectory).appending(path: "easels.json"))
+        bookmarks = BookmarkStore(fileURL: support?.appending(path: "bookmarks.json"))
         extensionCatalog = ExtensionCatalog(fileURL: support?.appending(path: "extensions.json"))
         extensionInstaller = ExtensionInstaller(
             root: (support ?? FileManager.default.temporaryDirectory).appending(path: "Extensions"),

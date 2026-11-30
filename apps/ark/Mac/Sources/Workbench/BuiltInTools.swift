@@ -38,6 +38,11 @@ enum BuiltInTools {
             summary: "Files you've downloaded, with Open and Show in Finder",
             panel: { AnyView(DownloadsPanel()) }))
 
+        workbench.register(Tool(
+            id: "bookmarks", title: "Bookmarks", symbol: "bookmark",
+            summary: "Saved links and folders for this profile",
+            panel: { AnyView(BookmarksPanel()) }))
+
 
         workbench.register(Tool(
             id: "radar", title: "Radar", symbol: "dot.radiowaves.left.and.right",

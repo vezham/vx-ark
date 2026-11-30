@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.279 · Bookmarks on Mac
+
+The Bookmarks panel can save pages in profile-specific folders. Create nested folders, rename or remove items, and open saved pages in a new tab.
+
 ## 1.0.278 · Extension history events
 
 On Mac, loaded extensions with history permission can receive ordinary profile visit and removal events.
