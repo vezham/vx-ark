@@ -6,6 +6,8 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 
 ## Current coverage
 
+The existing BrowserKit Swift suite passed after the Saved sync and extension bridge changes. Live extensions, device sync and the newer Mac UI still require separate verification.
+
 | Behavior | Ark entry point | Outstanding work |
 | --- | --- | --- |
 | Saved pages | Mac Saved panel and File menu; iPhone and iPad Saved view | Mac can save, open, copy and remove regular web pages using the existing Saved snapshot model, and captures a local preview when a visible page is saved. Newly saved regular HTTP(S) pages participate in keyed sync; thumbnails, older entries with unknown privacy provenance and private or credentialed pages remain local. An isolated check using the built Mac modules covered projection privacy, remote application, deletion and an in-flight local addition. The list is shared across profiles, matching the existing snapshot shape. Real cross-device conflicts, deletion and privacy behavior, Mac preview capture/restoration and live UI remain open. |
