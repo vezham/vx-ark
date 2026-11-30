@@ -428,7 +428,7 @@ final class TabController: EnginePageDelegate {
                   self.page === page, !self.tab.isPrivate,
                   !PasswordSavePolicy.isBlocked(pending.host),
                   self.library?.space(containing: self.tab)?.isPrivate != true,
-                  (UserDefaults.standard.object(forKey: "ark.passwords.offerSave") as? Bool ?? true),
+                  (self.library?.engine as? WebKitEngine)?.passwordCaptureEffective != false,
                   let browser = self.window, browser.currentTab === self.tab, let window = browser.nsWindow,
                   window.attachedSheet == nil, let web = page.view as? WKWebView, !web.isLoading else { return }
             let script = """
@@ -440,7 +440,7 @@ final class TabController: EnginePageDelegate {
                   self.submittedPassword?.id == pending.id, self.page === page,
                   browser.currentTab === self.tab, !self.tab.isPrivate,
                   !browser.currentSpace.isPrivate, window.attachedSheet == nil,
-                  (UserDefaults.standard.object(forKey: "ark.passwords.offerSave") as? Bool ?? true) else { return }
+                  (self.library?.engine as? WebKitEngine)?.passwordCaptureEffective != false else { return }
             self.submittedPassword = nil
             let entry = PasswordVault.Entry(host: pending.host, account: pending.username)
             if PasswordVault.matchesWithoutPrompt(entry, password: pending.password),
@@ -458,7 +458,7 @@ final class TabController: EnginePageDelegate {
                       Date().timeIntervalSince(pending.at) < 45,
                       self.page === page, browser.currentTab === self.tab, !self.tab.isPrivate,
                       !browser.currentSpace.isPrivate, web.url == pageURL,
-                      (UserDefaults.standard.object(forKey: "ark.passwords.offerSave") as? Bool ?? true) else { return }
+                      (self.library?.engine as? WebKitEngine)?.passwordCaptureEffective != false else { return }
                 if response == .alertThirdButtonReturn {
                     PasswordSavePolicy.block(pending.host)
                     browser.showToast("Ark won’t offer to save passwords for \(pending.host)")

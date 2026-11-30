@@ -45,6 +45,8 @@ struct PasswordSettings: View {
                     (library.engine as? WebKitEngine)?.passwordCaptureEnabled = enabled
                     if !enabled { library.controllers.values.forEach { $0.discardPendingSignIn() } }
                 }
+            Text("An enabled password-manager extension can temporarily suppress save offers.")
+                .font(.caption).foregroundStyle(.secondary)
             if unlocked {
                 Section("Saved accounts") {
                     if let feedback { Text(feedback).font(.caption).foregroundStyle(.secondary) }

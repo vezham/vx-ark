@@ -191,6 +191,21 @@
     };
   })();
   const downloadCreated = event(), downloadChanged = event(), displayChanged = event();
+  function passwordSavingSetting(root) {
+    const call = (action, details, cb) => {
+      if (typeof details === 'function') { cb = details; details = {}; }
+      details = details || {};
+      const message = { action };
+      if (action === 'set') message.value = details.value;
+      const p = details.incognito || (details.scope && details.scope !== 'regular')
+        ? Promise.reject(new Error('Private setting scope is not supported'))
+        : Promise.resolve(root.runtime.sendNativeMessage('ark.privacy', message));
+      if (typeof cb === 'function') { p.then(value => cb(action === 'get' ? value : undefined), () => cb(undefined)); return; }
+      return p.then(value => action === 'get' ? value : undefined);
+    };
+    return { get: (details, cb) => call('get', details, cb), set: (details, cb) => call('set', details, cb),
+      clear: (details, cb) => call('clear', details, cb), onChange: event() };
+  }
   const unsupported = (name) => () => Promise.reject(new Error(`${name} isn't supported in Ark`));
   const resolves = (value) => () => Promise.resolve(value);
 
@@ -324,7 +339,7 @@
     management: (previous = {}, root = globalThis.chrome || globalThis.browser) => managementAPI(root, previous),
     privacy: () => {
       const setting = () => ({ get: resolves({ value: false, levelOfControl: 'not_controllable' }), set: resolves(undefined), clear: resolves(undefined), onChange: event() });
-      return { services: { passwordSavingEnabled: setting(), autofillAddressEnabled: setting(), autofillCreditCardEnabled: setting(), autofillEnabled: setting() }, network: {}, websites: {} };
+      return { services: { passwordSavingEnabled: passwordSavingSetting(chrome), autofillAddressEnabled: setting(), autofillCreditCardEnabled: setting(), autofillEnabled: setting() }, network: {}, websites: {} };
     },
     // Saved to the Downloads folder by Ark and listed in its Downloads panel. blob: URLs are read
     // here first, since only this extension can read them.
@@ -531,6 +546,11 @@
         missing.push('sidePanel (replaced)');
       }
     }
+    if (root.privacy?.services) {
+      const setting = passwordSavingSetting(root);
+      try { Object.defineProperty(root.privacy.services, 'passwordSavingEnabled', { value: setting, configurable: true, writable: true }); }
+      catch (_) { try { root.privacy.services.passwordSavingEnabled = setting; } catch (_) {} }
+    }
     for (const [ns, names] of Object.entries(events)) {
       const target = root[ns];
       if (!target) continue;
@@ -641,7 +661,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;

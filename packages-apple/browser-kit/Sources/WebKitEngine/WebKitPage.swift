@@ -841,7 +841,7 @@ extension WebKitPage: WKNavigationDelegate {
 
     private func captureProgrammaticFormSubmission(_ action: WKNavigationAction) async {
         guard action.navigationType == .formSubmitted, action.sourceFrame.isMainFrame,
-              action.targetFrame?.isMainFrame == true, engine?.passwordCaptureEnabled == true,
+              action.targetFrame?.isMainFrame == true, engine?.passwordCaptureEffective == true,
               webView.configuration.websiteDataStore.isPersistent, let origin = webView.url,
               let scheme = origin.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = origin.host(), !host.isEmpty, origin.user == nil, origin.password == nil,

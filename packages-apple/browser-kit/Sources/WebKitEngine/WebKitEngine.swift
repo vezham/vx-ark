@@ -97,13 +97,21 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         didSet {
             guard passwordCaptureEnabled != oldValue else { return }
             UserDefaults.standard.set(passwordCaptureEnabled, forKey: PasswordCapture.preference)
-            for controller in allContentControllers { install(on: controller, rules: false) }
-            let enabled = passwordCaptureEnabled
-            for page in livePages.values.compactMap(\.page) where page.webView.configuration.websiteDataStore.isPersistent {
-                Task { [weak self, weak page] in
-                    guard let self, let page, self.passwordCaptureEnabled == enabled else { return }
-                    _ = try? await page.evaluate("window.__arkSavePasswords = \(enabled ? "true" : "false");", inFrame: nil, inWorld: "ark.password-capture")
-                }
+            refreshPasswordCapture()
+        }
+    }
+    var passwordCaptureSuppressedByExtension = false {
+        didSet { if oldValue != passwordCaptureSuppressedByExtension { refreshPasswordCapture() } }
+    }
+    public var passwordCaptureEffective: Bool { passwordCaptureEnabled && !passwordCaptureSuppressedByExtension }
+
+    private func refreshPasswordCapture() {
+        for controller in allContentControllers { install(on: controller, rules: false) }
+        let enabled = passwordCaptureEffective
+        for page in livePages.values.compactMap(\.page) where page.webView.configuration.websiteDataStore.isPersistent {
+            Task { [weak self, weak page] in
+                guard let self, let page, self.passwordCaptureEffective == enabled else { return }
+                _ = try? await page.evaluate("window.__arkSavePasswords = \(enabled ? "true" : "false");", inFrame: nil, inWorld: "ark.password-capture")
             }
         }
     }
@@ -232,6 +240,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         staticConfiguration = Self.makeConfiguration(store: .nonPersistent())
         staticConfiguration.defaultWebpagePreferences.allowsContentJavaScript = false
         downloads.engine = self
+        if #available(macOS 15.4, *) { webExtensions?.engine = self }
     }
 
     public func rememberDownloadsDirectory(_ folder: URL) {
@@ -507,9 +516,9 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         }
         controller.removeScriptMessageHandler(forName: PasswordCapture.name, contentWorld: PasswordCapture.world)
         if controller !== ephemeralConfiguration.userContentController {
-            controller.addUserScript(PasswordCapture.script(enabled: passwordCaptureEnabled))
+            controller.addUserScript(PasswordCapture.script(enabled: passwordCaptureEffective))
             controller.add(PasswordCapture.Handler { [weak self] webView, frame, body in
-                guard let self, self.passwordCaptureEnabled, let page = self.page(for: webView), let url = webView.url,
+                guard let self, self.passwordCaptureEffective, let page = self.page(for: webView), let url = webView.url,
                       let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
                       let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
                       frame.securityOrigin.protocol.lowercased() == scheme, frame.securityOrigin.host.lowercased() == host else { return }

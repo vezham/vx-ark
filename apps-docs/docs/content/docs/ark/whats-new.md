@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.268 · Password-manager extensions
+
+On Mac, a password-manager extension with privacy permission can suppress Ark’s automatic save offer without changing your saved preference.
+
 ## 1.0.267 · Display changes for extensions
 
 On Mac, loaded extensions with display permission can receive display-configuration change events.

@@ -23,6 +23,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         return WKWebExtensionController(configuration: configuration)
     }()
     weak var host: (any EngineExtensionHost)?
+    weak var engine: WebKitEngine?
     private(set) var loaded: [EngineExtension] = []
     private var contexts: [String: WKWebExtensionContext] = [:]
     private var preparedFolders: [String: URL] = [:]
@@ -123,6 +124,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                 context.hasAccessToPrivateData = WebKitExtensionsPrivacy.isAllowed(id)
                 grantRequestedPermissions(context)
                 contexts[id] = context
+                refreshPasswordCapture()
                 preparedFolders[id] = url
                 if let nativeID = folder.nativeMessagingID,
                    nativeID.count == 32, nativeID.allSatisfy({ ("a"..."p").contains($0) }),
@@ -142,6 +144,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                 guard generation == loadGeneration else { return problems }
                 ExtensionBridges.releasePower(for: id)
                 contexts.removeValue(forKey: id)
+                refreshPasswordCapture()
                 preparedFolders.removeValue(forKey: id)
                 nativeOrigins.removeValue(forKey: id)
                 nativeEpochs.removeValue(forKey: id)
@@ -170,6 +173,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                 grantRequestedPermissions(context)
                 try controller.load(context)
                 contexts[id] = context
+                refreshPasswordCapture()
                 loaded.append(describe(ext, context: context, id: id))
                 problems += (ext.errors + context.errors).map { "\(id): \($0.localizedDescription)" }
                 engineLog.info("extension loaded: \(id, privacy: .public)")
@@ -229,6 +233,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         } catch {
             if unloaded {
                 contexts.removeValue(forKey: id)
+                refreshPasswordCapture()
                 preparedFolders.removeValue(forKey: id)
                 nativeOrigins.removeValue(forKey: id)
                 nativeEpochs.removeValue(forKey: id)
@@ -378,6 +383,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         for (id, c) in contexts { ExtensionBridges.releasePower(for: id); ExtensionOffscreen.close(for: c); try? controller.unload(c) }
         panelState.options.removeAll()
         contexts = [:]
+        refreshPasswordCapture()
         preparedFolders.removeAll()
         nativeOrigins.removeAll()
         nativeEpochs.removeAll()
@@ -561,6 +567,17 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
             handleManagement(message as? [String: Any] ?? [:], from: extensionContext, reply: replyHandler)
             return
         }
+        if applicationIdentifier == "ark.privacy" {
+            let manifest = extensionContext.webExtension.manifest
+            let permissions = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
+            guard permissions.contains("privacy"), contexts[extensionContext.uniqueIdentifier] === extensionContext else {
+                replyHandler(nil, NSError(domain: "Ark.Extensions", code: 3,
+                                          userInfo: [NSLocalizedDescriptionKey: "This extension did not request privacy permission."]))
+                return
+            }
+            handlePasswordSavingSetting(message as? [String: Any] ?? [:], extensionID: extensionContext.uniqueIdentifier, reply: replyHandler)
+            return
+        }
         if let name = applicationIdentifier, ExtensionBridges.names.contains(name) {
             let manifest = extensionContext.webExtension.manifest
             let declared = (manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])
@@ -609,6 +626,38 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
                 replyHandler(try JSONSerialization.jsonObject(with: response, options: [.fragmentsAllowed]), nil)
             }
             catch { replyHandler(nil, error) }
+        }
+    }
+
+    private static let passwordOverrideKey = "ark.extensions.passwordSavingOverrides"
+
+    private func refreshPasswordCapture() {
+        let overrides = UserDefaults.standard.dictionary(forKey: Self.passwordOverrideKey) as? [String: Bool] ?? [:]
+        engine?.passwordCaptureSuppressedByExtension = contexts.keys.contains { overrides[$0] == false }
+    }
+
+    private func handlePasswordSavingSetting(_ body: [String: Any], extensionID: String,
+                                             reply: @escaping (Any?, (any Error)?) -> Void) {
+        guard let engine else { reply(nil, NSError(domain: "Ark.Extensions", code: 3)); return }
+        var overrides = UserDefaults.standard.dictionary(forKey: Self.passwordOverrideKey) as? [String: Bool] ?? [:]
+        switch body["action"] as? String {
+        case "get":
+            let level = !engine.passwordCaptureEnabled ? "not_controllable"
+                : (contexts.keys.contains { $0 != extensionID && overrides[$0] == false } ? "controlled_by_other_extensions"
+                    : (overrides[extensionID] != nil ? "controlled_by_this_extension" : "controllable_by_this_extension"))
+            reply(["value": engine.passwordCaptureEffective, "levelOfControl": level], nil)
+        case "set":
+            guard let value = body["value"] as? Bool else { reply(nil, NSError(domain: "Ark.Extensions", code: 3)); return }
+            overrides[extensionID] = value
+            UserDefaults.standard.set(overrides, forKey: Self.passwordOverrideKey)
+            refreshPasswordCapture()
+            reply(true, nil)
+        case "clear":
+            overrides.removeValue(forKey: extensionID)
+            UserDefaults.standard.set(overrides, forKey: Self.passwordOverrideKey)
+            refreshPasswordCapture()
+            reply(true, nil)
+        default: reply(nil, NSError(domain: "Ark.Extensions", code: 3))
         }
     }
 
