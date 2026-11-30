@@ -5,6 +5,7 @@ import UserNotifications
 import BrowserEngine
 import IOKit.pwr_mgt
 import CoreGraphics
+import CoreFoundation
 
 /// Chrome APIs WebKit doesn't have, done for real by Ark: the compat script's stand-ins send
 /// native messages to these names, answered in-process.
@@ -30,7 +31,8 @@ enum ExtensionBridges {
     static let topSites = "ark.topSites"
     static let history = "ark.history"
     static let bookmarks = "ark.bookmarks"
-    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, sessions, topSites, history, bookmarks]
+    static let browsingData = "ark.browsingData"
+    static let names: Set<String> = [notifications, sidePanel, downloads, power, search, idle, fonts, cpu, memory, display, sessions, topSites, history, bookmarks, browsingData]
 
     static func handle(_ name: String, message: Any, extensionID: String, displayName: String, baseURL: URL? = nil,
                        defaultPanelPath: String? = nil, panelState: PanelState, host: (any EngineExtensionHost)?, reply: @escaping (Any?, (any Error)?) -> Void) {
@@ -40,6 +42,37 @@ enum ExtensionBridges {
         case sidePanel: panel(body, extensionID: extensionID, baseURL: baseURL, defaultPath: defaultPanelPath, state: panelState, host: host, reply: reply)
         case downloads: download(body, extensionID: extensionID, host: host, reply: reply)
         case power: powerRequest(body, extensionID: extensionID, displayName: displayName, reply: reply)
+        case browsingData:
+            let supported: Set<String> = ["cache", "cacheStorage", "appcache", "cookies", "localStorage", "indexedDB", "serviceWorkers", "webSQL", "fileSystems", "history"]
+            let action = body["action"] as? String ?? ""
+            if action == "settings" {
+                let permitted = Dictionary(uniqueKeysWithValues: supported.map { ($0, true) })
+                reply(["options": ["since": 0], "dataToRemove": [:], "dataRemovalPermitted": permitted], nil)
+                return
+            }
+            guard action == "remove", let host,
+                  let options = body["options"] as? [String: Any], let requested = body["data"] as? [String: Any],
+                  options.keys.allSatisfy({ ["since", "originTypes"].contains($0) }),
+                  requested.values.allSatisfy({ $0 is Bool }) else { reply(nil, error("Unsupported browsing data request")); return }
+            if let originTypes = options["originTypes"] as? [String: Bool] {
+                guard originTypes.allSatisfy({ $0.key == "unprotectedWeb" || !$0.value }), originTypes["unprotectedWeb"] == true else {
+                    reply(nil, error("Unsupported origin type")); return
+                }
+            } else if options["originTypes"] != nil { reply(nil, error("Invalid origin types")); return }
+            let selected = Set(requested.compactMap { ($0.value as? Bool) == true ? $0.key : nil })
+            guard selected.isSubset(of: supported), options["since"] == nil || options["since"] is NSNumber else {
+                reply(nil, error("Unsupported browsing data type or time")); return
+            }
+            let number = options["since"] as? NSNumber
+            guard number.map({ CFGetTypeID($0) != CFBooleanGetTypeID() }) ?? true else { reply(nil, error("Invalid browsing data time")); return }
+            let milliseconds = number?.doubleValue ?? 0
+            guard milliseconds.isFinite, milliseconds >= 0, milliseconds <= 253_402_300_799_000 else {
+                reply(nil, error("Invalid browsing data time")); return
+            }
+            Task { @MainActor in
+                if await host.removeExtensionBrowsingData(types: selected, since: Date(timeIntervalSince1970: milliseconds / 1000)) { reply(true, nil) }
+                else { reply(nil, error("An ordinary browser window is required")) }
+            }
         case bookmarks:
             guard let action = body["action"] as? String,
                   ["getTree", "getSubTree", "getChildren", "get", "getRecent", "search", "create", "update", "move", "remove", "removeTree"].contains(action),

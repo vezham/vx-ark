@@ -395,6 +395,28 @@
         },
       };
     },
+    browsingData: () => {
+      const call = (action, options, data, cb) => {
+        const p = bridge('ark.browsingData', { action, options, data });
+        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
+        return p;
+      };
+      const api = {
+        settings: (cb) => call('settings', {}, {}, cb),
+        remove: (options, data, cb) => {
+          const p = call('remove', options || {}, data || {}).then(() => undefined);
+          if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
+          return p;
+        },
+      };
+      for (const [method, type] of Object.entries({ removeCache: 'cache', removeCacheStorage: 'cacheStorage',
+        removeAppcache: 'appcache', removeCookies: 'cookies', removeLocalStorage: 'localStorage',
+        removeIndexedDB: 'indexedDB', removeServiceWorkers: 'serviceWorkers', removeWebSQL: 'webSQL',
+        removeFileSystems: 'fileSystems', removeHistory: 'history' })) {
+        api[method] = (options, cb) => api.remove(options, { [type]: true }, cb);
+      }
+      return api;
+    },
     history: () => {
       const read = (action) => (query, cb) => {
         const p = bridge('ark.history', { action, query: query || {} });
@@ -725,8 +747,8 @@
             try { root.system[key] = ours[key]; missing.push(`system.${key}`); } catch (_) {}
           }
         }
-      } else if (name === 'sidePanel' || name === 'bookmarks') {
-        // Route these APIs to Ark's panel and profile-scoped bookmark store.
+      } else if (name === 'sidePanel' || name === 'bookmarks' || name === 'browsingData') {
+        // Route these APIs to Ark's panel and profile-scoped data stores.
         const ours = keep(make());
         try { Object.defineProperty(root, name, { value: ours, configurable: true, writable: true }); }
         catch (e) { try { Object.assign(root[name], ours); } catch (e2) {} }
@@ -863,7 +885,7 @@
   // Permissions Ark provides itself (above) aren't ones WebKit knows: asking about them throws
   // ("'downloads' is not a valid permission"), which stopped FireShot saving. Answer yes for them,
   // and pass the rest to WebKit.
-  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy', 'userScripts', 'sessions', 'topSites', 'history', 'bookmarks'];
+  const bridged = ['downloads', 'notifications', 'sidePanel', 'power', 'search', 'idle', 'fontSettings', 'system.cpu', 'system.memory', 'system.display', 'privacy', 'userScripts', 'sessions', 'topSites', 'history', 'bookmarks', 'browsingData'];
   for (const root of roots) {
     const perms = root.permissions;
     if (!perms) continue;

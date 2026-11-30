@@ -654,6 +654,24 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         if profile == .standard { HTTPCookieStorage.shared.removeCookies(since: .distantPast) }
     }
 
+    /// Remove only requested WebKit categories from one profile's store.
+    public func clearExtensionWebsiteData(_ categories: Set<String>, since: Date, for profile: BrowsingProfile) async {
+        let mapping: [String: Set<String>] = [
+            "cache": [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeFetchCache],
+            "cacheStorage": [WKWebsiteDataTypeFetchCache],
+            "appcache": [WKWebsiteDataTypeOfflineWebApplicationCache],
+            "cookies": [WKWebsiteDataTypeCookies],
+            "localStorage": [WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeSessionStorage],
+            "indexedDB": [WKWebsiteDataTypeIndexedDBDatabases],
+            "serviceWorkers": [WKWebsiteDataTypeServiceWorkerRegistrations],
+            "webSQL": [WKWebsiteDataTypeWebSQLDatabases],
+            "fileSystems": [WKWebsiteDataTypeFileSystem],
+        ]
+        let types = categories.reduce(into: Set<String>()) { $0.formUnion(mapping[$1] ?? []) }
+        guard !types.isEmpty else { return }
+        await configuration(for: profile).websiteDataStore.removeData(ofTypes: types, modifiedSince: since)
+    }
+
     public func cookies(for profile: BrowsingProfile, url: URL) async -> [HTTPCookie] {
         let cookies = await configuration(for: profile).websiteDataStore.httpCookieStore.allCookies()
         guard let host = url.host?.lowercased() else { return [] }

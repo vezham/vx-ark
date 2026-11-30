@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.297 · Extension browsing data controls
+
+On Mac, extensions with browsing-data permission can request supported website-data and history removal for the active regular profile.
+
 ## 1.0.296 · Sidebar bookmarks
 
 On Mac, the optional bookmarks bar can be placed in the sidebar as rows or compact icons.

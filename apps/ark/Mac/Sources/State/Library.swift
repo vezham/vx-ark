@@ -1770,6 +1770,20 @@ final class Library {
 extension Library: EngineExtensionHost {
     var extensionDownloadItems: [EngineDownload] { downloads.filter { !$0.isPrivate } }
 
+    func removeExtensionBrowsingData(types: Set<String>, since: Date) async -> Bool {
+        guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true,
+              let webEngine = engine as? WebKitEngine else { return false }
+        let profileID = window.currentSpace.websiteProfileID
+        let profile: BrowsingProfile = profileID.map { .named($0) } ?? .standard
+        await webEngine.clearExtensionWebsiteData(types, since: since, for: profile)
+        if types.contains("history") {
+            if let profileID, !settings.websiteProfiles.contains(where: { $0.id == profileID }) { return false }
+            let removed = await profileHistory.store(for: profileID).removeExtensionVisits(start: since)
+            reportExtensionHistoryRemoval(removed, profileID: profileID, allHistory: since.timeIntervalSince1970 <= 0)
+        }
+        return true
+    }
+
     func extensionTopSites() async -> [(url: URL, title: String)] {
         guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return [] }
         let spaceID = window.currentSpace.id, profileID = window.currentSpace.websiteProfileID
