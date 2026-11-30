@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.208 · Browser games
+
+On Mac, supported games can lock the pointer after you interact with the active page. Press Escape to release it.
+
 ## 1.0.207 · Full-screen tab shortcuts
 
 On Mac, tab-switching and new-tab shortcuts can leave a full-screen webpage and return you to the browser window.

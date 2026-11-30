@@ -938,6 +938,19 @@ extension WebKitPage: WKNavigationDelegate {
 // MARK: - UI
 
 extension WebKitPage: WKUIDelegate {
+    @objc(_webViewDidRequestPointerLock:completionHandler:)
+    func requestPointerLock(_ view: WKWebView, completionHandler: @escaping (Bool) -> Void) {
+        guard view === webView else { completionHandler(false); return }
+        let age = popupGesture.map { ProcessInfo.processInfo.systemUptime - $0.time }
+        let trusted = age.map { $0 >= 0 && $0 <= 2 } == true
+        completionHandler(delegate?.pageRequestsPointerLock(self, recentInteraction: trusted) ?? false)
+    }
+
+    @objc(_webViewDidLosePointerLock:)
+    func losePointerLock(_ view: WKWebView) {
+        guard view === webView else { return }
+        delegate?.pageDidLosePointerLock(self)
+    }
     /// WebKit's system PiP close control uses this private delegate selector. The tab may live in
     /// another Space, so let the app select its owning page before PiP returns inline.
     @objc(webViewFullscreenMayReturnToInline:)

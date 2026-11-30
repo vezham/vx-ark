@@ -303,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handle(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers ?? ""
+        if flags.isEmpty, event.keyCode == 53, PointerLock.shared.escape(in: event.window) { return false }
         if flags.isEmpty, event.keyCode == 53, UserDefaults.standard.bool(forKey: FullscreenEscape.preferenceKey),
            let window = event.window, let page = fullscreenPage(in: window) {
             return FullscreenEscape.shared.keyDown(event, in: window, page: page)

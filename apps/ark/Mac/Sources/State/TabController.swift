@@ -343,6 +343,7 @@ final class TabController: EnginePageDelegate {
     func pageDidStartNavigation(_ page: any EnginePage) {
         PasswordOffer.shared.dismiss(for: page)
         ContactOffer.shared.dismiss(for: page)
+        PointerLock.shared.lost(from: page)
         closeDocumentPiP()
         navigationGeneration &+= 1
         if dnsRetryStarting {
@@ -364,6 +365,16 @@ final class TabController: EnginePageDelegate {
               !browser.currentSpace.isPrivate else { return }
         ContactOffer.shared.show(for: browser, tab: tab, page: page, rect: rect)
     }
+
+    func pageRequestsPointerLock(_ page: any EnginePage, recentInteraction: Bool) -> Bool {
+        guard self.page === page, recentInteraction, NSApp.isActive, let library, !library.agents.isInAgentSpace(tab),
+              let browser = window, browser.currentTab === tab,
+              let view = page.view as? WKWebView, view.window?.isKeyWindow == true else { return false }
+        PointerLock.shared.granted(to: page, view: view)
+        return true
+    }
+
+    func pageDidLosePointerLock(_ page: any EnginePage) { PointerLock.shared.lost(from: page) }
 
     func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL) {
         guard self.page === page, !tab.isPrivate, library?.space(containing: tab)?.isPrivate != true,
