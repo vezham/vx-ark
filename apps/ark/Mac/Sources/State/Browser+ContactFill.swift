@@ -1,5 +1,5 @@
 import AppKit
-import Contacts
+@preconcurrency import Contacts
 import WebKit
 import WebKitEngine
 
@@ -38,13 +38,17 @@ extension Browser {
             guard (try? await contacts.requestAccess(for: .contacts)) == true else {
                 self.showToast("Contacts access is needed to fill your details"); return
             }
-            let keys = [CNContactGivenNameKey, CNContactMiddleNameKey, CNContactFamilyNameKey,
-                        CNContactOrganizationNameKey, CNContactEmailAddressesKey, CNContactPhoneNumbersKey,
-                        CNContactPostalAddressesKey] as [CNKeyDescriptor]
-            guard let card = try? contacts.unifiedMeContactWithKeys(toFetch: keys) else {
+            let card = await Task.detached(priority: .userInitiated) {
+                let keys = [CNContactGivenNameKey, CNContactMiddleNameKey, CNContactFamilyNameKey,
+                            CNContactOrganizationNameKey, CNContactEmailAddressesKey, CNContactPhoneNumbersKey,
+                            CNContactPostalAddressesKey] as [CNKeyDescriptor]
+                return try? CNContactStore().unifiedMeContactWithKeys(toFetch: keys + [CNContactFormatter.descriptorForRequiredKeys(for: .fullName)])
+            }.value
+            guard let card else {
                 self.showToast("Set your card in Contacts first"); return
             }
-            let name = [card.givenName, card.middleName, card.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+            let name = CNContactFormatter.string(from: card, style: .fullName)
+                ?? [card.givenName, card.middleName, card.familyName].filter { !$0.isEmpty }.joined(separator: " ")
             guard (!name.isEmpty || !card.organizationName.isEmpty || !card.emailAddresses.isEmpty ||
                    !card.phoneNumbers.isEmpty || !card.postalAddresses.isEmpty), self.currentTab === tab,
                   self.currentController?.page === page, !self.currentSpace.isPrivate, !tab.isPrivate,

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.249 · Contact names
+
+On Mac, contact filling uses the system's preferred full-name format.
+
 ## 1.0.248 · Blank split backgrounds
 
 On Mac, blank panes in Split View now use your blank-tab background.
