@@ -495,20 +495,34 @@ private struct HomeBackground: View {
     @AppStorage("ark.home.theme") private var theme = "off"
     @AppStorage("ark.home.hue") private var hue = 0.58
     @AppStorage("ark.home.secondHue") private var secondHue = 0.76
+    @AppStorage("ark.home.color") private var colorHex = ""
+    @AppStorage("ark.home.secondColor") private var secondColorHex = ""
+    @AppStorage("ark.home.intensity") private var intensity = 1.0
+    @AppStorage("ark.home.angle") private var angle = 135.0
     @AppStorage("ark.home.imageVersion") private var imageVersion = 0
     @Environment(\.colorScheme) private var colorScheme
     @State private var image: NSImage?
 
-    private func color(_ hue: Double) -> Color {
-        Color(hue: hue, saturation: 0.38, brightness: colorScheme == .dark ? 0.22 : 0.92)
+    private func color(_ hex: String, fallback hue: Double) -> Color {
+        let base = HomeWallpaper.color(hex: hex) ?? NSColor(calibratedHue: hue, saturation: 0.38, brightness: 0.92, alpha: 1)
+        guard let rgb = base.usingColorSpace(.sRGB) else { return Color(nsColor: base) }
+        let scale = colorScheme == .dark ? 0.42 : 1.0
+        return Color(red: rgb.redComponent * scale, green: rgb.greenComponent * scale, blue: rgb.blueComponent * scale)
     }
 
     var body: some View {
         ZStack {
-            if theme == "solid" { color(hue) }
-            else if theme == "gradient" { LinearGradient(colors: [color(hue), color(secondHue)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+            if theme == "solid" { color(colorHex, fallback: hue) }
+            else if theme == "gradient" {
+                let radians = angle * .pi / 180
+                let dx = cos(radians) / 2, dy = sin(radians) / 2
+                LinearGradient(colors: [color(colorHex, fallback: hue), color(secondColorHex, fallback: secondHue)],
+                               startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy), endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy))
+            }
             else if theme == "image", let image { Image(nsImage: image).resizable().scaledToFill() }
         }
+        .opacity(max(0, min(1, intensity)))
+        .background(Color(nsColor: .textBackgroundColor))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .task(id: "\(theme):\(imageVersion)") {
@@ -519,6 +533,18 @@ private struct HomeBackground: View {
 
 @MainActor enum HomeWallpaper {
     static var url: URL { Library.defaultSnapshotURL().deletingLastPathComponent().appending(path: "home-wallpaper") }
+
+    static func color(hex: String) -> NSColor? {
+        guard hex.count == 6, let value = UInt32(hex, radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255,
+                       blue: CGFloat(value & 255) / 255, alpha: 1)
+    }
+
+    static func hex(_ color: Color) -> String? {
+        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+        return String(format: "%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
+                      Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
+    }
 
     @MainActor static func choose() -> Bool {
         let panel = NSOpenPanel()

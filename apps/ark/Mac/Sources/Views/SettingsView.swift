@@ -190,6 +190,7 @@ private struct GeneralSettings: View {
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage("ark.confirmQuit") private var confirmQuit = false
     @State private var mailHandlerStatus = ""
+    @State private var wallpaperError = ""
     @AppStorage(Webmail.preference) private var webmail = Webmail.none
     @AppStorage(PageCaptureImage.saveCopiesKey) private var saveCaptureCopies = false
     @AppStorage(PageZoom.preference) private var defaultZoom = 100
@@ -224,6 +225,10 @@ private struct GeneralSettings: View {
     @AppStorage("ark.home.theme") private var homeTheme = "off"
     @AppStorage("ark.home.hue") private var homeHue = 0.58
     @AppStorage("ark.home.secondHue") private var homeSecondHue = 0.76
+    @AppStorage("ark.home.color") private var homeColor = ""
+    @AppStorage("ark.home.secondColor") private var homeSecondColor = ""
+    @AppStorage("ark.home.intensity") private var homeIntensity = 1.0
+    @AppStorage("ark.home.angle") private var homeAngle = 135.0
     @AppStorage("ark.home.imageVersion") private var homeImageVersion = 0
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePageDuringAddressEntry = false
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
@@ -452,15 +457,30 @@ private struct GeneralSettings: View {
                     Text("Image").tag("image")
                 }
                 if homeTheme == "solid" || homeTheme == "gradient" {
-                    LabeledContent("Colour") { Slider(value: $homeHue, in: 0...1).frame(width: 180) }
+                    ColorPicker("Colour", selection: Binding(
+                        get: { Color(nsColor: HomeWallpaper.color(hex: homeColor) ?? NSColor(calibratedHue: homeHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
+                        set: { if let hex = HomeWallpaper.hex($0) { homeColor = hex } }), supportsOpacity: false)
                 }
                 if homeTheme == "gradient" {
-                    LabeledContent("Second colour") { Slider(value: $homeSecondHue, in: 0...1).frame(width: 180) }
+                    ColorPicker("Second colour", selection: Binding(
+                        get: { Color(nsColor: HomeWallpaper.color(hex: homeSecondColor) ?? NSColor(calibratedHue: homeSecondHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
+                        set: { if let hex = HomeWallpaper.hex($0) { homeSecondColor = hex } }), supportsOpacity: false)
+                    LabeledContent("Gradient angle") { Slider(value: $homeAngle, in: 0...360).frame(width: 180) }
                 }
                 if homeTheme == "image" {
                     Button("Choose Background Image…") {
-                        if HomeWallpaper.choose() { homeImageVersion += 1 }
+                        if HomeWallpaper.choose() { homeImageVersion += 1; wallpaperError = "" }
                     }
+                    if FileManager.default.fileExists(atPath: HomeWallpaper.url.path) {
+                        Button("Remove Background Image") {
+                            do { try FileManager.default.removeItem(at: HomeWallpaper.url); homeImageVersion += 1; homeTheme = "off"; wallpaperError = "" }
+                            catch { wallpaperError = "Couldn’t remove the background image." }
+                        }
+                    }
+                    if !wallpaperError.isEmpty { Text(wallpaperError).font(.caption).foregroundStyle(.secondary) }
+                }
+                if homeTheme != "off" {
+                    LabeledContent("Background intensity") { Slider(value: $homeIntensity, in: 0...1).frame(width: 180) }
                 }
                 Toggle("Hide the page while editing an address", isOn: $hidePageDuringAddressEntry)
                 Picker("Default page zoom", selection: $defaultZoom) {
