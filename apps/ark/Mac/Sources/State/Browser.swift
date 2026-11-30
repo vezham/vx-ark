@@ -37,8 +37,8 @@ final class Browser {
     private var tabSelection: [UUID: UUID] = [:]
     private var lastUsedTabIDs: [UUID: UUID] = [:]
     private var backgroundLinksBySpace: [UUID: [UUID]] = [:]
-    /// Background links opened consecutively from one page stay in click order.
-    @ObservationIgnored private var backgroundLinkRun: (opener: UUID, url: URL?, last: UUID)?
+    /// Links opened consecutively from one page stay in click order.
+    @ObservationIgnored private var backgroundLinkRun: (opener: UUID, url: URL?, opened: Set<UUID>)?
 
     func backgroundLinkInsertionIndex(from opener: BrowserTab, in space: Space) -> Int {
         let tabs = space.today
@@ -48,7 +48,7 @@ final class Browser {
             return tabs.indices.filter { members.contains(tabs[$0].id) }.max()
         }
         if let run = backgroundLinkRun, run.opener == opener.id, run.url == opener.url,
-           let last = tabs.firstIndex(where: { $0.id == run.last && $0.todayGroup?.id == opener.todayGroup?.id }),
+           let last = tabs.lastIndex(where: { run.opened.contains($0.id) && $0.todayGroup?.id == opener.todayGroup?.id }),
            tabs.firstIndex(where: { $0.id == opener.id }).map({ last > $0 }) ?? opener.isPinned {
             return max(last, splitEnd ?? last) + 1
         }
@@ -58,7 +58,12 @@ final class Browser {
     }
 
     func rememberBackgroundLink(_ tab: BrowserTab, from opener: BrowserTab) {
-        backgroundLinkRun = (opener.id, opener.url, tab.id)
+        var opened: Set<UUID> = []
+        if let run = backgroundLinkRun, run.opener == opener.id, run.url == opener.url {
+            opened = run.opened
+        }
+        opened.insert(tab.id)
+        backgroundLinkRun = (opener.id, opener.url, opened)
     }
     func openedBackgroundLink(_ tab: BrowserTab, in space: Space) {
         let live = Set(space.allTabs.map(\.id))
@@ -631,7 +636,14 @@ final class Browser {
             return
         }
         guard let space = space(containing: tab) else { return }
-        if previouslyVisible?.id != tab.id { backgroundLinkRun = nil }
+        if previouslyVisible?.id != tab.id {
+            let continuesRun = Preferences.foregroundLinksBeside && backgroundLinkRun.map { run in
+                [previouslyVisible?.id, tab.id].allSatisfy { id in
+                    id == run.opener || id.map { run.opened.contains($0) } == true
+                }
+            } == true
+            if !continuesRun { backgroundLinkRun = nil }
+        }
         // A Today tab no open window owns becomes this window's.
         if !tab.isPinned, tab.favoriteID == nil, tab.windowKey != windowKey { tab.windowKey = windowKey }
         if previouslyVisible !== tab { previouslyVisible?.restartArchiveTimer() }

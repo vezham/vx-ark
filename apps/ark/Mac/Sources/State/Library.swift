@@ -957,6 +957,7 @@ final class Library {
                             deferLoad: !foreground && UserDefaults.standard.bool(forKey: Preferences.lazyBackgroundLinksKey))
         if !opener.isPinned { tab.todayGroup = opener.todayGroup }
         if foreground {
+            if Preferences.foregroundLinksBeside { owner?.rememberBackgroundLink(tab, from: opener) }
             window?.select(tab)
         } else {
             owner?.rememberBackgroundLink(tab, from: opener)
@@ -979,6 +980,7 @@ final class Library {
         let c = TabController(tab: tab, library: self) { _ in page }
         c.isPageOpenedPopup = true
         adopt(c)
+        if Preferences.foregroundLinksBeside { window?.rememberBackgroundLink(tab, from: opener) }
         window?.select(tab)
         scheduleSave()
         return c

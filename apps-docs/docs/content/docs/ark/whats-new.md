@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.123 · Foreground link order
+
+On Mac, links opened in front beside their source keep their opening order when you return to the source tab.
+
 ## 1.0.122 · Foreground link position
 
 On Mac, choose whether links opened in front appear beside their source or use the new tab position.
