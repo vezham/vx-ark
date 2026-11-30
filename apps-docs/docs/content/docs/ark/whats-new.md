@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.221 · Open links in Split View
+
+On Mac, optionally open a link beside its source with Option-click. Choose a different modifier for Peek when enabling this option.
+
 ## 1.0.220 · Site notifications
 
 On Mac, turn site notifications off in Privacy settings while keeping your site permission choices for later.

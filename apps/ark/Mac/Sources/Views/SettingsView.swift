@@ -268,6 +268,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.foregroundLinksBesideKey) private var foregroundLinksBeside = true
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
     @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.option.rawValue
+    @AppStorage("ark.links.optionSplit") private var optionClickSplits = false
     @AppStorage(ArkVideoFloat.flicksKey) private var miniPlayerFlicks = false
 
     var body: some View {
@@ -436,6 +437,11 @@ private struct GeneralSettings: View {
                     let modifier = LinkPreviewModifier(rawValue: value) ?? .option
                     Preferences.linkPreviewModifier = modifier
                     browser.engine.linkPreviewModifier = modifier
+                }
+                Toggle("Option-click opens links in Split View", isOn: $optionClickSplits)
+                if optionClickSplits && linkPreviewModifier == LinkPreviewModifier.option.rawValue {
+                    Text("Choose a different modifier for Peek to use Option-click for Split View.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 LabeledContent("Import") {
                     Button("Import from Another Browser…") { importing = true }

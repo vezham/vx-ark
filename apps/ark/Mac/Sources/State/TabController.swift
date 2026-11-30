@@ -485,6 +485,15 @@ final class TabController: EnginePageDelegate {
             window.openGlance(request.url, profile: linkPreview?.profile ?? library.browsingProfile(for: tab), source: tab)
             return .cancel
         }
+        if request.wantsSplit {
+            guard linkPreview == nil, !tab.isPrivate, let window, window.isShowing(tab.id),
+                  window.canAddSplitPane else { return .allow }
+            if window.currentTab?.id != tab.id { window.focusSplitPane(tab) }
+            let wasSplit = window.activeSplit != nil
+            let opened = window.newTab(url: request.url, in: window.currentSpace, source: .link, select: false)
+            if wasSplit { window.addToSplit(opened) } else { window.splitWith(opened) }
+            return .cancel
+        }
         if request.wantsNewTab {
             if linkPreview != nil, LinkPreviewWindow.supports(request.url) {
                 library.showLinkPreview(request.url)

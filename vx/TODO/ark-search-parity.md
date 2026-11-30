@@ -68,6 +68,7 @@ The revision is recorded in the [upstream marker](ark-sync-log.md). Search's dev
 
 | Search setting | Reachable Ark control | Verification still needed |
 | --- | --- | --- |
+| `links.optionSplit` | Mac General settings → **Option-click opens links in Split View**. | Off by default. HTTP(S) links open beside their source when a regular tab can accept a split; existing splits can add a pane up to Ark's limit. Peek's configured modifier takes precedence. Live modified clicks, split limits and site behavior need verification. |
 | `notifications.ask` | Mac Privacy settings → **Allow sites to ask to send notifications**. | On by default. Turning it off denies requests and delivery, while retaining site decisions for later. Existing pages may report their old permission until reloaded. Live prompts, changes during a prompt and notification delivery need verification. |
 | `tabs.highContrast` | Mac General settings → **Keep tab titles high contrast**. | Ark normally uses primary text for tab titles and pin folder names; this option keeps sleeping-tab titles at full opacity when sleeping tabs are dimmed, without changing icon dimming, and uses primary text for Today group names. Live settings and sidebar appearance need verification. |
 | `tabs.pinCounts` | Mac pinned tiles | Live pinned tiles show counts from a parenthesized prefix in the page title, following Search. Sleeping pages do not show a potentially stale badge. Live updates, appearance and interaction need verification. |

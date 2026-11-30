@@ -763,6 +763,16 @@ extension WebKitPage: WKNavigationDelegate {
             let glance = NavigationRequest(url: url, kind: .link, isMainFrame: true, method: "GET", wantsGlance: true)
             if await delegate.page(self, decide: glance) == .cancel { return (.cancel, preferences) }
         }
+        if navigationAction.navigationType == .linkActivated,
+           UserDefaults.standard.bool(forKey: "ark.links.optionSplit"),
+           navigationAction.modifierFlags.intersection([.shift, .command, .option, .control]) == .option,
+           let url = navigationAction.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+           (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET",
+           navigationAction.request.httpBody == nil, navigationAction.request.httpBodyStream == nil,
+           let delegate {
+            let split = NavigationRequest(url: url, kind: .link, isMainFrame: true, method: "GET", wantsSplit: true)
+            if await delegate.page(self, decide: split) == .cancel { return (.cancel, preferences) }
+        }
         if navigationAction.shouldPerformDownload { return (.download, preferences) }
         guard let url = navigationAction.request.url else {
             if navigationAction.targetFrame?.isMainFrame == true { await prepareBackgroundPlaybackForNavigation() }

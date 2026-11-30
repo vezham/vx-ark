@@ -643,11 +643,13 @@ public struct NavigationRequest: Sendable {
     public let hasModifiers: Bool
     /// The configured modified click on a link: the user wants a quick look (Glance) without leaving the page.
     public let wantsGlance: Bool
+    /// An opted-in Option-click should open a link beside its source.
+    public let wantsSplit: Bool
 
     public init(url: URL, kind: Kind, isMainFrame: Bool, method: String, hasBody: Bool = false, permitsFrameHandoff: Bool = false,
                 sourceIsMainFrame: Bool = true,
                 wantsNewTab: Bool = false, wantsForeground: Bool = false,
-                wantsGlance: Bool = false, hasModifiers: Bool = false) {
+                wantsGlance: Bool = false, wantsSplit: Bool = false, hasModifiers: Bool = false) {
         self.url = url
         self.kind = kind
         self.isMainFrame = isMainFrame
@@ -658,6 +660,7 @@ public struct NavigationRequest: Sendable {
         self.wantsNewTab = wantsNewTab
         self.wantsForeground = wantsForeground
         self.wantsGlance = wantsGlance
+        self.wantsSplit = wantsSplit
         self.hasModifiers = hasModifiers
     }
 }
