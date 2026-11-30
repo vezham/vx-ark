@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.183 · Saved sign-ins
+
+On Mac, Ark skips the save offer when the same password is already stored for the account.
+
 ## 1.0.182 · Fewer password prompts
 
 On Mac, a successful fill authentication is remembered for the same site for one minute. Locking the screen, sleeping or switching users clears it.

@@ -423,6 +423,9 @@ final class TabController: EnginePageDelegate {
                   !browser.currentSpace.isPrivate, window.attachedSheet == nil,
                   (UserDefaults.standard.object(forKey: "ark.passwords.offerSave") as? Bool ?? true) else { return }
             self.submittedPassword = nil
+            let entry = PasswordVault.Entry(host: pending.host, account: pending.username)
+            if PasswordVault.matchesWithoutPrompt(entry, password: pending.password),
+               (pending.scheme == "http") == PasswordVault.permitsHTTP(entry) { return }
             let pageURL = web.url
             let alert = NSAlert()
             alert.messageText = "Save password for \(pending.host)?"
@@ -443,7 +446,7 @@ final class TabController: EnginePageDelegate {
                     return
                 }
                 guard response == .alertFirstButtonReturn, !PasswordSavePolicy.isBlocked(pending.host) else { return }
-                let status = PasswordVault.save(.init(host: pending.host, account: pending.username), password: pending.password, scheme: pending.scheme)
+                let status = PasswordVault.save(entry, password: pending.password, scheme: pending.scheme)
                 browser.showToast(status == errSecSuccess ? "Password saved" : "Could not save the password")
             }
             let submittedAt = pending.at
