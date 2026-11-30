@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.306 · Extension callback errors
+
+On Mac, callback-based extensions can inspect errors from more browser APIs instead of treating failed operations as successful.
+
 ## 1.0.305 · Reading-list extension events
 
 On Mac, loaded extensions with reading-list permission can receive events when regular Saved entries are added, changed or removed.

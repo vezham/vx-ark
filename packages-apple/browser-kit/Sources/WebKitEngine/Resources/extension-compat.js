@@ -204,14 +204,40 @@
       const p = details.incognito || (details.scope && details.scope !== 'regular')
         ? Promise.reject(new Error('Private setting scope is not supported'))
         : Promise.resolve(root.runtime.sendNativeMessage('ark.privacy', message));
-      if (typeof cb === 'function') { p.then(value => cb(action === 'get' ? value : undefined), () => cb(undefined)); return; }
-      return p.then(value => action === 'get' ? value : undefined);
+      return completeCallback(p.then(value => action === 'get' ? value : undefined), cb, action !== 'get');
     };
     return { get: (details, cb) => call('get', details, cb), set: (details, cb) => call('set', details, cb),
       clear: (details, cb) => call('clear', details, cb), onChange: passwordSavingChanged };
   }
-  const unsupported = (name) => () => Promise.reject(new Error(`${name} isn't supported in Ark`));
-  const resolves = (value) => () => Promise.resolve(value);
+  const unsupported = (name) => (...args) => completeCallback(Promise.reject(new Error(`${name} isn't supported in Ark`)), args[args.length - 1], true);
+  const resolves = (value) => (...args) => completeCallback(Promise.resolve(value), args[args.length - 1]);
+
+  // Chrome exposes callback failures only while that callback is running.
+  const callbackFailure = (error, callback, empty = false) => {
+    const runtime = chrome?.runtime;
+    let previous, installed = false;
+    try {
+      previous = Object.getOwnPropertyDescriptor(runtime, 'lastError');
+      Object.defineProperty(runtime, 'lastError', { configurable: true, value: { message: String(error?.message || error) } });
+      installed = true;
+    } catch (_) {
+      try {
+        const value = { message: String(error?.message || error) };
+        runtime.lastError = value;
+        installed = runtime.lastError === value;
+      } catch (_) {}
+    }
+    try { if (empty) callback(); else callback(undefined); }
+    finally {
+      if (installed) {
+        try { if (previous) Object.defineProperty(runtime, 'lastError', previous); else delete runtime.lastError; } catch (_) {}
+      }
+    }
+  };
+  const completeCallback = (promise, callback, empty = false) => {
+    if (typeof callback !== 'function') return promise;
+    promise.then(value => { if (empty) callback(); else callback(value); }, error => callbackFailure(error, callback, empty));
+  };
 
   // Namespaces WebKit doesn't have. Events never fire; calls either answer the way a browser with
   // nothing to report would, or reject.
@@ -236,14 +262,12 @@
         if (typeof options.title === 'string') body.title = options.title;
         if (typeof options.message === 'string') body.message = options.message;
         const p = bridge('ark.notifications', body).then(Boolean);
-        if (typeof cb === 'function') { p.then(cb, () => cb(false)); return; }
-        return p;
+        return completeCallback(p, cb);
       },
-      clear: (id, cb) => { const p = bridge('ark.notifications', { action: 'clear', id }).then(Boolean, () => false); if (cb) p.then(cb); return p; },
+      clear: (id, cb) => completeCallback(bridge('ark.notifications', { action: 'clear', id }).then(Boolean), cb),
       getAll: (cb) => {
         const p = bridge('ark.notifications', { action: 'getAll' });
-        if (typeof cb === 'function') { p.then(cb, () => cb({})); return; }
-        return p;
+        return completeCallback(p, cb);
       },
       getPermissionLevel: (cb) => {
         if (typeof cb === 'function') { chrome.runtime.sendNativeMessage('ark.notifications', { action: 'permission' }, cb); return; }
@@ -282,8 +306,7 @@
       return {
         queryState: (seconds, cb) => {
           const p = query(seconds);
-          if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-          return p;
+          return completeCallback(p, cb);
         },
         setDetectionInterval(seconds) {
           if (Number.isFinite(seconds) && seconds >= 15) { threshold = seconds; generation++; last = undefined; if (listeners.size) poll(); }
@@ -300,8 +323,7 @@
       const read = (action) => (details, cb) => {
         if (typeof details === 'function') cb = details;
         const p = bridge('ark.fontSettings', { action });
-        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-        return p;
+        return completeCallback(p, cb);
       };
       return {
         getFontList: read('list'), getFont: read('font'), getDefaultFontSize: read('defaultSize'),
@@ -316,14 +338,12 @@
     system: () => {
       const read = (name) => (cb) => {
         const p = bridge(`ark.system.${name}`, {});
-        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-        return p;
+        return completeCallback(p, cb);
       };
       const display = read('display');
       const storageCall = (request, cb) => {
         const p = bridge('ark.system.storage', request);
-        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-        return p;
+        return completeCallback(p, cb);
       };
       return { cpu: { getInfo: read('cpu') }, memory: { getInfo: read('memory') },
         display: { getInfo: (options, cb) => display(typeof options === 'function' ? options : cb), onDisplayChanged: displayChanged },
@@ -344,15 +364,13 @@
             await bridge('ark.search', details);
           }
         })();
-        if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
-        return p;
+        return completeCallback(p, cb, true);
       },
     }),
     sessions: () => {
       const call = (body, cb) => {
         const p = bridge('ark.sessions', body);
-        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-        return p;
+        return completeCallback(p, cb);
       };
       return {
         MAX_SESSION_RESULTS: 25,
@@ -361,8 +379,7 @@
         restore: (id, cb) => {
           if (id !== undefined && typeof id !== 'function' && typeof id !== 'string') {
             const p = Promise.reject(new Error('Invalid session ID'));
-            if (typeof cb === 'function') { p.catch(() => cb(undefined)); return; }
-            return p;
+            return completeCallback(p, cb);
           }
           return call({ action: 'restore', ...(typeof id === 'string' ? { id } : {}) }, typeof id === 'function' ? id : cb);
         },
@@ -372,15 +389,13 @@
     topSites: () => ({
       get: (cb) => {
         const p = bridge('ark.topSites', {});
-        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-        return p;
+        return completeCallback(p, cb);
       },
     }),
     bookmarks: () => {
       const call = (action, query, cb) => {
         const p = bridge('ark.bookmarks', { action, query });
-        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-        return p;
+        return completeCallback(p, cb);
       };
       return {
         onCreated: bookmarkCreated, onChanged: bookmarkChanged, onMoved: bookmarkMoved, onRemoved: bookmarkRemoved,
@@ -395,28 +410,24 @@
         move: (id, destination, cb) => call('move', { ...(destination || {}), id }, cb),
         remove: (id, cb) => {
           const p = call('remove', { id }).then(() => undefined);
-          if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
-          return p;
+          return completeCallback(p, cb, true);
         },
         removeTree: (id, cb) => {
           const p = call('removeTree', { id }).then(() => undefined);
-          if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
-          return p;
+          return completeCallback(p, cb, true);
         },
       };
     },
     browsingData: () => {
       const call = (action, options, data, cb) => {
         const p = bridge('ark.browsingData', { action, options, data });
-        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-        return p;
+        return completeCallback(p, cb);
       };
       const api = {
         settings: (cb) => call('settings', {}, {}, cb),
         remove: (options, data, cb) => {
           const p = call('remove', options || {}, data || {}).then(() => undefined);
-          if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
-          return p;
+          return completeCallback(p, cb, true);
         },
       };
       for (const [method, type] of Object.entries({ removeCache: 'cache', removeCacheStorage: 'cacheStorage',
@@ -430,8 +441,7 @@
     readingList: () => {
       const call = (action, query, cb, returnsValue = false) => {
         const p = bridge('ark.readingList', { action, query: query || {} }).then((value) => returnsValue ? value : undefined);
-        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-        return p;
+        return completeCallback(p, cb, !returnsValue);
       };
       return {
         query: (query, cb) => call('query', query, cb, true),
@@ -444,14 +454,12 @@
     history: () => {
       const read = (action) => (query, cb) => {
         const p = bridge('ark.history', { action, query: query || {} });
-        if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
-        return p;
+        return completeCallback(p, cb);
       };
       const write = (action) => (query, cb) => {
         if (typeof query === 'function') { cb = query; query = {}; }
         const p = bridge('ark.history', { action, query: query || {} }).then(() => undefined);
-        if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
-        return p;
+        return completeCallback(p, cb, true);
       };
       return { search: read('search'), getVisits: read('visits'),
         addUrl: write('add'), deleteUrl: write('deleteURL'),
@@ -479,23 +487,19 @@
           }
           return bridge('ark.downloads', { action: 'download', url, filename: o.filename || '' });
         })();
-        if (cb) p.then(cb, () => cb(undefined));
-        return p;
+        return completeCallback(p, cb);
       },
       search: (query = {}, cb) => {
         const p = bridge('ark.downloads', { action: 'search', query });
-        if (typeof cb === 'function') { p.then(cb, () => cb([])); return; }
-        return p;
+        return completeCallback(p, cb);
       },
       cancel: (id, cb) => {
         const p = bridge('ark.downloads', { action: 'cancel', id }).then(() => undefined);
-        if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
-        return p;
+        return completeCallback(p, cb, true);
       },
       show: (id, cb) => {
         const p = bridge('ark.downloads', { action: 'show', id }).then(() => undefined);
-        if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
-        return p;
+        return completeCallback(p, cb, true);
       },
       open: unsupported('downloads.open'),
       onCreated: downloadCreated, onChanged: downloadChanged, onErased: event(), onDeterminingFilename: event(),
@@ -545,8 +549,7 @@
     identity: () => ({ launchWebAuthFlow: (details = {}, cb) => {
       const p = bridge('ark.identity', { url: String(details.url || ''), interactive: !!details.interactive,
         timeout: details.timeoutMsForNonInteractive || 5000 });
-      if (cb) p.then(cb, (e) => { try { chrome.runtime.lastError = e; } catch (_) {} cb(undefined); });
-      return p;
+      return completeCallback(p, cb);
     }, getRedirectURL: (p = '') => `https://${chrome.runtime.id}.chromiumapp.org/${p}`, onSignInChanged: event() }),
     contentSettings: () => ({}),
   };
