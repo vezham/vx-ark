@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.169 · Fill a saved password
+
+On Mac, use **Fill Saved Password** from the View menu, choose an account and authenticate to fill a focused password field.
+
 ## 1.0.168 · Find saved accounts
 
 On Mac, search saved passwords by website or account in Passwords settings.

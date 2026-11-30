@@ -202,6 +202,8 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(before: .toolbar) {
+            Button("Fill Saved Password…") { browser?.fillSavedPassword() }
+                .disabled(!hasPage)
             Menu("Dark Page for This Site") {
                 Button("Automatic") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(nil) }
                 Button("Always Darken") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(true) }

@@ -45,11 +45,24 @@ enum PasswordVault {
         return .success(password)
     }
 
+    /// Older and manually added entries default to HTTPS-only.
+    static func permitsHTTP(_ entry: Entry) -> Bool {
+        var query = identity(entry)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let attributes = result as? [String: Any] else { return false }
+        return (attributes[kSecAttrDescription as String] as? String) == "http"
+    }
+
     static func save(_ entry: Entry, password: String) -> OSStatus {
         guard !entry.host.isEmpty, !password.isEmpty, !entry.host.contains("\u{1}"),
               !entry.account.contains("\u{1}"), let data = password.data(using: .utf8) else { return errSecParam }
         let key = identity(entry)
-        let fields = [kSecValueData as String: data]
+        // Manually entered credentials default to HTTPS, even when replacing
+        // an earlier account imported from a cleartext HTTP page.
+        let fields: [String: Any] = [kSecValueData as String: data, kSecAttrDescription as String: "https"]
         let status = SecItemUpdate(key as CFDictionary, fields as CFDictionary)
         guard status == errSecItemNotFound else { return status }
         var item = key.merging(fields) { _, value in value }
