@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.255 · Extension download progress
+
+On Mac, extension download searches include received bytes, known total size and finished file size.
+
 ## 1.0.254 · Extension downloads
 
 On Mac, compatible extensions can find and cancel downloads they started during the current session.

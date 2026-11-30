@@ -192,8 +192,8 @@ enum ExtensionBridges {
                 let state = downloadState(item)
                 return ["id": id, "url": extensionDownloadURL(item), "filename": item.fileURL?.path ?? item.filename,
                         "startTime": ISO8601DateFormatter().string(from: item.startedAt), "state": state,
-                        "paused": false, "canResume": false, "bytesReceived": -1, "totalBytes": -1,
-                        "fileSize": -1, "exists": item.fileURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
+                        "paused": false, "canResume": false, "bytesReceived": item.bytesReceived, "totalBytes": item.totalBytes,
+                        "fileSize": item.fileSize, "exists": item.fileURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
                         "danger": "safe", "incognito": false]
             }, nil)
             return

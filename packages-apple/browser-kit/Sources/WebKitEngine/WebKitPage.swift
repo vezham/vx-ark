@@ -1380,7 +1380,13 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
         items[key] = item
         progress[key] = download.progress.observe(\.fractionCompleted) { p, _ in
             let f = p.fractionCompleted
-            Task { @MainActor in item.progress = f }
+            let received = p.completedUnitCount, total = p.totalUnitCount
+            Task { @MainActor in
+                guard item.status == .running else { return }
+                item.progress = f
+                item.bytesReceived = max(0, received)
+                item.totalBytes = total > 0 ? total : -1
+            }
         }
         page.delegate?.page(page, didStartDownload: item)
         return item
@@ -1425,6 +1431,14 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         let key = ObjectIdentifier(download)
+        if let item = items[key] {
+            item.bytesReceived = max(0, download.progress.completedUnitCount)
+            item.totalBytes = download.progress.totalUnitCount > 0 ? download.progress.totalUnitCount : -1
+            if let url = item.fileURL, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                item.fileSize = Int64(size)
+                if item.bytesReceived == 0 { item.bytesReceived = Int64(size) }
+            }
+        }
         items[key]?.progress = 1
         items[key]?.status = .finished
         if let url = items[key]?.fileURL {
@@ -1508,11 +1522,19 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
             self.destinationFolders[key] = folder
             self.retried.insert(key)
             entry.item.fileURL = nil
+            entry.item.bytesReceived = 0
+            entry.item.totalBytes = -1
             entry.item.cancelHandler = { [weak download] in download?.cancel { _ in } }
             let item = entry.item
             self.progress[key] = download.progress.observe(\.fractionCompleted) { progress, _ in
                 let fraction = progress.fractionCompleted
-                Task { @MainActor in item.progress = fraction }
+                let received = progress.completedUnitCount, total = progress.totalUnitCount
+                Task { @MainActor in
+                    guard item.status == .running else { return }
+                    item.progress = fraction
+                    item.bytesReceived = max(0, received)
+                    item.totalBytes = total > 0 ? total : -1
+                }
             }
             download.delegate = self
         }

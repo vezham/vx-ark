@@ -739,6 +739,10 @@ public final class EngineDownload: Identifiable {
     public var sourceURL: URL?
     public var fileURL: URL?
     public var progress: Double = 0
+    public var bytesReceived: Int64 = 0
+    /// A negative value means the server hasn't supplied a length.
+    public var totalBytes: Int64 = -1
+    public var fileSize: Int64 = -1
     public var status: Status = .running
     public let startedAt = Date()
     @ObservationIgnored public var cancelHandler: (() -> Void)?
