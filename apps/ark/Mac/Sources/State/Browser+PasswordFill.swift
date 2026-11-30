@@ -5,6 +5,34 @@ import WebKit
 import WebKitEngine
 
 extension Browser {
+    /// A context-menu selection first focuses the password field the person
+    /// clicked. The page and origin are checked again before the menu action.
+    func passwordAction(at point: CGPoint, expectedURL: URL, save: Bool) {
+        guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
+              let page = currentController?.page as? WebKitPage,
+              let webView = page.view as? WKWebView, webView.url == expectedURL,
+              let scheme = expectedURL.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = expectedURL.host()?.lowercased(), !host.isEmpty,
+              expectedURL.port == nil || (scheme == "https" && expectedURL.port == 443) || (scheme == "http" && expectedURL.port == 80)
+        else { return }
+        Task { @MainActor [weak self, weak webView] in
+            guard let self, let webView else { return }
+            let script = """
+            if (location.origin !== expectedOrigin) return false;
+            const field = document.elementFromPoint(x, y);
+            if (!(field instanceof HTMLInputElement) || field.type !== 'password' || field.disabled || field.readOnly) return false;
+            field.focus({preventScroll: true});
+            return document.activeElement === field;
+            """
+            let focused = (try? await page.evaluate(script, arguments: ["expectedOrigin": "\(scheme)://\(host)", "x": point.x, "y": point.y], inFrame: nil, inWorld: "ark.password-fill") as? Bool) == true
+            guard focused, self.currentTab === tab, self.currentController?.page === page,
+                  !self.currentSpace.isPrivate, !tab.isPrivate, webView.url == expectedURL else {
+                self.showToast("Right-click a password field on this page first"); return
+            }
+            if save { self.savePasswordFromPage() } else { self.fillSavedPassword() }
+        }
+    }
+
     /// Read a focused main-frame password only after an explicit menu action.
     func savePasswordFromPage() {
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,

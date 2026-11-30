@@ -66,7 +66,19 @@ final class NotesUI {
                 }
             }
             easel.image = NSImage(systemSymbolName: "rectangle.on.rectangle.angled", accessibilityDescription: nil)
-            return [item, easel]
+            var items: [NSMenuItem] = [item, easel]
+            if !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate == false {
+                let fill = ClosureMenuItem(title: "Fill Saved Password…") {
+                    browser.passwordAction(at: point, expectedURL: url, save: false)
+                }
+                fill.image = NSImage(systemSymbolName: "key", accessibilityDescription: nil)
+                let save = ClosureMenuItem(title: "Save Password from Page…") {
+                    browser.passwordAction(at: point, expectedURL: url, save: true)
+                }
+                save.image = NSImage(systemSymbolName: "key.fill", accessibilityDescription: nil)
+                items.append(contentsOf: [fill, save])
+            }
+            return items
         }
     }
 

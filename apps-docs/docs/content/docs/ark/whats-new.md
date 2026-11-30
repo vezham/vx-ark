@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.171 · Password field menu
+
+On Mac, right-click a password field to save or fill an Ark password.
+
 ## 1.0.170 · Save a password from a page
 
 On Mac, use **Save Password from Page** in the View menu to save a focused password after confirming its account and authenticating.
