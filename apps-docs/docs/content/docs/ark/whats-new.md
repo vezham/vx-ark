@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.277 · Extension history changes
+
+On Mac, extensions with history permission can add and remove visits in the active ordinary profile. Bookmarks are retained.
+
 ## 1.0.276 · Extension history search
 
 On Mac, extensions with history permission can search the active ordinary profile’s history and read its most recent recorded visit for a URL.

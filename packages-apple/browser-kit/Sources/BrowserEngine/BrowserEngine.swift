@@ -211,6 +211,13 @@ public struct EngineHistoryEntry: Sendable {
     }
 }
 
+public enum EngineHistoryMutation: Sendable {
+    case add(URL)
+    case removeURL(URL)
+    case removeRange(Date, Date)
+    case removeAll
+}
+
 /// The app's side of extensions: its windows and tabs, and what extensions may do with them.
 @MainActor
 public protocol EngineExtensionHost: AnyObject {
@@ -227,6 +234,7 @@ public protocol EngineExtensionHost: AnyObject {
     func restoreExtensionSession(_ id: UUID?) -> EngineClosedSession?
     func extensionTopSites() async -> [(url: URL, title: String)]
     func extensionHistory(text: String, start: Date, end: Date, limit: Int) async -> [EngineHistoryEntry]
+    func mutateExtensionHistory(_ mutation: EngineHistoryMutation) async -> Bool
     func focusExtensionWindow(_ id: UUID)
     /// A new tab, in `windowID` or the focused window. Returns its page.
     func openExtensionTab(url: URL?, windowID: UUID?, active: Bool) -> (any EnginePage)?
@@ -258,6 +266,7 @@ public extension EngineExtensionHost {
     func restoreExtensionSession(_ id: UUID?) -> EngineClosedSession? { nil }
     func extensionTopSites() async -> [(url: URL, title: String)] { [] }
     func extensionHistory(text: String, start: Date, end: Date, limit: Int) async -> [EngineHistoryEntry] { [] }
+    func mutateExtensionHistory(_ mutation: EngineHistoryMutation) async -> Bool { false }
     func extensionActionsDidChange() {}
     func showExtensionPanel(extensionID: String, pageURL: URL? = nil) -> Bool { false }
     func openExtensionPanels(extensionID: String) -> [URL] { [] }

@@ -1771,6 +1771,18 @@ extension Library: EngineExtensionHost {
         }
     }
 
+    func mutateExtensionHistory(_ mutation: EngineHistoryMutation) async -> Bool {
+        guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return false }
+        let store = profileHistory.store(for: window.currentSpace.websiteProfileID)
+        switch mutation {
+        case .add(let url): await store.recordVisit(url: url, title: "", source: .link)
+        case .removeURL(let url): await store.removeExtensionVisits(url: url)
+        case .removeRange(let start, let end): await store.removeExtensionVisits(start: start, end: end)
+        case .removeAll: await store.removeExtensionVisits()
+        }
+        return true
+    }
+
     var extensionClosedSessions: [EngineClosedSession] {
         recentlyClosed.reversed().compactMap { tab in
             guard !tab.isPrivate, let url = tab.url,

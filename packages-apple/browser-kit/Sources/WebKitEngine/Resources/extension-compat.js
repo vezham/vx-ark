@@ -370,9 +370,15 @@
         if (typeof cb === 'function') { p.then(cb, () => cb(undefined)); return; }
         return p;
       };
+      const write = (action) => (query, cb) => {
+        if (typeof query === 'function') { cb = query; query = {}; }
+        const p = bridge('ark.history', { action, query: query || {} }).then(() => undefined);
+        if (typeof cb === 'function') { p.then(() => cb(), () => cb()); return; }
+        return p;
+      };
       return { search: read('search'), getVisits: read('visits'),
-        addUrl: unsupported('history.addUrl'), deleteUrl: unsupported('history.deleteUrl'),
-        deleteRange: unsupported('history.deleteRange'), deleteAll: unsupported('history.deleteAll'),
+        addUrl: write('add'), deleteUrl: write('deleteURL'),
+        deleteRange: write('deleteRange'), deleteAll: write('deleteAll'),
         onVisited: event(), onVisitRemoved: event() };
     },
     management: (previous = {}, root = globalThis.chrome || globalThis.browser) => managementAPI(root, previous),

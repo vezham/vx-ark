@@ -48,8 +48,30 @@ enum ExtensionBridges {
         case history:
             guard let host else { reply(nil, error("No browser window is available")); return }
             let action = body["action"] as? String ?? ""
-            guard ["search", "visits"].contains(action) else { reply(nil, error("History operation is not supported")); return }
             let query = body["query"] as? [String: Any] ?? [:]
+            if ["add", "deleteURL", "deleteRange", "deleteAll"].contains(action) {
+                let mutation: EngineHistoryMutation
+                switch action {
+                case "add", "deleteURL":
+                    guard let value = query["url"] as? String, value.count <= 8192,
+                          let parts = URLComponents(string: value), ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
+                          parts.host != nil, parts.user == nil, parts.password == nil, let url = parts.url else {
+                        reply(nil, error("Invalid history URL")); return
+                    }
+                    mutation = action == "add" ? .add(url) : .removeURL(url)
+                case "deleteRange":
+                    guard let start = query["startTime"] as? Double, let end = query["endTime"] as? Double,
+                          start.isFinite, end.isFinite, start <= end else { reply(nil, error("Invalid history range")); return }
+                    mutation = .removeRange(Date(timeIntervalSince1970: start / 1000), Date(timeIntervalSince1970: end / 1000))
+                default: mutation = .removeAll
+                }
+                Task { @MainActor in
+                    if await host.mutateExtensionHistory(mutation) { reply(true, nil) }
+                    else { reply(nil, error("An ordinary browser window is required")) }
+                }
+                return
+            }
+            guard ["search", "visits"].contains(action) else { reply(nil, error("History operation is not supported")); return }
             let text = (action == "visits" ? query["url"] : query["text"]) as? String ?? ""
             let start = (query["startTime"] as? Double) ?? (action == "visits" ? 0 : Date().addingTimeInterval(-86_400).timeIntervalSince1970 * 1000)
             let end = (query["endTime"] as? Double) ?? Date.distantFuture.timeIntervalSince1970 * 1000
