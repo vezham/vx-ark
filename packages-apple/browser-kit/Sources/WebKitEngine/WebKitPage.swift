@@ -377,6 +377,7 @@ public final class WebKitPage: NSObject, EnginePage {
     }
     private var handoffGesture: FrameHandoffGesture?
     private var popupGesture: (time: TimeInterval, origin: String)?
+    private var pointerGesture: TimeInterval?
     private var notificationGesture: (time: TimeInterval, origin: String)?
 
     private func frameOrigin(_ frame: WKFrameInfo) -> String {
@@ -401,6 +402,7 @@ public final class WebKitPage: NSObject, EnginePage {
     func activityChanged(_ report: PageActivity.Report, in frameInfo: WKFrameInfo) {
         if report.interaction {
             guard !frameInfo.securityOrigin.host.isEmpty else { return }
+            pointerGesture = ProcessInfo.processInfo.systemUptime
             if frameInfo.isMainFrame {
                 popupGesture = (ProcessInfo.processInfo.systemUptime, frameOrigin(frameInfo))
                 notificationGesture = (ProcessInfo.processInfo.systemUptime, frameOrigin(frameInfo))
@@ -723,6 +725,7 @@ extension WebKitPage: WKNavigationDelegate {
         frameActivity = [:]
         handoffGesture = nil
         popupGesture = nil
+        pointerGesture = nil
         notificationGesture = nil
         delegate?.pageDidStartNavigation(self)
     }
@@ -941,8 +944,8 @@ extension WebKitPage: WKUIDelegate {
     @objc(_webViewDidRequestPointerLock:completionHandler:)
     func requestPointerLock(_ view: WKWebView, completionHandler: @escaping (Bool) -> Void) {
         guard view === webView else { completionHandler(false); return }
-        let age = popupGesture.map { ProcessInfo.processInfo.systemUptime - $0.time }
-        let trusted = age.map { $0 >= 0 && $0 <= 2 } == true
+        let age = pointerGesture.map { ProcessInfo.processInfo.systemUptime - $0 }
+        let trusted = age.map { $0 >= 0 && $0 <= 5 } == true
         completionHandler(delegate?.pageRequestsPointerLock(self, recentInteraction: trusted) ?? false)
     }
 

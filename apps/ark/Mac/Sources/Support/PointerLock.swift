@@ -49,6 +49,9 @@ final class PointerLock {
     /// Leave Escape to WebKit while it owns the pointer.
     func escape(in window: NSWindow?) -> Bool {
         guard let view, let window, view.window === window else { return false }
+        if let responder = window.firstResponder as? NSView {
+            if responder !== view && !responder.isDescendant(of: view) { window.makeFirstResponder(view) }
+        } else { window.makeFirstResponder(view) }
         hideHint()
         return true
     }

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.209 · Embedded games
+
+On Mac, pointer lock can follow a trusted interaction inside a supported embedded game. Escape returns focus to the game so WebKit can release the pointer.
+
 ## 1.0.208 · Browser games
 
 On Mac, supported games can lock the pointer after you interact with the active page. Press Escape to release it.
