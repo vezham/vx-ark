@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.308 · Tabs across Mac windows
+
+In Mac General settings, optionally show the same ordinary web tabs in each window of a Space. Each window keeps its own page; private tabs remain local to their window.
+
 ## 1.0.307 · Download details for extensions
 
 On Mac, extensions can see a download's final address and content type when available, including after restart.

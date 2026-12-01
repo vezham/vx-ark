@@ -186,6 +186,8 @@ final class Library {
     private(set) var windows: [Browser] = []
     /// Open windows, oldest first. The oldest one lists Today tabs that no open window owns.
     private(set) var windowsByAge: [Browser] = []
+    @ObservationIgnored private let tabMirrorCoordinator = TabMirrorCoordinator()
+    @ObservationIgnored private(set) var tabMirroringEnabled = UserDefaults.standard.bool(forKey: Preferences.mirrorTabsKey)
     /// Set once quitting is under way, so the windows going away keep their tabs for next time.
     @ObservationIgnored var isTerminating = false
 
@@ -380,6 +382,9 @@ final class Library {
         windows.removeAll { $0 === window }
         windows.insert(window, at: 0)
         if !windowsByAge.contains(where: { $0 === window }) { windowsByAge.append(window) }
+        if tabMirroringEnabled {
+            for space in regularSpaces { joinTabMirroring(in: space, for: window) }
+        }
         startIdlePageEviction()
     }
 
@@ -390,6 +395,10 @@ final class Library {
         videoPictureInPicture.unregisterWindow(window)
         windows.removeAll { $0 === window }
         windowsByAge.removeAll { $0 === window }
+        if tabMirroringEnabled {
+            tabMirrorCoordinator.leave(window: window.windowKey)
+            if !windowsByAge.isEmpty && !isTerminating { detachMirroredTabs(of: window) }
+        }
         if let observer = window.closeObserver { NotificationCenter.default.removeObserver(observer) }
         window.closeObserver = nil
         // Closing one of several windows archives its Today tabs, like Arc. The last window's tabs,
@@ -473,6 +482,184 @@ final class Library {
     func isOwnedElsewhere(_ tab: BrowserTab, than window: Browser) -> Bool {
         guard !tab.isPinned, tab.favoriteID == nil, let key = tab.windowKey, key != window.windowKey else { return false }
         return windowsByAge.contains { $0.windowKey == key }
+    }
+
+    /// Enabling first joins every existing window; disabling leaves its copies independent.
+    func setTabMirroringEnabled(_ enabled: Bool) {
+        guard tabMirroringEnabled != enabled else { return }
+        tabMirroringEnabled = enabled
+        tabMirrorCoordinator.reset()
+        if enabled {
+            for window in windowsByAge {
+                for space in regularSpaces { joinTabMirroring(in: space, for: window) }
+            }
+        } else {
+            for space in regularSpaces { for tab in space.today { tab.mirroredTabID = nil } }
+            scheduleSave()
+        }
+    }
+
+    /// Changes must be published from their owner, not whichever window is currently focused.
+    func tabMirroringDidChange(in space: Space, from window: Browser?) {
+        guard tabMirroringEnabled, !space.isPrivate, let window else { return }
+        if !tabMirrorCoordinator.hasJoined(window: window.windowKey, space: space.id) {
+            joinTabMirroring(in: space, for: window)
+            for other in windowsByAge where other !== window { joinTabMirroring(in: space, for: other) }
+            return
+        }
+        publishTabMirroring(in: space, from: window)
+    }
+
+    func tabMirroringDidChange(_ tab: BrowserTab) {
+        guard let space = space(containing: tab) else { return }
+        tabMirroringDidChange(in: space, from: owner(of: tab))
+    }
+
+    /// Catch up when a previously visible copy is selected again after its peer navigated.
+    func catchUpMirroredTab(_ tab: BrowserTab) {
+        guard tabMirroringEnabled, !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil,
+              let id = tab.mirroredTabID, let space = space(containing: tab),
+              let definition = tabMirrorCoordinator.row(in: space.id)?.tabs.first(where: { $0.id == id }),
+              definition.url != tab.url else { return }
+        resetBrowsingSession(of: tab)
+        tab.url = definition.url
+        tab.title = definition.title
+    }
+
+    /// On window close, discard duplicate instances but preserve a tab if it has no surviving copy.
+    private func detachMirroredTabs(of window: Browser) {
+        guard let survivor = windowsByAge.first else { return }
+        for space in regularSpaces {
+            let owned = space.today.filter { $0.windowKey == window.windowKey && !$0.isPrivate && $0.mirroredTabID != nil }
+            let otherIDs = Set(space.today.compactMap { tab -> UUID? in
+                guard tab.windowKey != window.windowKey, let key = tab.windowKey,
+                      windowsByAge.contains(where: { $0.windowKey == key }), !tab.isPrivate else { return nil }
+                return tab.mirroredTabID
+            })
+            for tab in owned {
+                if let id = tab.mirroredTabID, otherIDs.contains(id) {
+                    space.today.removeAll { $0.id == tab.id }
+                    unload(tab.id)
+                    sleepingScrollStates[tab.id] = nil
+                    if space.selectedTabID == tab.id { space.selectedTabID = nil }
+                } else {
+                    tab.windowKey = survivor.windowKey
+                }
+            }
+        }
+    }
+
+    /// Produces this window's ordinary web tabs, assigning identities only to eligible tabs.
+    private func mirrorDefinitions(in space: Space, for window: Browser) -> [MirroredTabDefinition] {
+        space.today.compactMap { tab in
+            guard tab.windowKey == window.windowKey, !tab.isPrivate, !tab.isPinned,
+                  tab.favoriteID == nil, let url = tab.url,
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+            let id = tab.mirroredTabID ?? UUID()
+            tab.mirroredTabID = id
+            return MirroredTabDefinition(id: id, url: url, title: tab.title,
+                                         customTitle: tab.customTitle, group: tab.todayGroup)
+        }
+    }
+
+    /// Join and publish are separate so a new empty window cannot close other windows' tabs.
+    func joinTabMirroring(in space: Space, for window: Browser) {
+        guard !space.isPrivate, windowsByAge.contains(where: { $0 === window }),
+              let row = tabMirrorCoordinator.join(window: window.windowKey, space: space.id,
+                                                   tabs: mirrorDefinitions(in: space, for: window)) else { return }
+        applyMirroredRow(row, in: space)
+        scheduleSave()
+    }
+
+    func publishTabMirroring(in space: Space, from window: Browser) {
+        guard !space.isPrivate, windowsByAge.contains(where: { $0 === window }),
+              tabMirrorCoordinator.hasJoined(window: window.windowKey, space: space.id),
+              let row = tabMirrorCoordinator.publish(window: window.windowKey, space: space.id,
+                                                      tabs: mirrorDefinitions(in: space, for: window)) else { return }
+        applyMirroredRow(row, in: space, except: window)
+    }
+
+    private func applyMirroredRow(_ row: TabMirrorCoordinator.Row, in space: Space, except source: Browser? = nil) {
+        var changed = false
+        for window in windowsByAge where window !== source
+            && tabMirrorCoordinator.hasJoined(window: window.windowKey, space: space.id) {
+            changed = reconcileMirroredTabs(in: space, for: window, shared: row.tabs, known: row.known) || changed
+        }
+        if changed { scheduleSave() }
+    }
+
+    /// Applies a shared row to one window only. Local-only rows and other windows' tabs stay put.
+    /// Callers are responsible for publishing changes and persisting the resulting snapshot.
+    @discardableResult
+    func reconcileMirroredTabs(in space: Space, for window: Browser,
+                               shared: [MirroredTabDefinition], known: Set<UUID>) -> Bool {
+        guard !space.isPrivate, windowsByAge.contains(where: { $0 === window }),
+              Set(shared.map(\.id)).count == shared.count else { return false }
+        let local = space.today.filter { $0.windowKey == window.windowKey && $0.favoriteID == nil }
+        let oldIDs = Set(local.map(\.id))
+        let localMirrorIDs: [UUID?] = local.map { tab in
+            guard !tab.isPrivate, !tab.isPinned, let url = tab.url,
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+            return tab.mirroredTabID
+        }
+        let plan = TabMirrorPlan.reconcile(local: localMirrorIDs, shared: shared.map(\.id), known: known)
+        let definitions = Dictionary(uniqueKeysWithValues: shared.map { ($0.id, $0) })
+        var changed = !plan.removed.isEmpty
+        let visible = Set(windows.flatMap(\.visibleTabIDs))
+        let row: [BrowserTab] = plan.order.map { position in
+            switch position {
+            case .existing(let index):
+                let tab = local[index]
+                guard let id = localMirrorIDs[index], let definition = definitions[id] else { return tab }
+                if tab.customTitle != definition.customTitle { tab.customTitle = definition.customTitle; changed = true }
+                if tab.todayGroup != definition.group { tab.todayGroup = definition.group; changed = true }
+                // Never navigate a page a user is actively looking at on another window's behalf.
+                if !visible.contains(tab.id), tab.url != definition.url {
+                    resetBrowsingSession(of: tab)
+                    tab.url = definition.url
+                    tab.title = definition.title
+                    changed = true
+                }
+                return tab
+            case .create(let index):
+                let definition = shared[index]
+                let tab = BrowserTab(url: definition.url, title: definition.title)
+                tab.windowKey = window.windowKey
+                tab.mirroredTabID = definition.id
+                tab.customTitle = definition.customTitle
+                tab.todayGroup = definition.group
+                changed = true
+                return tab
+            }
+        }
+        if local.map(\.id) != row.map(\.id) { changed = true }
+        guard changed else { return false }
+        for index in plan.removed {
+            let tab = local[index]
+            window.moveOff(tab, in: space, closing: true)
+            for w in windows { w.closeGlanceIfSource(tab.id); w.cancelPrompts(for: tab.id) }
+            unload(tab.id)
+            sleepingScrollStates[tab.id] = nil
+            if space.selectedTabID == tab.id { space.selectedTabID = nil }
+        }
+        // Substitute only this window's slots. Extra rows follow its last slot, or append when empty.
+        var merged: [BrowserTab] = []
+        var next = 0
+        let lastLocal = space.today.lastIndex { oldIDs.contains($0.id) }
+        for (index, tab) in space.today.enumerated() {
+            if oldIDs.contains(tab.id) {
+                if next < row.count { merged.append(row[next]); next += 1 }
+                if index == lastLocal {
+                    merged.append(contentsOf: row.dropFirst(next))
+                    next = row.count
+                }
+            } else {
+                merged.append(tab)
+            }
+        }
+        if lastLocal == nil { merged.append(contentsOf: row) }
+        space.today = merged
+        return true
     }
 
     /// A closed window's Today tabs go to the archive (private ones just close).
@@ -1027,6 +1214,7 @@ final class Library {
             }
         }
         scheduleSave()
+        tabMirroringDidChange(in: target, from: window ?? activeWindow)
         return tab
     }
 
@@ -1042,6 +1230,7 @@ final class Library {
                             for: owner,
                             deferLoad: !foreground && UserDefaults.standard.bool(forKey: Preferences.lazyBackgroundLinksKey))
         if !opener.isPinned { tab.todayGroup = opener.todayGroup }
+        tabMirroringDidChange(in: space, from: owner)
         if foreground {
             if Preferences.foregroundLinksBeside { owner?.rememberBackgroundLink(tab, from: opener) }
             window?.select(tab)
@@ -1069,6 +1258,7 @@ final class Library {
         if Preferences.foregroundLinksBeside { window?.rememberBackgroundLink(tab, from: opener) }
         if select { window?.select(tab) }
         scheduleSave()
+        tabMirroringDidChange(in: space, from: window)
         return c
     }
 
@@ -1081,6 +1271,7 @@ final class Library {
     func close(_ tab: BrowserTab, batchID: UUID? = nil) {
         if let closeGuard, !closeGuard(tab) { return }
         guard let space = space(containing: tab) else { return }
+        let mirrorOwner = owner(of: tab)
         for w in windows { w.closeGlanceIfSource(tab.id) }
         for w in windows { w.cancelPrompts(for: tab.id) }
         if !space.isPrivate, !tab.isPrivate, !tab.isPinned, tab.url != nil {
@@ -1145,6 +1336,7 @@ final class Library {
         }
         if let p = privateSpace, p.allTabs.isEmpty { closePrivateSpace() }
         scheduleSave()
+        tabMirroringDidChange(in: space, from: mirrorOwner)
     }
 
     func popRecentlyClosed() -> (tabs: [(tab: BrowserTab, spaceID: UUID?, index: Int?)], isBatch: Bool)? {
@@ -1218,6 +1410,7 @@ final class Library {
 
     private func moveSingle(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, fallback: Space, folderID: UUID?) {
         guard let from = space(containing: tab), !(tab.isPrivate && pinned) else { return }
+        let mirrorOwner = owner(of: tab)
         let to = target.flatMap(space(containing:)) ?? fallback
         guard from.isPrivate == to.isPrivate else { return }
         if let folderID {
@@ -1249,10 +1442,13 @@ final class Library {
         if from.id != to.id { for w in windows { w.tabLeft(tab, space: from) } }
         if pinChanged, let page = existingController(for: tab)?.page { engine.pagePinDidChange(page) }
         scheduleSave()
+        tabMirroringDidChange(in: from, from: mirrorOwner)
+        if from.id != to.id { tabMirroringDidChange(in: to, from: owner(of: tab)) }
     }
 
     func move(_ tab: BrowserTab, to space: Space) {
         guard let from = self.space(containing: tab), from.id != space.id, !space.isPrivate, !tab.isPrivate else { return }
+        let mirrorOwner = owner(of: tab)
         for w in windows { w.moveOff(tab, in: from) }
         if browsingProfile(in: from) != browsingProfile(in: space) {
             resetBrowsingSession(of: tab)
@@ -1269,6 +1465,8 @@ final class Library {
         space.today.insert(tab, at: 0)
         if wasPinned, let page = existingController(for: tab)?.page { engine.pagePinDidChange(page) }
         scheduleSave()
+        tabMirroringDidChange(in: from, from: mirrorOwner)
+        tabMirroringDidChange(in: space, from: owner(of: tab))
     }
 
     /// Site permission answers visible to a tab. Private answers override saved answers but stay in memory.
@@ -1827,6 +2025,7 @@ final class Library {
             result.isPrivate = false
             result.favoriteID = record.favoriteID
             result.windowKey = record.windowKey
+            result.mirroredTabID = record.isPinned || record.favoriteID != nil ? nil : record.mirroredTabID
             result.customTitle = record.customTitle
             result.todayGroup = record.isPinned ? nil : record.todayGroup
             if let started = record.archiveTimerStartedAt, started > (result.archiveTimerStartedAt ?? .distantPast) {

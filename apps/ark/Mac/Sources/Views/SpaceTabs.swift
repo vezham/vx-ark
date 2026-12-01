@@ -802,6 +802,7 @@ struct TabRow: View {
         guard name != renameOriginal else { return }
         tab.customTitle = name.isEmpty || name == tab.title ? nil : name
         browser.library.scheduleSave()
+        browser.library.tabMirroringDidChange(tab)
     }
 }
 
@@ -875,7 +876,10 @@ struct TabMenu: View {
         if let space = browser.space(containing: tab) {
             TodayGroupMenu(tab: tab, tabs: browser.listedToday(in: space), select: { browser.select($0) }, edit: { create in
                 browser.groupEdit = TodayGroupEdit(space: space, tab: tab, createsGroup: create)
-            }, save: browser.scheduleSave)
+            }, save: {
+                browser.scheduleSave()
+                browser.library.tabMirroringDidChange(in: space, from: browser)
+            })
         }
         if tab.awakeSiteHost != nil {
             Button(browser.settings.keepsAwake(tab) ? "Allow This Site to Sleep" : "Keep This Site Awake",
@@ -900,6 +904,7 @@ struct TabMenu: View {
             Button("Use Page Title", systemImage: "arrow.uturn.backward") {
                 tab.customTitle = nil
                 browser.library.scheduleSave()
+                browser.library.tabMirroringDidChange(tab)
             }
         }
         if !tab.isPrivate {

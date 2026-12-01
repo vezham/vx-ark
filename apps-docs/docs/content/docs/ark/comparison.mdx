@@ -11,7 +11,7 @@ Ark uses [WebKit](/docs/ark/engines) across platforms. The migration counts use 
 
 ## Feature matrix
 
-Search's optional same-tabs-in-every-window mode is not yet ported. Ark's ordinary Today tabs belong to one Mac window; a tab already shown in another window brings that window forward. Pins and favorites are shared in the sidebar, but this does not provide independent mirrored pages.
+Mac General settings offers an optional same-tabs-in-every-window mode for ordinary web tabs. Separate window-owned copies share tab identity; isolated library checks cover creation, closure, inactive URL updates, window closure and snapshot model restoration. Real WebKit navigation and full app restoration remain unverified.
 
 On Mac, closing a wandered pin returns it to its saved home after unloading. An isolated check covered live-controller and unloaded pins, preserved their ID and folder, and kept the live controller and URL of an immediately reselected pin. A loaded local WebKit page also returned home after close. Mobile model checks on iPhone, iPad and Duo verified close with and without a session, one simulator at a time; the touch flow remains open. An isolated AppKit process quit through Ark’s termination delegate and a second process restored a loaded pin at home; full-app quit/relaunch remains open.
 

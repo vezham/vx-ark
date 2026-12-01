@@ -404,6 +404,7 @@ final class SidebarDragging {
                 space.today = remaining
                 space.today.insert(contentsOf: moving, at: index)
                 browser.library.scheduleSave()
+                browser.library.tabMirroringDidChange(in: space, from: browser)
             }
             return
         }
@@ -422,6 +423,9 @@ final class SidebarDragging {
         if tab.isPinned { browser.move(tab, before: nil, pinned: false) }
         tab.favoriteID = fav.id
         browser.scheduleSave()
+        if let space = browser.space(containing: tab) {
+            browser.library.tabMirroringDidChange(in: space, from: browser)
+        }
     }
 
     // MARK: Targeting

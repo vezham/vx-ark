@@ -602,6 +602,7 @@ public final class BrowserState {
             result.isPrivate = false
             result.favoriteID = record.favoriteID
             result.windowKey = record.windowKey
+            result.mirroredTabID = record.isPinned || record.favoriteID != nil ? nil : record.mirroredTabID
             result.customTitle = record.customTitle
             result.todayGroup = record.isPinned ? nil : record.todayGroup
             if let started = record.archiveTimerStartedAt, started > (result.archiveTimerStartedAt ?? .distantPast) {

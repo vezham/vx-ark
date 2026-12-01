@@ -223,6 +223,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.closeTabGoesBackKey) private var closeTabGoesBack = false
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
     @AppStorage(Preferences.keepWindowAfterLastKey) private var keepWindowAfterLast = false
+    @AppStorage(Preferences.mirrorTabsKey) private var mirrorTabs = false
     @AppStorage("ark.backspaceNavigation") private var backspaceNavigation = false
     @AppStorage("ark.pages.reduceBounce") private var reducePageBounce = false
     @AppStorage("ark.home.theme") private var homeTheme = "off"
@@ -333,6 +334,8 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast)
                 Toggle("Keep the window when its last tab closes", isOn: $keepWindowAfterLast)
+                Toggle("Show the same tabs in every window", isOn: $mirrorTabs)
+                    .onChange(of: mirrorTabs) { _, enabled in browser.setTabMirroringEnabled(enabled) }
                 Picker("New tab position", selection: $newTabPosition) {
                     Text("Top of Today").tag("top")
                     Text("Bottom of Today").tag("bottom")

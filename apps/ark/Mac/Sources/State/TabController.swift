@@ -719,6 +719,7 @@ final class TabController: EnginePageDelegate {
     func page(_ page: any EnginePage, didFinish url: URL, title: String) {
         considerSavingPassword(on: page)
         library?.scheduleSave()
+        library?.tabMirroringDidChange(tab)
         let typed = typedRedirectSource
         typedRedirectSource = nil
         guard !tab.isPrivate, let library, library.space(containing: tab)?.isPrivate != true else { pendingSource = nil; return }

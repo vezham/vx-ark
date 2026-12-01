@@ -12,6 +12,7 @@ public final class BrowserTab: Identifiable {
         didSet {
             if isPinned {
                 todayGroup = nil
+                mirroredTabID = nil
                 // A Today tab can retain the old tab ID after its pin was handed over.
                 // A fresh pin therefore needs its own shared identity.
                 if !oldValue && syncPinID == nil { syncPinID = UUID() }
@@ -40,12 +41,18 @@ public final class BrowserTab: Identifiable {
     /// Set when the tab was opened from a favourite: it belongs to that favourite's tile and stays
     /// out of the Today list.
     public var favoriteID: UUID? {
-        didSet { if oldValue != nil && favoriteID == nil { restartArchiveTimer() } }
+        didSet {
+            if favoriteID != nil { mirroredTabID = nil }
+            if oldValue != nil && favoriteID == nil { restartArchiveTimer() }
+        }
     }
     /// The Mac window this Today tab belongs to, so each window keeps its own Today list (like Arc).
     /// Pinned and favourite tabs ignore it: every window shares those. Nil, or a window that isn't
     /// open, means any window may take the tab. iOS has one window and ignores it.
     public var windowKey: UUID?
+    /// Local identity shared by separate Mac window instances of the same ordinary Today tab.
+    /// This is session metadata, not a cross-device identity.
+    public var mirroredTabID: UUID?
     /// A name you gave the tab (double-click it in the sidebar). Shown instead of the page's title.
     public var customTitle: String? {
         didSet { if oldValue?.isEmpty == false && customTitle?.isEmpty != false { restartArchiveTimer() } }
@@ -747,6 +754,8 @@ public struct TabRecord: Codable, Sendable {
     public var resolvedPinnedHomeURL: URL? { isPinned ? (pinnedHomeURL ?? url) : nil }
     /// Missing in state saved before each Mac window had its own Today tabs.
     public var windowKey: UUID? = nil
+    /// Older snapshots and tabs that are not mirrored have no shared identity.
+    public var mirroredTabID: UUID? = nil
     /// Missing in state saved before tabs could be renamed.
     public var customTitle: String? = nil
     public var todayGroup: TodayTabGroup? = nil
@@ -881,7 +890,8 @@ extension BrowserTab {
         TabRecord(id: id, url: url, title: title, isPinned: isPinned, lastActive: lastActive,
                   interactionState: interactionState, archiveTimerStartedAt: archiveTimerStartedAt, favoriteID: favoriteID,
                   pinnedHomeURL: isPinned ? pinnedHomeURL : nil, pinAsRow: isPinned ? pinAsRow : nil,
-                  windowKey: isPinned || favoriteID != nil ? nil : windowKey, customTitle: customTitle,
+                  windowKey: isPinned || favoriteID != nil ? nil : windowKey,
+                  mirroredTabID: isPinned || favoriteID != nil || isPrivate ? nil : mirroredTabID, customTitle: customTitle,
                   todayGroup: isPinned ? nil : todayGroup, pinFolderID: isPinned ? pinFolderID : nil,
                   websiteSessionProfileID: websiteSessionProfileID, syncPinID: isPinned ? syncPinID : nil)
     }
@@ -890,6 +900,7 @@ extension BrowserTab {
                   lastActive: r.lastActive, interactionState: r.interactionState)
         favoriteID = r.favoriteID
         windowKey = r.windowKey
+        mirroredTabID = r.isPinned || r.favoriteID != nil ? nil : r.mirroredTabID
         customTitle = r.customTitle
         todayGroup = r.isPinned ? nil : r.todayGroup
         pinFolderID = r.isPinned ? r.pinFolderID : nil

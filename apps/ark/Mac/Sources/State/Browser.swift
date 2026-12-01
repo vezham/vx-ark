@@ -690,6 +690,7 @@ final class Browser {
     func select(_ tab: BrowserTab) {
         if recentTabCycle != nil { cancelRecentTabCycle() }
         if currentTab?.id == tab.id, frontFullscreenVideo(for: tab) { return }
+        if currentTab?.id != tab.id { library.catchUpMirroredTab(tab) }
         let previouslyVisible = currentTab
         selectedSidebarPinIDs.removeAll()
         sidebarPinSelectionAnchor = nil
@@ -1325,6 +1326,7 @@ enum WindowRequest {
 /// Preferences that aren't part of the synced browser state.
 enum Preferences {
     private static var d: UserDefaults { .standard }
+    static let mirrorTabsKey = "ark.tabs.mirrorWindows"
     static let showPageLoadingLineKey = "ark.showPageLoadingLine"
     static let askExternalLinkSpaceKey = "ark.links.askSpace"
     static let externalLinksInPreviewKey = "externalLinksInPreview"

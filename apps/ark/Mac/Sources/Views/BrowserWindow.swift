@@ -95,7 +95,10 @@ struct BrowserWindow: View {
             fullScreenChanged(note, to: false)
         }
         .sheet(item: $browser.groupEdit) { request in
-            TodayGroupEditor(request: request, save: browser.scheduleSave)
+            TodayGroupEditor(request: request, save: {
+                browser.scheduleSave()
+                browser.library.tabMirroringDidChange(in: request.space, from: browser)
+            })
         }
         .sheet(isPresented: $browser.translationPresented) {
             if let web = browser.currentController?.page.view as? WKWebView, let state = ArkPageTranslation.existing(web) {
