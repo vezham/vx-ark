@@ -276,34 +276,40 @@ private struct HorizontalBrowserTabs: View {
         // horizontal tab bar must still show them, particularly when one is the active page.
         let tabs = browser.currentSpace.pinned + browser.today(in: browser.currentSpace)
         HStack(spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(tabs) { tab in
-                        HStack(spacing: 4) {
-                            Button { browser.select(tab) } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: tab.isPinned ? "pin.fill" : "globe")
-                                        .font(.caption)
-                                    Text(tab.displayTitle).lineLimit(1)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(tabs) { tab in
+                            HStack(spacing: 4) {
+                                Button { browser.select(tab) } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: tab.isPinned ? "pin.fill" : "globe")
+                                            .font(.caption)
+                                        Text(tab.displayTitle).lineLimit(1)
+                                    }
+                                    .frame(maxWidth: 150, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
-                                .frame(maxWidth: 150, alignment: .leading)
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(browser.currentTab?.id == tab.id ? .isSelected : [])
+                                Button { browser.close(tab) } label: {
+                                    Image(systemName: tab.isPinned ? "minus" : "xmark")
+                                        .font(.system(size: 9, weight: .semibold))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(tab.isPinned ? "Unload \(tab.displayTitle)" : "Close \(tab.displayTitle)")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(browser.currentTab?.id == tab.id ? .isSelected : [])
-                            Button { browser.close(tab) } label: {
-                                Image(systemName: tab.isPinned ? "minus" : "xmark")
-                                    .font(.system(size: 9, weight: .semibold))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(tab.isPinned ? "Unload \(tab.displayTitle)" : "Close \(tab.displayTitle)")
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(browser.currentTab?.id == tab.id ? Color.primary.opacity(0.10) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 8))
+                            .contextMenu { TabMenu(tab: tab) }
+                            .id(tab.id)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(browser.currentTab?.id == tab.id ? Color.primary.opacity(0.10) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 8))
-                        .contextMenu { TabMenu(tab: tab) }
                     }
+                }
+                .onChange(of: browser.currentTab?.id, initial: true) { _, id in
+                    if let id { proxy.scrollTo(id, anchor: .center) }
                 }
             }
             Button { browser.newTab(url: nil) } label: { Image(systemName: "plus") }
