@@ -149,6 +149,8 @@ The four **Sync and other devices** entries have a different status. Both Settin
 
 The pinned settings index declares 194 grouped entries. The table includes informational entries because several point to actions available only in menus. The developer section is listed so that inspector exclusions remain visible. An identifier records inventory, not implementation.
 
+For a reproducible assessment of documentation coverage, the explicitly identified settings rows above name 42 distinct identifiers from this inventory; the other 152 have not all been individually classified there. The 42 include implementations with known limitations, so this count is not a port percentage. Features outside Settings also need classification. Search developer tools remain deferred, as requested.
+
 | Upstream group | Identifiers |
 | --- | --- |
 | Your browser | `general.default`, `mail.webmail`, `mail.default`, `general.import`, `general.exportSpaces`, `quit.confirm` |
@@ -186,3 +188,159 @@ The pinned settings index declares 194 grouped entries. The table includes infor
 | Installed | `extensions.sites`, `extensions.safariApps` |
 | Informational entries | `note.split`, `note.groups`, `note.panel`, `note.translate`, `note.awake`, `note.sitesearch`, `note.spaceGradient`, `note.sharedpins`, `note.pinback`, `note.switcher`, `note.links`, `note.flick` |
 | Inspectors and developer section | `inspector.colors`, `inspector.chrome`, `inspector.dark`, `devtools`, `developer.local`, `bench`, `agents` |
+
+### Source assessment in progress
+
+This is a Mac source-inventory triage against Search `ac1ecd3`, not a parity or verification percentage. **Counterpart present** means Ark has a corresponding control or implementation; behavior may differ or remain unverified. **Not yet assessed** is unknown, not missing. **Group heading** is a combined settings row whose child controls are counted separately. Rows that are containers or explanatory notes remain in the denominator; developer tools marked deferred are excluded from the numerator. Mobile and non-settings features require separate assessment.
+
+For review: 129 entries have an identified counterpart, 42 have a partial match or dependency, one is known missing, 14 are group headings, five developer-tool entries are deferred, and three remain unknown. Excluding the 19 headings and deferred entries leaves 175 entries: **129/175 (74%) have an identified counterpart**. This is a settings-source coverage measure, not a full port percentage: a counterpart may differ or be unverified, and the three unknowns are not treated as missing. Including partial matches would count 171/175, but would not mean those features are complete. Search's 14 README features, Mac menu areas, extension bridges and migration source lists are summarized below; their method-level and live behavior remain incompletely reconciled. Search has no iPhone or iPad app, so this count says nothing about Ark mobile completeness. One Mac build passed for this assessment; no runtime tests were run.
+
+| Search group | Counterpart present | Partial / dependency | Known missing | Group heading | Deferred | Not yet assessed |
+| --- | --- | --- | --- | --- | --- | --- |
+| Your browser | `general.default`, `mail.webmail`, `mail.default`, `general.import`, `general.exportSpaces`, `quit.confirm` | — | — | — | — | — |
+| Sync and other devices | `handoff`, `sync` | `icloud`, `icloud.erase` | — | — | — | — |
+| Downloads | `downloads.folder`, `downloads.ask`, `downloads.button`, `downloads.screenshots`, `downloads.open` | — | — | `downloads.extras` | — | — |
+| Home background | — | `home.theme` | — | — | — | — |
+| Light and dark | `look`, `pages.dusk` | — | — | — | — | — |
+| Window | `sidebar.hides`, `sidebar.slides`, `fold.loadingLine`, `scrollbars.fade` | `tabs.layout`, `layout.cards`, `sidebar.foldIcons`, `layout.cardsFullScreen`, `address.shown`, `address.place`, `window.glass`, `window.glass.grain`, `toolbar.left`, `tabs.compact`, `address.width`, `window.glass.style`, `window.glass.clear` | — | `window.column`, `window.top` | — | — |
+| Tabs | `tabs.highContrast`, `tabs.pinCounts`, `bookmarks.bar`, `bookmarks.side`, `bookmarks.iconsOnly`, `bookmarks.newTabOnly`, `sidebar.foldButton`, `sidebar.player` | `helm.shown`, `sidebar.doorsUp`, `foot.shown`, `tabs.liquid`, `sidebar.roomy`, `sidebar.narrowIcons`, `glyph` | — | `bookmarks.extras`, `buttons.shown` | — | — |
+| Motion | `motion.light`, `motion.instant` | `motion.downloads` | — | `motion.extras` | — | — |
+| New tabs | `tabs.newPlace`, `tabs.frontBeside`, `home.grid`, `home.tiles`, `tabs.lazy`, `tabs.popupWindows` | — | — | — | — | — |
+| Closing and switching | `tabs.newAfterLast`, `tabs.keepWindow`, `tabs.closeGoesBack`, `tabs.switcher`, `tabs.switcherBehindFirst`, `tabs.switcherLeavesOutPins` | `tabs.undoReopens`, `tabs.swipeBackCloses` | — | — | — | — |
+| Memory | `tabs.sleep`, `tabs.sleep.dim`, `tabs.close.after` | — | — | — | — | — |
+| In the tab bar | `tabs.shortcuts`, `tabs.address`, `tabs.click`, `tabs.clickKeepsName`, `tabs.clickRenames` | — | — | `tabs.marks` | — | — |
+| Windows | `tabs.mirror` | — | — | — | — | — |
+| Searching | `search.engine`, `search.shift`, `search.suggest`, `field.top`, `search.keywords` | — | — | — | — | — |
+| Links | `links.little`, `links.little.tabs` | — | — | — | — | — |
+| Reading mode | `reader.follows` | — | — | — | — | — |
+| Video | `float.own`, `meet.pip`, `media.click`, `video.keys`, `fullscreen.escapeTwice`, `float.minimize` | `fullscreen.keepsWindow`, `float.style` | — | `fullscreen.extras` | — | — |
+| Pages | `translate.target`, `pageZoom`, `pages.capture`, `pages.capture.copyOnly`, `sites.styles`, `pages.120`, `autocorrect`, `inlinePredictions`, `hiding.shapes` | — | — | `pages.extras` | — | — |
+| Coming from Arc? | `arc.import` | `arc.setup` | — | — | — | — |
+| Spaces and profiles | `spaces`, `spaces.commandNumbers`, `profiles`, `links.ask`, `spaces.links` | `spaces.buttons`, `profiles.oneWindow` | — | `spaces.extras` | — | — |
+| Pins | `pins.keep`, `pins.list`, `pins.preview`, `pins.folders`, `pins.folderPeek`, `pins.commandNewTab`, `pins.linksNewTab` | — | — | `pins.clicks` | — | — |
+| Opening and starting | `newtab.floating`, `field.window`, `newtab.recent`, `newtab.arc`, `commandbar`, `news.note`, `start.fresh` | — | — | `field.extras` | — | — |
+| Your passwords | `passwords.open`, `passwords.save`, `passwords.fill`, `passwords.fill.prove` | `passkeys` | — | — | — | — |
+| Apple Passwords | — | — | `passwords.apple` | — | — | — |
+| Filling in forms | — | `contacts.fill` | — | — | — | — |
+| Blocking | `shield`, `privacy.clickIDs`, `privacy.gpc`, `privacy.httpsFirst` | — | — | — | — | `sites.keep` |
+| Site permissions | `notifications.ask`, `privacy.forget` | — | — | — | — | — |
+| Clear | `clear.history`, `clear.cookies`, `clear.cache` | — | — | — | — | — |
+| Mouse and trackpad | `links.peek`, `links.peek.stays`, `links.optionSplit`, `keys.backspaceBack`, `autoscroll`, `wheel.smooth` | `split.controls`, `swipe.history` | — | `mouse.habits`, `peek.split` | — | — |
+| From any app | `launcher.on`, `launcher.key`, `launcher.little` | — | — | — | — | — |
+| Updates | `updates.version`, `updates.auto`, `about.notes` | `updates.notice` | — | — | — | `about.feedback` |
+| News by email | — | `news.updates`, `news.iphone` | — | — | — | — |
+| Installed | `extensions.safariApps` | `extensions.sites` | — | — | — | — |
+| Informational entries | `note.split`, `note.groups`, `note.translate`, `note.awake`, `note.spaceGradient`, `note.pinback`, `note.switcher`, `note.flick` | `note.panel`, `note.sitesearch`, `note.sharedpins` | — | — | — | `note.links` |
+| Inspectors and developer section | `developer.local`, `agents` | — | — | — | `inspector.colors`, `inspector.chrome`, `inspector.dark`, `devtools`, `bench` | — |
+
+Evidence for controls: [Mac General and Privacy settings](../../apps/ark/Mac/Sources/Views/SettingsView.swift); implementation details and limitations are recorded in the behavior table above. This triage does not establish the full Search port percentage.
+
+Search sidebar and appearance rows are tracked separately from functional parity. Ark has a sidebar hide button, a playback indicator, a video minimization control, and a page-element move/resize command. Its tab layout remains vertical and its page card is not the same configurable layout; navigation-button visibility and per-Space buttons are partial counterparts. See `Sidebar.swift`, `Browser.swift`, `VideoMiniPlayer.swift` and `Commands.swift`.
+
+Ark has Space routing, separate PiP and Mini Player commands, split commands and navigation controls, but their placement and configurability differ from Search. Sidebar-icon folding, a permanently editable address bar, full-screen card control and a dedicated update-ready notice were not found as equivalent settings in the inspected Mac settings and menu source; these entries are partial rather than asserted identical. Search `window.top`, `buttons.shown` and `peek.split` are group headings.
+
+Ark uses tinted window material and Space gradients, but Search-specific glass controls differ; profile-assigned Spaces share an Ark window without Search’s window-swapping model. Ark has ordinary back/forward swipes, custom keyword search and profile-wide favorites, but these do not establish Search’s hold-to-pick history, Tab-to-search or shared-pin behavior. Ark’s right panel supports workbench and extension panels; Search’s arbitrary website panel remains unconfirmed. See `BrowserWindow.swift`, `RightPanel.swift`, `WebKitPage.swift` and `SearchSuggest.swift`.
+
+The Search top-tab-bar and configurable glass and sidebar options do not map one-for-one to Ark’s current vertical sidebar and Space theme. Ark has tab icons, download feedback, swipe navigation and Arc-like defaults, but the inspected source did not establish Search’s precise controls, download animation, swipe-to-close behavior or one-click Arc preset. These entries are therefore partial UI or behavior matches, not claimed ports.
+
+The remaining three settings require further evidence. Search's `Store.followSignIns` uses the non-public `_setResourceLoadStatisticsEnabled:` selector for `sites.keep`; Ark's inspected `WebKitEngine.makeConfiguration` does not explicitly set it, so effective WebKit defaults and an equivalent control remain unconfirmed. No equivalent version-prefilled feedback command was located for `about.feedback`, and no equivalent link-destination hover display was located for `note.links`. An unsuccessful source search is not proof of absence.
+
+### Search README feature review
+
+The pinned README's “What it does” lists 14 bullets. This source review is Mac-focused; a counterpart is not a claim of behavioral parity.
+
+| Search README feature | Ark source status |
+| --- | --- |
+| Address and search field | Counterpart: Mac command bar and search settings; suggestion privacy differs by configuration. |
+| Pins, session restore and tab switching | Counterpart: pins, local snapshots and recent-tab switcher; restoration coverage is recorded above. |
+| Keep sites awake | Counterpart: tab menu and idle-page eviction rules. |
+| Split View | Counterpart: Mac split management and window layout; mobile limitations are in the Arc comparison. |
+| Reader | Counterpart: Mac Reader and mobile Reader. |
+| Hide elements | Partial: Ark Boosts can hide elements; picker and real-site behavior have open checks. |
+| Built-in blocker | Counterpart: content blocker and per-site settings. |
+| Floating video | Counterpart: Mac PiP and mini player. |
+| Passwords and passkeys | Partial: Ark Keychain and password UI exist; Apple Passwords integration is missing and passkey behavior needs verification. |
+| Light and dark | Counterpart: app appearance and optional darkened pages. |
+| Blank-tab backgrounds | Partial: colours, gradients and local images exist; Search's mural and sticker families are not established as ported. |
+| Bookmarks, history and downloads | Partial: Mac panels and search exist; bookmark hierarchy, sync and download extension gaps are documented above. |
+| Chrome extensions | Partial: WebKit extension support and bridge APIs exist; compatibility varies by API and extension. |
+| Automatic updates | Counterpart: Mac update settings and release configuration; signed delivery must be verified. |
+
+The README includes more than those feature bullets, including keyboard shortcuts, privacy, migration, extension and sync details. Those sections are not yet fully classified by the table above. Search supplies a Mac app only; this review does not establish mobile port completeness.
+
+### Mac menu source comparison
+
+Search `ac1ecd3` defines its application menu in `Sources/Search/App.swift`; Ark's corresponding commands are primarily in `apps/ark/Mac/Sources/Commands.swift`. This comparison establishes source entry points only, not live behavior or identical shortcuts.
+
+| Search menu area | Ark source assessment |
+| --- | --- |
+| File: windows, tabs, reopen, close, import and Space export | Counterparts in Ark's File commands and import settings. Ark's command bar calls `shareCurrentPage` and uses the macOS share picker. Searches of Ark's Mac command and WebKit source did not find equivalent browser commands for Open File, Save Page As, Export as PDF or Print; these remain unconfirmed gaps, not proof that no other entry point exists. |
+| Edit: clean copy, find, substitutions, spelling and predictions | Counterparts in Ark commands; see the earlier parity notes for the differences in clean-link behavior. |
+| View: sidebar, groups, reload, Reader, video, darkening, capture and site customization | Counterparts in Ark commands; Search's web-app side-panel shortcuts and AI actions need separate assessment. |
+| View: inspector and developer tools | Inspector entry point exists; additional developer-tools distribution remains deferred. |
+| Tabs: navigation, search, split, pins, rename, duplicate, close and address copying | Counterparts exist in Ark's commands, tab menus or command field. Ark's Duplicate Tab menu opens the current URL in a new tab; this source check does not establish whether it copies Search's session state. Search's split-close-all and Change Letter commands have not yet been traced. |
+| Bookmarks | Ark's Bookmarks panel can save the current page and the optional bar can be enabled in Settings. Menu organization, the edit flow and keyboard shortcuts differ or need comparison. |
+| History and downloads | Ark has history, archive and downloads entry points; Search's device-session and clear-data commands need a detailed comparison. |
+| Application, About and Help | Ark has settings, welcome, updates and password controls; feedback, beta signup and their destinations need separate comparison. |
+
+Search's `TabMenu` also lists bulk move-to-group, move-to-Space/window, split, copy, mute, sleep and close actions. Ark's inspected sidebar menu supports selected-pin folder moves and selected-tab pinning, alongside single-tab group, rename, duplicate, move and close actions; a full match for Search's bulk commands has not been established. Search offers **Keep in Every Space**, a pin-letter editor and opening a tab in a website side panel; Ark's inspected menu instead exposes profile-scoped Favorites, and equivalent per-pin controls were not located. Search's site card offers camera, microphone, location and notification decisions; Ark's pin menu exposes camera/microphone controls, while additional site permissions are available in Privacy settings. These are source comparisons, not runtime checks.
+
+### Extension and migration source inventory
+
+This is a namespace-level comparison of Search's `ExtensionShims.swift` at `ac1ecd3` with Ark's `extension-compat.js`, `ExtensionBridges.swift` and browser import code. Individual API methods, permissions and live extension compatibility are not all reconciled; a namespace match is not full support.
+
+| Area | Source assessment |
+| --- | --- |
+| Bookmarks, history, top sites and reading list | Ark has bridge implementations for each. Search's specific result shapes and edge cases still require method-by-method comparison. |
+| Downloads, browsing data, notifications, sessions and system | Ark has bridge implementations with the restrictions listed in Current coverage; more query filters and event behavior remain incomplete or unverified. |
+| Idle, power, search and font settings | Ark has bridge implementations. Font setting changes are rejected, and other permission and runtime behavior remains unverified. |
+| Side panel, offscreen documents and identity | Ark has compatibility entry points. Search-specific options and identity methods require individual comparison. |
+| User scripts, scripting and native messaging | Ark implements portions of each. User scripts exclude Chrome's `USER_SCRIPT` world, and native messaging remains subject to the host and extension restrictions above. |
+| Tab groups, proxy, text-to-speech and privacy settings | Ark's compatibility code explicitly rejects several tab-group mutations and exposes a limited privacy implementation. Search has additional proxy, text-to-speech and privacy methods; equivalent Ark coverage has not been established. |
+| Chromium, Safari and Gecko import | Ark has browser import paths for these families, including profile-aware bookmarks/history and supported Space formats. Protected password stores, source-specific differences, extensions and live imports still need per-format comparison. |
+| Arc, Ardia, Yab, Dia and Zen | Ark has specific import logic. Ark's matrix records limitations such as Dia's encrypted sidebar and differences in available session data. |
+| Search JSON and bookmarks HTML | Ark has Mac and mobile all-Spaces JSON and bookmark HTML import paths; Search bookmark JSON is available in the Mac Bookmarks panel. Mobile entry points and sync for profile bookmark trees remain incomplete. |
+
+The Mac browser-import selector and password importer are separate in Ark. `BrowserImport.swift` imports selected bookmarks, history and supported Spaces; `PasswordSettings.swift` invokes the separate Chromium, Gecko or CSV password importers. The Chromium password importer supports its own list of browsers and only the `v10` encrypted format; Firefox-family profiles with a primary password require CSV. Search's source list marks some browsers as unable to supply passwords as well. The browser-import source count therefore must not be read as a count of password-compatible sources, and Search's integrated migration flow is not identical to Ark's separate actions. Safari's bookmark and history import also depends on Full Disk Access.
+
+At `ac1ecd3`, Search lists 23 Chromium sources and six Gecko families; Ark's `BrowserImport.detect` names the same 23 Chromium sources and six Gecko families, plus Safari. This is a name-level comparison: profile discovery, open-tab parsing, bookmark hierarchy and individual browser versions are not all equivalent or verified. Search's `Chromium.extensions(in:profile:)` can discover Chrome Web Store extension IDs for fresh store installation; no corresponding extension-discovery path was found in Ark's browser import source. Ark installs extensions through its separate extension flow. The search did not establish complete migration parity for cookies, extension data or sign-ins.
+
+Search's `ImportSession.swift` reads Chromium SNSS session files for ordinary open tabs and groups, up to its 300-tab limit. Ark's `BrowserImport.read` instead has Chromium-specific Space/session branches for Arc, Ardia, Yab and Dia; the inspected importer does not include a general Chromium SNSS reader. Ark separately reads Gecko session data and Zen workspace metadata. General Chrome-family open-tab and group import is therefore a source-level gap to reconcile, despite both applications listing the same Chromium browser names. This comparison does not establish encrypted-session support in either app.
+
+Search's native bridge switch contains at least 115 distinct case labels identified by a source scan; grouped switch cases and JavaScript/WebKit-provided methods are not fully represented in that count. It must not be used as the denominator of a port percentage without a method-by-method inventory.
+
+#### Extension method comparison started
+
+The following compares the explicit Ark compatibility fallback with Search's named methods. WebKit may supply a native namespace before Ark's fallback is installed, so an absent fallback alone does not establish runtime absence.
+
+| Search methods | Ark source status |
+| --- | --- |
+| `bookmarks.get`, `getTree`, `getSubTree`, `getChildren`, `getRecent`, `search`, `create`, `update`, `move`, `remove` | Explicit Ark bookmark bridge. The tree, URL and privacy restrictions in Current coverage apply. |
+| `history.search`, `getVisits`, `addUrl`, `deleteUrl`, `deleteRange`, `deleteAll` | Explicit Ark history bridge. Ark uses URL aggregates rather than a full per-visit timeline. |
+| `notifications.create`, `update`, `clear`, `getAll`, `getPermissionLevel` | Explicit Ark notification bridge. Close and button events are not bridged in its fallback. |
+| `downloads.download`, `search`, `show` | Explicit Ark download bridge. Search accepts only Ark's listed query filters, and show requires an available completed file. |
+| `downloads.open` | Ark's compatibility fallback explicitly rejects it. Search has an implementation guarded by permission, user gesture and ownership. |
+| `downloads.erase`, `showDefaultFolder` | Search exposes these methods; no corresponding method was found in Ark's downloads fallback. Whether WebKit supplies a usable native implementation remains unverified. |
+| `downloads.pause`, `resume`, `removeFile`, `getFileIcon` | Search's pinned native switch reports these unsupported; Ark's fallback does not expose them. This is not a new Ark-versus-Search implementation gap without checking native behavior. |
+| `browsingData.settings`, `remove` and category removers | Ark exposes a bridge and category wrappers; the native bridge rejects unsupported categories and origin filters. |
+| `readingList.query`, `addEntry` | Explicit Ark bridge, with update/remove methods also present. Search at the pinned revision returned an empty query and rejected mutation. |
+| `sidePanel.open`, `setOptions`, `getOptions`, `setPanelBehavior`, `getPanelBehavior` | Explicit Ark bridge. Its options are extension-wide; Search also has per-tab options and a close action. |
+| `tabGroups.query`, `get`, `move`, `update` | Ark fallback returns an empty query and rejects mutations and lookup. Search exposes a separate tab-group bridge; compare WebKit-native behavior before assigning full compatibility. |
+| `identity.launchWebAuthFlow` | Explicit Ark bridge; account and token methods need separate review. |
+| `identity.getProfileUserInfo`, `removeCachedAuthToken`, `clearAllCachedAuthTokens`, `getAuthToken` | Pinned Search returns an empty account, treats token removal as a no-op and rejects Google account token retrieval. Ark's identity fallback only declares web authentication and redirect URL; WebKit-native availability remains unknown. |
+| `fontSettings.getFontList`, `getFont`, `getDefaultFontSize`, `getDefaultFixedFontSize`, `getMinimumFontSize` | Explicit Ark bridges. Search returns fixed defaults for settings; Ark records corresponding fixed defaults as not controllable. Ark rejects setting changes while Search's setter cases return without changing fonts. |
+| `idle.queryState`, `getAutoLockDelay`, `power.requestKeepAwake`, `releaseKeepAwake`, `reportActivity` | Ark exposes explicit fallbacks for these methods. Its idle events poll, and real sleep prevention and event timing remain unverified. |
+| `sessions.getRecentlyClosed`, `getDevices`, `restore`, `topSites.get` | Ark has bridges. Search reports no device sessions; Ark's recently closed list has the privacy and session limits described above, and its top-site ranking uses a different algorithm. |
+| `system.cpu.getInfo`, `memory.getInfo`, `storage.getInfo`, `display.getInfo` | Ark has bridges for all four; values and display details vary. Pinned Search reports empty storage; Ark enumerates mounted visible volumes. |
+| `runtime.getContexts` | Ark's fallback lists offscreen documents and side panels; other context types are not included by that fallback. |
+| `i18n.detectLanguage`, `tts.speak`, `stop`, `pause`, `resume`, `isSpeaking`, `getVoices` | Pinned Search implements language detection and speech synthesis. No equivalent Ark compatibility fallback was located; availability from WebKit or another bridge remains unverified. |
+| `privacy.network.webRTCIPHandlingPolicy`, `privacy.websites.doNotTrackEnabled`, `proxy.settings` | Search supplies default values. Ark's explicit fallback covers password-saving privacy but does not declare these settings; WebKit-native availability remains unverified. |
+| `management.getSelf`, `get`, `getAll` | Ark replaces or fills the namespace with its management bridge. Pinned Search rejects `setEnabled` and `uninstallSelf`; those methods are not supplied by Ark's replacement. Permission and live behavior still need checking. |
+| `offscreen.createDocument`, `closeDocument`, `hasDocument` | Ark has fallback entry points backed by its offscreen host. Search additionally routes offscreen messages through its own token-based bridge; equivalent delivery and callback behavior needs comparison. |
+| `userScripts.register`, `update`, `unregister`, `getScripts`, `execute` | Ark supplies these when WebKit scripting is available and the extension declares permission. Ark accepts only `MAIN` world scripts and serializes mutations; Search's worlds and messaging are not fully accounted for by this match. |
+| `tabs.move`, `discard`, `activate`, `group`, `ungroup` | Search adds native shims for these actions. Ark relies partly on WebKit's tabs API and has an explicit tab-group fallback that does not implement grouping. Method-level behavior and permissions are not yet established for the remaining actions. |
+| `permissions.request`, `remove`, origin grants and `action.openPopup` | Search uses dedicated shims; Ark patches or delegates portions to WebKit. The exact grant, revocation and popup behavior needs a method-by-method source comparison. |
+
+The Ark `userScripts` fallback's callback wrapper currently returns `undefined` on an error without exposing a scoped `runtime.lastError`. Promise-based calls reject. This is a known source-level compatibility gap distinct from the callback fix for the other ported APIs.
+
+Ark's full-page image capture internally creates a PDF and converts it to PNG, but that internal intermediate does not establish an **Export as PDF** user action. Searches of the Mac command and page-capture source did not identify Search's separate Save Page As, Open File or Print menu actions either; these remain unconfirmed gaps pending a complete entry-point trace.
