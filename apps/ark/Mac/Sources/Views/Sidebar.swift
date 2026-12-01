@@ -60,7 +60,6 @@ struct Sidebar: View {
             toolSections
             bottomRowView
         }
-        .background { SidebarGlass(floating: isFloating) }
         .background { SpaceSwipeArea { browser.selectAdjacentSpace($0) } }
         .overlay(alignment: .topLeading) { LiftedTabRow() }
         .coordinateSpace(.named(SidebarDragging.coordinateSpace))
@@ -147,40 +146,6 @@ struct Sidebar: View {
             .help("Spaces and more")
         }
         .frame(height: 30)
-    }
-}
-
-/// Docked glass sits on Ark’s Space-tinted window backdrop. The floating sidebar
-/// can cover arbitrary webpage content and needs the more legible regular glass.
-private struct SidebarGlass: View {
-    @Environment(Browser.self) private var browser
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var scheme
-    let floating: Bool
-
-    var body: some View {
-        let space = browser.currentSpace
-        let surface = SpacePalette.surface(for: space, dark: scheme == .dark)
-        let tint = Color(nsColor: surface.color).opacity(surface.opacity)
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        Group {
-            if reduceTransparency {
-                ZStack {
-                    Color(nsColor: .windowBackgroundColor)
-                    if !browser.isIntroHoldingSidebar {
-                        if !space.isPrivate, let gradient = space.gradient { gradient.surface.opacity(0.22) }
-                        else { tint }
-                    }
-                }
-                .clipShape(shape)
-            } else {
-                let glass: Glass = floating || contrast == .increased ? .regular : .clear
-                Color.clear.glassEffect(floating ? glass.tint(tint) : glass, in: shape)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 

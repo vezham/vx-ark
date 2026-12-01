@@ -21,7 +21,8 @@ struct BrowserWindow: View {
         let windowBackground = BrowserWindowBackground(
             gradient: browser.currentSpace.isPrivate ? nil : browser.currentSpace.gradient,
             color: Color(nsColor: backgroundSurface.color), opacity: backgroundSurface.opacity,
-            spaceID: backgroundSpaceID, isIntroHoldingSidebar: isIntroHoldingSidebar
+            spaceID: backgroundSpaceID, isIntroHoldingSidebar: isIntroHoldingSidebar,
+            presentation: docked ? .docked : .plain
         )
         WindowColumns(browser: browser, sidebarDocked: docked, panelOpen: browser.panel != nil,
                       sidebarOnRight: sidebarPosition == "right")
@@ -29,7 +30,8 @@ struct BrowserWindow: View {
         // above or below the page should not tear down the page's hosting view.
         .id(sidebarPosition == "right")
         .modifier(WebpageHandoff(tab: browser.currentTab, space: browser.currentSpace))
-        .background(windowBackground)
+        .background(windowBackground.ignoresSafeArea())
+        .containerBackground(.clear, for: .window)
         .overlay(alignment: .topLeading) {
             if sidebarPosition == "right" {
                 WindowButtons(isFullScreen: browser.isFullScreen)
@@ -230,6 +232,7 @@ struct BrowserWindow: View {
 @MainActor
 private struct SidebarPeekOverlay: View {
     @Environment(Browser.self) private var browser
+    @Environment(\.colorScheme) private var scheme
     @State private var peekHide: Task<Void, Never>?
     let docked: Bool
     var onRight = false
@@ -254,9 +257,17 @@ private struct SidebarPeekOverlay: View {
                     if !browser.isSidebarPeeking { withAnimation(Motion.peek) { browser.isSidebarPeeking = true } }
                 }
             if browser.isSidebarPeeking {
+                let space = browser.currentSpace
+                let surface = SpacePalette.surface(for: space, dark: scheme == .dark)
                 Sidebar(isFloating: true)
                     .spaceContrast()
                     .frame(width: browser.sidebarWidth)
+                    .background(BrowserWindowBackground(
+                        gradient: space.isPrivate ? nil : space.gradient,
+                        color: Color(nsColor: surface.color), opacity: surface.opacity,
+                        spaceID: space.id, isIntroHoldingSidebar: browser.isIntroHoldingSidebar,
+                        presentation: .floating
+                    ))
                     .clipShape(.rect(cornerRadius: 12, style: .continuous))
                     .shadow(color: .black.opacity(0.2), radius: 16, x: 4)
                     .padding(6)
@@ -327,15 +338,21 @@ private struct BrowserIntroOverlay: View {
 /// while SwiftUI updates the window graph.
 @MainActor
 private struct BrowserWindowBackground: View {
+    enum Presentation { case docked, plain, floating }
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     let gradient: SpaceGradient?
     let color: Color
     let opacity: Double
     let spaceID: UUID
     let isIntroHoldingSidebar: Bool
+    let presentation: Presentation
 
     var body: some View {
         ZStack {
-            WindowMaterial(material: .sidebar)
+            if reduceTransparency || presentation == .plain {
+                Color(nsColor: .windowBackgroundColor)
+            }
             Group {
                 if let gradient { gradient.surface.opacity(0.22) }
                 else { color.opacity(opacity) }
@@ -343,8 +360,13 @@ private struct BrowserWindowBackground: View {
                 .opacity(isIntroHoldingSidebar ? 0 : 1)
                 .animation(Motion.spring, value: spaceID)
                 .animation(.easeInOut(duration: 0.5), value: isIntroHoldingSidebar)
+            if !reduceTransparency && presentation != .plain {
+                let glass: Glass = presentation == .floating || contrast == .increased ? .regular : .clear
+                Color.clear.glassEffect(glass, in: .rect(cornerRadius: presentation == .floating ? 12 : 0))
+            }
         }
-        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

@@ -387,23 +387,6 @@ struct TabIcon: View {
 
 // MARK: - AppKit bridges
 
-/// The translucent window material behind the sidebar and around the page.
-struct WindowMaterial: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .sidebar
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let v = NSVisualEffectView()
-        v.material = material
-        v.blendingMode = .behindWindow
-        v.state = .followsWindowActiveState
-        return v
-    }
-
-    func updateNSView(_ v: NSVisualEffectView, context: Context) {
-        v.material = material
-    }
-}
-
 /// Reaches the hosting NSWindow, to set it up and hide the traffic lights with the sidebar.
 struct WindowAccessor: NSViewRepresentable {
     let configure: @MainActor (NSWindow) -> Void
