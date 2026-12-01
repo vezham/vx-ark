@@ -220,7 +220,7 @@ private struct InterfaceSettings: View {
                             }
                             Divider()
                             VStack(alignment: .leading, spacing: 9) {
-                                Text("Interface style").foregroundStyle(.secondary)
+                                Text("Pane header style").foregroundStyle(.secondary)
                                 HStack(spacing: 12) {
                                     styleChoice("Classic", translucent: false)
                                     styleChoice("Glass", translucent: true)
@@ -230,7 +230,7 @@ private struct InterfaceSettings: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 12)
                         Divider()
-                        switchRow("Tint with Space theme", isOn: $spaceTint)
+                        switchRow("Tint pane headers with Space theme", isOn: $spaceTint)
                         Divider()
                         switchRow("Darken light pages in dark appearance", isOn: $darkPages)
                             .onChange(of: darkPages) { _, enabled in

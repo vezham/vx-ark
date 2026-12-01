@@ -4,6 +4,9 @@ import BrowserCore
 struct SplitPageView: View {
     @Environment(Browser.self) private var browser
     @AppStorage("ark.home.theme") private var homeTheme = "off"
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("ark.interface.glass") private var glassHeaders = true
+    @AppStorage("ark.interface.spaceTint") private var tintedHeaders = true
     @AppStorage("ark.panes.compact") private var compact = false
     @AppStorage("ark.panes.focusedHeaderOnly") private var focusedHeaderOnly = false
     @AppStorage("ark.panes.dividerGrip") private var dividerGrip = true
@@ -144,7 +147,22 @@ struct SplitPageView: View {
             .fixedSize()
         }
         .padding(.horizontal, compact ? 6 : 10)
-        .background(focused ? Color.primary.opacity(0.08) : Color.primary.opacity(0.04))
+        .background {
+            ZStack {
+                if glassHeaders { Rectangle().fill(.regularMaterial) }
+                else { Color(nsColor: .windowBackgroundColor) }
+                if tintedHeaders {
+                    let space = browser.currentSpace
+                    if !space.isPrivate, let gradient = space.gradient {
+                        gradient.surface.opacity(0.22)
+                    } else {
+                        let surface = SpacePalette.surface(for: space, dark: colorScheme == .dark)
+                        Color(nsColor: surface.color).opacity(surface.opacity)
+                    }
+                }
+                Color.primary.opacity(focused ? 0.08 : 0.04)
+            }
+        }
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
         }
