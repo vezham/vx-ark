@@ -230,7 +230,6 @@ struct BrowserWindow: View {
 @MainActor
 private struct SidebarPeekOverlay: View {
     @Environment(Browser.self) private var browser
-    @Environment(\.colorScheme) private var colorScheme
     @State private var peekHide: Task<Void, Never>?
     let docked: Bool
     var onRight = false
@@ -255,13 +254,10 @@ private struct SidebarPeekOverlay: View {
                     if !browser.isSidebarPeeking { withAnimation(Motion.peek) { browser.isSidebarPeeking = true } }
                 }
             if browser.isSidebarPeeking {
-                let surface = SpacePalette.surface(for: browser.currentSpace, dark: colorScheme == .dark)
                 Sidebar(isFloating: true)
                     .spaceContrast()
                     .frame(width: browser.sidebarWidth)
-                    .background(SidebarPeekBackground(color: Color(nsColor: surface.color), opacity: surface.opacity))
                     .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.08)))
                     .shadow(color: .black.opacity(0.2), radius: 16, x: 4)
                     .padding(6)
                     .contentShape(.rect)
@@ -297,19 +293,6 @@ private struct SidebarPeekOverlay: View {
         browser.nsWindow?.childWindows?.contains {
             $0.isVisible && String(describing: type(of: $0)).contains("Popover")
         } == true
-    }
-}
-
-@MainActor
-private struct SidebarPeekBackground: View {
-    let color: Color
-    let opacity: Double
-
-    var body: some View {
-        ZStack {
-            WindowMaterial(material: .popover)
-            color.opacity(opacity)
-        }
     }
 }
 
