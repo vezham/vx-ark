@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.309 · Restore mirrored tabs
+
+When Ark opens a fresh Mac window after a restart, it avoids listing multiple saved copies of the same mirrored tab.
+
 ## 1.0.308 · Tabs across Mac windows
 
 In Mac General settings, optionally show the same ordinary web tabs in each window of a Space. Each window keeps its own page; private tabs remain local to their window.

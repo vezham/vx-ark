@@ -381,8 +381,23 @@ final class Library {
         videoPictureInPicture.registerWindow(window)
         windows.removeAll { $0 === window }
         windows.insert(window, at: 0)
+        let firstWindow = windowsByAge.isEmpty
         if !windowsByAge.contains(where: { $0 === window }) { windowsByAge.append(window) }
         if tabMirroringEnabled {
+            if firstWindow && !regularSpaces.contains(where: { space in
+                space.today.contains { $0.windowKey == window.windowKey }
+            }) {
+                for space in regularSpaces {
+                    var claimed = Set(space.today.compactMap { tab in
+                        tab.windowKey == window.windowKey ? tab.mirroredTabID : nil
+                    })
+                    for tab in space.today where !tab.isPrivate && !tab.isPinned && tab.favoriteID == nil {
+                        guard let id = tab.mirroredTabID, !claimed.contains(id) else { continue }
+                        tab.windowKey = window.windowKey
+                        claimed.insert(id)
+                    }
+                }
+            }
             for space in regularSpaces { joinTabMirroring(in: space, for: window) }
         }
         startIdlePageEviction()

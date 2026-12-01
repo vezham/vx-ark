@@ -618,7 +618,13 @@ final class Browser {
     /// Whether this window's sidebar lists a tab: pinned and favourite tabs in every window,
     /// Today tabs only in the window they belong to (see `Library.owner(of:)`).
     func lists(_ tab: BrowserTab) -> Bool {
-        tab.isPinned || tab.favoriteID != nil || library.owner(of: tab) === self
+        if library.tabMirroringEnabled, !tab.isPinned, tab.favoriteID == nil,
+           tab.windowKey != windowKey, let mirrorID = tab.mirroredTabID,
+           let space = space(containing: tab),
+           space.today.contains(where: { $0.windowKey == windowKey && $0.mirroredTabID == mirrorID }) {
+            return false
+        }
+        return tab.isPinned || tab.favoriteID != nil || library.owner(of: tab) === self
     }
 
     /// This window's Today tabs in a space, without the ones favourite tiles hold.

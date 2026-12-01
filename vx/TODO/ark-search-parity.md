@@ -91,7 +91,7 @@ Download search results include the response's final URL and MIME type when know
 
 ## Browser settings checked against the pinned implementation
 
-The Mac tab-mirroring coordinator distinguishes joining from publishing, remembers closed identities during a session, and scopes rows to each Space. Temporary compiled checks covered joining, closing, rejoining, invalid duplicates and isolation. An isolated fixture using the built Ark library exercised opening and closing two window-owned copies, updating an inactive copy's URL, closing a window while preserving the other copy, and snapshot model encoding and restoration. It did not exercise a live WebKit navigation, full app restart, settings interaction, all mutation paths or physical window interaction.
+The Mac tab-mirroring coordinator distinguishes joining from publishing, remembers closed identities during a session, and scopes rows to each Space. Temporary compiled checks covered joining, closing, rejoining, invalid duplicates and isolation. An isolated fixture using the built Ark library exercised opening and closing two window-owned copies, updating an inactive copy's URL, closing a window while preserving the other copy, and snapshot model encoding and restoration. A separate library restart fixture wrote a snapshot and recreated two windows with their original identities, then recreated a fresh window with a new identity; each listed one copy of the mirrored tab. The fresh-window case previously listed two, and was corrected. These fixtures did not exercise a live WebKit navigation, full app process restart, settings interaction, all mutation paths or physical window interaction.
 
 | Search setting | Reachable Ark control | Verification still needed |
 | --- | --- | --- |
