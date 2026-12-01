@@ -272,7 +272,9 @@ private struct HorizontalBrowserTabs: View {
     @Environment(Browser.self) private var browser
 
     var body: some View {
-        let tabs = browser.currentSpace.pinned + browser.listedToday(in: browser.currentSpace)
+        // The sidebar omits favourite-backed Today tabs because they have their own tiles. A
+        // horizontal tab bar must still show them, particularly when one is the active page.
+        let tabs = browser.currentSpace.pinned + browser.today(in: browser.currentSpace)
         HStack(spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
