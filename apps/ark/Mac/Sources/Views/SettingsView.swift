@@ -23,7 +23,7 @@ struct SettingsView: View {
         var searchTerms: String {
             switch id {
             case "general": "browser default search downloads tabs archive media updates import appearance"
-            case "interface": "appearance color colour light dark theme pages"
+            case "interface": "appearance color colour scheme auto light dark theme pages sidebar tab bar layout position top bottom left right"
             case "spaces": "spaces profiles color colour theme"
             case "routing": "links rules sites external apps spaces"
             case "shortcuts": "keyboard commands keys"
