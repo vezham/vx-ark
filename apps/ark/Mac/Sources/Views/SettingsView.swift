@@ -116,6 +116,13 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 880, minHeight: 620)
+        .onChange(of: tab) { _, selected in
+            // An in-app link can open a different category while a previous search is active.
+            // Reveal that destination in the sidebar instead of leaving the selection hidden.
+            if let pane = Self.panes.first(where: { $0.id == selected }), !pane.matches(search) {
+                search = ""
+            }
+        }
     }
 
     @ViewBuilder private func paneView(_ id: String) -> some View {
