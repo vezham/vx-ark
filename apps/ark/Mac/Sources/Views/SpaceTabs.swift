@@ -466,6 +466,7 @@ private struct NewTabRow: View {
 
 /// One tab in the sidebar.
 struct TabRow: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(Browser.self) private var browser
     @Environment(\.tabNumberHints) private var tabNumberHints
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
@@ -642,13 +643,16 @@ struct TabRow: View {
             }
         }
         .background {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(selected ? AnyShapeStyle(SelectedFill())
+            let shape = RoundedRectangle(cornerRadius: square ? 9 : 17, style: .continuous)
+            shape.fill(selected ? AnyShapeStyle(SelectedFill())
                     : AnyShapeStyle(bulkSelected ? Color.accentColor.opacity(0.14) : .primary.opacity(hovering || square ? 0.06 : 0)))
         }
         .overlay {
-            if bulkSelected && !selected {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+            if selected && !square {
+                Capsule().strokeBorder(.primary.opacity(contrast == .increased ? 0.5 : 0.18), lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            } else if bulkSelected && !selected {
+                RoundedRectangle(cornerRadius: square ? 9 : 17, style: .continuous)
                     .strokeBorder(Color.accentColor.opacity(0.42), lineWidth: 1)
                     .allowsHitTesting(false)
             }

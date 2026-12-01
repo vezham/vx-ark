@@ -5,6 +5,8 @@ import Suggest
 
 /// Space colours, the same six as the iPhone app.
 enum SpacePalette {
+    static let sidebarGlassKey = "ark.interface.sidebarGlass"
+    static let tintEnabledKey = "ark.interface.spaceTint"
     static let colors: [Color] = [.indigo, .orange, .teal, .pink, .green, .purple]
     /// The theme's suggested colours, one for each colour of the rainbow and magenta to close the strip,
     /// in the strip's order.
@@ -182,12 +184,13 @@ enum ArkAppearance {
 /// Text and icons in the sidebar stay readable on the space's colour: on a deep, solid colour in a light
 /// window they turn light, and on a pale one in a dark window they turn dark.
 private struct SpaceContrast: ViewModifier {
+    @AppStorage(SpacePalette.tintEnabledKey) private var tintEnabled = true
     @Environment(Browser.self) private var browser
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         let dark = SpacePalette.surface(for: browser.currentSpace, dark: scheme == .dark).isDark
-        content.environment(\.colorScheme, dark ? .dark : .light)
+        content.environment(\.colorScheme, tintEnabled ? (dark ? .dark : .light) : scheme)
     }
 }
 

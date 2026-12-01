@@ -6,7 +6,7 @@ struct SplitPageView: View {
     @AppStorage("ark.home.theme") private var homeTheme = "off"
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("ark.interface.glass") private var glassHeaders = true
-    @AppStorage("ark.interface.spaceTint") private var tintedHeaders = true
+    @AppStorage(SpacePalette.tintEnabledKey) private var tintedHeaders = true
     @AppStorage("ark.panes.compact") private var compact = false
     @AppStorage("ark.panes.focusedHeaderOnly") private var focusedHeaderOnly = false
     @AppStorage("ark.panes.dividerGrip") private var dividerGrip = true

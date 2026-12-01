@@ -12,6 +12,8 @@ import UniformTypeIdentifiers
 /// Ark > Settings (Cmd-,): a searchable sidebar and the selected browser settings page.
 @MainActor
 struct SettingsView: View {
+    @Environment(Library.self) private var library
+    @AppStorage(SpacePalette.tintEnabledKey) private var tintEnabled = true
     @AppStorage("settingsTab") private var tab = "general"
     @State private var search = ""
     @State private var history: [String] = []
@@ -111,12 +113,14 @@ struct SettingsView: View {
                     }
                 }
             }
+            .background(settingsTint)
             .frame(width: 215)
             .navigationSplitViewColumnWidth(215)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             paneView(tab)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(settingsTint)
                 .navigationTitle(Self.panes.first(where: { $0.id == tab })?.title ?? "General")
                 .toolbar {
                     ToolbarItemGroup(placement: .navigation) {
@@ -154,6 +158,11 @@ struct SettingsView: View {
         }
     }
 
+    private var settingsTint: Color {
+        guard tintEnabled, let space = library.activeWindow?.currentSpace else { return .clear }
+        return SpacePalette.color(for: space).opacity(0.055)
+    }
+
     private func iconColor(_ id: String) -> Color {
         switch id {
         case "interface": .blue
@@ -188,12 +197,12 @@ struct SettingsView: View {
 /// Browser appearance controls, presented as the visual choices they affect.
 private struct InterfaceSettings: View {
     @AppStorage(ArkAppearance.key) private var appearance = ""
-    @AppStorage("ark.darkPages") private var darkPages = false
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @Environment(Library.self) private var library
 
-    @AppStorage("ark.interface.glass") private var glass = true
-    @AppStorage("ark.interface.spaceTint") private var spaceTint = true
+    @AppStorage(SpacePalette.sidebarGlassKey) private var glass = true
+    @AppStorage("ark.interface.glass") private var glassHeaders = true
+    @AppStorage(SpacePalette.tintEnabledKey) private var spaceTint = true
     @AppStorage("ark.panes.compact") private var compact = false
     @AppStorage("ark.panes.focusedHeaderOnly") private var focusedHeaderOnly = false
     @AppStorage("ark.panes.dividerGrip") private var dividerGrip = true
@@ -209,7 +218,7 @@ private struct InterfaceSettings: View {
                 VStack(alignment: .leading, spacing: 9) {
                     heading("Appearance")
                     VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 14) {
+                        HStack(spacing: 17) {
                             VStack(alignment: .leading, spacing: 9) {
                                 Text("Color scheme").foregroundStyle(.secondary)
                                 HStack(spacing: 12) {
@@ -220,7 +229,7 @@ private struct InterfaceSettings: View {
                             }
                             Divider()
                             VStack(alignment: .leading, spacing: 9) {
-                                Text("Pane header style").foregroundStyle(.secondary)
+                                Text("Interface style").foregroundStyle(.secondary)
                                 HStack(spacing: 12) {
                                     styleChoice("Classic", translucent: false)
                                     styleChoice("Glass", translucent: true)
@@ -228,14 +237,11 @@ private struct InterfaceSettings: View {
                             }
                         }
                         .padding(.horizontal, 5)
-                        .padding(.vertical, 12)
+                        .padding(.top, 12).padding(.bottom, 8)
                         Divider()
-                        switchRow("Tint pane headers with Space theme", isOn: $spaceTint)
+                        switchRow("Tint with Space theme", isOn: $spaceTint)
                         Divider()
-                        switchRow("Darken light pages in dark appearance", isOn: $darkPages)
-                            .onChange(of: darkPages) { _, enabled in
-                                (library.engine as? WebKitEngine)?.darkPagesEnabled = enabled
-                            }
+                        switchRow("Use glass for pane headers", isOn: $glassHeaders)
                     }
                     .modifier(InterfaceCard())
                     Label("Auto follows your Mac. A Space can use its own appearance.", systemImage: "info.circle")
@@ -245,12 +251,11 @@ private struct InterfaceSettings: View {
                     heading("Toolbar")
                     VStack(spacing: 0) {
                         settingRow("Tab layout") {
-                            HStack(spacing: 0) {
-                                segment("Above", "rectangle.topthird.inset.filled", sidebarPosition == "top") { sidebarPosition = "top" }
-                                segment("Left", "sidebar.left", sidebarPosition == "left") { sidebarPosition = "left" }
-                                segment("Right", "sidebar.right", sidebarPosition == "right") { sidebarPosition = "right" }
-                                segment("Below", "rectangle.bottomthird.inset.filled", sidebarPosition == "bottom") { sidebarPosition = "bottom" }
-                            }.modifier(InterfaceSegments())
+                            segments("Tab layout", selection: $sidebarPosition, options: [
+                                ("top", "Above", "rectangle.topthird.inset.filled"),
+                                ("left", "Left", "sidebar.left"), ("right", "Right", "sidebar.right"),
+                                ("bottom", "Below", "rectangle.bottomthird.inset.filled"),
+                            ])
                         }.frame(minHeight: 44)
                         Divider()
                         settingRow("Sidebar behavior") {
@@ -277,10 +282,9 @@ private struct InterfaceSettings: View {
                     heading("Panes")
                     VStack(spacing: 0) {
                         settingRow("Pane style") {
-                            HStack(spacing: 0) {
-                                segment("Comfortable", "rectangle.grid.2x2", !compact) { compact = false }
-                                segment("Compact", "square.grid.2x2", compact) { compact = true }
-                            }.modifier(InterfaceSegments())
+                            segments("Pane style", selection: $compact, options: [
+                                (false, "Comfortable", "rectangle.grid.2x2"), (true, "Compact", "square.grid.2x2"),
+                            ])
                         }.frame(minHeight: 44)
                         Divider()
                         settingRow("Pane header behavior") {
@@ -335,21 +339,35 @@ private struct InterfaceSettings: View {
         Text(title).font(.headline).padding(.leading, 10)
     }
 
-    private func segment(_ title: String, _ symbol: String, _ selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .labelStyle(.titleAndIcon)
-                .padding(.horizontal, 10).frame(height: 25)
-                .background(selected ? Color(nsColor: .controlBackgroundColor) : .clear, in: Capsule())
-                .contentShape(Capsule())
+    /// Keep the symbol and label visible together, including at the smallest Settings width.
+    private func segments<Value: Hashable>(_ title: String, selection: Binding<Value>,
+                                            options: [(value: Value, title: String, symbol: String)]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.value) { option in
+                Button {
+                    selection.wrappedValue = option.value
+                } label: {
+                    Label(option.title, systemImage: option.symbol)
+                        .labelStyle(.titleAndIcon)
+                        .padding(.horizontal, 10).frame(height: 24)
+                        .background {
+                            if selection.wrappedValue == option.value {
+                                Capsule().fill(Color(nsColor: .controlBackgroundColor))
+                                    .overlay { Capsule().strokeBorder(.primary.opacity(0.22), lineWidth: 0.5) }
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private struct InterfaceSegments: ViewModifier {
-        func body(content: Content) -> some View {
-            content.padding(2).background(.primary.opacity(0.07), in: Capsule())
+        .padding(2)
+        .background(.primary.opacity(0.07), in: Capsule())
+        .accessibilityRepresentation {
+            Picker(title, selection: selection) {
+                ForEach(options, id: \.value) { Text($0.title).tag($0.value) }
+            }
+            .pickerStyle(.segmented)
         }
     }
 
@@ -394,6 +412,7 @@ private struct InterfaceSettings: View {
                             .padding(-4)
                     }
                 Text(title).font(.callout.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? .primary : .secondary)
             }
             .contentShape(Rectangle())
         }
@@ -403,8 +422,26 @@ private struct InterfaceSettings: View {
     }
 
     private func appearancePreview(_ value: String) -> some View {
-        let dark = value == "dark"
-        return VStack(alignment: .leading, spacing: 3) {
+        miniatureWindow(dark: value == "dark")
+            .overlay {
+                if value.isEmpty {
+                    miniatureWindow(dark: true)
+                        .mask(alignment: .trailing) {
+                            Path { path in
+                                path.move(to: CGPoint(x: 27, y: 0))
+                                path.addLine(to: CGPoint(x: 44, y: 0))
+                                path.addLine(to: CGPoint(x: 44, y: 41))
+                                path.addLine(to: CGPoint(x: 14, y: 41))
+                                path.closeSubpath()
+                            }
+                        }
+                }
+            }
+            .accessibilityHidden(true)
+    }
+
+    private func miniatureWindow(dark: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 2) {
                 ForEach([Color.red, .yellow, .green], id: \.self) { color in
                     Circle().fill(color).frame(width: 4, height: 4)
@@ -422,11 +459,8 @@ private struct InterfaceSettings: View {
         .background(dark ? Color(red: 0.12, green: 0.16, blue: 0.26) : Color(red: 0.77, green: 0.88, blue: 0.97),
                     in: RoundedRectangle(cornerRadius: 6))
         .overlay {
-            if value.isEmpty {
-                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
-                                       bottomTrailingRadius: 6, topTrailingRadius: 6)
-                    .fill(Color.black.opacity(0.5)).frame(width: 22).frame(maxWidth: .infinity, alignment: .trailing)
-            }
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(.black.opacity(0.18), lineWidth: 0.5)
         }
     }
 }

@@ -339,6 +339,8 @@ private struct BrowserIntroOverlay: View {
 @MainActor
 private struct BrowserWindowBackground: View {
     enum Presentation { case docked, plain, floating }
+    @AppStorage(SpacePalette.sidebarGlassKey) private var glass = true
+    @AppStorage(SpacePalette.tintEnabledKey) private var tintEnabled = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let gradient: SpaceGradient?
@@ -350,7 +352,7 @@ private struct BrowserWindowBackground: View {
 
     var body: some View {
         ZStack {
-            if reduceTransparency || presentation == .plain {
+            if !glass || reduceTransparency || presentation == .plain {
                 Color(nsColor: .windowBackgroundColor)
             } else {
                 // Regular glass adapts to the backdrop behind the sidebar labels.
@@ -364,7 +366,7 @@ private struct BrowserWindowBackground: View {
                 if let gradient { gradient.surface.opacity(0.22) }
                 else { color.opacity(opacity) }
             }
-                .opacity(isIntroHoldingSidebar ? 0 : 1)
+                .opacity(isIntroHoldingSidebar || !tintEnabled ? 0 : 1)
                 .animation(Motion.spring, value: spaceID)
                 .animation(.easeInOut(duration: 0.5), value: isIntroHoldingSidebar)
         }

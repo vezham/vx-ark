@@ -269,6 +269,8 @@ private struct PageColumn: View {
 
 /// Tabs remain window-owned and use the same selection and context actions as the sidebar.
 private struct HorizontalBrowserTabs: View {
+    @AppStorage(SpacePalette.sidebarGlassKey) private var glass = true
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(Browser.self) private var browser
 
     var body: some View {
@@ -319,7 +321,12 @@ private struct HorizontalBrowserTabs: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .background {
+            // Docked tabs already share the window’s navigation material.
+            if !browser.isSidebarDocked && glass && !reduceTransparency {
+                Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 10))
+            }
+        }
         .padding(.horizontal, PageCard.inset)
     }
 }
