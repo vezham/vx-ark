@@ -16,22 +16,28 @@ struct SplitPageView: View {
 
     private struct DividerDrag {
         let index: Int
-        let distance: CGFloat
+        let delta: CGFloat
     }
 
     var body: some View {
         GeometryReader { geometry in
-            let horizontal = split.axis == .sideBySide
-            let layout = horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-            let length = max(1, (horizontal ? geometry.size.width : geometry.size.height) - CGFloat(tabs.count - 1) * dividerWidth)
-            let shares = drag.map { split.resizedShares(after: $0.index, by: $0.distance / length) } ?? split.shares
-            layout {
-                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
-                    let paneLength = shares[index] * length
-                    pane(tab).frame(width: horizontal ? paneLength : nil, height: horizontal ? nil : paneLength)
-                    if index < tabs.count - 1 { divider(after: index, horizontal: horizontal, length: length) }
+            let layout = drag.map { split.layout.resized(at: $0.index, by: $0.delta) } ?? split.layout
+            let placement = layout.placement(in: CGRect(origin: .zero, size: geometry.size), gutter: dividerWidth)
+            ZStack(alignment: .topLeading) {
+                ForEach(tabs) { tab in
+                    if let rect = placement.panes[tab.id] {
+                        pane(tab)
+                            .frame(width: rect.width, height: rect.height)
+                            .position(x: rect.midX, y: rect.midY)
+                    }
+                }
+                ForEach(placement.dividers) { item in
+                    divider(item)
+                        .frame(width: item.rect.width, height: item.rect.height)
+                        .position(x: item.rect.midX, y: item.rect.midY)
                 }
             }
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
     }
 
@@ -91,26 +97,27 @@ struct SplitPageView: View {
         }
     }
 
-    private func divider(after index: Int, horizontal: Bool, length: CGFloat) -> some View {
-        Rectangle()
+    private func divider(_ item: SiteSplitLayout.DividerPlacement) -> some View {
+        let horizontal = item.horizontal
+        let index = item.id
+        return Rectangle()
             .fill(.clear)
             .contentShape(Rectangle())
             .overlay {
                 Capsule().fill(.secondary.opacity(dividerGrip ? 0.45 : 0))
                     .frame(width: horizontal ? 2 : 24, height: horizontal ? 24 : 2)
             }
-            .frame(width: horizontal ? dividerWidth : nil, height: horizontal ? nil : dividerWidth)
-            .frame(maxWidth: horizontal ? nil : .infinity, maxHeight: horizontal ? .infinity : nil)
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .updating($drag) { value, state, _ in
-                    state = DividerDrag(index: index, distance: horizontal ? value.translation.width : value.translation.height)
+                    let distance = horizontal ? value.translation.width : value.translation.height
+                    state = DividerDrag(index: index, delta: distance / item.length)
                 }
                 .onEnded { value in
                     let delta = horizontal ? value.translation.width : value.translation.height
-                    browser.resizeSplit(after: index, by: delta / length)
+                    browser.resizeSplit(after: index, by: delta / item.length)
                 })
             .accessibilityLabel("Split Divider \(index + 1)")
-            .accessibilityValue("\(Int(split.shares[index] * 100)) percent")
+            .accessibilityValue("\(Int(item.ratio * 100)) percent")
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment: browser.resizeSplit(after: index, by: 0.05)
@@ -202,21 +209,23 @@ struct SitePaneHeader: View {
             if let split {
                 Divider()
                 let index = split.tabs.firstIndex(of: tab.id) ?? 0
-                Button(split.axis == .sideBySide ? "Move Left" : "Move Up") { browser.moveSplitPane(tab, by: -1) }
+                Button("Move to Previous Position") { browser.moveSplitPane(tab, by: -1) }
                     .disabled(index == 0)
-                Button(split.axis == .sideBySide ? "Move Right" : "Move Down") { browser.moveSplitPane(tab, by: 1) }
+                Button("Move to Next Position") { browser.moveSplitPane(tab, by: 1) }
                     .disabled(index == split.tabs.count - 1)
                 Button("Remove from Split View") { browser.removeSplitPane(tab) }
                 Button("Close Tab") { browser.close(tab) }
                 Divider()
-                Button("Side by Side") { browser.setSplitAxis(.sideBySide) }
-                Button("Stacked") { browser.setSplitAxis(.stacked) }
+                if split.tabs.count == 2 {
+                    Button("Side by Side") { browser.setSplitAxis(.sideBySide) }
+                    Button("Stacked") { browser.setSplitAxis(.stacked) }
+                }
                 Button("Equal Panes") { browser.equaliseSplit() }
-                let candidates = browser.additionalSplitCandidates
+                let candidates = browser.splitCandidatesForPane(tab)
                 if !candidates.isEmpty {
                     Menu("Add Pane") {
                         ForEach(candidates) { other in
-                            Button(other.displayTitle) { browser.addToSplit(other) }
+                            Button(other.displayTitle) { browser.addToSplit(other, beside: tab) }
                         }
                     }
                 }
@@ -237,13 +246,11 @@ struct SitePaneHeader: View {
     private func splitButton(_ axis: TabSplit.Axis, tab: BrowserTab) -> some View {
         let title = axis == .sideBySide ? "Split Right" : "Split Down"
         return Button {
-            browser.focusSplitPane(tab)
-            browser.addBlankSplitPane()
-            browser.setSplitAxis(axis)
+            browser.addBlankSplitPane(on: axis, beside: tab)
         } label: {
             Label { Text(title) } icon: { actionIcon(axis == .sideBySide ? "rectangle.split.2x1" : "rectangle.split.1x2") }
         }
-        .disabled(!browser.canAddSplitPane)
+        .disabled(!browser.canSplitPane(tab, on: axis))
         .help(title)
         .accessibilityLabel(title)
     }

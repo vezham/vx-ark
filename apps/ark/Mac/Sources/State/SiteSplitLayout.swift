@@ -1,0 +1,170 @@
+import CoreGraphics
+import Foundation
+
+/// The two children of a divider occupy only their parent's rectangle.
+indirect enum SiteSplitLayout: Codable, Equatable {
+    case pane(UUID)
+    case divided(TabSplit.Axis, Double, SiteSplitLayout, SiteSplitLayout)
+
+    var tabs: [UUID] {
+        switch self {
+        case .pane(let id): [id]
+        case let .divided(_, _, a, b): a.tabs + b.tabs
+        }
+    }
+
+    var dimensions: (columns: Int, rows: Int) {
+        guard case let .divided(axis, _, a, b) = self else { return (1, 1) }
+        let left = a.dimensions, right = b.dimensions
+        return axis == .sideBySide
+            ? (left.columns + right.columns, max(left.rows, right.rows))
+            : (max(left.columns, right.columns), left.rows + right.rows)
+    }
+
+    func replacing(_ id: UUID, with replacement: Self?) -> Self? {
+        switch self {
+        case .pane(let existing): return existing == id ? replacement : self
+        case let .divided(axis, ratio, a, b):
+            let left = a.replacing(id, with: replacement)
+            let right = b.replacing(id, with: replacement)
+            if let left, let right { return .divided(axis, ratio, left, right) }
+            return left ?? right
+        }
+    }
+
+    func splitting(_ id: UUID, with newID: UUID, on axis: TabSplit.Axis) -> Self? {
+        guard tabs.contains(id),
+              let next = replacing(id, with: .divided(axis, 0.5, .pane(id), .pane(newID))) else { return nil }
+        let size = next.dimensions
+        return size.columns <= TabSplit.maxColumns && size.rows <= TabSplit.maxRows ? next : nil
+    }
+
+    /// A node's boundary index is the last leaf in its first child, in display order.
+    func resized(at boundary: Int, by delta: Double) -> Self {
+        guard case let .divided(axis, ratio, a, b) = self, delta.isFinite else { return self }
+        let count = a.tabs.count
+        if boundary == count - 1 {
+            return .divided(axis, min(0.85, max(0.15, ratio + delta)), a, b)
+        }
+        if boundary < count - 1 { return .divided(axis, ratio, a.resized(at: boundary, by: delta), b) }
+        return .divided(axis, ratio, a, b.resized(at: boundary - count, by: delta))
+    }
+
+    func equalised() -> Self {
+        guard case let .divided(axis, _, a, b) = self else { return self }
+        let left = a.dimensions, right = b.dimensions
+        let count = axis == .sideBySide ? left.columns : left.rows
+        let total = count + (axis == .sideBySide ? right.columns : right.rows)
+        return .divided(axis, Double(count) / Double(total), a.equalised(), b.equalised())
+    }
+
+    func reversed() -> Self {
+        guard case let .divided(axis, ratio, a, b) = self else { return self }
+        return .divided(axis, 1 - ratio, b.reversed(), a.reversed())
+    }
+
+    func swapping(_ first: UUID, _ second: UUID) -> Self {
+        switch self {
+        case .pane(let id): return .pane(id == first ? second : id == second ? first : id)
+        case let .divided(axis, ratio, a, b):
+            // When these two tabs share a divider, their sizes travel with them.
+            if case .pane = a, case .pane = b, Set(tabs) == [first, second] { return reversed() }
+            return .divided(axis, ratio, a.swapping(first, second), b.swapping(first, second))
+        }
+    }
+
+    struct DividerPlacement: Identifiable {
+        let id: Int
+        let rect: CGRect
+        let horizontal: Bool
+        let length: CGFloat
+        let ratio: Double
+    }
+
+    struct Placement {
+        var panes: [UUID: CGRect] = [:]
+        var dividers: [DividerPlacement] = []
+    }
+
+    func placement(in rect: CGRect, gutter: CGFloat) -> Placement {
+        var result = Placement()
+        func place(_ node: Self, in bounds: CGRect, start: Int) {
+            switch node {
+            case .pane(let id): result.panes[id] = bounds
+            case let .divided(axis, ratio, a, b):
+                let horizontal = axis == .sideBySide
+                let edge: CGRectEdge = horizontal ? .minXEdge : .minYEdge
+                let extent = horizontal ? bounds.width : bounds.height
+                let gap = min(extent, gutter)
+                let length = extent - gap
+                let (first, rest) = bounds.divided(atDistance: length * ratio, from: edge)
+                let (divider, second) = rest.divided(atDistance: gap, from: edge)
+                let next = start + a.tabs.count
+                result.dividers.append(.init(id: next - 1, rect: divider, horizontal: horizontal,
+                                             length: max(1, length), ratio: ratio))
+                place(a, in: first, start: start)
+                place(b, in: second, start: next)
+            }
+        }
+        place(self, in: rect, start: 0)
+        return result
+    }
+}
+
+struct TabSplit: Codable, Equatable {
+    enum Axis: String, Codable { case sideBySide, stacked }
+
+    static let maxColumns = 3
+    static let maxRows = 2
+    static let maxPanes = maxColumns * maxRows
+
+    var layout: SiteSplitLayout
+    var focused: UUID
+    var isOpen = true
+    var tabs: [UUID] { layout.tabs }
+    var first: UUID { tabs[0] }
+    var axis: Axis {
+        if case let .divided(axis, _, _, _) = layout { return axis }
+        return .sideBySide
+    }
+
+    func contains(_ id: UUID) -> Bool { tabs.contains(id) }
+
+    init(first: UUID, second: UUID, axis: Axis = .sideBySide, focused: UUID) {
+        layout = .divided(axis, 0.5, .pane(first), .pane(second))
+        self.focused = focused
+    }
+
+    // Older Mac builds persisted a flat strip of two to four tabs.
+    private struct Legacy: Decodable {
+        let first, second: UUID
+        let additional: [UUID]?
+        let fraction: Double?
+        let customShares: [Double]?
+        let axis: Axis?
+    }
+
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        focused = try data.decode(UUID.self, forKey: .focused)
+        isOpen = try data.decodeIfPresent(Bool.self, forKey: .isOpen) ?? true
+        if let saved = try data.decodeIfPresent(SiteSplitLayout.self, forKey: .layout) {
+            layout = saved
+        } else {
+            let old = try Legacy(from: decoder)
+            let ids = [old.first, old.second] + (old.additional ?? [])
+            let fraction = min(0.8, max(0.2, old.fraction ?? 0.5))
+            var shares = ids.count == 2 ? [fraction, 1 - fraction] : old.customShares ?? []
+            if shares.count != ids.count || !shares.allSatisfy({ $0.isFinite && $0 > 0 }) {
+                shares = Array(repeating: 1, count: ids.count)
+            }
+            var tree = SiteSplitLayout.pane(ids[ids.count - 1])
+            var weight = shares[ids.count - 1]
+            for index in (0..<(ids.count - 1)).reversed() {
+                weight += shares[index]
+                tree = .divided(old.axis ?? .sideBySide, shares[index] / weight, .pane(ids[index]), tree)
+            }
+            layout = tree
+        }
+    }
+}

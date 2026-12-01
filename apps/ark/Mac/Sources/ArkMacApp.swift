@@ -63,6 +63,11 @@ private struct WindowRoot: View {
     @SceneStorage("foldedTodayGroups") private var savedFoldedGroups = Data()
     /// macOS does not always restore a scene after Quit. Keep the first window's state as a
     /// fallback for the next normal launch; restored scenes still use their own state.
+    private struct SplitSession: Codable {
+        let splits: [UUID: TabSplit]
+        let space: UUID
+    }
+    @AppStorage("ark.window.firstSplitSession") private var firstSplitSession = Data()
     @AppStorage("ark.window.foldedTodayGroups") private var firstWindowFoldedGroups = Data()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
@@ -91,26 +96,39 @@ private struct WindowRoot: View {
                 let saved = UUID(uuidString: windowKey).flatMap { key in library.windows.contains { $0.windowKey == key } ? nil : key }
                 let key = saved ?? UUID()
                 windowKey = key.uuidString
-                let splits = saved == nil ? [:] : (try? JSONDecoder().decode([UUID: TabSplit].self, from: savedSplits)) ?? [:]
+                let fallback = saved == nil && library.persistsSession && library.windows.isEmpty && !library.startedFresh
+                    ? try? JSONDecoder().decode(SplitSession.self, from: firstSplitSession) : nil
+                let splits = saved == nil ? fallback?.splits ?? [:]
+                    : (try? JSONDecoder().decode([UUID: TabSplit].self, from: savedSplits)) ?? [:]
                 let foldedData = saved != nil ? savedFoldedGroups
                     : (library.windows.isEmpty && !library.startedFresh ? firstWindowFoldedGroups : Data())
                 let folded = (try? JSONDecoder().decode(Set<UUID>.self, from: foldedData)) ?? []
                 browser = Browser(library: library, windowKey: key, isNewWindow: saved == nil,
-                                  splits: splits, splitSpace: UUID(uuidString: splitSpace), foldedGroups: folded)
+                                  splits: splits, splitSpace: fallback?.space ?? UUID(uuidString: splitSpace), foldedGroups: folded)
                 showNotesAfterUpdateIfNeeded()
             }
         }
         .onChange(of: browser?.splitBySpace) { _, splits in
             savedSplits = (try? JSONEncoder().encode(splits ?? [:])) ?? Data()
+            saveFirstSplitSession()
         }
         .onChange(of: browser?.foldedTodayGroupIDs) { _, _ in
             savedFoldedGroups = (try? JSONEncoder().encode(browser?.restorableFoldedTodayGroupIDs ?? [])) ?? Data()
             if let browser, library.windows.first === browser { firstWindowFoldedGroups = savedFoldedGroups }
         }
-        .onChange(of: browser?.selectedSpaceID) { _, id in splitSpace = id?.uuidString ?? "" }
+        .onChange(of: browser?.selectedSpaceID) { _, id in
+            splitSpace = id?.uuidString ?? ""
+            saveFirstSplitSession()
+        }
         .onDisappear {
             if let browser { library.unregister(browser) }
         }
+    }
+
+    private func saveFirstSplitSession() {
+        guard library.persistsSession, let browser, library.windowsByAge.first === browser else { return }
+        firstSplitSession = browser.splitBySpace.isEmpty ? Data()
+            : (try? JSONEncoder().encode(SplitSession(splits: browser.splitBySpace, space: browser.selectedSpaceID))) ?? Data()
     }
 
     private func showNotesAfterUpdateIfNeeded() {

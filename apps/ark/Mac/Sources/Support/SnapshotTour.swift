@@ -37,6 +37,12 @@ struct SnapshotTour {
             NSApp.terminate(nil)
             return
         }
+        if let fixture = ProcessInfo.processInfo.environment["ARK_SPLIT_PREVIEW_URL"], let url = URL(string: fixture),
+           let window = browser.nsWindow {
+            await nestedSplitPreview(browser, window: window, url: url)
+            NSApp.terminate(nil)
+            return
+        }
         if let fixture = ProcessInfo.processInfo.environment["ARK_SNAPSHOT_FEATURE_URL"], let url = URL(string: fixture) {
             await featurePreviews(browser, base: url)
             note("feature preview branch returned")
@@ -2948,6 +2954,47 @@ struct SnapshotTour {
         }
     }
 
+    private func nestedSplitPreview(_ browser: Browser, window: NSWindow, url: URL) async {
+        func waitForSites(_ expected: Int) async -> Bool {
+            for _ in 0..<80 {
+                if let split = browser.activeSplit, let tabs = browser.splitMembers(of: split, in: browser.currentSpace),
+                   tabs.count == expected, tabs.allSatisfy({ tab in
+                       guard let view = browser.library.existingController(for: tab)?.page.view as? WKWebView else { return false }
+                       return view.window === window && view.url?.host == url.host && !view.isLoading && view.title?.isEmpty == false
+                   }) {
+                    window.displayIfNeeded()
+                    await pause(0.4)
+                    return true
+                }
+                await pause(0.25)
+            }
+            return false
+        }
+        let first = browser.newTab(url: url.appending(queryItems: [URLQueryItem(name: "pane", value: "1")]))
+        func add(_ axis: TabSplit.Axis, beside tab: BrowserTab) -> BrowserTab? {
+            browser.addBlankSplitPane(on: axis, beside: tab)
+            guard let new = browser.currentTab, new.id != tab.id, new.url == nil else { return nil }
+            browser.commandBar = nil
+            let count = browser.activeSplit?.tabs.count ?? 1
+            browser.navigate(to: url.appending(queryItems: [URLQueryItem(name: "pane", value: String(count))]), replacing: true, source: .link)
+            return new
+        }
+        guard let middle = add(.sideBySide, beside: first),
+              let last = add(.sideBySide, beside: middle),
+              add(.stacked, beside: first) != nil else { note("failed to split selected pane"); return }
+        browser.equaliseSplit()
+        guard await waitForSites(4), browser.activeSplit?.layout.dimensions.columns == 3,
+              browser.activeSplit?.layout.dimensions.rows == 2 else { note("mixed split failed to mount"); return }
+        saveVisible("split-view-nested", in: window)
+        guard add(.stacked, beside: middle) != nil, add(.stacked, beside: last) != nil,
+              let full = browser.activeSplit, full.tabs.count == 6 else { note("six-pane split failed"); return }
+        guard await waitForSites(6), let tabs = browser.splitMembers(of: full, in: browser.currentSpace),
+              tabs.allSatisfy({ !browser.canSplitPane($0, on: .sideBySide) && !browser.canSplitPane($0, on: .stacked) })
+        else { note("six-pane mount or limit failed"); return }
+        saveVisible("split-view-six-sites", in: window)
+        note("verified mixed split, six mounted pages, and both directional limits")
+    }
+
     private func splitPreview(_ browser: Browser, window: NSWindow, partnerURL: URL) async {
         guard let first = browser.currentTab, let second = browser.splitCandidates.first(where: { $0.url == partnerURL }) else {
             note("split candidates missing")
@@ -2984,10 +3031,10 @@ struct SnapshotTour {
            (try? JSONDecoder().decode([UUID: TabSplit].self, from: data)) == browser.splitBySpace {
             note("split width, axis, membership, and focus round-tripped")
         }
-        let initialShares = browser.activeSplit?.shares ?? []
+        let originalLayout = browser.activeSplit?.layout
         browser.moveSplitPane(second, by: -1)
         let moved = browser.activeSplit?.tabs == [second.id, first.id]
-            && browser.activeSplit?.shares == initialShares.reversed()
+            && browser.activeSplit?.layout == originalLayout?.reversed()
         browser.moveSplitPane(second, by: 1)
         note("split pane reorder preserves its share: \(moved && browser.activeSplit?.tabs == [first.id, second.id])")
         let removable = browser.newTab(url: partnerURL, in: browser.currentSpace, select: false)

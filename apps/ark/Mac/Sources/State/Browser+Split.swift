@@ -1,77 +1,33 @@
 import AppKit
 import BrowserCore
 
-struct TabSplit: Codable, Equatable {
-    enum Axis: String, Codable { case sideBySide, stacked }
-
-    static let maxPanes = 4
-    var first: UUID
-    var second: UUID
-    var additional: [UUID]?
-    var customShares: [Double]?
-    var axis: Axis = .sideBySide
-    var fraction = 0.5
-    var focused: UUID
-    var isOpen = true
-
-    var tabs: [UUID] { [first, second] + (additional ?? []) }
-    var minimumShare: Double { tabs.count > 2 ? 0.1 : 0.2 }
-    var shares: [Double] {
-        let count = tabs.count
-        if count == 2 {
-            let first = min(0.8, max(0.2, fraction.isFinite ? fraction : 0.5))
-            return [first, 1 - first]
-        }
-        guard let customShares, customShares.count == count,
-              customShares.allSatisfy({ $0.isFinite && $0 >= minimumShare - 0.0001 }),
-              abs(customShares.reduce(0, +) - 1) < 0.0001 else {
-            return Array(repeating: 1 / Double(count), count: count)
-        }
-        return customShares
-    }
-
-    func contains(_ id: UUID) -> Bool { tabs.contains(id) }
-
-    func resizedShares(after index: Int, by delta: Double) -> [Double] {
-        var shares = self.shares
-        guard index >= 0, index + 1 < shares.count, delta.isFinite else { return shares }
-        let change = min(shares[index + 1] - minimumShare, max(minimumShare - shares[index], delta))
-        shares[index] += change
-        shares[index + 1] -= change
-        return shares
-    }
-
-    mutating func setShares(_ shares: [Double]) {
-        if shares.count == 2 { fraction = shares[0]; customShares = nil }
-        else { customShares = shares }
-    }
-
-    mutating func setTabs(_ tabs: [UUID]) {
-        first = tabs[0]
-        second = tabs[1]
-        additional = tabs.count > 2 ? Array(tabs.dropFirst(2)) : nil
-        equalise()
-    }
-
-    mutating func equalise() { fraction = 0.5; customShares = nil }
-}
-
 extension Browser {
     /// Adds an empty Today tab beside the current page and starts editing its address.
-    func addBlankSplitPane() {
-        guard canAddSplitPane else { return }
-        let hadSplit = activeSplit != nil
+    func addBlankSplitPane(on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil) {
+        guard let target = target ?? currentTab, let axis = axis ?? availableAxis(for: target),
+              canSplitPane(target, on: axis) else { return }
+        focusSplitPane(target)
         let tab = newTab(url: nil, in: currentSpace, source: .link, select: false)
-        if hadSplit { addToSplit(tab) } else { splitWith(tab) }
+        if activeSplit != nil { addToSplit(tab, on: axis, beside: target) }
+        else { splitWith(tab, on: axis) }
         guard activeSplit?.contains(tab.id) == true else { return }
         focusSplitPane(tab)
         showCommandBar(.editCurrent)
     }
 
-    var canAddSplitPane: Bool {
-        guard let tab = currentTab, canSplit(tab) else { return false }
-        return (activeSplit?.tabs.count ?? 1) < TabSplit.maxPanes
+    func canSplitPane(_ tab: BrowserTab, on axis: TabSplit.Axis) -> Bool {
+        guard canSplit(tab) else { return false }
+        guard let split = activeSplit else { return currentTab?.id == tab.id }
+        return split.layout.splitting(tab.id, with: tab.id, on: axis) != nil
     }
+
+    private func availableAxis(for tab: BrowserTab) -> TabSplit.Axis? {
+        let preferred = activeSplit?.axis ?? .sideBySide
+        return [preferred, preferred == .sideBySide ? .stacked : .sideBySide]
+            .first { canSplitPane(tab, on: $0) }
+    }
+
+    var canAddSplitPane: Bool { currentTab.flatMap { availableAxis(for: $0) } != nil }
 
     var splitCandidates: [BrowserTab] {
         guard let active = currentTab, canSplit(active) else { return [] }
@@ -80,7 +36,12 @@ extension Browser {
     }
 
     var additionalSplitCandidates: [BrowserTab] {
-        guard let split = activeSplit, split.tabs.count < TabSplit.maxPanes else { return [] }
+        guard let tab = currentTab else { return [] }
+        return splitCandidatesForPane(tab)
+    }
+
+    func splitCandidatesForPane(_ tab: BrowserTab) -> [BrowserTab] {
+        guard let split = activeSplit, availableAxis(for: tab) != nil else { return [] }
         return splitCandidates.filter { !split.contains($0.id) }
     }
 
@@ -116,11 +77,11 @@ extension Browser {
         return !library.windows.contains { window in window !== self && pinned.contains { window.isShowing($0.id) } }
     }
 
-    func splitWith(_ tab: BrowserTab) {
+    func splitWith(_ tab: BrowserTab, on axis: TabSplit.Axis = .sideBySide) {
         guard let active = currentTab, active.id != tab.id,
               let space = space(containing: tab), space.id == currentSpace.id,
               canSplit(active), canSplit(tab) else { return }
-        let pair = TabSplit(first: active.id, second: tab.id, focused: active.id)
+        let pair = TabSplit(first: active.id, second: tab.id, axis: axis, focused: active.id)
         guard canShowSplit(pair, in: space) else { return }
         splitBySpace[space.id] = pair
         followGlance()
@@ -128,9 +89,12 @@ extension Browser {
         isSplitPickerPresented = false
     }
 
-    func addToSplit(_ tab: BrowserTab) {
-        guard var split = activeSplit, additionalSplitCandidates.contains(where: { $0 === tab }) else { return }
-        split.setTabs(split.tabs + [tab.id])
+    func addToSplit(_ tab: BrowserTab, on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil) {
+        guard var split = activeSplit, let target = target ?? currentTab,
+              !split.contains(tab.id), splitCandidates.contains(where: { $0 === tab }),
+              let axis = axis ?? availableAxis(for: target),
+              let layout = split.layout.splitting(target.id, with: tab.id, on: axis) else { return }
+        split.layout = layout
         splitBySpace[currentSpace.id] = split
         followGlance()
     }
@@ -162,7 +126,6 @@ extension Browser {
         guard var split = activeSplit else { return }
         let ids = Set(split.tabs)
         let reversed = Array(split.tabs.reversed())
-        let shares = Array(split.shares.reversed())
         func reordered(_ tabs: [BrowserTab]) -> [BrowserTab] {
             let byID = Dictionary(uniqueKeysWithValues: tabs.filter { ids.contains($0.id) }.map { ($0.id, $0) })
             var replacements = reversed.compactMap { byID[$0] }.makeIterator()
@@ -170,45 +133,43 @@ extension Browser {
         }
         currentSpace.pinned = reordered(currentSpace.pinned)
         currentSpace.today = reordered(currentSpace.today)
-        split.setTabs(reversed)
-        split.setShares(shares)
+        split.layout = split.layout.reversed()
         splitBySpace[currentSpace.id] = split
         library.scheduleSave()
     }
 
     func setSplitAxis(_ axis: TabSplit.Axis) {
         guard var split = activeSplit else { return }
-        split.axis = axis
+        guard case let .divided(_, ratio, a, b) = split.layout else { return }
+        let next = SiteSplitLayout.divided(axis, ratio, a, b)
+        guard next.dimensions.columns <= TabSplit.maxColumns, next.dimensions.rows <= TabSplit.maxRows else { return }
+        split.layout = next
         splitBySpace[currentSpace.id] = split
     }
 
     func resizeSplit(to fraction: Double) {
         guard var split = activeSplit, split.tabs.count == 2, fraction.isFinite else { return }
-        split.fraction = min(0.8, max(0.2, fraction))
+        guard case let .divided(axis, _, a, b) = split.layout else { return }
+        split.layout = .divided(axis, min(0.8, max(0.2, fraction)), a, b)
         splitBySpace[currentSpace.id] = split
     }
 
     func resizeSplit(after index: Int, by delta: Double) {
         guard var split = activeSplit else { return }
-        split.setShares(split.resizedShares(after: index, by: delta))
+        split.layout = split.layout.resized(at: index, by: delta)
         splitBySpace[currentSpace.id] = split
     }
 
     func equaliseSplit() {
         guard var split = activeSplit else { return }
-        split.equalise()
+        split.layout = split.layout.equalised()
         splitBySpace[currentSpace.id] = split
     }
 
     func moveSplitPane(_ tab: BrowserTab, by step: Int) {
         guard var split = activeSplit, let index = split.tabs.firstIndex(of: tab.id),
               abs(step) == 1, split.tabs.indices.contains(index + step) else { return }
-        var tabs = split.tabs
-        var shares = split.shares
-        tabs.swapAt(index, index + step)
-        shares.swapAt(index, index + step)
-        split.setTabs(tabs)
-        split.setShares(shares)
+        split.layout = split.layout.swapping(tab.id, split.tabs[index + step])
         splitBySpace[currentSpace.id] = split
         library.scheduleSave()
     }
@@ -235,12 +196,8 @@ extension Browser {
             library.windows.contains { $0 !== self && candidate.isPinned && $0.isShowing(other) } ? nil : candidate
         }
         splitBySpace[space.id] = nil
-        if remaining.count >= 2 {
-            var shares = split.shares
-            shares.remove(at: index)
-            let total = shares.reduce(0, +)
-            split.setTabs(remaining)
-            split.setShares(shares.map { $0 / total })
+        if remaining.count >= 2, let layout = split.layout.replacing(tab.id, with: nil) {
+            split.layout = layout
             if split.focused == tab.id { split.focused = partner?.id ?? remaining[0] }
             if canShowSplit(split, in: space) { splitBySpace[space.id] = split }
         }
@@ -254,7 +211,7 @@ extension Browser {
     }
 
     private func canSplit(_ tab: BrowserTab) -> Bool {
-        guard !tab.isPrivate, tab.favoriteID == nil, tab.isPinned || tab.windowKey == windowKey else { return false }
+        guard !tab.isPrivate, tab.favoriteID == nil, lists(tab) else { return false }
         guard let url = tab.url else { return !tab.isPinned }
         guard let scheme = url.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https"

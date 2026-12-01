@@ -227,6 +227,7 @@ final class Library {
     private(set) var startedFresh = false
     @ObservationIgnored private var didOpenFirstWindow = false
     @ObservationIgnored private var firstWindowReopenRequested = false
+    var persistsSession: Bool { snapshotURL != nil }
     @ObservationIgnored private let snapshotURL: URL?
     let syncCoordinator: BrowserSyncCoordinator
     @ObservationIgnored private var isApplyingSync = false
