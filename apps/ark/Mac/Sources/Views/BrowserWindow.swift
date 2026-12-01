@@ -14,6 +14,7 @@ struct BrowserWindow: View {
     var body: some View {
         @Bindable var browser = browser
         let docked = browser.isSidebarDocked
+        let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
         // Resolve actor-bound state before passing concrete views to SwiftUI modifiers.
         let backgroundSurface = SpacePalette.surface(for: browser.currentSpace, dark: colorScheme == .dark)
         let backgroundSpaceID = browser.selectedSpaceID
@@ -22,9 +23,9 @@ struct BrowserWindow: View {
             gradient: browser.currentSpace.isPrivate ? nil : browser.currentSpace.gradient,
             color: Color(nsColor: backgroundSurface.color), opacity: backgroundSurface.opacity,
             spaceID: backgroundSpaceID, isIntroHoldingSidebar: isIntroHoldingSidebar,
-            presentation: docked ? .docked : .plain
+            presentation: docked && !browser.isSidebarPeeking ? .docked : .plain
         )
-        WindowColumns(browser: browser, sidebarDocked: docked, panelOpen: browser.panel != nil,
+        WindowColumns(browser: browser, sidebarDocked: docked && !horizontal, panelOpen: browser.panel != nil,
                       sidebarOnRight: sidebarPosition == "right")
         // Only the left/right column order requires a new split controller. Moving the tab bar
         // above or below the page should not tear down the page's hosting view.
@@ -33,7 +34,7 @@ struct BrowserWindow: View {
         .background(windowBackground.ignoresSafeArea())
         .containerBackground(.clear, for: .window)
         .overlay(alignment: .topLeading) {
-            if sidebarPosition == "right" {
+            if sidebarPosition == "right" || (horizontal && !browser.isSidebarPeeking) {
                 WindowButtons(isFullScreen: browser.isFullScreen)
                     .frame(width: WindowButtons.width, height: 28)
                     .padding(.leading, 12)
@@ -55,9 +56,9 @@ struct BrowserWindow: View {
                 .padding(16)
             }
         }
-        .overlay(SidebarPeekOverlay(docked: docked, onRight: sidebarPosition == "right"),
+        .overlay(SidebarPeekOverlay(docked: docked && !horizontal, revealAtEdge: !horizontal, onRight: sidebarPosition == "right"),
                  alignment: sidebarPosition == "right" ? .trailing : .leading)
-        .overlay(BrowserCommandBarOverlay(browser: browser))
+        .overlay(BrowserCommandBarOverlay(browser: browser, horizontal: horizontal))
         .overlay(BrowserIntroOverlay(browser: browser))
         .overlay {
             if let cycle = browser.recentTabCycle, cycle.originPreviewID == nil {
@@ -146,6 +147,7 @@ struct BrowserWindow: View {
                     .environment(browser)
             }
         }
+        .onChange(of: sidebarPosition) { browser.isSidebarPeeking = false }
         .onChange(of: browser.selectedSpaceID) { browser.isSidebarPeeking = false }
         // Include the Space even when both Spaces have the same visible tabs (or neither
         // has one), so PiP's per-window Space tracking never lags behind selection.
@@ -235,6 +237,7 @@ private struct SidebarPeekOverlay: View {
     @Environment(\.colorScheme) private var scheme
     @State private var peekHide: Task<Void, Never>?
     let docked: Bool
+    let revealAtEdge: Bool
     var onRight = false
 
     var body: some View {
@@ -248,14 +251,16 @@ private struct SidebarPeekOverlay: View {
             // difficult to catch with a fast pointer, especially after a
             // full-window gesture. It remains transparent and does not cover
             // page controls until the pointer reaches the actual edge.
-            Color.clear
-                .frame(width: 28)
-                .contentShape(.rect)
-                .onHover { inside in
-                    guard inside, NSEvent.pressedMouseButtons & 1 == 0 else { return }
-                    peekHide?.cancel()
-                    if !browser.isSidebarPeeking { withAnimation(Motion.peek) { browser.isSidebarPeeking = true } }
-                }
+            if revealAtEdge {
+                Color.clear
+                    .frame(width: 28)
+                    .contentShape(.rect)
+                    .onHover { inside in
+                        guard inside, NSEvent.pressedMouseButtons & 1 == 0 else { return }
+                        peekHide?.cancel()
+                        if !browser.isSidebarPeeking { withAnimation(Motion.peek) { browser.isSidebarPeeking = true } }
+                    }
+            }
             if browser.isSidebarPeeking {
                 let space = browser.currentSpace
                 let surface = SpacePalette.surface(for: space, dark: scheme == .dark)
@@ -310,9 +315,10 @@ private struct SidebarPeekOverlay: View {
 @MainActor
 private struct BrowserCommandBarOverlay: View {
     let browser: Browser
+    let horizontal: Bool
 
     var body: some View {
-        if let mode = browser.commandBar, !browser.editsAddressInSidebar {
+        if let mode = browser.commandBar, horizontal || !browser.editsAddressInSidebar {
             CommandBar(mode: mode)
                 .environment(browser)
                 .id(mode)

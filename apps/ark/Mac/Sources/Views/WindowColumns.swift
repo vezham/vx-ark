@@ -174,7 +174,7 @@ final class ColumnsController: NSSplitViewController {
         if !sidebarItem.isCollapsed { browser.sidebarWidth = sidebarItem.viewController.view.frame.width }
         if !panelItem.isCollapsed { browser.panelWidth = panelItem.viewController.view.frame.width }
         // Dragged shut past the minimum: the app's state follows.
-        if sidebarItem.isCollapsed == browser.isSidebarDocked { browser.toggleSidebar() }
+        if sidebarItem.isCollapsed == startsDocked { browser.toggleSidebar() }
         if panelItem.isCollapsed, browser.panel != nil { browser.panel = nil }
     }
 
@@ -246,88 +246,157 @@ private struct PageColumn: View {
     @AppStorage("ark.bookmarks.sidebar") private var bookmarksSidebar = false
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @AppStorage(SpacePalette.sidebarGlassKey) private var glass = true
+    @State private var revealingTabs = false
+    private var horizontal: Bool { sidebarPosition == "top" || sidebarPosition == "bottom" }
+
     var body: some View {
         VStack(spacing: 0) {
-            if sidebarPosition == "top" { HorizontalBrowserTabs() }
+            if sidebarPosition == "top" && browser.isSidebarDocked { HorizontalBrowserTabs(above: true) }
             if bookmarksBar, !bookmarksSidebar, !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true,
                !bookmarksNewTabOnly || browser.currentTab?.url == nil {
                 BookmarkBar()
             }
-            PageArea()
-                .overlay {
-                    if hidePage, let mode = browser.commandBar, mode != .commands {
-                        Color(nsColor: .windowBackgroundColor)
-                            .onTapGesture { browser.commandBar = nil }
+            VStack(spacing: 0) {
+                if browser.activeSplit == nil && (browser.currentTab != nil || horizontal || sidebarPosition == "right") {
+                    SitePaneHeader(tab: browser.currentTab, split: nil, focused: true,
+                                   reservesWindowButtons: sidebarPosition == "right" || sidebarPosition == "bottom"
+                                       || (sidebarPosition == "top" && !browser.isSidebarDocked))
+                }
+                PageArea()
+                    .overlay {
+                        if hidePage, let mode = browser.commandBar, mode != .commands {
+                            Color(nsColor: .windowBackgroundColor)
+                                .onTapGesture { browser.commandBar = nil }
+                        }
+                    }
+                    .background(PageCardMarker(browser: browser))
+            }
+            .clipShape(.rect(cornerRadius: browser.activeSplit == nil ? PageCard.radius : 0))
+            .background {
+                if browser.activeSplit == nil {
+                    RoundedRectangle(cornerRadius: PageCard.radius)
+                        .fill(Color(nsColor: .textBackgroundColor))
+                        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                }
+            }
+            .padding(.vertical, PageCard.inset)
+            if sidebarPosition == "bottom" && browser.isSidebarDocked { HorizontalBrowserTabs(above: false) }
+        }
+        .overlay(alignment: sidebarPosition == "top" ? .top : .bottom) {
+            if horizontal && !browser.isSidebarDocked {
+                VStack(spacing: 0) {
+                    if revealingTabs {
+                        HorizontalBrowserTabs(above: sidebarPosition == "top")
+                            .background {
+                                if glass && !reduceTransparency { Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 10)) }
+                                else { Color(nsColor: .windowBackgroundColor) }
+                            }
+                    } else {
+                        Color.clear.frame(height: 6).contentShape(Rectangle())
                     }
                 }
-                .background(PageCardMarker(browser: browser))
-                .padding(.vertical, PageCard.inset)
-            if sidebarPosition == "bottom" { HorizontalBrowserTabs() }
+                .onHover { revealingTabs = $0 }
+            }
         }
+        .onChange(of: sidebarPosition) { revealingTabs = false }
     }
 }
 
 /// Tabs remain window-owned and use the same selection and context actions as the sidebar.
 private struct HorizontalBrowserTabs: View {
-    @AppStorage(SpacePalette.sidebarGlassKey) private var glass = true
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let above: Bool
+    @State private var hoveredTab: UUID?
     @Environment(Browser.self) private var browser
 
     var body: some View {
         // The sidebar omits favourite-backed Today tabs because they have their own tiles. A
         // horizontal tab bar must still show them, particularly when one is the active page.
-        let tabs = browser.currentSpace.pinned + browser.today(in: browser.currentSpace)
-        HStack(spacing: 4) {
+        let space = browser.currentSpace
+        let tabs = browser.orderedTabs
+        let split = browser.splitBySpace[space.id]
+        let members = split.flatMap { browser.canShowSplit($0, in: space) ? browser.splitMembers(of: $0, in: space) : nil } ?? []
+        let rows = browser.sidebarRows(tabs, split: members)
+        let memberIDs = Set(members.map(\.id))
+        let focusedMember = members.first { $0.id == split?.focused }
+        let selectedID = browser.currentTab?.id
+        let selectedRow = rows.first { $0.id == selectedID || (memberIDs.contains($0.id) && browser.activeSplit != nil) }?.id
+        HStack(spacing: 6) {
+            if above { Color.clear.frame(width: WindowButtons.width + 8) }
+            Menu {
+                ForEach(browser.spaces) { space in
+                    Button { browser.selectSpace(space) } label: { Label(space.name, systemImage: space.symbol) }
+                }
+                Divider()
+                Button("Show Sidebar") { browser.isSidebarPeeking = true }
+            } label: {
+                Label(browser.currentSpace.name, systemImage: browser.currentSpace.symbol)
+                    .labelStyle(.titleAndIcon).lineLimit(1)
+            }
+            .menuStyle(.borderlessButton).frame(maxWidth: 128, alignment: .leading)
+            .accessibilityLabel("Spaces and sidebar")
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
-                        ForEach(tabs) { tab in
+                        ForEach(rows) { row in
+                            let grouped = memberIDs.contains(row.id)
+                            let tab = grouped ? (focusedMember ?? row) : row
+                            let selected = selectedRow == row.id
                             HStack(spacing: 4) {
                                 Button { browser.select(tab) } label: {
                                     HStack(spacing: 6) {
-                                        Image(systemName: tab.isPinned ? "pin.fill" : "globe")
-                                            .font(.caption)
+                                        if grouped {
+                                            Image(systemName: split?.axis == .stacked ? "rectangle.split.1x2" : "rectangle.split.2x1")
+                                                .accessibilityLabel("Split View, \(members.count) panes")
+                                        } else { TabIcon(tab: tab, size: 16) }
                                         Text(tab.displayTitle).lineLimit(1)
                                     }
-                                    .frame(maxWidth: 150, alignment: .leading)
+                                    .frame(minWidth: 56, maxWidth: 168, alignment: .leading)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityAddTraits(browser.currentTab?.id == tab.id ? .isSelected : [])
+                                .accessibilityAddTraits(selected ? .isSelected : [])
                                 Button { browser.close(tab) } label: {
                                     Image(systemName: tab.isPinned ? "minus" : "xmark")
                                         .font(.system(size: 9, weight: .semibold))
                                 }
                                 .buttonStyle(.plain)
+                                .opacity(hoveredTab == tab.id || selected ? 1 : 0)
+                                .allowsHitTesting(hoveredTab == tab.id || selected)
                                 .accessibilityLabel(tab.isPinned ? "Unload \(tab.displayTitle)" : "Close \(tab.displayTitle)")
                             }
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(browser.currentTab?.id == tab.id ? Color(nsColor: .controlBackgroundColor) : .clear,
-                                        in: Capsule())
+                            .frame(height: 30)
+                            .background {
+                                if selected {
+                                    Capsule().fill(SelectedFill())
+                                        .overlay { Capsule().strokeBorder(.primary.opacity(0.18), lineWidth: 0.75) }
+                                } else if hoveredTab == tab.id { Capsule().fill(.primary.opacity(0.06)) }
+                            }
+                            .onHover { if $0 { hoveredTab = tab.id } else if hoveredTab == tab.id { hoveredTab = nil } }
                             .contextMenu { TabMenu(tab: tab) }
-                            .id(tab.id)
+                            .id(row.id)
                         }
                     }
                 }
-                .onChange(of: browser.currentTab?.id, initial: true) { _, id in
+                .onChange(of: selectedRow, initial: true) { _, id in
                     if let id { proxy.scrollTo(id, anchor: .center) }
                 }
             }
-            Button { browser.newTab(url: nil) } label: { Image(systemName: "plus") }
+            Button { browser.showCommandBar(.editCurrent) } label: { Image(systemName: "magnifyingglass") }
+                .buttonStyle(.plain).help("Search or enter address (⌘L)").accessibilityLabel("Search or enter address")
+            Button { browser.showCommandBar(.commands) } label: { Image(systemName: "command") }
+                .buttonStyle(.plain).help("Command bar").accessibilityLabel("Command bar")
+            Button { browser.showCommandBar(.newTab) } label: { Image(systemName: "plus") }
                 .buttonStyle(.plain)
                 .padding(8)
                 .accessibilityLabel("New Tab")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background {
-            // Docked tabs already share the window’s navigation material.
-            if !browser.isSidebarDocked && glass && !reduceTransparency {
-                Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 10))
-            }
-        }
         .padding(.horizontal, PageCard.inset)
+        .frame(height: 42)
     }
 }
 

@@ -77,7 +77,8 @@ struct Sidebar: View {
     /// the right edge, like Arc.
     private var topRow: some View {
         let isFullScreen = browser.isFullScreen
-        let sidebarHelp = Shortcuts.shared.help(browser.isSidebarDocked ? "Hide Sidebar" : "Keep Sidebar Open", .sidebar)
+        let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
+        let sidebarHelp = horizontal ? "Close Sidebar" : Shortcuts.shared.help(browser.isSidebarDocked ? "Hide Sidebar" : "Keep Sidebar Open", .sidebar)
         let canGoBack = browser.currentTab?.canGoBack == true
         let canGoForward = browser.currentTab?.canGoForward == true
         let isLoading = browser.currentTab?.isLoading == true
@@ -88,8 +89,8 @@ struct Sidebar: View {
         let stopHelp = Shortcuts.shared.help("Stop", .stop)
         let windowButtons = WindowButtons(isFullScreen: isFullScreen)
             .frame(width: WindowButtons.width, height: 28)
-        let sidebarButton = SidebarIconButton(symbol: "sidebar.left", help: sidebarHelp) {
-            browser.toggleSidebar()
+        let sidebarButton = SidebarIconButton(symbol: sidebarPosition == "right" ? "sidebar.right" : "sidebar.left", help: sidebarHelp) {
+            if horizontal { browser.isSidebarPeeking = false } else { browser.toggleSidebar() }
         }
         let backButton = SidebarIconButton(symbol: "chevron.left", help: backHelp, enabled: canGoBack) { browser.goBack() }
         let forwardButton = SidebarIconButton(symbol: "chevron.right", help: forwardHelp, enabled: canGoForward) { browser.goForward() }

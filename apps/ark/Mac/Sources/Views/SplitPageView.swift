@@ -4,9 +4,7 @@ import BrowserCore
 struct SplitPageView: View {
     @Environment(Browser.self) private var browser
     @AppStorage("ark.home.theme") private var homeTheme = "off"
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("ark.interface.glass") private var glassHeaders = true
-    @AppStorage(SpacePalette.tintEnabledKey) private var tintedHeaders = true
+    @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @AppStorage("ark.panes.compact") private var compact = false
     @AppStorage("ark.panes.focusedHeaderOnly") private var focusedHeaderOnly = false
     @AppStorage("ark.panes.dividerGrip") private var dividerGrip = true
@@ -40,8 +38,10 @@ struct SplitPageView: View {
     private func pane(_ tab: BrowserTab) -> some View {
         let focused = browser.currentTab?.id == tab.id
         return VStack(spacing: 0) {
-            if !focusedHeaderOnly || focused {
-                paneHeader(tab, focused: focused)
+            let inWindowCorner = tab.id == tabs.first?.id && (sidebarPosition == "right" || sidebarPosition == "bottom"
+                || (sidebarPosition == "top" && !browser.isSidebarDocked))
+            if !focusedHeaderOnly || focused || inWindowCorner {
+                SitePaneHeader(tab: tab, split: split, focused: focused, reservesWindowButtons: inWindowCorner)
             }
             ZStack(alignment: .top) {
                 if tab.url == nil {
@@ -82,105 +82,13 @@ struct SplitPageView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .clipShape(.rect(cornerRadius: PageCard.radius))
+        .background(Color(nsColor: .textBackgroundColor))
+        .clipShape(.rect(cornerRadius: compact ? 4 : PageCard.radius))
         .overlay {
-            RoundedRectangle(cornerRadius: PageCard.radius)
-                .strokeBorder(Color.primary.opacity(focused ? 0.16 : 0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: compact ? 4 : PageCard.radius)
+                .strokeBorder(Color.primary.opacity(focused ? 0.2 : 0.10), lineWidth: 0.75)
                 .allowsHitTesting(false)
         }
-    }
-
-    private func paneHeader(_ tab: BrowserTab, focused: Bool) -> some View {
-        HStack(spacing: 8) {
-            Button {
-                browser.focusSplitPane(tab)
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: tab.url == nil ? "plus.square" : "globe")
-                        .foregroundStyle(.secondary)
-                    Text(tab.displayTitle)
-                        .lineLimit(1)
-                }
-                .font(.system(size: 12, weight: focused ? .semibold : .medium))
-                .padding(.vertical, compact ? 4 : 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(focused ? .isSelected : [])
-            splitButton(.sideBySide, tab: tab)
-            splitButton(.stacked, tab: tab)
-            Button {
-                browser.removeSplitPane(tab)
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.plain)
-            .help("Remove from Split View")
-            .accessibilityLabel("Remove \(tab.displayTitle) from Split View")
-            Menu {
-                let index = split.tabs.firstIndex(of: tab.id) ?? 0
-                Button(split.axis == .sideBySide ? "Move Left" : "Move Up") { browser.moveSplitPane(tab, by: -1) }
-                    .disabled(index == 0)
-                Button(split.axis == .sideBySide ? "Move Right" : "Move Down") { browser.moveSplitPane(tab, by: 1) }
-                    .disabled(index == split.tabs.count - 1)
-                Button("Remove from Split View") { browser.removeSplitPane(tab) }
-                Button("Close Tab") { browser.close(tab) }
-                Divider()
-                Button("Side by Side") { browser.setSplitAxis(.sideBySide) }
-                Button("Stacked") { browser.setSplitAxis(.stacked) }
-                Button("Equal Panes") { browser.equaliseSplit() }
-                let candidates = browser.additionalSplitCandidates
-                if !candidates.isEmpty {
-                    Menu("Add Pane") {
-                        ForEach(candidates) { other in
-                            Button(other.displayTitle) { browser.addToSplit(other) }
-                        }
-                    }
-                }
-                Button("Separate Tabs") { browser.separateSplit() }
-            } label: {
-                Image(systemName: "ellipsis")
-            }
-            .menuStyle(.borderlessButton)
-            .accessibilityLabel("Split View Options")
-            .fixedSize()
-        }
-        .padding(.horizontal, compact ? 6 : 10)
-        .background {
-            ZStack {
-                if glassHeaders { Rectangle().fill(.regularMaterial) }
-                else { Color(nsColor: .windowBackgroundColor) }
-                if tintedHeaders {
-                    let space = browser.currentSpace
-                    if !space.isPrivate, let gradient = space.gradient {
-                        gradient.surface.opacity(0.22)
-                    } else {
-                        let surface = SpacePalette.surface(for: space, dark: colorScheme == .dark)
-                        Color(nsColor: surface.color).opacity(surface.opacity)
-                    }
-                }
-                Color.primary.opacity(focused ? 0.08 : 0.04)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
-        }
-    }
-
-    private func splitButton(_ axis: TabSplit.Axis, tab: BrowserTab) -> some View {
-        let title = axis == .sideBySide ? "Add Side-by-Side Pane" : "Add Stacked Pane"
-        return Button {
-            browser.focusSplitPane(tab)
-            browser.addBlankSplitPane()
-            browser.setSplitAxis(axis)
-        } label: {
-            Image(systemName: axis == .sideBySide ? "rectangle.split.2x1" : "rectangle.split.1x2")
-        }
-        .buttonStyle(.plain)
-        .disabled(!browser.canAddSplitPane)
-        .help(title)
-        .accessibilityLabel(title)
     }
 
     private func divider(after index: Int, horizontal: Bool, length: CGFloat) -> some View {
@@ -210,6 +118,134 @@ struct SplitPageView: View {
                 @unknown default: break
                 }
             }
+    }
+}
+
+/// A site and its commands stay together as the layout moves between a column and a strip.
+struct SitePaneHeader: View {
+    @Environment(Browser.self) private var browser
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("ark.interface.glass") private var glassHeaders = true
+    @AppStorage(SpacePalette.tintEnabledKey) private var tintedHeaders = true
+    @AppStorage("ark.panes.compact") private var compact = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var hovering = false
+    let tab: BrowserTab?
+    let split: TabSplit?
+    let focused: Bool
+    let reservesWindowButtons: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if reservesWindowButtons { Color.clear.frame(width: WindowButtons.width + 8) }
+            Button {
+                if let tab, split != nil { browser.focusSplitPane(tab) }
+                else { browser.showCommandBar(.editCurrent) }
+            } label: {
+                HStack(spacing: 6) {
+                    if let tab { TabIcon(tab: tab, size: 15) }
+                    else { Image(systemName: "globe") }
+                    Text(tab?.displayTitle ?? browser.currentSpace.name)
+                        .lineLimit(1).truncationMode(.tail)
+                }
+                .font(.system(size: 13, weight: focused ? .medium : .regular))
+                .foregroundStyle(focused ? .primary : .secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(focused ? .isSelected : [])
+            if let tab {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 2) {
+                        splitButton(.sideBySide, tab: tab)
+                        splitButton(.stacked, tab: tab)
+                        if let split {
+                            options(tab, split: split)
+                            Button {
+                                browser.removeSplitPane(tab)
+                            } label: { actionIcon("xmark") }
+                            .help("Remove from Split View")
+                            .accessibilityLabel("Remove \(tab.displayTitle) from Split View")
+                        }
+                    }.labelStyle(.iconOnly).fixedSize()
+                    options(tab, split: split)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(focused || hovering ? .primary : .secondary)
+            }
+        }
+        .frame(height: compact ? 26 : 34)
+        .padding(.horizontal, compact ? 6 : 10)
+        .background {
+            ZStack {
+                if glassHeaders && !reduceTransparency { Rectangle().fill(.regularMaterial) }
+                else { Color(nsColor: .textBackgroundColor) }
+                if tintedHeaders {
+                    let space = browser.currentSpace
+                    if !space.isPrivate, let gradient = space.gradient {
+                        gradient.surface.opacity(0.12)
+                    } else {
+                        let surface = SpacePalette.surface(for: space, dark: colorScheme == .dark)
+                        Color(nsColor: surface.color).opacity(surface.opacity * 0.55)
+                    }
+                }
+            }
+        }
+        .onHover { hovering = $0 }
+    }
+
+    private func options(_ tab: BrowserTab, split: TabSplit?) -> some View {
+        Menu {
+            splitButton(.sideBySide, tab: tab)
+            splitButton(.stacked, tab: tab)
+            if let split {
+                Divider()
+                let index = split.tabs.firstIndex(of: tab.id) ?? 0
+                Button(split.axis == .sideBySide ? "Move Left" : "Move Up") { browser.moveSplitPane(tab, by: -1) }
+                    .disabled(index == 0)
+                Button(split.axis == .sideBySide ? "Move Right" : "Move Down") { browser.moveSplitPane(tab, by: 1) }
+                    .disabled(index == split.tabs.count - 1)
+                Button("Remove from Split View") { browser.removeSplitPane(tab) }
+                Button("Close Tab") { browser.close(tab) }
+                Divider()
+                Button("Side by Side") { browser.setSplitAxis(.sideBySide) }
+                Button("Stacked") { browser.setSplitAxis(.stacked) }
+                Button("Equal Panes") { browser.equaliseSplit() }
+                let candidates = browser.additionalSplitCandidates
+                if !candidates.isEmpty {
+                    Menu("Add Pane") {
+                        ForEach(candidates) { other in
+                            Button(other.displayTitle) { browser.addToSplit(other) }
+                        }
+                    }
+                }
+                Button("Separate Tabs") { browser.separateSplit() }
+            }
+        } label: { actionIcon("ellipsis") }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Split View Options")
+    }
+
+    private func actionIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 12, weight: .medium))
+            .frame(width: 22, height: 24)
+            .contentShape(Rectangle())
+    }
+
+    private func splitButton(_ axis: TabSplit.Axis, tab: BrowserTab) -> some View {
+        let title = axis == .sideBySide ? "Split Right" : "Split Down"
+        return Button {
+            browser.focusSplitPane(tab)
+            browser.addBlankSplitPane()
+            browser.setSplitAxis(axis)
+        } label: {
+            Label { Text(title) } icon: { actionIcon(axis == .sideBySide ? "rectangle.split.2x1" : "rectangle.split.1x2") }
+        }
+        .disabled(!browser.canAddSplitPane)
+        .help(title)
+        .accessibilityLabel(title)
     }
 }
 

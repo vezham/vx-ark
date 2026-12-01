@@ -43,14 +43,6 @@ struct PageArea: View {
                 EmptyPage()
             }
         }
-        .clipShape(.rect(cornerRadius: PageCard.radius, style: .continuous))
-        // The shadow belongs to a plain shape behind the page. On the page itself it would be
-        // redrawn offscreen every frame while the page resizes.
-        .background {
-            RoundedRectangle(cornerRadius: PageCard.radius, style: .continuous)
-                .fill(Color(nsColor: .textBackgroundColor))
-                .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-        }
         .overlay(alignment: .top) {
             // Clipped to the card, so the line follows its rounded top corners.
             if browser.activeSplit == nil, let tab = browser.currentTab {
