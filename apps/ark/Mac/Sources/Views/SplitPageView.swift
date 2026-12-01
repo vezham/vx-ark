@@ -36,6 +36,13 @@ struct SplitPageView: View {
                         .frame(width: item.rect.width, height: item.rect.height)
                         .position(x: item.rect.midX, y: item.rect.midY)
                 }
+                // At a resize limit the pointer can cross into a web page while still dragging.
+                if let drag, let active = placement.dividers.first(where: { $0.id == drag.index }) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .pointerStyle(active.horizontal ? .columnResize : .rowResize)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
@@ -116,6 +123,7 @@ struct SplitPageView: View {
                     let delta = horizontal ? value.translation.width : value.translation.height
                     browser.resizeSplit(after: index, by: delta / item.length)
                 })
+            .pointerStyle(horizontal ? .columnResize : .rowResize)
             .accessibilityLabel("Split Divider \(index + 1)")
             .accessibilityValue("\(Int(item.ratio * 100)) percent")
             .accessibilityAdjustableAction { direction in
