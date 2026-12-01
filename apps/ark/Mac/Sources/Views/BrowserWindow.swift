@@ -339,8 +339,8 @@ private struct BrowserIntroOverlay: View {
 @MainActor
 private struct BrowserWindowBackground: View {
     enum Presentation { case docked, plain, floating }
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     let gradient: SpaceGradient?
     let color: Color
     let opacity: Double
@@ -352,6 +352,13 @@ private struct BrowserWindowBackground: View {
         ZStack {
             if reduceTransparency || presentation == .plain {
                 Color(nsColor: .windowBackgroundColor)
+            } else {
+                // Regular glass adapts to the backdrop behind the sidebar labels.
+                Color.clear.glassEffect(.regular, in: .rect(cornerRadius: presentation == .floating ? 12 : 0))
+                // A bright desktop can still show through dark glass (and vice versa).
+                // Give the labels a stable base while letting the Space tint show above it.
+                if scheme == .dark { Color.black.opacity(0.42) }
+                else { Color.white.opacity(0.42) }
             }
             Group {
                 if let gradient { gradient.surface.opacity(0.22) }
@@ -360,10 +367,6 @@ private struct BrowserWindowBackground: View {
                 .opacity(isIntroHoldingSidebar ? 0 : 1)
                 .animation(Motion.spring, value: spaceID)
                 .animation(.easeInOut(duration: 0.5), value: isIntroHoldingSidebar)
-            if !reduceTransparency && presentation != .plain {
-                let glass: Glass = presentation == .floating || contrast == .increased ? .regular : .clear
-                Color.clear.glassEffect(glass, in: .rect(cornerRadius: presentation == .floating ? 12 : 0))
-            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

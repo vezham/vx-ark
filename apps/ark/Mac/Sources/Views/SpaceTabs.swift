@@ -412,7 +412,7 @@ private struct SpaceHeader: View {
                     .font(.system(size: 11))
             }
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.primary)
         .padding(.horizontal, 8)
         .padding(.top, 4)
     }
@@ -452,7 +452,7 @@ private struct NewTabRow: View {
             }
         }
         .font(.system(size: 13))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.primary)
         .padding(.leading, 8)
         .padding(.trailing, 6)
         .frame(height: 34)

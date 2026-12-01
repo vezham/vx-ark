@@ -152,7 +152,9 @@ public struct PinFolderList<TabRow: View>: View {
                 Button { edit() } label: {
                     Label("New Pin Folder", systemImage: "folder.badge.plus")
                         .font(.callout)
+                        #if !os(macOS)
                         .foregroundStyle(.secondary)
+                        #endif
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
                 }
@@ -178,7 +180,9 @@ public struct PinFolderList<TabRow: View>: View {
                     Button { editFeed() } label: {
                         Label(loadingFeed ? "Adding Live Folder…" : "New Live Folder", systemImage: "dot.radiowaves.left.and.right")
                             .font(.callout)
+                            #if !os(macOS)
                             .foregroundStyle(.secondary)
+                            #endif
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
                     }

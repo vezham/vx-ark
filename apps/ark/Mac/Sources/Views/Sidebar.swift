@@ -249,7 +249,7 @@ struct AddressPill: View {
             Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? tab?.url.map(URLNormalizer.displayHost) ?? "Search or enter address")
                 .lineLimit(1)
                 .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
-                .foregroundStyle(tab?.url == nil ? .secondary : .primary)
+                .foregroundStyle(.primary)
             Spacer(minLength: 0)
             if hovering, tab?.url != nil, !isWelcome {
                 Button { browser.copyCurrentLink() } label: { Image(systemName: "link") }
