@@ -42,12 +42,12 @@ struct ArkMacApp: App {
         .handlesExternalEvents(matching: [])
         .commands { BrowserCommands(library: appDelegate.library, updates: appDelegate.updates) }
 
-        // Safari-style toolbar tabs in a preferences title bar.
         Settings {
             SettingsView()
                 .environment(appDelegate.library)
                 .environment(appDelegate.updates)
         }
+        .windowToolbarStyle(.unified)
     }
 }
 

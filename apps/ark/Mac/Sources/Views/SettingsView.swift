@@ -14,6 +14,8 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @AppStorage("settingsTab") private var tab = "general"
     @State private var search = ""
+    @State private var history: [String] = []
+    @State private var forwardHistory: [String] = []
 
     struct Pane: Identifiable {
         let id: String
@@ -59,24 +61,31 @@ struct SettingsView: View {
     ]
 
     var body: some View {
-        HStack(spacing: 0) {
+        NavigationSplitView {
             VStack(alignment: .leading, spacing: 12) {
-                TextField("Search Settings", text: $search)
-                    .textFieldStyle(.roundedBorder)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search Settings", text: $search).textFieldStyle(.plain)
+                }
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
                     .accessibilityLabel("Search settings categories")
                     .padding(.horizontal, 12)
-                    .padding(.top, 20)
+                    .padding(.top, 8)
                 ScrollView {
                     LazyVStack(spacing: 3) {
                         ForEach(Self.panes.filter { $0.matches(search) }) { pane in
                             Button {
+                                if tab != pane.id { history.append(tab); forwardHistory.removeAll() }
                                 tab = pane.id
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: pane.symbol)
                                         .font(.system(size: 15, weight: .medium))
-                                        .frame(width: 28, height: 28)
-                                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 22, height: 22)
+                                        .background(iconColor(pane.id).gradient, in: RoundedRectangle(cornerRadius: 6))
                                     Text(pane.title)
                                         .fontWeight(tab == pane.id ? .semibold : .regular)
                                     Spacer(minLength: 0)
@@ -101,27 +110,60 @@ struct SettingsView: View {
                     }
                 }
             }
-            .frame(width: 210)
-            .background(.regularMaterial)
-            Divider()
-            VStack(alignment: .leading, spacing: 0) {
-                Text(Self.panes.first(where: { $0.id == tab })?.title ?? "General")
-                    .font(.title2.weight(.semibold))
-                    .padding(.horizontal, 24)
-                    .padding(.top, 18)
-                    .padding(.bottom, 10)
-                paneView(tab)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: 215)
+            .navigationSplitViewColumnWidth(215)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            paneView(tab)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle(Self.panes.first(where: { $0.id == tab })?.title ?? "General")
+                .toolbar {
+                    ToolbarItemGroup(placement: .navigation) {
+                        Button {
+                            if let previous = history.popLast() {
+                                forwardHistory.append(tab)
+                                tab = previous
+                            }
+                        } label: {
+                            Label("Back", systemImage: "chevron.left")
+                        }
+                        .disabled(history.isEmpty)
+                        Button {
+                            if let next = forwardHistory.popLast() {
+                                history.append(tab)
+                                tab = next
+                            }
+                        } label: {
+                            Label("Forward", systemImage: "chevron.right")
+                        }
+                        .disabled(forwardHistory.isEmpty)
+                    }
+                }
         }
         .frame(minWidth: 880, minHeight: 620)
+        .background(WindowAccessor { window in
+            if window.toolbarStyle != .unified { window.toolbarStyle = .unified }
+        })
         .onChange(of: tab) { _, selected in
             // An in-app link can open a different category while a previous search is active.
             // Reveal that destination in the sidebar instead of leaving the selection hidden.
             if let pane = Self.panes.first(where: { $0.id == selected }), !pane.matches(search) {
                 search = ""
             }
+        }
+    }
+
+    private func iconColor(_ id: String) -> Color {
+        switch id {
+        case "interface": .blue
+        case "spaces": .purple
+        case "routing": .indigo
+        case "privacy": .orange
+        case "passwords": .teal
+        case "audio": .green
+        case "sync": .cyan
+        case "agents": .blue
+        default: .gray
         }
     }
 
@@ -155,9 +197,9 @@ private struct InterfaceSettings: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Color scheme").foregroundStyle(.secondary)
                     HStack(spacing: 12) {
-                        appearanceChoice("Auto", value: "", symbol: "circle.lefthalf.filled")
-                        appearanceChoice("Light", value: "light", symbol: "sun.max.fill")
-                        appearanceChoice("Dark", value: "dark", symbol: "moon.fill")
+                        appearanceChoice("Auto", value: "")
+                        appearanceChoice("Light", value: "light")
+                        appearanceChoice("Dark", value: "dark")
                     }
                 }
                 .padding(.vertical, 8)
@@ -183,21 +225,31 @@ private struct InterfaceSettings: View {
         .formStyle(.grouped)
     }
 
-    private func appearanceChoice(_ title: String, value: String, symbol: String) -> some View {
+    private func appearanceChoice(_ title: String, value: String) -> some View {
         Button {
             appearance = value
             ArkAppearance.apply(value)
         } label: {
             VStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .font(.system(size: 27, weight: .medium))
+                ZStack {
+                    LinearGradient(colors: [.cyan, .blue, Color(red: 0.02, green: 0.24, blue: 0.66)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Rectangle().fill(.white.opacity(0.11)).rotationEffect(.degrees(32)).offset(x: -55)
+                    Rectangle().fill(.black.opacity(0.10)).rotationEffect(.degrees(45)).offset(x: 75)
+                    appearancePreview(value)
+                }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 78)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .frame(height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay {
                         RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(appearance == value ? Color.accentColor : Color.primary.opacity(0.1),
-                                          lineWidth: appearance == value ? 2 : 1)
+                            .strokeBorder(appearance == value ? Color.white : .clear, lineWidth: 2)
+                            .padding(3)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 15)
+                            .strokeBorder(appearance == value ? Color.accentColor : .clear, lineWidth: 2)
+                            .padding(-4)
                     }
                 Text(title).font(.callout.weight(appearance == value ? .semibold : .regular))
             }
@@ -206,6 +258,34 @@ private struct InterfaceSettings: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(title) appearance")
         .accessibilityAddTraits(appearance == value ? .isSelected : [])
+    }
+
+    private func appearancePreview(_ value: String) -> some View {
+        let dark = value == "dark"
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 2) {
+                ForEach([Color.red, .yellow, .green], id: \.self) { color in
+                    Circle().fill(color).frame(width: 4, height: 4)
+                }
+            }
+            RoundedRectangle(cornerRadius: 3).fill(dark ? Color.black.opacity(0.65) : Color.white.opacity(0.8))
+                .frame(height: 14)
+            HStack(spacing: 3) {
+                RoundedRectangle(cornerRadius: 3).fill(dark ? Color.black.opacity(0.5) : Color.white.opacity(0.6))
+                RoundedRectangle(cornerRadius: 3).fill(dark ? Color.black.opacity(0.5) : Color.white.opacity(0.6))
+            }.frame(height: 10)
+        }
+        .padding(4)
+        .frame(width: 44, height: 41)
+        .background(dark ? Color(red: 0.12, green: 0.16, blue: 0.26) : Color(red: 0.77, green: 0.88, blue: 0.97),
+                    in: RoundedRectangle(cornerRadius: 6))
+        .overlay {
+            if value.isEmpty {
+                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
+                                       bottomTrailingRadius: 6, topTrailingRadius: 6)
+                    .fill(Color.black.opacity(0.5)).frame(width: 22).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
     }
 }
 
