@@ -301,8 +301,8 @@ private struct HorizontalBrowserTabs: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
-                            .background(browser.currentTab?.id == tab.id ? Color.primary.opacity(0.10) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 8))
+                            .background(browser.currentTab?.id == tab.id ? Color(nsColor: .controlBackgroundColor) : .clear,
+                                        in: Capsule())
                             .contextMenu { TabMenu(tab: tab) }
                             .id(tab.id)
                         }

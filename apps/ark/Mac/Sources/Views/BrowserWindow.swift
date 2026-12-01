@@ -344,6 +344,8 @@ private struct BrowserIntroOverlay: View {
 /// while SwiftUI updates the window graph.
 @MainActor
 private struct BrowserWindowBackground: View {
+    @AppStorage("ark.interface.glass") private var glass = true
+    @AppStorage("ark.interface.spaceTint") private var spaceTint = true
     let gradient: SpaceGradient?
     let color: Color
     let opacity: Double
@@ -352,12 +354,13 @@ private struct BrowserWindowBackground: View {
 
     var body: some View {
         ZStack {
-            WindowMaterial(material: .sidebar)
+            if glass { WindowMaterial(material: .sidebar) }
+            else { Color(nsColor: .windowBackgroundColor) }
             Group {
                 if let gradient { gradient.surface.opacity(0.22) }
                 else { color.opacity(opacity) }
             }
-                .opacity(isIntroHoldingSidebar ? 0 : 1)
+                .opacity(isIntroHoldingSidebar || !spaceTint ? 0 : 1)
                 .animation(Motion.spring, value: spaceID)
                 .animation(.easeInOut(duration: 0.5), value: isIntroHoldingSidebar)
         }

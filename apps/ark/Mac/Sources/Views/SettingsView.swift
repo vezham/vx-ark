@@ -25,7 +25,7 @@ struct SettingsView: View {
         var searchTerms: String {
             switch id {
             case "general": "browser default search downloads tabs archive media updates import appearance"
-            case "interface": "appearance color colour scheme auto light dark theme pages sidebar tab bar layout position top bottom left right"
+            case "interface": "appearance color colour scheme auto light dark classic glass theme pages sidebar tab bar layout position top bottom left right split panes headers compact comfortable"
             case "spaces": "spaces profiles color colour theme"
             case "routing": "links rules sites external apps spaces"
             case "shortcuts": "keyboard commands keys"
@@ -68,13 +68,13 @@ struct SettingsView: View {
                     TextField("Search Settings", text: $search).textFieldStyle(.plain)
                 }
                     .padding(.horizontal, 12)
-                    .frame(height: 30)
+                    .frame(height: 28)
                     .background(Color.primary.opacity(0.07), in: Capsule())
                     .accessibilityLabel("Search settings categories")
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 13)
                 ScrollView {
-                    LazyVStack(spacing: 3) {
+                    LazyVStack(spacing: 0) {
                         ForEach(Self.panes.filter { $0.matches(search) }) { pane in
                             Button {
                                 if tab != pane.id { history.append(tab); forwardHistory.removeAll() }
@@ -84,23 +84,24 @@ struct SettingsView: View {
                                     Image(systemName: pane.symbol)
                                         .font(.system(size: 15, weight: .medium))
                                         .foregroundStyle(.white)
-                                        .frame(width: 22, height: 22)
+                                        .frame(width: 20, height: 20)
                                         .background(iconColor(pane.id).gradient, in: RoundedRectangle(cornerRadius: 6))
                                     Text(pane.title)
                                         .fontWeight(tab == pane.id ? .semibold : .regular)
                                     Spacer(minLength: 0)
                                 }
                                 .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
+                                .padding(.vertical, 6)
                                 .contentShape(Rectangle())
                                 .background(tab == pane.id ? Color.primary.opacity(0.08) : .clear,
                                             in: RoundedRectangle(cornerRadius: 9))
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(tab == pane.id ? .isSelected : [])
+                            .padding(.top, search.isEmpty && ["interface", "privacy", "sync", "engine"].contains(pane.id) ? 12 : 0)
                         }
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 10)
                     if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                        !Self.panes.contains(where: { $0.matches(search) }) {
                         Text("No matching categories")
@@ -140,7 +141,7 @@ struct SettingsView: View {
                     }
                 }
         }
-        .frame(minWidth: 880, minHeight: 620)
+        .frame(minWidth: 880, minHeight: min(664, (NSScreen.main?.visibleFrame.height ?? 716) - 52))
         .background(WindowAccessor { window in
             if window.toolbarStyle != .unified { window.toolbarStyle = .unified }
         })
@@ -191,73 +192,214 @@ private struct InterfaceSettings: View {
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @Environment(Library.self) private var library
 
+    @AppStorage("ark.interface.glass") private var glass = true
+    @AppStorage("ark.interface.spaceTint") private var spaceTint = true
+    @AppStorage("ark.panes.compact") private var compact = false
+    @AppStorage("ark.panes.focusedHeaderOnly") private var focusedHeaderOnly = false
+    @AppStorage("ark.panes.dividerGrip") private var dividerGrip = true
+    @AppStorage(Preferences.highContrastTabTextKey) private var highContrast = false
+    @AppStorage("ark.tabs.shortcutHints") private var shortcutHints = false
+
+    @State private var customizingTabs = false
+    @State private var customizingPanes = false
+
     var body: some View {
-        Form {
-            Section("Appearance") {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Color scheme").foregroundStyle(.secondary)
-                    HStack(spacing: 12) {
-                        appearanceChoice("Auto", value: "")
-                        appearanceChoice("Light", value: "light")
-                        appearanceChoice("Dark", value: "dark")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 30) {
+                VStack(alignment: .leading, spacing: 9) {
+                    heading("Appearance")
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 14) {
+                            VStack(alignment: .leading, spacing: 9) {
+                                Text("Color scheme").foregroundStyle(.secondary)
+                                HStack(spacing: 12) {
+                                    appearanceChoice("Auto", value: "")
+                                    appearanceChoice("Light", value: "light")
+                                    appearanceChoice("Dark", value: "dark")
+                                }
+                            }
+                            Divider()
+                            VStack(alignment: .leading, spacing: 9) {
+                                Text("Interface style").foregroundStyle(.secondary)
+                                HStack(spacing: 12) {
+                                    styleChoice("Classic", translucent: false)
+                                    styleChoice("Glass", translucent: true)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 12)
+                        Divider()
+                        switchRow("Tint with Space theme", isOn: $spaceTint)
+                        Divider()
+                        switchRow("Darken light pages in dark appearance", isOn: $darkPages)
+                            .onChange(of: darkPages) { _, enabled in
+                                (library.engine as? WebKitEngine)?.darkPagesEnabled = enabled
+                            }
                     }
+                    .modifier(InterfaceCard())
+                    Label("Auto follows your Mac. A Space can use its own appearance.", systemImage: "info.circle")
+                        .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10)
                 }
-                .padding(.vertical, 8)
-                Toggle("Darken light pages in dark appearance", isOn: $darkPages)
-                    .onChange(of: darkPages) { _, enabled in
-                        (library.engine as? WebKitEngine)?.darkPagesEnabled = enabled
-                    }
-                Text("Auto follows your Mac. A Space can use its own appearance.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Tabs and sidebar") {
-                Picker("Tab layout", selection: $sidebarPosition) {
-                    Label("Top", systemImage: "rectangle.topthird.inset.filled").tag("top")
-                    Label("Left", systemImage: "sidebar.left").tag("left")
-                    Label("Right", systemImage: "sidebar.right").tag("right")
-                    Label("Bottom", systemImage: "rectangle.bottomthird.inset.filled").tag("bottom")
+                VStack(alignment: .leading, spacing: 9) {
+                    heading("Toolbar")
+                    VStack(spacing: 0) {
+                        settingRow("Tab layout") {
+                            HStack(spacing: 0) {
+                                segment("Above", "rectangle.topthird.inset.filled", sidebarPosition == "top") { sidebarPosition = "top" }
+                                segment("Left", "sidebar.left", sidebarPosition == "left") { sidebarPosition = "left" }
+                                segment("Right", "sidebar.right", sidebarPosition == "right") { sidebarPosition = "right" }
+                                segment("Below", "rectangle.bottomthird.inset.filled", sidebarPosition == "bottom") { sidebarPosition = "bottom" }
+                            }.modifier(InterfaceSegments())
+                        }.frame(minHeight: 44)
+                        Divider()
+                        settingRow("Sidebar behavior") {
+                            Picker("Sidebar behavior", selection: Binding(get: {
+                                library.activeWindow?.isSidebarDocked ?? Preferences.sidebarDocked
+                            }, set: { docked in
+                                if let window = library.activeWindow {
+                                    if window.isSidebarDocked != docked { window.toggleSidebar() }
+                                } else { Preferences.sidebarDocked = docked }
+                            })) {
+                                Text("Always show").tag(true)
+                                Text("Reveal on hover").tag(false)
+                            }.labelsHidden().menuStyle(.borderlessButton).fixedSize()
+                        }.frame(minHeight: 38)
+                        Divider()
+                        disclosureRow("Customize tabs", expanded: $customizingTabs)
+                        if customizingTabs {
+                            switchRow("Keep tab titles high contrast", isOn: $highContrast)
+                            switchRow("Show tab shortcut numbers", isOn: $shortcutHints)
+                        }
+                    }.modifier(InterfaceCard())
                 }
-                .pickerStyle(.segmented)
-                Text("Top and Bottom show a tab bar alongside the sidebar, where you can organize pinned tabs and folders.")
-                    .font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 9) {
+                    heading("Panes")
+                    VStack(spacing: 0) {
+                        settingRow("Pane style") {
+                            HStack(spacing: 0) {
+                                segment("Comfortable", "rectangle.grid.2x2", !compact) { compact = false }
+                                segment("Compact", "square.grid.2x2", compact) { compact = true }
+                            }.modifier(InterfaceSegments())
+                        }.frame(minHeight: 44)
+                        Divider()
+                        settingRow("Pane header behavior") {
+                            Picker("Pane header behavior", selection: $focusedHeaderOnly) {
+                                Text("Always show").tag(false)
+                                Text("Focused pane only").tag(true)
+                            }.labelsHidden().menuStyle(.borderlessButton).fixedSize()
+                        }.frame(minHeight: 38)
+                        Divider()
+                        disclosureRow("Customize panes", expanded: $customizingPanes)
+                        if customizingPanes {
+                            switchRow("Show divider handles", isOn: $dividerGrip)
+                        }
+                    }.modifier(InterfaceCard())
+                }
             }
+            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 20)
         }
-        .formStyle(.grouped)
+        .toggleStyle(.switch)
+    }
+
+    private func settingRow<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            control()
+        }
+    }
+
+    private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        settingRow(title) {
+            Toggle(title, isOn: isOn).labelsHidden().controlSize(.mini)
+        }.frame(minHeight: 38)
+    }
+
+    private func disclosureRow(_ title: String, expanded: Binding<Bool>) -> some View {
+        Button {
+            expanded.wrappedValue.toggle()
+        } label: {
+            settingRow(title) {
+                Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right")
+                    .foregroundStyle(.tertiary)
+            }
+            .frame(minHeight: 38)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(expanded.wrappedValue ? "Expanded" : "Collapsed")
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.headline).padding(.leading, 10)
+    }
+
+    private func segment(_ title: String, _ symbol: String, _ selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.titleAndIcon)
+                .padding(.horizontal, 10).frame(height: 25)
+                .background(selected ? Color(nsColor: .controlBackgroundColor) : .clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private struct InterfaceSegments: ViewModifier {
+        func body(content: Content) -> some View {
+            content.padding(2).background(.primary.opacity(0.07), in: Capsule())
+        }
+    }
+
+    private struct InterfaceCard: ViewModifier {
+        func body(content: Content) -> some View {
+            content.padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private func styleChoice(_ title: String, translucent: Bool) -> some View {
+        choice(title, selected: glass == translucent, action: { glass = translucent }) {
+            Circle().fill(.white.opacity(translucent ? 0.86 : 1)).frame(width: 40, height: 40)
+        }
     }
 
     private func appearanceChoice(_ title: String, value: String) -> some View {
-        Button {
+        choice(title, selected: appearance == value, action: {
             appearance = value
             ArkAppearance.apply(value)
-        } label: {
+        }) { appearancePreview(value) }
+    }
+
+    private func choice<Preview: View>(_ title: String, selected: Bool, action: @escaping () -> Void,
+                                       @ViewBuilder preview: () -> Preview) -> some View {
+        Button(action: action) {
             VStack(spacing: 8) {
                 ZStack {
                     LinearGradient(colors: [.cyan, .blue, Color(red: 0.02, green: 0.24, blue: 0.66)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     Rectangle().fill(.white.opacity(0.11)).rotationEffect(.degrees(32)).offset(x: -55)
                     Rectangle().fill(.black.opacity(0.10)).rotationEffect(.degrees(45)).offset(x: 75)
-                    appearancePreview(value)
+                    preview()
                 }
-                    .frame(maxWidth: .infinity)
+                    .frame(minWidth: 75, maxWidth: 109)
                     .frame(height: 84)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(appearance == value ? Color.white : .clear, lineWidth: 2)
-                            .padding(3)
-                    }
-                    .overlay {
                         RoundedRectangle(cornerRadius: 15)
-                            .strokeBorder(appearance == value ? Color.accentColor : .clear, lineWidth: 2)
+                            .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2)
                             .padding(-4)
                     }
-                Text(title).font(.callout.weight(appearance == value ? .semibold : .regular))
+                Text(title).font(.callout.weight(selected ? .semibold : .regular))
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(title) appearance")
-        .accessibilityAddTraits(appearance == value ? .isSelected : [])
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func appearancePreview(_ value: String) -> some View {
