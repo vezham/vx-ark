@@ -14,6 +14,7 @@ struct Sidebar: View {
     @AppStorage(Preferences.alwaysShowDownloadsKey) private var alwaysShowDownloads = true
     @AppStorage("ark.bookmarks.bar") private var bookmarksBar = false
     @AppStorage("ark.bookmarks.sidebar") private var bookmarksSidebar = false
+    @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @State private var dragging = SidebarDragging()
 
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
@@ -99,7 +100,7 @@ struct Sidebar: View {
         return HStack(spacing: 2) {
             // The window's buttons are part of the sidebar, so they come and go with it, docked or
             // floating. In full screen they're here too, as well as dropping down with the menu bar.
-            windowButtons
+            if sidebarPosition != "right" { windowButtons }
             sidebarButton
             Spacer(minLength: 0)
             backButton

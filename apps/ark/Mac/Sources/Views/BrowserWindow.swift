@@ -9,6 +9,7 @@ struct BrowserWindow: View {
     @Environment(Browser.self) private var browser
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(Preferences.automaticVideoPiPKey) private var automaticVideoPiP = false
+    @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
 
     var body: some View {
         @Bindable var browser = browser
@@ -22,9 +23,21 @@ struct BrowserWindow: View {
             color: Color(nsColor: backgroundSurface.color), opacity: backgroundSurface.opacity,
             spaceID: backgroundSpaceID, isIntroHoldingSidebar: isIntroHoldingSidebar
         )
-        WindowColumns(browser: browser, sidebarDocked: docked, panelOpen: browser.panel != nil)
+        WindowColumns(browser: browser, sidebarDocked: docked, panelOpen: browser.panel != nil,
+                      sidebarOnRight: sidebarPosition == "right")
+        // Only the left/right column order requires a new split controller. Moving the tab bar
+        // above or below the page should not tear down the page's hosting view.
+        .id(sidebarPosition == "right")
         .modifier(WebpageHandoff(tab: browser.currentTab, space: browser.currentSpace))
         .background(windowBackground)
+        .overlay(alignment: .topLeading) {
+            if sidebarPosition == "right" {
+                WindowButtons(isFullScreen: browser.isFullScreen)
+                    .frame(width: WindowButtons.width, height: 28)
+                    .padding(.leading, 12)
+                    .padding(.top, 7)
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
             if browser.developerModeForCurrentSite, let url = browser.currentTab?.url {
                 HStack(spacing: 10) {
@@ -40,7 +53,8 @@ struct BrowserWindow: View {
                 .padding(16)
             }
         }
-        .overlay(SidebarPeekOverlay(docked: docked), alignment: .leading)
+        .overlay(SidebarPeekOverlay(docked: docked, onRight: sidebarPosition == "right"),
+                 alignment: sidebarPosition == "right" ? .trailing : .leading)
         .overlay(BrowserCommandBarOverlay(browser: browser))
         .overlay(BrowserIntroOverlay(browser: browser))
         .overlay {
@@ -219,6 +233,7 @@ private struct SidebarPeekOverlay: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var peekHide: Task<Void, Never>?
     let docked: Bool
+    var onRight = false
 
     var body: some View {
         if !docked { peekingSidebar }
@@ -226,7 +241,7 @@ private struct SidebarPeekOverlay: View {
 
     /// With the sidebar hidden, pointing at the window's left edge slides it over the page, like Arc.
     private var peekingSidebar: some View {
-        ZStack(alignment: .leading) {
+        ZStack(alignment: onRight ? .trailing : .leading) {
             // Keep a usable target at the window edge. A very narrow strip is
             // difficult to catch with a fast pointer, especially after a
             // full-window gesture. It remains transparent and does not cover
@@ -263,7 +278,7 @@ private struct SidebarPeekOverlay: View {
                             withAnimation(Motion.peek) { browser.isSidebarPeeking = false }
                         }
                     }
-                    .transition(.move(edge: .leading))
+                    .transition(.move(edge: onRight ? .trailing : .leading))
             }
         }
         .frame(maxHeight: .infinity)
@@ -273,7 +288,9 @@ private struct SidebarPeekOverlay: View {
     private var pointerOverPeekingSidebar: Bool {
         guard let window = browser.nsWindow, let content = window.contentView else { return false }
         let p = window.mouseLocationOutsideOfEventStream
-        return p.x >= -1 && p.x <= browser.sidebarWidth + 12 && p.y >= 0 && p.y <= content.bounds.height
+        let inHorizontalRange = onRight ? p.x >= content.bounds.width - browser.sidebarWidth - 12 && p.x <= content.bounds.width + 1
+                                        : p.x >= -1 && p.x <= browser.sidebarWidth + 12
+        return inHorizontalRange && p.y >= 0 && p.y <= content.bounds.height
     }
 
     private var sidebarPopoverOpen: Bool {

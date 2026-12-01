@@ -9,19 +9,44 @@ import Suggest
 import Extensibility
 import UniformTypeIdentifiers
 
-/// Ark > Settings (Cmd-,): toolbar tabs in a preferences title bar, like Safari and Mail.
+/// Ark > Settings (Cmd-,): a searchable sidebar and the selected browser settings page.
 @MainActor
 struct SettingsView: View {
     @AppStorage("settingsTab") private var tab = "general"
+    @State private var search = ""
 
     struct Pane: Identifiable {
         let id: String
         let title: String
         let symbol: String
+
+        var searchTerms: String {
+            switch id {
+            case "general": "browser default search downloads tabs archive media updates import appearance"
+            case "interface": "appearance color colour light dark theme pages"
+            case "spaces": "spaces profiles color colour theme"
+            case "routing": "links rules sites external apps spaces"
+            case "shortcuts": "keyboard commands keys"
+            case "privacy": "blocking cookies history cache permissions notifications tracking"
+            case "passwords": "password login sign in keychain import"
+            case "audio": "sound microphone calls devices"
+            case "sync": "icloud cloud folder devices handoff"
+            case "agents": "mcp codex claude automation"
+            case "engine": "webkit extensions developer inspector"
+            default: ""
+            }
+        }
+
+        func matches(_ query: String) -> Bool {
+            let terms = query.split(whereSeparator: \.isWhitespace)
+            let searchable = "\(title) \(searchTerms)"
+            return terms.allSatisfy { searchable.localizedCaseInsensitiveContains(String($0)) }
+        }
     }
 
     static let panes: [Pane] = [
         Pane(id: "general", title: "General", symbol: "gearshape"),
+        Pane(id: "interface", title: "Interface", symbol: "macwindow"),
         Pane(id: "spaces", title: "Spaces", symbol: "square.stack"),
         Pane(id: "routing", title: "Routing", symbol: "arrow.triangle.branch"),
         Pane(id: "shortcuts", title: "Shortcuts", symbol: "keyboard"),
@@ -34,19 +59,68 @@ struct SettingsView: View {
     ]
 
     var body: some View {
-        TabView(selection: $tab) {
-            ForEach(Self.panes) { pane in
-                paneView(pane.id)
-                    .modifier(FitsContent())
-                    .tabItem { Label(pane.title, systemImage: pane.symbol) }
-                    .tag(pane.id)
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("Search Settings", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search settings categories")
+                    .padding(.horizontal, 12)
+                    .padding(.top, 20)
+                ScrollView {
+                    LazyVStack(spacing: 3) {
+                        ForEach(Self.panes.filter { $0.matches(search) }) { pane in
+                            Button {
+                                tab = pane.id
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: pane.symbol)
+                                        .font(.system(size: 15, weight: .medium))
+                                        .frame(width: 28, height: 28)
+                                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                                    Text(pane.title)
+                                        .fontWeight(tab == pane.id ? .semibold : .regular)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .contentShape(Rectangle())
+                                .background(tab == pane.id ? Color.primary.opacity(0.08) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 9))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(tab == pane.id ? .isSelected : [])
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       !Self.panes.contains(where: { $0.matches(search) }) {
+                        Text("No matching categories")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 16)
+                    }
+                }
             }
+            .frame(width: 210)
+            .background(.regularMaterial)
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Self.panes.first(where: { $0.id == tab })?.title ?? "General")
+                    .font(.title2.weight(.semibold))
+                    .padding(.horizontal, 24)
+                    .padding(.top, 18)
+                    .padding(.bottom, 10)
+                paneView(tab)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 660)
+        .frame(minWidth: 880, minHeight: 620)
     }
 
     @ViewBuilder private func paneView(_ id: String) -> some View {
         switch id {
+        case "interface": InterfaceSettings()
         case "spaces": SpacesSettings()
         case "routing": SpaceRoutingSettings()
         case "shortcuts": ShortcutSettings()
@@ -58,6 +132,73 @@ struct SettingsView: View {
         case "engine": EngineSettings()
         default: GeneralSettings()
         }
+    }
+}
+
+/// Browser appearance controls, presented as the visual choices they affect.
+private struct InterfaceSettings: View {
+    @AppStorage(ArkAppearance.key) private var appearance = ""
+    @AppStorage("ark.darkPages") private var darkPages = false
+    @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        Form {
+            Section("Appearance") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Color scheme").foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        appearanceChoice("Auto", value: "", symbol: "circle.lefthalf.filled")
+                        appearanceChoice("Light", value: "light", symbol: "sun.max.fill")
+                        appearanceChoice("Dark", value: "dark", symbol: "moon.fill")
+                    }
+                }
+                .padding(.vertical, 8)
+                Toggle("Darken light pages in dark appearance", isOn: $darkPages)
+                    .onChange(of: darkPages) { _, enabled in
+                        (library.engine as? WebKitEngine)?.darkPagesEnabled = enabled
+                    }
+                Text("Auto follows your Mac. A Space can use its own appearance.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Tabs and sidebar") {
+                Picker("Tab layout", selection: $sidebarPosition) {
+                    Label("Top", systemImage: "rectangle.topthird.inset.filled").tag("top")
+                    Label("Left", systemImage: "sidebar.left").tag("left")
+                    Label("Right", systemImage: "sidebar.right").tag("right")
+                    Label("Bottom", systemImage: "rectangle.bottomthird.inset.filled").tag("bottom")
+                }
+                .pickerStyle(.segmented)
+                Text("Top and Bottom show a tab bar alongside the sidebar, where you can organize pinned tabs and folders.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func appearanceChoice(_ title: String, value: String, symbol: String) -> some View {
+        Button {
+            appearance = value
+            ArkAppearance.apply(value)
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 27, weight: .medium))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 78)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(appearance == value ? Color.accentColor : Color.primary.opacity(0.1),
+                                          lineWidth: appearance == value ? 2 : 1)
+                    }
+                Text(title).font(.callout.weight(appearance == value ? .semibold : .regular))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title) appearance")
+        .accessibilityAddTraits(appearance == value ? .isSelected : [])
     }
 }
 

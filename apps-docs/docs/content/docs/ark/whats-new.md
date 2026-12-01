@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.310 · Mac layout and settings
+
+Mac settings now have a searchable category sidebar and an Interface page. Choose a left or right sidebar, or show a tab bar above or below the page while keeping the sidebar for organizing tabs. Split panes have refreshed headers and buttons to add or remove a pane.
+
 ## 1.0.309 · Restore mirrored tabs
 
 When Ark opens a fresh Mac window after a restart, it avoids listing multiple saved copies of the same mirrored tab.

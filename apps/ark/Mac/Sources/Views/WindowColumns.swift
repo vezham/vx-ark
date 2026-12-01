@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import WebKit
+import BrowserCore
 
 /// The window's three columns, sidebar | page | panel, on AppKit's split view.
 ///
@@ -13,9 +14,11 @@ struct WindowColumns: NSViewControllerRepresentable {
     /// Passed in, rather than read inside, so a change reaches `updateNSViewController`.
     let sidebarDocked: Bool
     let panelOpen: Bool
+    var sidebarOnRight = false
 
     func makeNSViewController(context: Context) -> ColumnsController {
-        ColumnsController(browser: browser, sidebarDocked: sidebarDocked, panelOpen: panelOpen)
+        ColumnsController(browser: browser, sidebarDocked: sidebarDocked, panelOpen: panelOpen,
+                          sidebarOnRight: sidebarOnRight)
     }
 
     func updateNSViewController(_ controller: ColumnsController, context: Context) {
@@ -32,9 +35,11 @@ final class ColumnsController: NSSplitViewController {
     private var startsDocked: Bool
     private var startsOpen: Bool
     private var placed = false
+    private let sidebarOnRight: Bool
 
-    init(browser: Browser, sidebarDocked: Bool, panelOpen: Bool) {
+    init(browser: Browser, sidebarDocked: Bool, panelOpen: Bool, sidebarOnRight: Bool = false) {
         self.browser = browser
+        self.sidebarOnRight = sidebarOnRight
         startsDocked = sidebarDocked
         startsOpen = panelOpen
         sidebarItem = NSSplitViewItem(viewController: Self.host(Sidebar().spaceContrast(), browser))
@@ -85,9 +90,15 @@ final class ColumnsController: NSSplitViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        addSplitViewItem(sidebarItem)
-        addSplitViewItem(pageItem)
-        addSplitViewItem(panelItem)
+        if sidebarOnRight {
+            addSplitViewItem(pageItem)
+            addSplitViewItem(panelItem)
+            addSplitViewItem(sidebarItem)
+        } else {
+            addSplitViewItem(sidebarItem)
+            addSplitViewItem(pageItem)
+            addSplitViewItem(panelItem)
+        }
     }
 
     /// Sets the saved widths once there's a size to set them in, then collapses what starts closed.
@@ -96,8 +107,13 @@ final class ColumnsController: NSSplitViewController {
         super.viewDidLayout()
         guard !placed, splitView.bounds.width > 0 else { return }
         placed = true
-        splitView.setPosition(browser.sidebarWidth, ofDividerAt: 0)
-        splitView.setPosition(splitView.bounds.width - browser.panelWidth - splitView.dividerThickness, ofDividerAt: 1)
+        if sidebarOnRight {
+            splitView.setPosition(splitView.bounds.width - browser.sidebarWidth - browser.panelWidth - 2 * splitView.dividerThickness, ofDividerAt: 0)
+            splitView.setPosition(splitView.bounds.width - browser.sidebarWidth - splitView.dividerThickness, ofDividerAt: 1)
+        } else {
+            splitView.setPosition(browser.sidebarWidth, ofDividerAt: 0)
+            splitView.setPosition(splitView.bounds.width - browser.panelWidth - splitView.dividerThickness, ofDividerAt: 1)
+        }
         sidebarItem.isCollapsed = !startsDocked
         panelItem.isCollapsed = !startsOpen
     }
@@ -122,10 +138,13 @@ final class ColumnsController: NSSplitViewController {
             item.isCollapsed = wantsCollapsed(item)
         }
         if !sidebarItem.isCollapsed, abs(sidebarItem.viewController.view.frame.width - browser.sidebarWidth) > 1 {
-            splitView.setPosition(browser.sidebarWidth, ofDividerAt: 0)
+            splitView.setPosition(sidebarOnRight ? splitView.bounds.width - browser.sidebarWidth - splitView.dividerThickness : browser.sidebarWidth,
+                                  ofDividerAt: sidebarOnRight ? 1 : 0)
         }
         if !panelItem.isCollapsed, abs(panelItem.viewController.view.frame.width - browser.panelWidth) > 1 {
-            splitView.setPosition(splitView.bounds.width - browser.panelWidth - splitView.dividerThickness, ofDividerAt: 1)
+            let right = sidebarOnRight && !sidebarItem.isCollapsed ? browser.sidebarWidth + splitView.dividerThickness : 0
+            splitView.setPosition(splitView.bounds.width - right - browser.panelWidth - splitView.dividerThickness,
+                                  ofDividerAt: sidebarOnRight ? 0 : 1)
         }
     }
 
@@ -168,7 +187,8 @@ final class ColumnsController: NSSplitViewController {
     /// A collapsed column's divider can't be dragged open; the buttons and shortcuts open it.
     override func splitView(_ splitView: NSSplitView, effectiveRect proposedEffectiveRect: NSRect,
                             forDrawnRect drawnRect: NSRect, ofDividerAt dividerIndex: Int) -> NSRect {
-        let neighbour = dividerIndex == 0 ? sidebarItem : panelItem
+        let neighbour = sidebarOnRight ? (dividerIndex == 0 ? panelItem : sidebarItem)
+                                       : (dividerIndex == 0 ? sidebarItem : panelItem)
         if neighbour.isCollapsed { return .zero }
         // A little wider than drawn, so the edge is easy to catch.
         return proposedEffectiveRect.insetBy(dx: -3, dy: 0)
@@ -224,9 +244,11 @@ private struct PageColumn: View {
     @AppStorage("ark.bookmarks.bar") private var bookmarksBar = false
     @AppStorage("ark.bookmarks.newTabOnly") private var bookmarksNewTabOnly = false
     @AppStorage("ark.bookmarks.sidebar") private var bookmarksSidebar = false
+    @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
 
     var body: some View {
         VStack(spacing: 0) {
+            if sidebarPosition == "top" { HorizontalBrowserTabs() }
             if bookmarksBar, !bookmarksSidebar, !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true,
                !bookmarksNewTabOnly || browser.currentTab?.url == nil {
                 BookmarkBar()
@@ -240,7 +262,57 @@ private struct PageColumn: View {
                 }
                 .background(PageCardMarker(browser: browser))
                 .padding(.vertical, PageCard.inset)
+            if sidebarPosition == "bottom" { HorizontalBrowserTabs() }
         }
+    }
+}
+
+/// Tabs remain window-owned and use the same selection and context actions as the sidebar.
+private struct HorizontalBrowserTabs: View {
+    @Environment(Browser.self) private var browser
+
+    var body: some View {
+        let tabs = browser.currentSpace.pinned + browser.listedToday(in: browser.currentSpace)
+        HStack(spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(tabs) { tab in
+                        HStack(spacing: 4) {
+                            Button { browser.select(tab) } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: tab.isPinned ? "pin.fill" : "globe")
+                                        .font(.caption)
+                                    Text(tab.displayTitle).lineLimit(1)
+                                }
+                                .frame(maxWidth: 150, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(browser.currentTab?.id == tab.id ? .isSelected : [])
+                            Button { browser.close(tab) } label: {
+                                Image(systemName: tab.isPinned ? "minus" : "xmark")
+                                    .font(.system(size: 9, weight: .semibold))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(tab.isPinned ? "Unload \(tab.displayTitle)" : "Close \(tab.displayTitle)")
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(browser.currentTab?.id == tab.id ? Color.primary.opacity(0.10) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 8))
+                        .contextMenu { TabMenu(tab: tab) }
+                    }
+                }
+            }
+            Button { browser.newTab(url: nil) } label: { Image(systemName: "plus") }
+                .buttonStyle(.plain)
+                .padding(8)
+                .accessibilityLabel("New Tab")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, PageCard.inset)
     }
 }
 
