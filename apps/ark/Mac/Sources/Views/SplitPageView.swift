@@ -32,19 +32,41 @@ struct SplitPageView: View {
     private func pane(_ tab: BrowserTab) -> some View {
         let focused = browser.currentTab?.id == tab.id
         return VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 Button {
                     browser.focusSplitPane(tab)
                 } label: {
-                    Text(tab.displayTitle)
-                        .font(.caption.weight(focused ? .semibold : .regular))
-                        .lineLimit(1)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 7) {
+                        Image(systemName: tab.url == nil ? "plus.square" : "globe")
+                            .foregroundStyle(.secondary)
+                        Text(tab.displayTitle)
+                            .lineLimit(1)
+                    }
+                    .font(.system(size: 12, weight: focused ? .semibold : .medium))
+                    .padding(.vertical, 9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(focused ? .isSelected : [])
+                Button {
+                    browser.focusSplitPane(tab)
+                    browser.addBlankSplitPane()
+                } label: {
+                    Image(systemName: "rectangle.split.2x1")
+                }
+                .buttonStyle(.plain)
+                .disabled(!browser.canAddSplitPane)
+                .help("Add Blank Page to Split View")
+                .accessibilityLabel("Add Blank Page to Split View")
+                Button {
+                    browser.removeSplitPane(tab)
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .help("Remove from Split View")
+                .accessibilityLabel("Remove \(tab.displayTitle) from Split View")
                 Menu {
                         let index = split.tabs.firstIndex(of: tab.id) ?? 0
                         Button(split.axis == .sideBySide ? "Move Left" : "Move Up") { browser.moveSplitPane(tab, by: -1) }
@@ -73,8 +95,11 @@ struct SplitPageView: View {
                     .accessibilityLabel("Split View Options")
                     .fixedSize()
             }
-            .padding(.horizontal, 8)
-            .background(focused ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04))
+            .padding(.horizontal, 12)
+            .background(focused ? Color.primary.opacity(0.08) : Color.primary.opacity(0.04))
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+            }
             ZStack(alignment: .top) {
                 if tab.url == nil {
                     VStack(spacing: 10) {
@@ -115,6 +140,11 @@ struct SplitPageView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .clipShape(.rect(cornerRadius: PageCard.radius))
+        .overlay {
+            RoundedRectangle(cornerRadius: PageCard.radius)
+                .strokeBorder(Color.primary.opacity(focused ? 0.16 : 0.08), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
     }
 
     private func divider(after index: Int, horizontal: Bool, length: CGFloat) -> some View {
