@@ -53,7 +53,7 @@ struct SplitPageView: View {
                     browser.focusSplitPane(tab)
                     browser.addBlankSplitPane()
                 } label: {
-                    Image(systemName: "rectangle.split.2x1")
+                    Image(systemName: split.axis == .sideBySide ? "rectangle.split.2x1" : "rectangle.split.1x2")
                 }
                 .buttonStyle(.plain)
                 .disabled(!browser.canAddSplitPane)
