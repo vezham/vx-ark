@@ -803,6 +803,7 @@ struct FavoriteTile: View {
     @State private var previewTask: Task<Void, Never>?
     @State private var isPreviewHovered = false
     @State private var renaming = false
+    @State private var editingAddress = false
     @Environment(SidebarDragging.self) private var dragging
     @GestureState private var held = false
 
@@ -975,6 +976,17 @@ struct FavoriteTile: View {
                 Button("Rename…", systemImage: "pencil") {
                     renaming = true
                 }
+                Menu("Edit Pinned Page", systemImage: "pin") {
+                    if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }),
+                       let url = tab.url {
+                        Button("Replace Pinned URL with Current") {
+                            browser.library.updateFavoriteAddress(favorite.id, address: url.absoluteString,
+                                                                  profileID: browser.currentSpace.websiteProfileID)
+                        }
+                        .disabled(url == favorite.url)
+                    }
+                    Button("Edit…") { editingAddress = true }
+                }
                 Button("Duplicate", systemImage: "plus.square.on.square") {
                     let tab = browser.currentSpace.today.first { $0.favoriteID == favorite.id && browser.lists($0) }
                     browser.newTab(url: tab?.url ?? favorite.url, in: browser.currentSpace, source: .bookmark)
@@ -991,6 +1003,51 @@ struct FavoriteTile: View {
                 FavoriteRenameSheet(favorite: favorite, profileID: browser.currentSpace.websiteProfileID)
                     .environment(browser)
             }
+            .sheet(isPresented: $editingAddress) {
+                FavoriteAddressSheet(favorite: favorite, profileID: browser.currentSpace.websiteProfileID)
+                    .environment(browser)
+            }
+    }
+}
+
+private struct FavoriteAddressSheet: View {
+    @Environment(Browser.self) private var browser
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    let favorite: Favorite
+    let profileID: UUID?
+    @State private var address: String
+    @State private var invalid = false
+
+    init(favorite: Favorite, profileID: UUID?) {
+        self.favorite = favorite
+        self.profileID = profileID
+        _address = State(initialValue: favorite.url.absoluteString)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Edit Pinned Page").font(.headline)
+            TextField("Address", text: $address).focused($focused)
+            if invalid { Text("Enter a valid web address that is not already a favorite.").foregroundStyle(.red) }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { save() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 400)
+        .onAppear { focused = true }
+        .onSubmit(save)
+    }
+
+    private func save() {
+        guard browser.library.updateFavoriteAddress(favorite.id, address: address, profileID: profileID) else {
+            invalid = true
+            return
+        }
+        dismiss()
     }
 }
 

@@ -1552,6 +1552,34 @@ final class Library {
         scheduleSave()
     }
 
+    @discardableResult
+    func updateFavoriteAddress(_ id: UUID, address: String, profileID: UUID?) -> Bool {
+        guard let url = URLNormalizer.urlIfNavigable(address),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              url.host != nil, url.user == nil, url.password == nil,
+              url.absoluteString.utf8.count <= 2048 else { return false }
+        let key = FavoriteProfileKey.key(for: profileID)
+        guard var items = favoritesByProfile[key], let index = items.firstIndex(where: { $0.id == id }),
+              !items.contains(where: { $0.id != id && URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: url) }) else { return false }
+        let oldURL = items[index].url
+        guard oldURL != url else { return true }
+        items[index].url = url
+        favoritesByProfile[key] = items
+        for space in spaces where space.websiteProfileID == profileID && !space.isPrivate {
+            for tab in space.today where tab.favoriteID == id {
+                tab.windowKey = (window(showing: tab) ?? owner(of: tab))?.windowKey
+                tab.favoriteID = nil
+            }
+        }
+        Task {
+            let history = profileHistory.store(for: profileID)
+            await history.setBookmarked(oldURL, false)
+            await history.setBookmarked(url, true)
+        }
+        scheduleSave()
+        return true
+    }
+
     func moveFavorite(_ fav: Favorite, before target: Favorite?, profileID: UUID? = nil) {
         var sorted = sortedFavorites(for: profileID)
         sorted.removeAll { $0.id == fav.id }
