@@ -406,7 +406,7 @@ final class SidebarDragging {
         var quiet = Transaction()
         quiet.disablesAnimations = true
         if case .space(let id) = target {
-            if let to = browser.spaces.first(where: { $0.id == id }) { withAnimation(Motion.spring) { browser.move(tab, to: to) } }
+            if let to = browser.spaces.first(where: { $0.id == id }) { withAnimation(Motion.spring) { browser.moveSidebarRow(tab, to: to) } }
             return
         }
         if case .favourite(let i) = target {
@@ -496,7 +496,11 @@ final class SidebarDragging {
     /// number of other rows whose middle is above the pointer. Measured on the rows as laid out,
     /// gap included, which keeps it steady: a row that moves out of the way stays on its new side.
     private func resolveTarget(for tab: BrowserTab, in space: Space) -> Target? {
-        if !tab.isPrivate, let (id, _) = spaceFrames.first(where: { $0.key != space.id && $0.value.insetBy(dx: -3, dy: -6).contains(location) }) {
+        if !tab.isPrivate, let (id, _) = spaceFrames.first(where: { entry in
+            guard entry.key != space.id, entry.value.insetBy(dx: -3, dy: -6).contains(location),
+                  let destination = browser?.spaces.first(where: { $0.id == entry.key }) else { return false }
+            return browser?.canMoveSidebarRow(tab, to: destination) == true
+        }) {
             return .space(id)
         }
         // Up among the favourites: the slot is the number of tiles before the pointer, reading

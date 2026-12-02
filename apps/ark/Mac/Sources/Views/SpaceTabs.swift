@@ -1200,7 +1200,8 @@ struct TabMenu: View {
         if !tab.isPrivate {
             Menu("Move to Space") {
                 ForEach(browser.regularSpaces.filter { $0.id != browser.space(containing: tab)?.id }) { s in
-                    Button(s.name, systemImage: s.symbol) { withAnimation(Motion.spring) { browser.move(tab, to: s) } }
+                    Button(s.name, systemImage: s.symbol) { withAnimation(Motion.spring) { browser.moveSidebarRow(tab, to: s) } }
+                        .disabled(!browser.canMoveSidebarRow(tab, to: s))
                 }
                 if browser.regularSpaces.count > 1 { Divider() }
                 Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab) }

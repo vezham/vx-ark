@@ -181,7 +181,7 @@ struct SpaceCreationSidebar: View {
         space.appearance = draft.appearance
         library.assignWebsiteProfile(selectedProfileID, to: space)
         let movingTab = browser.tabMovingToNewSpace
-        if let movingTab, library.space(containing: movingTab) != nil { browser.move(movingTab, to: space) }
+        if let movingTab, library.space(containing: movingTab) != nil { browser.moveSidebarRow(movingTab, to: space) }
         if let (source, folderID) = folderSource { library.movePinFolder(folderID, from: source, to: space) }
         browser.selectSpace(space)
         if let movingTab, library.space(containing: movingTab)?.id == space.id { browser.select(movingTab) }

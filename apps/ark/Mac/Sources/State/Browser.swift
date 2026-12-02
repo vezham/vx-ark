@@ -288,6 +288,41 @@ final class Browser {
     func moveFavorite(_ fav: Favorite, before target: Favorite?) { library.moveFavorite(fav, before: target, profileID: currentSpace.websiteProfileID) }
     func togglePinned(_ tab: BrowserTab) { library.togglePinned(tab) }
     func move(_ tab: BrowserTab, to space: Space) { library.move(tab, to: space) }
+
+    /// A collapsed split row represents every pane. A Space currently holds one saved split,
+    /// so don't overwrite an existing one when moving a group there.
+    func canMoveSidebarRow(_ tab: BrowserTab, to destination: Space) -> Bool {
+        guard let source = space(containing: tab), source.id != destination.id,
+              !source.isPrivate, !destination.isPrivate, !tab.isPrivate else { return false }
+        let siblings = tab.isPinned ? source.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: source)
+        let members = sidebarSplitMembers(in: siblings, space: source)
+        guard members.contains(where: { $0.id == tab.id }) else { return true }
+        return splitBySpace[destination.id] == nil
+    }
+
+    func moveSidebarRow(_ tab: BrowserTab, to destination: Space) {
+        guard let source = space(containing: tab), canMoveSidebarRow(tab, to: destination) else { return }
+        let siblings = tab.isPinned ? source.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: source)
+        let members = sidebarSplitMembers(in: siblings, space: source)
+        guard members.contains(where: { $0.id == tab.id }), var split = splitBySpace[source.id] else {
+            library.move(tab, to: destination)
+            return
+        }
+        let wasPinned = tab.isPinned
+        let pinnedHomes = Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0.pinnedHomeURL) })
+        // Library inserts moved tabs at the front of Today; reverse the traversal to keep pane order.
+        for member in members.reversed() { library.move(member, to: destination) }
+        guard members.allSatisfy({ library.space(containing: $0)?.id == destination.id }) else { return }
+        if wasPinned {
+            for member in members {
+                library.move(member, before: nil, pinned: true, fallback: destination)
+                member.pinnedHomeURL = pinnedHomes[member.id] ?? nil
+            }
+        }
+        split.isOpen = false
+        splitBySpace[destination.id] = split
+        library.scheduleSave()
+    }
     func move(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, folderID: UUID? = nil) {
         let space = currentSpace
         if let split = splitBySpace[space.id], split.contains(tab.id),
