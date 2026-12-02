@@ -30,8 +30,7 @@ struct SpaceCreationSidebar: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 12) {
-                    Image(systemName: "square.stack.3d.up.fill")
-                        .font(.system(size: 38))
+                    spaceIllustration
                         .padding(.top, 32)
                         .accessibilityHidden(true)
                     Text("Create a Space").font(.title3.bold()).padding(.top, 4)
@@ -110,8 +109,48 @@ struct SpaceCreationSidebar: View {
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 20)
+            HStack(spacing: 12) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(browser.regularSpaces) { space in
+                            Button {
+                                browser.dismissSpaceCreation()
+                                browser.selectSpace(space)
+                            } label: {
+                                Circle().fill(.primary.opacity(0.25)).frame(width: 5, height: 5)
+                                    .frame(width: 12, height: 18)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .help(space.name)
+                            .accessibilityLabel("Switch to \(space.name)")
+                        }
+                    }
+                }
+                Circle().fill(.primary.opacity(0.65)).frame(width: 8, height: 8)
+                    .frame(width: 12, height: 18)
+                    .accessibilityLabel("Creating a Space")
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
         }
         .onAppear { nameFocused = true }
+    }
+
+    private var spaceIllustration: some View {
+        ZStack {
+            illustrationCard("🌴").rotationEffect(.degrees(-15)).offset(x: -19, y: 2)
+            illustrationCard("📚").rotationEffect(.degrees(15)).offset(x: 19, y: 2)
+            illustrationCard("💻")
+        }
+        .frame(width: 76, height: 48)
+    }
+
+    private func illustrationCard(_ emoji: String) -> some View {
+        Text(emoji).font(.system(size: 22))
+            .frame(width: 32, height: 42)
+            .background(.white, in: .rect(cornerRadius: 3))
+            .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
     }
 
     private func create() {
