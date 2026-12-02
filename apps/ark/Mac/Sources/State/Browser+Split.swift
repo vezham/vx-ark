@@ -107,7 +107,9 @@ extension Browser {
 
     func canSplitPane(_ tab: BrowserTab, on axis: TabSplit.Axis) -> Bool {
         guard canSplit(tab) else { return false }
-        guard let split = activeSplit else { return currentTab?.id == tab.id }
+        guard let split = activeSplit else {
+            return currentTab?.id == tab.id && self.split(containing: tab.id, in: currentSpace) == nil
+        }
         return split.layout.splitting(tab.id, with: tab.id, on: axis) != nil
     }
 

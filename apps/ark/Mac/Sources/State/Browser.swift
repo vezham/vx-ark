@@ -907,6 +907,23 @@ final class Browser {
         if selectedSpaceID == space.id { followGlance() }
     }
 
+    /// Unloading a pinned row closes its live pages but keeps its saved pane layout.
+    func moveOffPinnedGroup(_ group: TabSplit, in space: Space) {
+        guard let selected = selectedTabID(in: space) else { return }
+        let overlaps = split(containing: selected, in: space).map { $0.isOpen && $0.tabs.contains(where: group.contains) } ?? false
+        guard group.contains(selected) || overlaps else { return }
+        if selectedSpaceID == space.id {
+            dismissFind()
+            reader = nil
+            if Preferences.closeTabGoesBack, let previous = lastUsedTab, !group.contains(previous.id),
+               split(containing: previous.id, in: space)?.tabs.contains(where: group.contains) != true {
+                setSelection(previous, in: space)
+                return
+            }
+        }
+        setSelection(nil, in: space)
+    }
+
     /// `tab` is going away from this window (closed, moved, or opened in another window).
     /// Arc moves to the tab below, then above.
     func moveOff(_ tab: BrowserTab, in space: Space, closing: Bool = false) {

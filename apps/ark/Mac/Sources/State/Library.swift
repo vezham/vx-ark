@@ -1329,7 +1329,13 @@ final class Library {
                      && window.lastUsedTab.map { $0.isPinned && self.existingController(for: $0) != nil } == true)
         }
         // Windows showing it move on first, while it's still in the list to measure from.
-        for w in windows { w.moveOff(tab, in: space, closing: true) }
+        for window in windows {
+            if tab.isPinned, let sidebarSplit {
+                window.moveOffPinnedGroup(sidebarSplit, in: space)
+            } else {
+                window.moveOff(tab, in: space, closing: true)
+            }
+        }
         space.today.removeAll { $0.id == tab.id }
         for window in blankWindows { window.newTab(url: nil, in: space) }
         sleepingScrollStates[tab.id] = nil
@@ -1409,7 +1415,18 @@ final class Library {
         }
         guard source.transferPinFolder(id, to: destination,
                                        resetGitHubFeeds: browsingProfile(in: source) != browsingProfile(in: destination)) else { return false }
+        let pinIDs = Set(pins.map { $0.0.id })
+        let movedGroups = windows.map { window in
+            (window, window.splits(in: source).filter { $0.tabs.allSatisfy(pinIDs.contains) })
+        }
         for (tab, folderID) in pins { move(tab, before: nil, pinned: true, fallback: destination, folderID: folderID) }
+        let destinationIDs = Set(destination.pinned.map(\.id))
+        for (window, groups) in movedGroups {
+            for var split in groups where split.tabs.allSatisfy(destinationIDs.contains) {
+                split.isOpen = false
+                window.storeSplit(split, in: destination)
+            }
+        }
         scheduleSave()
         return true
     }
