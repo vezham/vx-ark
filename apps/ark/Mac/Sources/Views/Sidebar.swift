@@ -273,6 +273,17 @@ struct AddressPill: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Edit address")
             .accessibilityValue(browser.currentAddress?.absoluteString ?? "")
+            .contextMenu {
+                if let url = browser.currentAddress {
+                    Button("Copy URL", systemImage: "link") { browser.copyCurrentLink() }
+                    ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
+                    if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                        Divider()
+                        Button("Capture…", systemImage: "viewfinder") { browser.selectPageArea() }
+                        Button("Capture Full Page", systemImage: "doc.viewfinder") { browser.copyFullPageImage() }
+                    }
+                }
+            }
             if hovering, tab?.url != nil, !isWelcome {
                 Button { browser.copyCurrentLink() } label: { Image(systemName: "link") }
                     .buttonStyle(.plain)
