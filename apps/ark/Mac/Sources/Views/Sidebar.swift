@@ -1,5 +1,7 @@
 import SwiftUI
 import AppKit
+import SecurityInterface
+import WebKit
 import BrowserCore
 import BrowserEngine
 import Suggest
@@ -386,19 +388,24 @@ extension Browser {
     }
 }
 
-/// The site's favicon, as a button: this site's settings, then what each extension can do here. The menu is
-/// AppKit's, popped up at the icon (a SwiftUI Menu draws its label image at full size).
+/// Opens the active page’s controls from the address pill.
 private struct SiteMenu: View {
     @Environment(Browser.self) private var browser
     @State private var anchor = PopupAnchor()
+    @State private var presented = false
+
+    private var siteURL: URL? {
+        guard let url = browser.currentTab?.url, ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              url.host() != nil else { return nil }
+        return url
+    }
 
     var body: some View {
-        let tab = browser.currentTab
-        Button(action: showMenu) {
+        Button { presented.toggle() } label: {
             Group {
-                if tab?.isPrivate == true {
+                if browser.currentTab?.isPrivate == true {
                     Image(systemName: "eye.slash").foregroundStyle(.secondary)
-                } else if let url = tab?.url, url.scheme == "http" || url.scheme == "https" {
+                } else if let url = siteURL {
                     FaviconView(url: url, size: 16)
                 } else {
                     Image(systemName: "globe").foregroundStyle(.secondary)
@@ -409,111 +416,180 @@ private struct SiteMenu: View {
         }
         .buttonStyle(.plain)
         .background(AnchorView(anchor: anchor))
-        .accessibilityLabel("Site information and extensions")
-        .help("Site settings and extensions")
+        .accessibilityLabel("Site Control Center")
+        .help("Site Control Center")
+        .popover(isPresented: $presented) {
+            VStack(alignment: .leading, spacing: 10) {
+                if let url = siteURL {
+                    pageActions(url)
+                    Divider()
+                }
+                extensionsSection
+                if let url = siteURL, let host = url.host()?.lowercased() {
+                    Divider()
+                    siteSettings(host)
+                    Divider()
+                    connectionFooter(url, host: host)
+                }
+            }
+            .padding(12).frame(width: 280)
+            .toggleStyle(.switch).controlSize(.small)
+            .buttonStyle(.borderless)
+        }
+        .onChange(of: browser.currentTab?.id) { presented = false }
+        .onChange(of: siteURL) { presented = false }
     }
 
-    private func showMenu() {
-        guard let view = anchor.view else { return }
-        let actions = MenuActions()
-        let menu = NSMenu()
-        let page = browser.currentController?.page
-        if let url = browser.currentTab?.url, let host = url.host() {
-            menu.addItem(.sectionHeader(title: URLNormalizer.displayHost(url)))
+    @ViewBuilder private func pageActions(_ url: URL) -> some View {
+        HStack {
+            Text(URLNormalizer.displayHost(url)).font(.headline).lineLimit(1)
+            Spacer()
+            ShareLink(item: browser.settings.cleanedLinkForSharing(url)) {
+                Image(systemName: "square.and.arrow.up")
+            }.accessibilityLabel("Share").help("Share this page")
+        }
+        HStack(spacing: 8) {
             if browser.editableSiteStyleHost != nil {
-                menu.addItem(actions.item("Edit Boosts…") { browser.editSiteStyle() })
+                actionButton("Edit Boosts", icon: "paintbrush") { browser.editSiteStyle() }
             }
-            if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                menu.addItem(actions.item("Copy Page Area…") {
-                    DispatchQueue.main.async { browser.selectPageArea() }
-                })
-                menu.addItem(actions.item("Copy Full Page Image") {
-                    DispatchQueue.main.async { browser.copyFullPageImage() }
-                })
-            }
-            let developer = actions.item("Developer Mode") { browser.toggleDeveloperModeForCurrentSite() }
-            developer.state = browser.developerModeForCurrentSite ? .on : .off
-            menu.addItem(developer)
-            menu.addItem(.separator())
-            let zoom = NSMenuItem(title: "Zoom", action: nil, keyEquivalent: "")
-            zoom.badge = NSMenuItemBadge(string: "\(Int((browser.currentZoom * 100).rounded()))%")
-            let zoomMenu = NSMenu()
-            zoomMenu.addItem(actions.item("Zoom In") { browser.zoom(1) })
-            zoomMenu.addItem(actions.item("Zoom Out") { browser.zoom(-1) })
-            zoomMenu.addItem(actions.item(PageZoom.resetTitle) { browser.zoom(0) })
-            zoom.submenu = zoomMenu
-            menu.addItem(zoom)
-            let reader = actions.item(browser.isReaderShowing ? "Hide Reader" : "Reader") { browser.toggleReader() }
-            reader.keyEquivalent = "r"
-            reader.keyEquivalentModifierMask = [.command, .shift]
-            menu.addItem(reader)
-            if browser.currentTab?.isPrivate == false, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
-                let site = host.lowercased()
-                let item = actions.item("Float Videos Automatically") {
-                    if !browser.settings.automaticPiPDisabledHosts.insert(site).inserted {
-                        browser.settings.automaticPiPDisabledHosts.remove(site)
-                    }
-                }
-                item.state = browser.settings.automaticPiPDisabledHosts.contains(site) ? .off : .on
-                menu.addItem(item)
-            }
-            if browser.settings.blockContent {
-                let item = actions.item("Block Ads and Trackers") { browser.toggleBlockingForCurrentSite() }
-                item.state = browser.blockingDisabledForCurrentSite ? .off : .on
-                item.toolTip = "Turn off content blocking for this site if it doesn't work properly."
-                menu.addItem(item)
-            }
-            let media = NSMenuItem(title: "Camera and Microphone", action: nil, keyEquivalent: "")
-            let current = mediaPermission(host)
-            media.badge = NSMenuItemBadge(string: current.title)
-            let mediaMenu = NSMenu()
-            for choice in SiteMediaPermission.choices {
-                let item = actions.item(choice.title) { setMediaPermission(host, choice.value) }
-                item.state = current == choice ? .on : .off
-                mediaMenu.addItem(item)
-            }
-            media.submenu = mediaMenu
-            menu.addItem(media)
+            actionButton("Capture a portion of this page", icon: "camera") { browser.selectPageArea() }
+            actionButton("Capture the full page", icon: "doc.viewfinder") { browser.copyFullPageImage() }
+        }
+    }
 
-            let isPrivate = browser.currentTab?.isPrivate == true
-            let appAnswers = TabController.openAppAnswers(browser.library.sitePermissions(for: host, isPrivate: isPrivate))
-            for (scheme, answer) in appAnswers.sorted(by: { $0.key < $1.key }) {
-                let app = TabController.appName(forScheme: scheme)
-                let openApp = NSMenuItem(title: "Open in \(app)", action: nil, keyEquivalent: "")
-                let choices = NSMenu()
-                for (title, value) in [("Ask", Bool?.none), ("Always Open", Bool?.some(true)), ("Don’t Open", Bool?.some(false))] {
-                    let item = actions.item(title) {
-                        TabController.setOpenAppAnswer(value, in: browser.library, host: host, scheme: scheme, isPrivate: isPrivate)
+    @ViewBuilder private var extensionsSection: some View {
+        HStack {
+            Text("Extensions").font(.subheadline.weight(.semibold))
+            Spacer()
+            Button { afterDismiss { browser.openLibrary() } } label: { Image(systemName: "plus") }
+                .accessibilityLabel("Add Extension").help("Add Extension")
+        }
+        let extensions = browser.library.actionExtensions
+        if !extensions.isEmpty {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(extensions, id: \.id) { ext in
+                        let state = browser.library.actionState(ext, for: browser.currentController?.page)
+                        Button { afterDismiss { browser.runExtension(ext, anchor: anchor.view) } } label: {
+                            HStack {
+                                ExtensionIconImage(ext: ext, state: state)
+                                Text(title(ext, state)).lineLimit(1)
+                                Spacer()
+                            }.contentShape(.rect)
+                        }.disabled(state?.isEnabled == false)
                     }
-                    item.state = answer == value ? .on : .off
-                    choices.addItem(item)
                 }
-                openApp.submenu = choices
-                menu.addItem(openApp)
+            }.frame(height: CGFloat(min(extensions.count, 5)) * 24)
+        }
+    }
+
+    @ViewBuilder private func siteSettings(_ host: String) -> some View {
+        Text("Settings").font(.subheadline.weight(.semibold))
+        Toggle("Developer Mode", isOn: Binding(
+            get: { browser.developerModeForCurrentSite }, set: { _ in browser.toggleDeveloperModeForCurrentSite() }
+        ))
+        if browser.currentTab?.isPrivate == false {
+            Toggle("Automatic Picture-in-Picture", isOn: Binding(
+                get: { !browser.settings.automaticPiPDisabledHosts.contains(host) },
+                set: { allowed in
+                    if allowed { browser.settings.automaticPiPDisabledHosts.remove(host) }
+                    else { browser.settings.automaticPiPDisabledHosts.insert(host) }
+                }
+            ))
+        }
+    }
+
+    private func connectionFooter(_ url: URL, host: String) -> some View {
+        HStack {
+            if let trust = displayedTrust(for: url) {
+                Button {
+                    guard let window = browser.nsWindow else { return }
+                    afterDismiss {
+                        SFCertificatePanel.shared().beginSheet(for: window, modalDelegate: nil,
+                            didEnd: nil, contextInfo: nil, trust: trust, showGroup: true)
+                    }
+                } label: { Label("Certificate", systemImage: "doc.text.magnifyingglass") }
+                .help("View the certificate for this connection")
+            } else {
+                Text(url.scheme?.lowercased() == "http" ? "Unencrypted HTTP" : "Certificate unavailable")
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Menu("More") { moreSettings(host: host) }.fixedSize()
+        }
+    }
+
+    private func actionButton(_ label: String, icon: String, perform: @escaping @MainActor () -> Void) -> some View {
+        Button { afterDismiss(perform) } label: {
+            Image(systemName: icon).frame(maxWidth: .infinity, minHeight: 28)
+                .background(.quaternary, in: .rect(cornerRadius: 6))
+        }
+        .accessibilityLabel(label).help(label)
+    }
+
+    private func afterDismiss(_ action: @escaping @MainActor () -> Void) {
+        presented = false
+        DispatchQueue.main.async(execute: action)
+    }
+
+    private func displayedTrust(for url: URL) -> SecTrust? {
+        guard url.scheme?.lowercased() == "https", browser.currentTab?.loadError == nil,
+              let page = browser.currentController?.page, !page.state.isLoading,
+              let web = page.view as? WKWebView, let loaded = web.url,
+              loaded.scheme?.lowercased() == "https", loaded.host()?.lowercased() == url.host()?.lowercased(),
+              (loaded.port ?? 443) == (url.port ?? 443) else { return nil }
+        return web.serverTrust
+    }
+
+    @ViewBuilder private func moreSettings(host: String) -> some View {
+        Menu("Zoom · \(Int((browser.currentZoom * 100).rounded()))%") {
+            Button("Zoom In") { browser.zoom(1) }
+            Button("Zoom Out") { browser.zoom(-1) }
+            Button(PageZoom.resetTitle) { browser.zoom(0) }
+        }
+        Button(browser.isReaderShowing ? "Hide Reader" : "Reader") { afterDismiss { browser.toggleReader() } }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+        if browser.settings.blockContent {
+            checkedAction("Block Ads and Trackers", selected: !browser.blockingDisabledForCurrentSite) {
+                browser.toggleBlockingForCurrentSite()
             }
         }
-        let exts = browser.library.actionExtensions
-        if !exts.isEmpty {
-            if menu.numberOfItems > 0 { menu.addItem(.separator()) }
-            for ext in exts {
-                let state = browser.library.actionState(ext, for: page)
-                let item = actions.item(title(ext, state)) { browser.runExtension(ext, anchor: view) }
-                item.image = extensionImage(ext, state)
-                item.isEnabled = state?.isEnabled != false
-                menu.addItem(item)
+        let permission = mediaPermission(host)
+        Menu("Camera and Microphone · \(permission.title)") {
+            if permission == .mixed { Text("Mixed").disabled(true) }
+            ForEach(SiteMediaPermission.choices, id: \.self) { choice in
+                checkedAction(choice.title, selected: permission == choice) { setMediaPermission(host, choice.value) }
             }
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY + 6 : -6), in: view)
-        withExtendedLifetime(actions) {}
+        let isPrivate = browser.currentTab?.isPrivate == true
+        let answers = TabController.openAppAnswers(browser.library.sitePermissions(for: host, isPrivate: isPrivate))
+        ForEach(answers.keys.sorted(), id: \.self) { scheme in
+            Menu("Open in \(TabController.appName(forScheme: scheme))") {
+                let choices: [(label: String, value: Bool?)] = [("Ask", nil), ("Always Open", true), ("Don’t Open", false)]
+                ForEach(choices, id: \.label) { choice in
+                    checkedAction(choice.label, selected: answers[scheme] == choice.value) {
+                        TabController.setOpenAppAnswer(choice.value, in: browser.library, host: host, scheme: scheme, isPrivate: isPrivate)
+                    }
+                }
+            }
+        }
+    }
+
+    private func checkedAction(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if selected { Label(title, systemImage: "checkmark") }
+            else { Text(title) }
+        }
+        .accessibilityValue(selected ? "Selected" : "")
     }
 
     /// "Fill with 1Password" for a password manager, the extension's name otherwise, with its badge.
     private func title(_ ext: EngineExtension, _ state: EngineActionState?) -> String {
         let managers = ["1password", "bitwarden", "lastpass", "dashlane", "proton pass", "keeper", "nordpass", "roboform", "enpass"]
-        let name = state?.label.isEmpty == false ? state!.label : ext.name
+        let name = state.map(\.label).flatMap { $0.isEmpty ? nil : $0 } ?? ext.name
         let base = managers.contains { ext.name.lowercased().contains($0) } ? "Fill with \(name)" : name
         guard let badge = state?.badgeText, !badge.isEmpty else { return base }
-        return Int(badge) != nil ? "\(base): \(badge) blocked" : "\(base) (\(badge))"
+        return "\(base) (\(badge))"
     }
 
     /// Saved answers for camera and microphone on this site: nil means Ark asks.
@@ -560,27 +636,6 @@ enum SiteMediaPermission: Hashable {
         case .ask, .mixed: nil
         }
     }
-}
-
-/// Closures behind NSMenu items.
-@MainActor final class MenuActions: NSObject {
-    private var actions: [() -> Void] = []
-
-    func item(_ title: String, _ action: @escaping () -> Void) -> NSMenuItem {
-        actions.append(action)
-        let item = NSMenuItem(title: title, action: #selector(run(_:)), keyEquivalent: "")
-        item.target = self
-        item.tag = actions.count - 1
-        return item
-    }
-
-    @objc private func run(_ item: NSMenuItem) { actions[item.tag]() }
-}
-
-/// An extension's icon at menu size.
-@MainActor func extensionImage(_ ext: EngineExtension, _ state: EngineActionState?) -> NSImage {
-    if let icon = state?.icon ?? ext.icon { return NSImage(cgImage: icon, size: NSSize(width: 16, height: 16)) }
-    return NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: ext.name) ?? NSImage()
 }
 
 /// An extension's icon for this page: its action's current icon, or its own.

@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.311 · Mac sidebar and site controls
+
+Click the site icon beside the address to share the page, edit a Boost, capture part or all of the page, or change its picture-in-picture setting. On a loaded HTTPS page, choose **Certificate** to inspect the certificate supplied by WebKit.
+
+Right-click an empty area of the sidebar to create a folder or change the Space’s profile. Drag a nested folder onto the Space heading to move it back to the top level. Right-click a site or folder and choose **Move to** to send it to another Space.
+
 ## 1.0.310 · Mac layout and settings
 
 Mac settings now have a searchable category sidebar and an Interface page. Choose a left or right sidebar, or show a tab bar above or below the page while keeping the sidebar for organizing tabs. Split panes have refreshed headers and buttons to add or remove a pane.
