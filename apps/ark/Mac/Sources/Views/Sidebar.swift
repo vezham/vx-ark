@@ -17,6 +17,10 @@ struct Sidebar: View {
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @State private var dragging = SidebarDragging()
 
+    @State private var folderName = ""
+    @State private var folderSpace: Space?
+    @State private var creatingFolder = false
+
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
     static let minimumWidth: CGFloat = 12 + WindowButtons.width + 4 * 28 + 4 * 2 + 12
 
@@ -29,9 +33,9 @@ struct Sidebar: View {
             .padding(.horizontal, 10)
             .introArrival(1)
         let favorites = FavoritesGrid()
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .introArrival(2)
-        let tabs = SpaceTabs().introArrival(3)
+        let tabs = SpaceTabs(newFolder: newFolder).introArrival(3)
         let backgroundAudio = BackgroundAudioList().padding(.horizontal, 10)
         let toolSections = ToolSections()
             .padding(.horizontal, 10)
@@ -64,6 +68,18 @@ struct Sidebar: View {
         .coordinateSpace(.named(SidebarDragging.coordinateSpace))
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { dragging.originInWindow = $0 }
         .environment(dragging)
+        .alert("New Folder", isPresented: $creatingFolder) {
+            TextField("Folder Name", text: $folderName)
+            Button("Cancel", role: .cancel) { folderSpace = nil }
+            Button("Create") {
+                if let folderSpace, browser.library.spaces.contains(where: { $0 === folderSpace }),
+                   folderSpace.addPinFolder(named: folderName) != nil {
+                    browser.library.scheduleSave()
+                }
+                folderSpace = nil
+            }
+            .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
         #if DEBUG
         .onAppear { browser.sidebarDragging = dragging }
         #endif
@@ -125,11 +141,21 @@ struct Sidebar: View {
 
     private var bottomRow: some View {
         HStack(spacing: 4) {
-            if sidebarPosition == "right" { spacesMenu } else { downloadsButton }
-            Spacer(minLength: 0)
-            SpaceSwitcher()
-            Spacer(minLength: 0)
-            if sidebarPosition == "right" { downloadsButton } else { spacesMenu }
+            if sidebarPosition == "right" { addMenu } else { downloadsButton }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    SpaceSwitcher()
+                }
+                .scrollIndicators(.hidden)
+                .defaultScrollAnchor(.center, for: .alignment)
+                .onChange(of: browser.selectedSpaceID, initial: true) { _, id in
+                    proxy.scrollTo(id, anchor: .center)
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
+                    dragging.spaceSwitcherFrame = $0
+                }
+            }
+            if sidebarPosition == "right" { downloadsButton } else { addMenu }
         }
         .frame(height: 30)
     }
@@ -140,10 +166,33 @@ struct Sidebar: View {
         }
     }
 
-    private var spacesMenu: some View {
+    private func newFolder(in space: Space) {
+        folderName = ""
+        folderSpace = space
+        creatingFolder = true
+    }
+
+    private var addMenu: some View {
         Menu {
             if !browser.currentSpace.isPrivate {
                 Button("New Space…", systemImage: "plus.rectangle.on.rectangle") { browser.presentCreation(.space) }
+                Button("New Folder…", systemImage: "folder.badge.plus") { newFolder(in: browser.currentSpace) }
+                Button("New Easel", systemImage: "rectangle.on.rectangle.angled") {
+                    guard let board = browser.library.easels.addBoard() else {
+                        browser.showToast("Couldn’t create the Easel")
+                        return
+                    }
+                    browser.library.easels.rememberSelection(board.id)
+                    browser.openLibrary("easels")
+                }
+                Button("New Boost…", systemImage: "paintbrush") { browser.editSiteStyle() }
+                    .disabled(browser.editableSiteStyleHost == nil)
+            }
+            Button("New Split", systemImage: "rectangle.split.2x1") { browser.addBlankSplitPane() }
+                .disabled(!browser.canAddSplitPane)
+            Button("New Tab", systemImage: "plus.square") { browser.showCommandBar(.newTab) }
+            Divider()
+            if !browser.currentSpace.isPrivate {
                 Button("New Profile…", systemImage: "person.crop.circle.badge.plus") { browser.presentCreation(.profile) }
             }
             Button("New Private Window", systemImage: "eye.slash") { browser.run(command: "private") }
@@ -154,8 +203,8 @@ struct Sidebar: View {
             }
             Button("Settings…", systemImage: "gearshape") { browser.library.openSettings() }
         } label: {
-            Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 13, weight: .medium))
+            Image(systemName: "plus")
+                .font(.system(size: 15, weight: .medium))
                 .frame(width: 28, height: 26)
                 .contentShape(.rect)
         }
@@ -163,7 +212,8 @@ struct Sidebar: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .help("Spaces and more")
+        .accessibilityLabel("Add")
+        .help("Add to Sidebar")
     }
 }
 
@@ -710,9 +760,10 @@ private struct ExtensionFooterButton: View {
 
 /// Favourites, shared by every space: a grid of site icons, like Arc's top row.
 struct FavoritesGrid: View {
+    static let tileHeight: CGFloat = 47
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
-    private let columns = [GridItem(.adaptive(minimum: 72, maximum: 100), spacing: 6)]
+    private let columns = [GridItem(.adaptive(minimum: 72, maximum: 100), spacing: 8)]
 
 
     enum GridEntry: Identifiable, Equatable {
@@ -761,14 +812,14 @@ struct FavoritesGrid: View {
         let entries = liftedFavouriteEntries ?? liftedEntries ?? browser.sortedFavorites.map(GridEntry.favorite)
         if showsDropZone, entries.isEmpty {
             FavouriteDropZone()
-                .frame(height: 50)
+                .frame(height: FavoritesGrid.tileHeight)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                     dragging.favouritesFrame = $0
                     dragging.gapFrame = $0
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
         } else if !entries.isEmpty {
-            LazyVGrid(columns: columns, spacing: 6) {
+            LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(entries) { entry in
                     Group {
                         switch entry {
@@ -802,7 +853,7 @@ struct FavoritesGrid: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 0)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: { frame in
-                    dragging.emptyFavouriteFrame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 50)
+                    dragging.emptyFavouriteFrame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: FavoritesGrid.tileHeight)
                 }
         }
     }
@@ -845,7 +896,7 @@ private struct PendingFavoriteTile: View {
 
     var body: some View {
         SunkenSlot(cornerRadius: 12, active: true)
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .frame(maxWidth: .infinity, minHeight: FavoritesGrid.tileHeight)
     }
 }
 
@@ -945,7 +996,7 @@ struct FavoriteTile: View {
             .overlay(alignment: .bottomTrailing) {
                 if let audioTab { TabAudioButton(tab: audioTab).offset(x: 4, y: 4) }
             }
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .frame(maxWidth: .infinity, minHeight: FavoritesGrid.tileHeight)
             .background(isCurrent ? AnyShapeStyle(SelectedFill()) : AnyShapeStyle(.primary.opacity(hovering ? 0.09 : 0.05)),
                         in: .rect(cornerRadius: 12, style: .continuous))
             .shadow(color: .black.opacity(isCurrent ? 0.08 : 0), radius: 2, y: 1)
@@ -1022,20 +1073,14 @@ struct FavoriteTile: View {
                 if !now, dragging.isLiftedFavourite(favorite.id) { dragging.ended(favorite, in: browser.currentSpace, browser: browser) }
             }
             .contextMenu {
-                Button("Open in New Tab", systemImage: "plus.square.on.square") {
-                    browser.newTab(url: favorite.url, in: browser.currentSpace, source: .bookmark)
-                }
-                Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.split(favorite: favorite) }
-                    .disabled(!browser.canSplit(favorite: favorite))
-                PreviewLinkButton(url: favorite.url)
                 Button("Copy Link", systemImage: "link") {
                     browser.copyLink(favorite.url)
                 }
                 ShareLink(item: favorite.url) { Label("Share…", systemImage: "square.and.arrow.up") }
+                Button("Change Icon…", systemImage: "face.smiling") { editingIcon = true }
                 Button("Rename…", systemImage: "pencil") {
                     renaming = true
                 }
-                Button("Change Icon…", systemImage: "face.smiling") { editingIcon = true }
                 if let audioTab {
                     let controller = browser.library.existingController(for: audioTab)
                     Button(audioTab.isAudioMuted ? "Unmute" : "Mute",
@@ -1061,26 +1106,33 @@ struct FavoriteTile: View {
                     } ?? true)
                     Button("Edit…") { editingAddress = true }
                 }
+                Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.split(favorite: favorite) }
+                    .disabled(!browser.canSplit(favorite: favorite))
                 Button("Duplicate", systemImage: "plus.square.on.square") {
                     let tab = browser.currentSpace.today.first { $0.favoriteID == favorite.id && browser.lists($0) }
                     browser.newTab(url: tab?.url ?? favorite.url, in: browser.currentSpace, source: .bookmark)
                 }
-                if !browser.settings.websiteProfiles.isEmpty {
-                    Menu("Move to Profile", systemImage: "person.crop.circle") {
-                        if browser.currentSpace.websiteProfileID != nil {
-                            Button("Default") {
-                                browser.library.moveFavorite(favorite.id, from: browser.currentSpace.websiteProfileID, to: nil)
-                            }
-                            .disabled(browser.library.isFavorite(favorite.url, profileID: nil))
+                Menu("Move to") {
+                    Picker("Profile", selection: Binding<UUID?>(
+                        get: { browser.currentSpace.websiteProfileID },
+                        set: { destination in
+                            browser.library.moveFavorite(favorite.id, from: browser.currentSpace.websiteProfileID, to: destination)
                         }
-                        ForEach(browser.settings.websiteProfiles.filter { $0.id != browser.currentSpace.websiteProfileID }) { profile in
-                            Button(profile.name) {
-                                browser.library.moveFavorite(favorite.id, from: browser.currentSpace.websiteProfileID, to: profile.id)
-                            }
-                            .disabled(browser.library.isFavorite(favorite.url, profileID: profile.id))
+                    )) {
+                        Text("Default").tag(nil as UUID?)
+                            .disabled(browser.currentSpace.websiteProfileID != nil && browser.library.isFavorite(favorite.url, profileID: nil))
+                        ForEach(browser.settings.websiteProfiles) { profile in
+                            Text(profile.name).tag(Optional(profile.id))
+                                .disabled(profile.id != browser.currentSpace.websiteProfileID && browser.library.isFavorite(favorite.url, profileID: profile.id))
                         }
                     }
+                    .pickerStyle(.menu)
                 }
+                Divider()
+                Button("Open in New Tab", systemImage: "plus.square.on.square") {
+                    browser.newTab(url: favorite.url, in: browser.currentSpace, source: .bookmark)
+                }
+                PreviewLinkButton(url: favorite.url)
                 if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }) {
                     Button("Close Tab", systemImage: "xmark") { browser.close(tab) }
                 }
@@ -1254,6 +1306,7 @@ struct SpaceSwitcher: View {
                     }
                 }
                 .animation(Motion.bouncy, value: dragging.target == .space(s.id))
+                .id(s.id)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                     dragging.spaceFrames[s.id] = $0
                 }

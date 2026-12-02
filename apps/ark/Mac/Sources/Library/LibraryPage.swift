@@ -249,6 +249,7 @@ struct LibraryView: View {
         Group {
             if detail == "easels" {
                 EaselView(store: library.easels)
+                    .id(browser.libraryRequest)
             } else if let detail, let item = extensionItem(detail) {
                 ExtensionDetail(item: item) { close() }
             } else if let detail, let pack = LibraryCatalog.pack(detail) {

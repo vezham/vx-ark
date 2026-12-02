@@ -31,9 +31,7 @@ struct SpaceTabs: View {
     @AppStorage("ark.tabs.shortcutHints") private var showShortcutHints = false
     @State private var shortcutModifierHeld = false
     @State private var shortcutModifierMonitor: Any?
-    @State private var folderName = ""
-    @State private var folderSpace: Space?
-    @State private var creatingFolder = false
+    let newFolder: (Space) -> Void
     @State private var renamingSpace: Space?
     @State private var spaceName = ""
     @State private var showingSpaceRename = false
@@ -250,18 +248,6 @@ struct SpaceTabs: View {
                 }
             }
         }
-        .alert("New Folder", isPresented: $creatingFolder) {
-            TextField("Folder Name", text: $folderName)
-            Button("Cancel", role: .cancel) { folderSpace = nil }
-            Button("Create") {
-                if let folderSpace, browser.library.spaces.contains(where: { $0 === folderSpace }),
-                   folderSpace.addPinFolder(named: folderName) != nil {
-                    browser.library.scheduleSave()
-                }
-                folderSpace = nil
-            }
-            .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
         .alert("Rename Space", isPresented: $showingSpaceRename) {
             TextField("Space Name", text: $spaceName)
             Button("Cancel", role: .cancel) { renamingSpace = nil }
@@ -351,9 +337,7 @@ struct SpaceTabs: View {
         Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
         Divider()
         Button("New Folder…", systemImage: "folder.badge.plus") {
-            folderName = ""
-            folderSpace = space
-            creatingFolder = true
+            newFolder(space)
         }
         Menu("Live Folders") {
             Button("GitHub") {

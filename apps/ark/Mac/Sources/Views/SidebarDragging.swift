@@ -83,7 +83,7 @@ final class SidebarDragging {
     /// Dropped on another space: shrinking into its dot.
     private(set) var leaving = false
     /// The size of a favourite tile, which the lifted tab shrinks to over the favourites.
-    var tileSize = CGSize(width: 56, height: 50)
+    var tileSize = CGSize(width: 56, height: FavoritesGrid.tileHeight)
     /// The favourites in order, and whether the dragged tab may join them; set as the drag starts.
     private var favouriteOrder: [UUID] = []
     private var favouritesAllowed = false
@@ -104,6 +104,7 @@ final class SidebarDragging {
     @ObservationIgnored var tileFrames: [UUID: CGRect] = [:]
     /// The switcher's dots, by space.
     @ObservationIgnored var spaceFrames: [UUID: CGRect] = [:]
+    @ObservationIgnored var spaceSwitcherFrame: CGRect = .zero
     /// The "Drop here to pin" zone, while it shows.
     @ObservationIgnored var pinZoneFrame: CGRect = .zero
     /// The sidebar's top-left corner in the window, for tools that think in window points.
@@ -497,7 +498,8 @@ final class SidebarDragging {
     /// number of other rows whose middle is above the pointer. Measured on the rows as laid out,
     /// gap included, which keeps it steady: a row that moves out of the way stays on its new side.
     private func resolveTarget(for tab: BrowserTab, in space: Space) -> Target? {
-        if !tab.isPrivate, let (id, _) = spaceFrames.first(where: { entry in
+        if !tab.isPrivate, spaceSwitcherFrame.insetBy(dx: 0, dy: -6).contains(location),
+           let (id, _) = spaceFrames.first(where: { entry in
             guard entry.key != space.id, entry.value.insetBy(dx: -3, dy: -6).contains(location),
                   let destination = browser?.spaces.first(where: { $0.id == entry.key }) else { return false }
             return browser?.canMoveSidebarRow(tab, to: destination) == true
