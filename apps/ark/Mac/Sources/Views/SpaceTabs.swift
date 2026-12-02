@@ -34,6 +34,10 @@ struct SpaceTabs: View {
     @State private var folderName = ""
     @State private var folderSpace: Space?
     @State private var creatingFolder = false
+    @State private var renamingSpace: Space?
+    @State private var spaceName = ""
+    @State private var showingSpaceRename = false
+    @State private var editingSpaceTheme: Space?
 
     /// A row in a section: a tab, or the gap a dragged tab would land in.
     private struct Slot: Identifiable {
@@ -182,6 +186,13 @@ struct SpaceTabs: View {
             }
             .contextMenu {
                 if !space.isPrivate {
+                    Button("Rename Space…", systemImage: "pencil") {
+                        renamingSpace = space
+                        spaceName = space.name
+                        showingSpaceRename = true
+                    }
+                    Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
+                    Divider()
                     Button("New Folder…", systemImage: "folder.badge.plus") {
                         folderName = ""
                         folderSpace = space
@@ -249,6 +260,22 @@ struct SpaceTabs: View {
                 folderSpace = nil
             }
             .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .alert("Rename Space", isPresented: $showingSpaceRename) {
+            TextField("Space Name", text: $spaceName)
+            Button("Cancel", role: .cancel) { renamingSpace = nil }
+            Button("Save") {
+                let name = spaceName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let renamingSpace, !name.isEmpty, browser.library.spaces.contains(where: { $0 === renamingSpace }) {
+                    renamingSpace.name = name
+                    browser.library.scheduleSave()
+                }
+                renamingSpace = nil
+            }
+            .disabled(spaceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .popover(item: $editingSpaceTheme) { space in
+            SpaceThemeEditor(space: space) { browser.library.scheduleSave() }
         }
         .environment(\.tabNumberHints, hints)
         .onAppear {
