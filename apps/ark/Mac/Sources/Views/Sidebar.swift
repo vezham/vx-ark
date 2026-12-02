@@ -725,6 +725,9 @@ struct FavoritesGrid: View {
     private var liftedEntries: [GridEntry]? {
         guard case .favourite(let i)? = dragging.target, let lift = dragging.lift,
               let tab = browser.currentSpace.allTabs.first(where: { $0.id == lift.tabID }), let url = tab.url else { return nil }
+        // Keep the first-favourite drop zone mounted until the drop commits. Replacing it
+        // with a pending tile removes its measured frame while the pointer is still over it.
+        guard !browser.favorites.isEmpty else { return nil }
         var entries = browser.sortedFavorites.map(GridEntry.favorite)
         entries.insert(.pending(tab.id, url, tab.displayTitle), at: min(i, entries.count))
         return entries
@@ -755,6 +758,7 @@ struct FavoritesGrid: View {
                 .frame(height: 50)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                     dragging.favouritesFrame = $0
+                    dragging.gapFrame = $0
                 }
                 .onDisappear { dragging.favouritesFrame = .zero }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
@@ -787,8 +791,14 @@ struct FavoritesGrid: View {
             }
             .onDisappear { dragging.favouritesFrame = .zero }
         } else {
-            // Somewhere to drop the first favourite.
-            EmptyView()
+            // Measure the future drop zone before the drag begins, so a quick drag can
+            // still resolve its destination before the visible zone has been laid out.
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 0)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: { frame in
+                    dragging.emptyFavouriteFrame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 50)
+                }
         }
     }
 

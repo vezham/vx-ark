@@ -98,6 +98,8 @@ final class SidebarDragging {
     @ObservationIgnored var gapFrame: CGRect = .zero
     /// The favourites grid, or the zone standing in for an empty one. Zero while neither shows.
     @ObservationIgnored var favouritesFrame: CGRect = .zero
+    /// Position reserved for the first favourite, measured before a drag begins.
+    @ObservationIgnored var emptyFavouriteFrame: CGRect = .zero
     @ObservationIgnored var tileFrames: [UUID: CGRect] = [:]
     /// The switcher's dots, by space.
     @ObservationIgnored var spaceFrames: [UUID: CGRect] = [:]
@@ -164,6 +166,7 @@ final class SidebarDragging {
             guard let frame = rowFrames[tab.id] else { return }
             favouriteOrder = browser.sortedFavorites.map(\.id)
             favouritesAllowed = canFavourite(tab, browser: browser)
+            if favouriteOrder.isEmpty { favouritesFrame = emptyFavouriteFrame }
             let origin = slot(of: tab, in: space)
             location = point
             withAnimation(Motion.snappy) {
