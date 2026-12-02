@@ -865,21 +865,27 @@ final class Library {
         return routed ?? activeWindow.flatMap { $0.currentSpace.isPrivate ? nil : $0.currentSpace } ?? fallback ?? regularSpaces[0]
     }
 
+    func linkPreviewDestination(_ id: UUID, isPrivate: Bool) -> Space? {
+        if isPrivate { return privateSpace }
+        if let original = regularSpaces.first(where: { $0.id == id }) { return original }
+        let eligible = externalLinkChooser.eligibleSpaces
+        return eligible.first { $0.id == activeWindow?.currentSpace.id } ?? eligible.first
+    }
+
     func keepLinkPreview(_ controller: TabController, destination: UUID, profile: BrowsingProfile) {
-        let tab = controller.tab
-        let window = windows.first { $0.currentSpace.isPrivate == tab.isPrivate }
-        let target = (tab.isPrivate ? openPrivateSpace() : nil)
-            ?? regularSpaces.first { $0.id == destination }
-            ?? window.flatMap { $0.currentSpace.isPrivate ? nil : $0.currentSpace }
-            ?? regularSpaces[0]
+        let source = controller.tab
+        guard let target = linkPreviewDestination(destination, isPrivate: source.isPrivate)
+                ?? (source.isPrivate ? openPrivateSpace() : nil) else {
+            controller.page.close()
+            return
+        }
+        let window = windows.first { $0.currentSpace.id == target.id }
+            ?? windows.first { $0.currentSpace.isPrivate == target.isPrivate }
+        let sameProfile = browsingProfile(in: target) == profile
+        let tab = sameProfile ? source : BrowserTab(url: source.url, isPrivate: target.isPrivate)
         tab.windowKey = window?.windowKey
         target.today.insert(tab, at: 0)
-        if browsingProfile(in: target) == profile {
-            adopt(controller)
-        } else {
-            controller.page.close()
-            tab.interactionState = nil
-        }
+        if sameProfile { adopt(controller) } else { controller.page.close() }
         if let window {
             window.commandBar = nil
             window.select(tab)

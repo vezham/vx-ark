@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.312 · Choose a Space from Little Ark
+
+Press **⌘O** to move the current page into the Space named in the Little Ark toolbar. Use the arrow beside it to search for another Space. Spaces using the same profile keep the live page. Choosing a different profile opens the address in that profile’s browsing session.
+
 ## 1.0.311 · Mac sidebar and site controls
 
 Click the site icon beside the address to share the page, edit a Boost, capture part or all of the page, or change its picture-in-picture setting. On a loaded HTTPS page, choose **Certificate** to inspect the certificate supplied by WebKit.

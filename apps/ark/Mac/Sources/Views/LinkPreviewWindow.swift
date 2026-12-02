@@ -61,11 +61,17 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             window.center()
         }
         window.contentView = NSHostingView(rootView: LinkPreviewContent(tab: tab, page: controller.page,
-            address: address, isPopup: isPopup, navigate: { [weak self] text in self?.navigate(text) }, cycle: { [weak self, weak library] in
+            address: address, isPopup: isPopup, destination: { [weak self, weak library] in
+                guard let self else { return nil }
+                return library?.linkPreviewDestination(destination, isPrivate: tab.isPrivate)
+            }, spaces: { [weak self, weak library] in
+                guard let self, !isPopup, !tab.isPrivate, destination != Preferences.agentSpaceID else { return [] }
+                return library?.externalLinkChooser.eligibleSpaces ?? []
+            }, navigate: { [weak self] text in self?.navigate(text) }, cycle: { [weak self, weak library] in
             guard let cycle = library?.activeWindow?.recentTabCycle, cycle.originPreviewID == self?.tab.id else { return nil }
             return cycle
-        }) { [weak self] in
-            self?.keep()
+        }) { [weak self] space in
+            self?.keep(in: space)
         })
         controller.linkPreview = self
         if popup == nil, let url { controller.load(url, source: .link) }
@@ -92,12 +98,16 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         controller.load(url, source: .typed)
     }
 
-    func keep() {
+    func keep(in space: Space? = nil) {
         guard !kept, isPopup || tab.url != nil, let library else { return }
+        if let space {
+            guard !isPopup, !tab.isPrivate, destination != Preferences.agentSpaceID,
+                  library.externalLinkChooser.eligibleSpaces.contains(where: { $0.id == space.id }) else { return }
+        }
         kept = true
         controller.linkPreview = nil
         close()
-        library.keepLinkPreview(controller, destination: destination, profile: profile)
+        library.keepLinkPreview(controller, destination: space?.id ?? destination, profile: profile)
     }
 
     func windowDidBecomeKey(_ notification: Notification) { tab.lastActive = .now }
@@ -142,6 +152,10 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             cancelCycle()
             return true
         }
+        if !isPopup, flags == .command, event.charactersIgnoringModifiers?.lowercased() == "o" {
+            keep()
+            return true
+        }
         switch Shortcuts.shared.action(for: event) {
         case .openLocation where !isPopup:
             address.editing = true
@@ -170,9 +184,12 @@ private struct LinkPreviewContent: View {
     let page: any EnginePage
     let address: PreviewAddress
     let isPopup: Bool
+    let destination: () -> Space?
+    let spaces: () -> [Space]
     let navigate: (String) -> Void
     let cycle: () -> Browser.RecentTabCycle?
-    let keep: () -> Void
+    let keep: (Space?) -> Void
+    @State private var choosingSpace = false
 
     private var pageTitle: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -201,9 +218,30 @@ private struct LinkPreviewContent: View {
                         .accessibilityLabel("Edit address")
                 }
                 Spacer(minLength: 0)
-                Button("Open as Tab", systemImage: "arrow.up.right", action: keep)
-                    .disabled(!isPopup && tab.url == nil)
-                    .help("Open as Tab (⌘Return)")
+                if isPopup {
+                    Button("Open as Tab", systemImage: "arrow.up.right") { keep(nil) }
+                        .help("Open as Tab (⌘Return)")
+                } else {
+                    HStack(spacing: 2) {
+                        Button { keep(nil) } label: {
+                            Text("Open in \(destination()?.name ?? "Space")").lineLimit(1)
+                        }
+                        .help("Open in Space (⌘O)")
+                        if !spaces().isEmpty {
+                            Button { choosingSpace.toggle() } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .accessibilityLabel("Choose destination Space")
+                            .popover(isPresented: $choosingSpace, arrowEdge: .bottom) {
+                                PreviewSpacePicker(spaces: spaces()) { space in
+                                    choosingSpace = false
+                                    keep(space)
+                                }
+                            }
+                        }
+                    }
+                    .disabled(tab.url == nil)
+                }
             }
             .padding(12)
             .background(PanelFill())
@@ -219,5 +257,50 @@ private struct LinkPreviewContent: View {
                 .padding(6)
         }
         .overlay { if let cycle = cycle() { RecentTabCycleOverlay(cycle: cycle) } }
+    }
+}
+
+private struct PreviewSpacePicker: View {
+    let spaces: [Space]
+    let choose: (Space) -> Void
+    @State private var query = ""
+    @FocusState private var searching: Bool
+
+    private var matches: [Space] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.isEmpty ? spaces : spaces.filter { $0.name.localizedCaseInsensitiveContains(term) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Search Spaces…", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .focused($searching)
+                .onSubmit { if let first = matches.first { choose(first) } }
+            if matches.isEmpty {
+                Text("No results").foregroundStyle(.secondary).padding(6)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(matches) { space in
+                            Button { choose(space) } label: {
+                                HStack {
+                                    SpaceSymbolView(space.symbol).frame(width: 20)
+                                    Text(space.name).lineLimit(1)
+                                    Spacer()
+                                }
+                                .padding(5)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(height: min(CGFloat(matches.count) * 30, 240))
+            }
+        }
+        .padding(10)
+        .frame(width: 230)
+        .onAppear { searching = true }
     }
 }

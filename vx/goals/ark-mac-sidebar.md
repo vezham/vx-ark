@@ -16,3 +16,9 @@ Use installed Arc as the reference for browser interactions. Ark keeps its Rex-d
 The 1.0.311 Mac build passed. The QA app opened the certificate for the loaded HTTPS host, retained its blocked camera and microphone choice across relaunch, and restored Ask from the More menu. A blank Space offered extension management without showing the previous site’s certificate.
 
 Use an isolated Ark library for destructive or state-changing checks. Record user-facing milestones in [What’s New](../../apps-docs/docs/content/docs/ark/whats-new.md).
+
+## Phase 2 · Little Ark Space handoff
+
+In installed Arc, a loaded Little Arc window showed the destination Space, offered ⌘O, and opened a searchable list of Spaces. An unmatched search showed **No results**.
+
+In Ark 1.0.312 on Mac, ⌘O moved a local form into its default Space with the typed draft intact. Choosing another Space in the same profile also kept the draft. Searching for a Space in a different profile and pressing Return loaded the same URL with an empty form. A private Little Ark window offered only Private and returned its page to a private browser window. The Mac build passed. [Little Ark preview](../../preview/ark/mac/features/link-preview-window.png)
