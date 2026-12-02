@@ -49,16 +49,18 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
 
         @MainActor
         fileprivate init?(_ tab: BrowserTab) {
-            guard !tab.isPrivate, let url = tab.url else { return nil }
+            guard !tab.isPrivate else { return nil }
+            let home = tab.isPinned ? tab.pinnedHomeURL.flatMap { Self.isSafeWebURL($0) ? $0 : nil } : nil
+            let current = tab.url.flatMap { Self.isSafeWebURL($0) ? $0 : nil }
+            guard let url = current ?? home else { return nil }
             todayGroup = tab.isPinned ? nil : tab.todayGroup
-            self.title = tab.displayTitle
+            self.title = current == nil ? (tab.customTitle ?? url.host() ?? url.absoluteString) : tab.displayTitle
             self.url = url
             pinFolderID = tab.isPinned ? tab.pinFolderID : nil
             pinAsRow = tab.isPinned ? tab.pinAsRow : nil
             customIcon = tab.customIcon
             customTitle = tab.customTitle
-            pinnedHomeURL = tab.isPinned ? tab.pinnedHomeURL.flatMap { Self.isSafeWebURL($0) ? $0 : nil } : nil
-            guard isWebLink else { return nil }
+            pinnedHomeURL = home
         }
     }
 

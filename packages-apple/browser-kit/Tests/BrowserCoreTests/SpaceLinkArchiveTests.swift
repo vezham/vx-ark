@@ -54,6 +54,20 @@ import Testing
         #expect(try SpaceLinkArchive(data: data).makeSpace(colorIndex: 0).pinned.first?.pinnedHomeURL == pin.url)
     }
 
+    @Test @MainActor func exportsSavedPinWhenCurrentPageIsNotShareable() throws {
+        let pin = BrowserTab(url: URL(string: "file:///private/notes"), title: "Private document", isPinned: true)
+        pin.pinnedHomeURL = URL(string: "https://example.com/saved")
+        let space = Space(name: "Work", pinned: [pin], today: [BrowserTab(url: URL(string: "file:///private/other"))])
+        let archive = try #require(SpaceLinkArchive(space: space))
+        let data = try archive.encoded()
+        let restored = try SpaceLinkArchive(data: data).makeSpace(colorIndex: 0)
+        #expect(restored.pinned.first?.url == pin.pinnedHomeURL)
+        #expect(restored.pinned.first?.pinnedHomeURL == pin.pinnedHomeURL)
+        #expect(restored.today.isEmpty)
+        #expect(!String(decoding: data, as: UTF8.self).contains("Private document"))
+        #expect(!String(decoding: data, as: UTF8.self).contains("file:"))
+    }
+
     @Test @MainActor func legacyPinnedRecordUsesItsSavedAddressAsHome() {
         let url = URL(string: "https://example.com/saved")!
         let legacy = TabRecord(id: UUID(), url: url, title: "Pin", isPinned: true, lastActive: .now, interactionState: nil)
