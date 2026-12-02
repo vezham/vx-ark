@@ -30,8 +30,7 @@ struct PageArea: View {
                 if browser.isReaderShowing, let reader = browser.reader {
                     PageHost(view: reader.page.view, focusesPage: focuses, holdsWidth: browser.isSidebarMoving)
                 } else {
-                    PageHost(view: browser.controller(for: tab).page.view, focusesPage: focuses,
-                             holdsWidth: browser.isSidebarMoving)
+                    DeferredTabPage(tab: tab, focusesPage: focuses, holdsWidth: browser.isSidebarMoving)
                 }
                 if let server = RadarStore.shared.server(for: tab.url), !server.isUp, !browser.isReaderShowing {
                     RadarStoppedPage(server: server)
@@ -144,6 +143,43 @@ private struct ReaderControls: View {
 ///
 /// While the sidebar docks or hides (`holdsWidth`), the page keeps the widest size it will have and
 /// the card clips it, so the web view lays out once instead of on every frame of the animation.
+/// Creates a tab's controller outside SwiftUI's view update. Controller creation can
+/// restore WebKit state and update the observable tab, which must not happen in body.
+struct DeferredTabPage: View {
+    @Environment(Browser.self) private var browser
+    let tab: BrowserTab
+    let focusesPage: Bool
+    var holdsWidth = false
+    var onClick: (() -> Void)? = nil
+
+    private struct PageKey: Equatable {
+        let tabID: UUID
+        let generation: Int
+    }
+
+    @State private var page: NSView?
+    @State private var loadedKey: PageKey?
+
+    var body: some View {
+        let key = PageKey(tabID: tab.id, generation: browser.library.pageSwaps)
+        Group {
+            if loadedKey == key, let page {
+                PageHost(view: page, focusesPage: focusesPage, holdsWidth: holdsWidth, onClick: onClick)
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: key) {
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            let view = browser.controller(for: tab).page.view
+            guard !Task.isCancelled else { return }
+            page = view
+            loadedKey = key
+        }
+    }
+}
+
 struct PageHost: NSViewRepresentable {
     let view: NSView
     let focusesPage: Bool

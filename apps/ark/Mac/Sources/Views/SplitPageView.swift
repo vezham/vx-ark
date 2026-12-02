@@ -75,9 +75,9 @@ struct SplitPageView: View {
                 } else if focused, let reader = browser.reader, browser.isReaderShowing {
                     PageHost(view: reader.page.view, focusesPage: browser.commandBar == nil && browser.find == nil)
                 } else {
-                    PageHost(view: browser.controller(for: tab).page.view,
-                             focusesPage: focused && browser.commandBar == nil && browser.find == nil && browser.glance == nil,
-                             onClick: { browser.focusSplitPane(tab) })
+                    DeferredTabPage(tab: tab,
+                                    focusesPage: focused && browser.commandBar == nil && browser.find == nil && browser.glance == nil,
+                                    onClick: { browser.focusSplitPane(tab) })
                     if let server = RadarStore.shared.server(for: tab.url), !server.isUp {
                         RadarStoppedPage(server: server)
                     } else if let error = tab.loadError {
