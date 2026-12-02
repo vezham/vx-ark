@@ -1108,11 +1108,13 @@ struct TabMenu: View {
             }
         }
         Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
-        if !tab.isPrivate, browser.regularSpaces.count > 1 {
+        if !tab.isPrivate {
             Menu("Move to Space") {
                 ForEach(browser.regularSpaces.filter { $0.id != browser.space(containing: tab)?.id }) { s in
                     Button(s.name, systemImage: s.symbol) { withAnimation(Motion.spring) { browser.move(tab, to: s) } }
                 }
+                if browser.regularSpaces.count > 1 { Divider() }
+                Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab) }
             }
         }
         Divider()

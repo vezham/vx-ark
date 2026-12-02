@@ -99,6 +99,7 @@ final class Browser {
     var translationPresented = false
     var commandBar: CommandBarMode?
     var creationSheet: SpaceCreationMode?
+    var tabMovingToNewSpace: BrowserTab?
     var editingPinnedPage: BrowserTab?
     /// The automatic command bar over an extension new-tab page, until its focus is resolved.
     var extensionNewTabFocusWatch: ExtensionNewTabFocusWatch?
@@ -1267,9 +1268,10 @@ final class Browser {
 
     // MARK: Spaces
 
-    func presentCreation(_ mode: SpaceCreationMode) {
+    func presentCreation(_ mode: SpaceCreationMode, moving tab: BrowserTab? = nil) {
         guard !currentSpace.isPrivate else { return }
         commandBar = nil
+        tabMovingToNewSpace = mode == .space ? tab : nil
         creationSheet = mode
     }
 

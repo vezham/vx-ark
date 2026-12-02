@@ -111,7 +111,7 @@ struct BrowserWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             fullScreenChanged(note, to: false)
         }
-        .sheet(item: $browser.creationSheet) { mode in
+        .sheet(item: $browser.creationSheet, onDismiss: { browser.tabMovingToNewSpace = nil }) { mode in
             SpaceCreationSheet(browser: browser, mode: mode)
         }
         .sheet(item: $browser.editingPinnedPage) { tab in

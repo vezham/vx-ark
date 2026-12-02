@@ -80,7 +80,14 @@ struct SpaceCreationSheet: View {
             let space = library.addSpace()
             space.name = name
             library.assignWebsiteProfile(profileID, to: space)
+            let movingTab = browser.tabMovingToNewSpace
+            if let movingTab, library.space(containing: movingTab) != nil {
+                browser.move(movingTab, to: space)
+            }
             browser.selectSpace(space)
+            if let movingTab, library.space(containing: movingTab)?.id == space.id {
+                browser.select(movingTab)
+            }
         }
         library.scheduleSave()
         dismiss()
