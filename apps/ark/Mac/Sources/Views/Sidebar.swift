@@ -760,7 +760,6 @@ struct FavoritesGrid: View {
                     dragging.favouritesFrame = $0
                     dragging.gapFrame = $0
                 }
-                .onDisappear { dragging.favouritesFrame = .zero }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
         } else if !entries.isEmpty {
             LazyVGrid(columns: columns, spacing: 6) {
