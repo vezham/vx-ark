@@ -1020,7 +1020,7 @@ struct FavoriteTile: View {
                     browser.newTab(url: favorite.url, in: browser.currentSpace, source: .bookmark)
                 }
                 Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.split(favorite: favorite) }
-                    .disabled(!browser.canAddSplitPane)
+                    .disabled(!browser.canSplit(favorite: favorite))
                 PreviewLinkButton(url: favorite.url)
                 Button("Copy Link", systemImage: "link") {
                     browser.copyLink(favorite.url)

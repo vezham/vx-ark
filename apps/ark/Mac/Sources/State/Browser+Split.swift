@@ -17,17 +17,18 @@ extension Browser {
     }
 
     func split(favorite: Favorite) {
-        guard let active = currentTab, let axis = availableAxis(for: active) else { return }
+        guard let active = currentTab else { return }
         let sameURL = URLNormalizer.key(for: favorite.url)
         let matches = currentSpace.allTabs.filter { tab in
             tab.favoriteID == favorite.id || tab.url.map(URLNormalizer.key(for:)) == sameURL
         }
-        if matches.contains(where: { $0 === active }) {
-            addBlankSplitPane(on: axis)
+        if let visible = matches.first(where: { $0 !== active && activeSplit?.contains($0.id) == true }) {
+            focusSplitPane(visible)
             return
         }
-        if let visible = matches.first(where: { activeSplit?.contains($0.id) == true }) {
-            focusSplitPane(visible)
+        guard let axis = availableAxis(for: active) else { return }
+        if matches.contains(where: { $0 === active }) {
+            addBlankSplitPane(on: axis)
             return
         }
         let candidates = splitCandidates
@@ -41,6 +42,16 @@ extension Browser {
         if activeSplit == nil { splitWith(tab, on: axis) }
         else { addToSplit(tab, on: axis) }
         focusSplitPane(tab)
+    }
+
+    func canSplit(favorite: Favorite) -> Bool {
+        guard let active = currentTab else { return false }
+        let sameURL = URLNormalizer.key(for: favorite.url)
+        if currentSpace.allTabs.contains(where: { tab in
+            tab !== active && activeSplit?.contains(tab.id) == true &&
+                (tab.favoriteID == favorite.id || tab.url.map(URLNormalizer.key(for:)) == sameURL)
+        }) { return true }
+        return availableAxis(for: active) != nil
     }
 
     /// Opens a sidebar tab beside the active page, keeping an existing split intact.
