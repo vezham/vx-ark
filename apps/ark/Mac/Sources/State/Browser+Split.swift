@@ -43,6 +43,30 @@ extension Browser {
         focusSplitPane(tab)
     }
 
+    /// Opens a sidebar tab beside the active page, keeping an existing split intact.
+    func openInSplit(_ tab: BrowserTab) {
+        guard let active = currentTab else { return }
+        if activeSplit?.contains(tab.id) == true, tab.id != active.id {
+            focusSplitPane(tab)
+            return
+        }
+        guard let axis = availableAxis(for: active) else { return }
+        if tab.id == active.id {
+            addBlankSplitPane(on: axis)
+        } else if splitCandidates.contains(where: { $0 === tab }) {
+            if activeSplit == nil { splitWith(tab, on: axis) }
+            else { addToSplit(tab, on: axis, beside: active) }
+            focusSplitPane(tab)
+        }
+    }
+
+    func canOpenInSplit(_ tab: BrowserTab) -> Bool {
+        guard let active = currentTab else { return false }
+        if activeSplit?.contains(tab.id) == true, tab.id != active.id { return true }
+        return availableAxis(for: active) != nil &&
+            (tab.id == active.id || splitCandidates.contains(where: { $0 === tab }))
+    }
+
     func canSplitPane(_ tab: BrowserTab, on axis: TabSplit.Axis) -> Bool {
         guard canSplit(tab) else { return false }
         guard let split = activeSplit else { return currentTab?.id == tab.id }

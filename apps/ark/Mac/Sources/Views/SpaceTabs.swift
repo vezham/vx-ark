@@ -1160,10 +1160,10 @@ struct TabMenu: View {
                 }
             }
             if !tab.isPrivate, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                Button("Add Split View", systemImage: "rectangle.split.2x1") {
-                    browser.select(tab)
-                    browser.addBlankSplitPane(beside: tab)
+                Button(tab.isPinned ? "Open in Split View" : "Add Split View", systemImage: "rectangle.split.2x1") {
+                    browser.openInSplit(tab)
                 }
+                .disabled(!browser.canOpenInSplit(tab))
             }
             if !tab.isPrivate, let host = url.host() {
                 Menu("Site Information…", systemImage: "info.circle") {
