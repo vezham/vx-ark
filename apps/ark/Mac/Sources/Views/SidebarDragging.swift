@@ -554,7 +554,7 @@ struct LiftedTabRow: View {
             .padding(.horizontal, 8)
             .frame(width: lift.size.width, height: lift.size.height)
             .opacity(asRow ? 1 : 0)
-            FavoriteIcon(url: fav.url, name: name)
+            FavoriteIcon(url: fav.url, name: name, customIcon: fav.customIcon)
                 .frame(width: size.width, height: size.height)
                 .opacity(asRow ? 0 : 1)
         }

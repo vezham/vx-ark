@@ -80,13 +80,16 @@ public struct Favorite: Identifiable, Hashable, Codable, Sendable {
     public var title: String
     /// Short label shown under the icon in the grid; falls back to the host.
     public var customName: String?
+    /// An optional sidebar icon, encoded as an emoji or an SF Symbol name.
+    public var customIcon: String?
     public var order: Int
 
-    public init(id: UUID = UUID(), url: URL, title: String, customName: String? = nil, order: Int) {
+    public init(id: UUID = UUID(), url: URL, title: String, customName: String? = nil, customIcon: String? = nil, order: Int) {
         self.id = id
         self.url = url
         self.title = title
         self.customName = customName
+        self.customIcon = customIcon
         self.order = order
     }
 

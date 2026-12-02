@@ -804,6 +804,7 @@ struct FavoriteTile: View {
     @State private var isPreviewHovered = false
     @State private var renaming = false
     @State private var editingAddress = false
+    @State private var editingIcon = false
     @Environment(SidebarDragging.self) private var dragging
     @GestureState private var held = false
 
@@ -876,7 +877,7 @@ struct FavoriteTile: View {
     }
 
     var body: some View {
-        FavoriteIcon(url: favorite.url, name: favorite.customName ?? favorite.title)
+        FavoriteIcon(url: favorite.url, name: favorite.customName ?? favorite.title, customIcon: favorite.customIcon)
             .overlay(alignment: .topTrailing) {
                 if let call {
                     CallBadge(call: call, compact: true)
@@ -976,6 +977,7 @@ struct FavoriteTile: View {
                 Button("Rename…", systemImage: "pencil") {
                     renaming = true
                 }
+                Button("Change Icon…", systemImage: "face.smiling") { editingIcon = true }
                 Menu("Edit Pinned Page", systemImage: "pin") {
                     if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }),
                        let url = tab.url {
@@ -1007,6 +1009,56 @@ struct FavoriteTile: View {
                 FavoriteAddressSheet(favorite: favorite, profileID: browser.currentSpace.websiteProfileID)
                     .environment(browser)
             }
+            .popover(isPresented: $editingIcon) {
+                FavoriteIconPicker(current: favorite.customIcon) { icon in
+                    browser.library.setFavoriteIcon(favorite.id, icon: icon, profileID: browser.currentSpace.websiteProfileID)
+                    editingIcon = false
+                }
+            }
+    }
+}
+
+private struct FavoriteIconPicker: View {
+    let current: String?
+    let select: (String?) -> Void
+    @State private var showSymbols = false
+    @State private var emoji = ""
+    private let symbols = ["star.fill", "bookmark.fill", "heart.fill", "flag.fill", "bolt.fill", "bell.fill", "lightbulb.fill", "square.grid.2x2.fill", "folder.fill", "calendar", "envelope.fill", "book.fill", "person.2.fill", "terminal.fill", "moon.fill", "sun.max.fill", "leaf.fill", "cloud.fill", "pawprint.fill", "gift.fill", "airplane", "music.note", "paintpalette.fill", "chevron.left.forwardslash.chevron.right"]
+    private let emojis = ["😀", "😃", "😊", "😍", "🥳", "😎", "🤔", "😂", "❤️", "⭐️", "🔥", "✨", "🌈", "🌍", "🌱", "🐘", "🐱", "☕️", "🍎", "🎉", "🎨", "🎵", "🚀", "💡"]
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Picker("Icon type", selection: $showSymbols) {
+                Text("Emoji").tag(false)
+                Text("Icon").tag(true)
+            }.pickerStyle(.segmented)
+            if !showSymbols {
+                TextField("Enter an emoji", text: $emoji)
+                    .onSubmit {
+                        if let character = emoji.first,
+                           character.unicodeScalars.contains(where: { $0.properties.isEmoji && !$0.isASCII }) {
+                            select("emoji:\(character)")
+                        }
+                    }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
+                if showSymbols {
+                    ForEach(symbols, id: \.self) { symbol in
+                        Button { select("symbol:\(symbol)") } label: {
+                            Image(systemName: symbol).frame(width: 30, height: 30)
+                        }.buttonStyle(.plain).help(symbol)
+                    }
+                } else {
+                    ForEach(emojis, id: \.self) { value in
+                        Button { select("emoji:\(value)") } label: {
+                            Text(value).font(.system(size: 21)).frame(width: 30, height: 30)
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            if current != nil { Button("Use Website Icon") { select(nil) } }
+        }
+        .padding(16).frame(width: 280)
     }
 }
 

@@ -289,13 +289,20 @@ struct FavoriteIcon: View {
     @Environment(\.colorScheme) private var colorScheme
     let url: URL
     let name: String
+    var customIcon: String? = nil
 
     var body: some View {
-        let icon = FaviconView(url: url, size: 16, letter: name)
-        if colorScheme == .dark && url.host()?.lowercased() == "github.com" {
-            icon.colorInvert()
+        if let customIcon, customIcon.hasPrefix("emoji:") {
+            Text(String(customIcon.dropFirst(6))).font(.system(size: 19))
+        } else if let customIcon, customIcon.hasPrefix("symbol:") {
+            Image(systemName: String(customIcon.dropFirst(7))).font(.system(size: 16, weight: .medium))
         } else {
-            icon
+            let icon = FaviconView(url: url, size: 16, letter: name)
+            if colorScheme == .dark && url.host()?.lowercased() == "github.com" {
+                icon.colorInvert()
+            } else {
+                icon
+            }
         }
     }
 }

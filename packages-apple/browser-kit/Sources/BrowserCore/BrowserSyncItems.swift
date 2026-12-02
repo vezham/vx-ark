@@ -54,6 +54,7 @@ public enum BrowserSyncItems {
         var url: URL
         var title: String
         var customName: String?
+        var customIcon: String?
     }
 
     private struct SyncedFolder: Codable, Sendable {
@@ -116,7 +117,7 @@ public enum BrowserSyncItems {
             values["favorites:order:\(profile)"] = BrowserSyncMerge.text(safe.map { $0.id.uuidString })
             for favorite in safe {
                 let item = SyncedFavorite(id: favorite.id, url: favorite.url, title: favorite.title,
-                                          customName: favorite.customName)
+                                          customName: favorite.customName, customIcon: favorite.customIcon)
                 values["favorite:\(profile):\(favorite.id.uuidString)"] = BrowserSyncMerge.text(item)
             }
         }
@@ -333,7 +334,7 @@ public enum BrowserSyncItems {
                 .compactMap { id -> Favorite? in
                     guard let item = byID[id] else { return nil }
                     return Favorite(id: item.id, url: item.url, title: item.title,
-                                    customName: item.customName, order: 0)
+                                    customName: item.customName, customIcon: item.customIcon, order: 0)
                 }
             let localOnly = favorites[profile, default: []].filter { !isShareable($0.url) }
             favorites[profile] = (shared + localOnly).enumerated().map { index, favorite in

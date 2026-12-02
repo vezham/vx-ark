@@ -1552,6 +1552,13 @@ final class Library {
         scheduleSave()
     }
 
+    func setFavoriteIcon(_ id: UUID, icon: String?, profileID: UUID?) {
+        let key = FavoriteProfileKey.key(for: profileID)
+        guard let index = favoritesByProfile[key]?.firstIndex(where: { $0.id == id }) else { return }
+        favoritesByProfile[key]?[index].customIcon = icon
+        scheduleSave()
+    }
+
     @discardableResult
     func updateFavoriteAddress(_ id: UUID, address: String, profileID: UUID?) -> Bool {
         guard let url = URLNormalizer.urlIfNavigable(address),
