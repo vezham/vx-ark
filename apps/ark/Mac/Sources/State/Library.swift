@@ -1646,7 +1646,9 @@ final class Library {
         items[index].url = url
         favoritesByProfile[key] = items
         for space in spaces where space.websiteProfileID == profileID && !space.isPrivate {
-            for tab in space.today where tab.favoriteID == id {
+            // A favorite already displaying the new address remains its open tab. Pages
+            // at the old address become ordinary tabs instead of following the edit.
+            for tab in space.today where tab.favoriteID == id && tab.url != url {
                 tab.windowKey = (window(showing: tab) ?? owner(of: tab))?.windowKey
                 tab.favoriteID = nil
             }
