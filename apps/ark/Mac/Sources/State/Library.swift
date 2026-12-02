@@ -1390,6 +1390,25 @@ final class Library {
 
     // MARK: Organising
 
+    func movePinFolder(_ id: UUID, from source: Space, to destination: Space) {
+        guard spaces.contains(where: { $0 === source }), spaces.contains(where: { $0 === destination }) else { return }
+        var folderIDs: Set<UUID> = [id]
+        var changed = true
+        while changed {
+            let count = folderIDs.count
+            for folder in source.pinFolders where folder.parentID.map(folderIDs.contains) == true { folderIDs.insert(folder.id) }
+            changed = folderIDs.count != count
+        }
+        let pins = source.pinned.compactMap { tab -> (BrowserTab, UUID)? in
+            guard let folderID = tab.pinFolderID, folderIDs.contains(folderID) else { return nil }
+            return (tab, folderID)
+        }
+        guard source.transferPinFolder(id, to: destination,
+                                       resetGitHubFeeds: browsingProfile(in: source) != browsingProfile(in: destination)) else { return }
+        for (tab, folderID) in pins { move(tab, before: nil, pinned: true, fallback: destination, folderID: folderID) }
+        scheduleSave()
+    }
+
     func togglePinned(_ tab: BrowserTab) {
         guard !tab.isPrivate, let space = space(containing: tab) else { return }
         if tab.isPinned {

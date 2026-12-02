@@ -117,6 +117,11 @@ struct SpaceTabs: View {
                             if try await space.refreshGitHubPullRequests(cookies: cookies) != nil { browser.library.scheduleSave() }
                         },
                         folderSplitMembers: { browser.sidebarSplitMembers(in: $0, space: space) },
+                        moveFolderDestinations: browser.regularSpaces.filter { $0.id != space.id }.map { (id: $0.id, name: $0.name) },
+                        moveFolderToSpace: { folderID, destinationID in
+                            guard let destination = browser.regularSpaces.first(where: { $0.id == destinationID }) else { return }
+                            browser.library.movePinFolder(folderID, from: space, to: destination)
+                        },
                         allowsCollectionSharing: space.id != Preferences.agentSpaceID
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)

@@ -34,6 +34,8 @@ public struct PinFolderList<TabRow: View>: View {
     private let refreshGitHub: ((UUID) async throws -> Void)?
     private let moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)?
     private let folderSplitMembers: (([BrowserTab]) -> [BrowserTab])?
+    private let moveFolderDestinations: [(id: UUID, name: String)]
+    private let moveFolderToSpace: ((UUID, UUID) -> Void)?
     private let allowsCollectionSharing: Bool
     private let tabRow: (BrowserTab, Int) -> TabRow
     @State private var parentID: UUID?
@@ -69,6 +71,8 @@ public struct PinFolderList<TabRow: View>: View {
         refreshGitHub: ((UUID) async throws -> Void)? = nil,
         moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)? = nil,
         folderSplitMembers: (([BrowserTab]) -> [BrowserTab])? = nil,
+        moveFolderDestinations: [(id: UUID, name: String)] = [],
+        moveFolderToSpace: ((UUID, UUID) -> Void)? = nil,
         allowsCollectionSharing: Bool = true,
         @ViewBuilder tabRow: @escaping (BrowserTab, Int) -> TabRow
     ) {
@@ -83,6 +87,8 @@ public struct PinFolderList<TabRow: View>: View {
         self.refreshGitHub = refreshGitHub
         self.moveTodayTab = moveTodayTab
         self.folderSplitMembers = folderSplitMembers
+        self.moveFolderDestinations = moveFolderDestinations
+        self.moveFolderToSpace = moveFolderToSpace
         self.allowsCollectionSharing = allowsCollectionSharing
         self.tabRow = tabRow
     }
@@ -425,6 +431,13 @@ public struct PinFolderList<TabRow: View>: View {
                         if space.movePinFolder(folder.id, into: destination.id) { save() }
                     }
                     .disabled(destination.id == folder.parentID || !space.canMovePinFolder(folder.id, into: destination.id))
+                }
+            }
+            if let moveFolderToSpace, !moveFolderDestinations.isEmpty {
+                Menu("Move to Space", systemImage: "rectangle.stack") {
+                    ForEach(moveFolderDestinations, id: \.id) { destination in
+                        Button(destination.name) { moveFolderToSpace(folder.id, destination.id) }
+                    }
                 }
             }
             if allowsCollectionSharing, let archive = SpaceLinkArchive(space: space, folderID: folder.id) {

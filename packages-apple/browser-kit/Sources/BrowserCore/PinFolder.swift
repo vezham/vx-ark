@@ -43,6 +43,36 @@ public struct PinFolder: Codable, Equatable, Identifiable, Sendable {
 }
 
 extension Space {
+    /// Move a folder tree to the root of another Space, retaining folder identifiers and metadata.
+    /// The caller is responsible for moving the pins returned by `pinned` into the new Space.
+    @discardableResult
+    public func transferPinFolder(_ id: UUID, to destination: Space, resetGitHubFeeds: Bool = false) -> Bool {
+        guard self !== destination, !isPrivate, !destination.isPrivate,
+              pinFolders.contains(where: { $0.id == id }) else { return false }
+        var ids: Set<UUID> = [id]
+        var changed = true
+        while changed {
+            let count = ids.count
+            for folder in pinFolders where folder.parentID.map(ids.contains) == true { ids.insert(folder.id) }
+            changed = ids.count != count
+        }
+        guard !destination.pinFolders.contains(where: { ids.contains($0.id) }) else { return false }
+        var moved = pinFolders.filter { ids.contains($0.id) }
+        for index in moved.indices {
+            if moved[index].id == id { moved[index].parentID = nil }
+            if resetGitHubFeeds, let feed = moved[index].feed, feed.isGitHubPullRequests {
+                moved[index].feed = LiveFolderFeed(source: feed.source, title: feed.title, articles: [])
+                moved[index].knownGitHubOwners = nil
+                moved[index].hiddenGitHubOwners = nil
+                moved[index].feedNeedsActivation = true
+            }
+            liveFolderRefreshTimes[moved[index].id] = nil
+        }
+        pinFolders.removeAll { ids.contains($0.id) }
+        destination.pinFolders.append(contentsOf: moved)
+        return true
+    }
+
     /// Saved addresses in sidebar order, including pins in collapsed descendants.
     public func pinnedAddresses(inFolder id: UUID) -> [URL] {
         guard !isPrivate, pinFolders.contains(where: { $0.id == id && $0.feed == nil }) else { return [] }
