@@ -1098,7 +1098,12 @@ struct TabMenu: View {
                 }
             }
             if let space = browser.space(containing: tab) {
-                MovePinMenu(tab: tab, space: space, save: browser.library.scheduleSave)
+                MovePinMenu(tab: tab, space: space, save: browser.library.scheduleSave) { folderID in
+                    let siblings = space.pinned.filter { $0.pinFolderID == tab.pinFolderID }
+                    let split = browser.sidebarSplitMembers(in: siblings, space: space)
+                    let targets = split.contains(where: { $0.id == tab.id }) ? split : [tab]
+                    for target in targets { space.setPinFolder(folderID, for: target) }
+                }
                 if tab.isPinned, selectedPins.count > 1 {
                     Divider()
                     Button("New Folder with \(selectedPins.count) Pins…", systemImage: "folder.badge.plus") {

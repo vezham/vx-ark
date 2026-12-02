@@ -632,11 +632,14 @@ public struct MovePinMenu: View {
     let tab: BrowserTab
     let space: Space
     let save: () -> Void
+    let movePins: ((UUID?) -> Void)?
 
-    public init(tab: BrowserTab, space: Space, save: @escaping () -> Void) {
+    public init(tab: BrowserTab, space: Space, save: @escaping () -> Void,
+                movePins: ((UUID?) -> Void)? = nil) {
         self.tab = tab
         self.space = space
         self.save = save
+        self.movePins = movePins
     }
 
     public var body: some View {
@@ -652,7 +655,8 @@ public struct MovePinMenu: View {
     }
 
     private func move(to folderID: UUID?) {
-        space.setPinFolder(folderID, for: tab)
+        if let movePins { movePins(folderID) }
+        else { space.setPinFolder(folderID, for: tab) }
         save()
     }
 }
