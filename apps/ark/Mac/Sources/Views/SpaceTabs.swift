@@ -122,6 +122,22 @@ struct SpaceTabs: View {
                             guard let destination = browser.regularSpaces.first(where: { $0.id == destinationID }) else { return }
                             browser.library.movePinFolder(folderID, from: space, to: destination)
                         },
+                        turnFolderIntoSpace: { folder in
+                            guard space.pinFolders.contains(where: { $0.id == folder.id && $0.feed == nil }) else { return }
+                            let destination = browser.library.addSpace()
+                            destination.name = folder.name
+                            destination.websiteProfileID = space.websiteProfileID
+                            if let icon = folder.icon, icon.hasPrefix("symbol:") {
+                                destination.symbol = String(icon.dropFirst("symbol:".count))
+                            }
+                            guard browser.library.movePinFolder(folder.id, from: space, to: destination) else {
+                                browser.library.deleteSpace(destination)
+                                return
+                            }
+                            destination.removePinFolder(folder.id)
+                            browser.library.scheduleSave()
+                            browser.selectSpace(destination)
+                        },
                         allowsCollectionSharing: space.id != Preferences.agentSpaceID
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)

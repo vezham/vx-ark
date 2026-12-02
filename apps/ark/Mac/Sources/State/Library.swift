@@ -1390,8 +1390,9 @@ final class Library {
 
     // MARK: Organising
 
-    func movePinFolder(_ id: UUID, from source: Space, to destination: Space) {
-        guard spaces.contains(where: { $0 === source }), spaces.contains(where: { $0 === destination }) else { return }
+    @discardableResult
+    func movePinFolder(_ id: UUID, from source: Space, to destination: Space) -> Bool {
+        guard spaces.contains(where: { $0 === source }), spaces.contains(where: { $0 === destination }) else { return false }
         var folderIDs: Set<UUID> = [id]
         var changed = true
         while changed {
@@ -1404,9 +1405,10 @@ final class Library {
             return (tab, folderID)
         }
         guard source.transferPinFolder(id, to: destination,
-                                       resetGitHubFeeds: browsingProfile(in: source) != browsingProfile(in: destination)) else { return }
+                                       resetGitHubFeeds: browsingProfile(in: source) != browsingProfile(in: destination)) else { return false }
         for (tab, folderID) in pins { move(tab, before: nil, pinned: true, fallback: destination, folderID: folderID) }
         scheduleSave()
+        return true
     }
 
     func togglePinned(_ tab: BrowserTab) {

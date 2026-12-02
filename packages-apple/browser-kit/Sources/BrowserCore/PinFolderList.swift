@@ -36,6 +36,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let folderSplitMembers: (([BrowserTab]) -> [BrowserTab])?
     private let moveFolderDestinations: [(id: UUID, name: String)]
     private let moveFolderToSpace: ((UUID, UUID) -> Void)?
+    private let turnFolderIntoSpace: ((PinFolder) -> Void)?
     private let allowsCollectionSharing: Bool
     private let tabRow: (BrowserTab, Int) -> TabRow
     @State private var parentID: UUID?
@@ -73,6 +74,7 @@ public struct PinFolderList<TabRow: View>: View {
         folderSplitMembers: (([BrowserTab]) -> [BrowserTab])? = nil,
         moveFolderDestinations: [(id: UUID, name: String)] = [],
         moveFolderToSpace: ((UUID, UUID) -> Void)? = nil,
+        turnFolderIntoSpace: ((PinFolder) -> Void)? = nil,
         allowsCollectionSharing: Bool = true,
         @ViewBuilder tabRow: @escaping (BrowserTab, Int) -> TabRow
     ) {
@@ -89,6 +91,7 @@ public struct PinFolderList<TabRow: View>: View {
         self.folderSplitMembers = folderSplitMembers
         self.moveFolderDestinations = moveFolderDestinations
         self.moveFolderToSpace = moveFolderToSpace
+        self.turnFolderIntoSpace = turnFolderIntoSpace
         self.allowsCollectionSharing = allowsCollectionSharing
         self.tabRow = tabRow
     }
@@ -413,6 +416,9 @@ public struct PinFolderList<TabRow: View>: View {
                 Button("Open All Tabs in Folder", systemImage: "square.stack") { openAllFolderTabs(folder) }
             }
             Button("Rename Folder…", systemImage: "pencil") { edit(folder) }
+            if folder.feed == nil, let turnFolderIntoSpace {
+                Button("Turn into Space", systemImage: "rectangle.stack") { turnFolderIntoSpace(folder) }
+            }
             Button("Duplicate Folder", systemImage: "plus.square.on.square") {
                 if space.duplicatePinFolder(folder.id) != nil { save() }
             }
