@@ -98,6 +98,7 @@ extension Space {
     }
 
     public func canNestPinFolder(in id: UUID) -> Bool {
+        guard let parent = pinFolders.first(where: { $0.id == id }), parent.feed == nil else { return false }
         var depth = 0
         var current: UUID? = id
         while let folderID = current, let folder = pinFolders.first(where: { $0.id == folderID }) {
