@@ -972,6 +972,13 @@ struct TabMenu: View {
             Button("Rename Tab…", systemImage: "pencil", action: rename)
         }
         if let editIcon { Button("Change Icon…", systemImage: "face.smiling", action: editIcon) }
+        let audioController = browser.library.existingController(for: tab)
+        Button(tab.isAudioMuted ? "Unmute Tab" : "Mute Tab",
+               systemImage: tab.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
+            if let audioController { audioController.toggleAudioMute() }
+            else if tab.isAudioMuted { tab.isAudioMuted = false }
+        }
+        .disabled(!(audioController?.canMuteAudio ?? tab.isAudioMuted))
         if tab.customTitle != nil {
             Button("Use Page Title", systemImage: "arrow.uturn.backward") {
                 tab.customTitle = nil
@@ -1061,6 +1068,9 @@ struct TabMenu: View {
             }
             Button("Copy Link", systemImage: "link") {
                 browser.copyLink(url)
+            }
+            ShareLink(item: url) {
+                Label("Share…", systemImage: "square.and.arrow.up")
             }
             if tab.isPinned, !tab.isPrivate, let host = url.host() {
                 Menu("Site Information…", systemImage: "info.circle") {
