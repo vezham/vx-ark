@@ -1072,6 +1072,12 @@ struct TabMenu: View {
             ShareLink(item: url) {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
+            if !tab.isPrivate, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                Button("Add Split View", systemImage: "rectangle.split.2x1") {
+                    browser.select(tab)
+                    browser.addBlankSplitPane(beside: tab)
+                }
+            }
             if tab.isPinned, !tab.isPrivate, let host = url.host() {
                 Menu("Site Information…", systemImage: "info.circle") {
                     Text(URLNormalizer.displayHost(url)).disabled(true)
