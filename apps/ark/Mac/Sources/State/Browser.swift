@@ -1225,6 +1225,18 @@ final class Browser {
         for t in listedToday(in: currentSpace) where t.id != keep.id { close(t, batchID: batch) }
     }
 
+    func otherTabsToArchive(than keep: BrowserTab) -> [BrowserTab] {
+        guard !keep.isPrivate, let space = space(containing: keep), space.id == currentSpace.id, !space.isPrivate else { return [] }
+        return listedToday(in: space).filter { $0.id != keep.id && !$0.isPrivate && $0.url != nil }
+    }
+
+    func archiveOtherTabs(than keep: BrowserTab) {
+        let tabs = otherTabsToArchive(than: keep)
+        guard !tabs.isEmpty else { return }
+        select(keep)
+        for tab in tabs { library.archiveTab(tab) }
+    }
+
     /// Resolve direction from visible rows, then expand split and folded-group rows to their tabs.
     func tabsToArchive(relativeTo tab: BrowserTab, above: Bool) -> [BrowserTab] {
         guard let space = space(containing: tab), space.id == currentSpace.id else { return [] }

@@ -1160,6 +1160,12 @@ struct TabMenu: View {
         }
         Divider()
         if !tab.isPinned {
+            if !tab.isPrivate, tab.favoriteID == nil {
+                Button("Archive Other Tabs", systemImage: "archivebox") {
+                    withAnimation(Motion.spring) { browser.archiveOtherTabs(than: tab) }
+                }
+                .disabled(browser.otherTabsToArchive(than: tab).isEmpty)
+            }
             Button("Close Other Tabs") { withAnimation(Motion.spring) { browser.closeOtherTabs(than: tab) } }
             if !tab.isPrivate, tab.favoriteID == nil {
                 Button("Archive Tab", systemImage: "archivebox") { withAnimation(Motion.spring) { browser.library.archiveTab(tab) } }
