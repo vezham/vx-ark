@@ -1072,6 +1072,12 @@ struct TabMenu: View {
             ShareLink(item: url) {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
+            if !tab.isPrivate, !browser.library.agents.isInAgentSpace(tab), SiteStyles.host(of: url) != nil {
+                Button("Customize Page…", systemImage: "paintbrush") {
+                    browser.select(tab)
+                    browser.editSiteStyle()
+                }
+            }
             if !tab.isPrivate, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                 Button("Add Split View", systemImage: "rectangle.split.2x1") {
                     browser.select(tab)
