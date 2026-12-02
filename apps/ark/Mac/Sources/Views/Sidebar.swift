@@ -273,6 +273,7 @@ struct AddressPill: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Edit address")
             .accessibilityValue(browser.currentAddress?.absoluteString ?? "")
+            .help(Shortcuts.shared.help("Search or enter address", .openLocation))
             .contextMenu {
                 if let url = browser.currentAddress {
                     Button("Copy URL", systemImage: "link") { browser.copyCurrentLink() }
@@ -309,7 +310,6 @@ struct AddressPill: View {
         .background(.primary.opacity(hovering ? 0.09 : 0.06), in: .rect(cornerRadius: 9, style: .continuous))
         .contentShape(.rect)
         .onHover { h in withAnimation(Motion.snappy) { hovering = h } }
-        .help(Shortcuts.shared.help("Search or enter address", .openLocation))
     }
 }
 
@@ -354,6 +354,7 @@ private struct SiteMenu: View {
         }
         .buttonStyle(.plain)
         .background(AnchorView(anchor: anchor))
+        .accessibilityLabel("Site information and extensions")
         .help("Site settings and extensions")
     }
 
