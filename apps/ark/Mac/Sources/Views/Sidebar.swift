@@ -353,6 +353,21 @@ private struct SiteMenu: View {
         let page = browser.currentController?.page
         if let url = browser.currentTab?.url, let host = url.host() {
             menu.addItem(.sectionHeader(title: URLNormalizer.displayHost(url)))
+            if browser.editableSiteStyleHost != nil {
+                menu.addItem(actions.item("Edit Boosts…") { browser.editSiteStyle() })
+            }
+            if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                menu.addItem(actions.item("Copy Page Area…") {
+                    DispatchQueue.main.async { browser.selectPageArea() }
+                })
+                menu.addItem(actions.item("Copy Full Page Image") {
+                    DispatchQueue.main.async { browser.copyFullPageImage() }
+                })
+            }
+            let developer = actions.item("Developer Mode") { browser.toggleDeveloperModeForCurrentSite() }
+            developer.state = browser.developerModeForCurrentSite ? .on : .off
+            menu.addItem(developer)
+            menu.addItem(.separator())
             let zoom = NSMenuItem(title: "Zoom", action: nil, keyEquivalent: "")
             zoom.badge = NSMenuItemBadge(string: "\(Int((browser.currentZoom * 100).rounded()))%")
             let zoomMenu = NSMenu()
