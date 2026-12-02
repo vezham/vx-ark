@@ -286,6 +286,7 @@ final class SidebarDragging {
                 }
                 let tab = space.today.first { $0.favoriteID == fav.id && browser.lists($0) }
                     ?? browser.newTab(url: fav.url, in: space, source: .bookmark, select: false)
+                applyFavoriteAppearance(fav, to: tab)
                 browser.removeFavorite(fav)
                 browser.move(tab, before: before, pinned: true, folderID: folderID)
                 return
@@ -296,9 +297,15 @@ final class SidebarDragging {
             let before = target.index < others.count ? others[target.index] : nil
             let tab = space.today.first { $0.favoriteID == fav.id && browser.lists($0) }
                 ?? browser.newTab(url: fav.url, in: space, source: .bookmark, select: false)
+            applyFavoriteAppearance(fav, to: tab)
             browser.removeFavorite(fav)
             browser.move(tab, before: before, pinned: target.isPinned)
         }
+    }
+
+    private func applyFavoriteAppearance(_ favorite: Favorite, to tab: BrowserTab) {
+        if let name = favorite.customName { tab.customTitle = name }
+        if let icon = favorite.customIcon { tab.customIcon = icon }
     }
 
     /// Like a tab's, but every tab in the list is another tab, and there's no moving to a space.
@@ -459,6 +466,12 @@ final class SidebarDragging {
         browser.addFavorite(url: url, title: tab.displayTitle)
         let key = URLNormalizer.key(for: url)
         guard let fav = browser.favorites.first(where: { URLNormalizer.key(for: $0.url) == key }) else { return }
+        if let name = tab.customTitle {
+            browser.library.renameFavorite(fav.id, to: name, profileID: browser.currentSpace.websiteProfileID)
+        }
+        if let icon = tab.customIcon {
+            browser.library.setFavoriteIcon(fav.id, icon: icon, profileID: browser.currentSpace.websiteProfileID)
+        }
         if index < others.count { browser.moveFavorite(fav, before: others[index]) }
         if tab.isPinned { browser.move(tab, before: nil, pinned: false) }
         tab.favoriteID = fav.id
