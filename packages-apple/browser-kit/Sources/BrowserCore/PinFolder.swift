@@ -172,6 +172,7 @@ extension Space {
             let home = original.pinnedHomeURL ?? original.url
             let copy = BrowserTab(url: home, title: original.title, isPinned: true)
             copy.customTitle = original.customTitle
+            copy.customIcon = original.customIcon
             copy.pinnedHomeURL = home
             copy.pinAsRow = original.pinAsRow
             copy.pinFolderID = original.pinFolderID.flatMap { ids[$0] }

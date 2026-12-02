@@ -577,7 +577,7 @@ final class Library {
             let id = tab.mirroredTabID ?? UUID()
             tab.mirroredTabID = id
             return MirroredTabDefinition(id: id, url: url, title: tab.title,
-                                         customTitle: tab.customTitle, group: tab.todayGroup)
+                                         customTitle: tab.customTitle, group: tab.todayGroup, customIcon: tab.customIcon)
         }
     }
 
@@ -631,6 +631,7 @@ final class Library {
                 let tab = local[index]
                 guard let id = localMirrorIDs[index], let definition = definitions[id] else { return tab }
                 if tab.customTitle != definition.customTitle { tab.customTitle = definition.customTitle; changed = true }
+                if tab.customIcon != definition.customIcon { tab.customIcon = definition.customIcon; changed = true }
                 if tab.todayGroup != definition.group { tab.todayGroup = definition.group; changed = true }
                 // Never navigate a page a user is actively looking at on another window's behalf.
                 if !visible.contains(tab.id), tab.url != definition.url {
@@ -646,6 +647,7 @@ final class Library {
                 tab.windowKey = window.windowKey
                 tab.mirroredTabID = definition.id
                 tab.customTitle = definition.customTitle
+                tab.customIcon = definition.customIcon
                 tab.todayGroup = definition.group
                 changed = true
                 return tab
@@ -2140,6 +2142,7 @@ final class Library {
             result.windowKey = record.windowKey
             result.mirroredTabID = record.isPinned || record.favoriteID != nil ? nil : record.mirroredTabID
             result.customTitle = record.customTitle
+            result.customIcon = record.customIcon
             result.todayGroup = record.isPinned ? nil : record.todayGroup
             if let started = record.archiveTimerStartedAt, started > (result.archiveTimerStartedAt ?? .distantPast) {
                 result.archiveTimerStartedAt = started

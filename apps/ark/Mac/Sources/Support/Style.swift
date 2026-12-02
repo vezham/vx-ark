@@ -390,7 +390,12 @@ struct TabIcon: View {
     var size: CGFloat = 16
 
     var body: some View {
-        if LibraryPage.isLibrary(tab.url) || tab.url == DownloadsPresentation.tabURL {
+        if let icon = tab.customIcon, icon.hasPrefix("emoji:") {
+            Text(String(icon.dropFirst(6))).font(.system(size: size)).frame(width: size, height: size)
+        } else if let icon = tab.customIcon, icon.hasPrefix("symbol:") {
+            Image(systemName: String(icon.dropFirst(7))).font(.system(size: size * 0.85, weight: .medium))
+                .frame(width: size, height: size)
+        } else if LibraryPage.isLibrary(tab.url) || tab.url == DownloadsPresentation.tabURL {
             Image(systemName: tab.url == DownloadsPresentation.tabURL ? "arrow.down.circle" : "square.grid.2x2.fill")
                 .font(.system(size: size * 0.75))
                 .foregroundStyle(.secondary)

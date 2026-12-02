@@ -8,6 +8,7 @@ struct MirroredTabDefinition: Equatable {
     let title: String
     let customTitle: String?
     let group: TodayTabGroup?
+    var customIcon: String? = nil
 }
 
 /// In-memory rows are scoped to a Space and never leave the current Mac.

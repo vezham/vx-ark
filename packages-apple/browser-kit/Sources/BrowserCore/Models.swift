@@ -57,6 +57,8 @@ public final class BrowserTab: Identifiable {
     public var customTitle: String? {
         didSet { if oldValue?.isEmpty == false && customTitle?.isEmpty != false { restartArchiveTimer() } }
     }
+    /// A user-chosen emoji or symbol for the sidebar tab.
+    public var customIcon: String?
     /// A private tab’s keep-awake choice never enters a snapshot.
     public var privateAwakeHost: String?
 
@@ -758,6 +760,7 @@ public struct TabRecord: Codable, Sendable {
     public var mirroredTabID: UUID? = nil
     /// Missing in state saved before tabs could be renamed.
     public var customTitle: String? = nil
+    public var customIcon: String? = nil
     public var todayGroup: TodayTabGroup? = nil
     public var pinFolderID: UUID? = nil
     public var websiteSessionProfileID: UUID? = nil
@@ -891,7 +894,7 @@ extension BrowserTab {
                   interactionState: interactionState, archiveTimerStartedAt: archiveTimerStartedAt, favoriteID: favoriteID,
                   pinnedHomeURL: isPinned ? pinnedHomeURL : nil, pinAsRow: isPinned ? pinAsRow : nil,
                   windowKey: isPinned || favoriteID != nil ? nil : windowKey,
-                  mirroredTabID: isPinned || favoriteID != nil || isPrivate ? nil : mirroredTabID, customTitle: customTitle,
+                  mirroredTabID: isPinned || favoriteID != nil || isPrivate ? nil : mirroredTabID, customTitle: customTitle, customIcon: customIcon,
                   todayGroup: isPinned ? nil : todayGroup, pinFolderID: isPinned ? pinFolderID : nil,
                   websiteSessionProfileID: websiteSessionProfileID, syncPinID: isPinned ? syncPinID : nil)
     }
@@ -902,6 +905,7 @@ extension BrowserTab {
         windowKey = r.windowKey
         mirroredTabID = r.isPinned || r.favoriteID != nil ? nil : r.mirroredTabID
         customTitle = r.customTitle
+        customIcon = r.customIcon
         todayGroup = r.isPinned ? nil : r.todayGroup
         pinFolderID = r.isPinned ? r.pinFolderID : nil
         pinnedHomeURL = r.resolvedPinnedHomeURL

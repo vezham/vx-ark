@@ -23,6 +23,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         public let pinFolderID: UUID?
         public let pinnedHomeURL: URL?
         public let pinAsRow: Bool?
+        public let customIcon: String?
 
         fileprivate var isWebLink: Bool {
             Self.isSafeWebURL(url)
@@ -41,6 +42,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             pinFolderID = bookmark.folderID
             pinnedHomeURL = bookmark.url
             pinAsRow = nil
+            customIcon = nil
         }
 
         @MainActor
@@ -51,6 +53,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             self.url = url
             pinFolderID = tab.isPinned ? tab.pinFolderID : nil
             pinAsRow = tab.isPinned ? tab.pinAsRow : nil
+            customIcon = tab.customIcon
             pinnedHomeURL = tab.isPinned ? tab.pinnedHomeURL.flatMap { Self.isSafeWebURL($0) ? $0 : nil } : nil
             guard isWebLink else { return nil }
         }
@@ -301,6 +304,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         for link in pinned + today {
             let home = link.pinnedHomeURL ?? link.url
             let tab = BrowserTab(url: home, title: link.title, isPinned: true)
+            tab.customIcon = link.customIcon
             tab.pinnedHomeURL = home
             tab.pinAsRow = true
             tab.pinFolderID = link.pinFolderID.flatMap { mapped[$0] } ?? root.id
@@ -331,6 +335,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         var importedGroups: [UUID: TodayTabGroup] = [:]
         func tab(from link: Link, pinned: Bool) -> BrowserTab {
             let tab = BrowserTab(url: link.url, title: link.title, isPinned: pinned)
+            tab.customIcon = link.customIcon
             tab.windowKey = windowKey
             if pinned {
                 tab.pinFolderID = link.pinFolderID.flatMap { folderIDs[$0] }

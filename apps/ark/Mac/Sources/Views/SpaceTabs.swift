@@ -548,6 +548,7 @@ struct TabRow: View {
     /// Renaming in place: double-click the tab, or Rename Tab… in its menu.
     @State private var draft: String?
     @State private var renameOriginal = ""
+    @State private var editingIcon = false
     @FocusState private var nameFocused: Bool
 
     var body: some View {
@@ -779,7 +780,15 @@ struct TabRow: View {
                 .onExitCommand { draft = nil }
                 .padding(8).frame(width: 200)
         }
-        .contextMenu { TabMenu(tab: tab, rename: startRename) }
+        .popover(isPresented: $editingIcon) {
+            SidebarIconPicker(current: tab.customIcon, resetLabel: "Use Website Icon") { icon in
+                tab.customIcon = icon
+                browser.library.scheduleSave()
+                browser.library.tabMirroringDidChange(tab)
+                editingIcon = false
+            }
+        }
+        .contextMenu { TabMenu(tab: tab, rename: startRename, editIcon: { editingIcon = true }) }
         .help(tab.url?.absoluteString ?? tab.displayTitle)
     }
 
@@ -932,6 +941,7 @@ struct TabMenu: View {
     let tab: BrowserTab
     /// Starts renaming the tab in place, where the menu's row can.
     var rename: (() -> Void)? = nil
+    var editIcon: (() -> Void)? = nil
 
     var body: some View {
         if let space = browser.space(containing: tab) {
@@ -961,6 +971,7 @@ struct TabMenu: View {
         if let rename {
             Button("Rename Tab…", systemImage: "pencil", action: rename)
         }
+        if let editIcon { Button("Change Icon…", systemImage: "face.smiling", action: editIcon) }
         if tab.customTitle != nil {
             Button("Use Page Title", systemImage: "arrow.uturn.backward") {
                 tab.customTitle = nil
