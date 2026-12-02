@@ -36,6 +36,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let folderSplitMembers: (([BrowserTab]) -> [BrowserTab])?
     private let moveFolderDestinations: [(id: UUID, name: String)]
     private let moveFolderToSpace: ((UUID, UUID) -> Void)?
+    private let moveFolderToNewSpace: ((UUID) -> Void)?
     private let turnFolderIntoSpace: ((PinFolder) -> Void)?
     private let allowsCollectionSharing: Bool
     private let tabRow: (BrowserTab, Int) -> TabRow
@@ -74,6 +75,7 @@ public struct PinFolderList<TabRow: View>: View {
         folderSplitMembers: (([BrowserTab]) -> [BrowserTab])? = nil,
         moveFolderDestinations: [(id: UUID, name: String)] = [],
         moveFolderToSpace: ((UUID, UUID) -> Void)? = nil,
+        moveFolderToNewSpace: ((UUID) -> Void)? = nil,
         turnFolderIntoSpace: ((PinFolder) -> Void)? = nil,
         allowsCollectionSharing: Bool = true,
         @ViewBuilder tabRow: @escaping (BrowserTab, Int) -> TabRow
@@ -91,6 +93,7 @@ public struct PinFolderList<TabRow: View>: View {
         self.folderSplitMembers = folderSplitMembers
         self.moveFolderDestinations = moveFolderDestinations
         self.moveFolderToSpace = moveFolderToSpace
+        self.moveFolderToNewSpace = moveFolderToNewSpace
         self.turnFolderIntoSpace = turnFolderIntoSpace
         self.allowsCollectionSharing = allowsCollectionSharing
         self.tabRow = tabRow
@@ -439,10 +442,16 @@ public struct PinFolderList<TabRow: View>: View {
                     .disabled(destination.id == folder.parentID || !space.canMovePinFolder(folder.id, into: destination.id))
                 }
             }
-            if let moveFolderToSpace, !moveFolderDestinations.isEmpty {
+            if moveFolderToSpace != nil || moveFolderToNewSpace != nil {
                 Menu("Move to Space", systemImage: "rectangle.stack") {
-                    ForEach(moveFolderDestinations, id: \.id) { destination in
-                        Button(destination.name) { moveFolderToSpace(folder.id, destination.id) }
+                    if let moveFolderToSpace {
+                        ForEach(moveFolderDestinations, id: \.id) { destination in
+                            Button(destination.name) { moveFolderToSpace(folder.id, destination.id) }
+                        }
+                    }
+                    if let moveFolderToNewSpace {
+                        if !moveFolderDestinations.isEmpty { Divider() }
+                        Button("New Space…", systemImage: "plus") { moveFolderToNewSpace(folder.id) }
                     }
                 }
             }

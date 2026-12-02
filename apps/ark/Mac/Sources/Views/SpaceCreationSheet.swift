@@ -66,6 +66,14 @@ struct SpaceCreationSheet: View {
             guard let item = WebsiteProfile(name: name) else { return }
             library.settings.websiteProfiles.append(item)
         } else {
+            let folderSource: (Space, UUID)?
+            if let request = browser.folderMovingToNewSpace {
+                guard let source = library.regularSpaces.first(where: { $0.id == request.spaceID }),
+                      source.pinFolders.contains(where: { $0.id == request.folderID }) else { return }
+                folderSource = (source, request.folderID)
+            } else {
+                folderSource = nil
+            }
             let profileID: UUID?
             switch profile {
             case .standard: profileID = nil
@@ -83,6 +91,9 @@ struct SpaceCreationSheet: View {
             let movingTab = browser.tabMovingToNewSpace
             if let movingTab, library.space(containing: movingTab) != nil {
                 browser.move(movingTab, to: space)
+            }
+            if let (source, folderID) = folderSource {
+                library.movePinFolder(folderID, from: source, to: space)
             }
             browser.selectSpace(space)
             if let movingTab, library.space(containing: movingTab)?.id == space.id {

@@ -100,6 +100,7 @@ final class Browser {
     var commandBar: CommandBarMode?
     var creationSheet: SpaceCreationMode?
     var tabMovingToNewSpace: BrowserTab?
+    var folderMovingToNewSpace: (spaceID: UUID, folderID: UUID)?
     var editingPinnedPage: BrowserTab?
     /// The automatic command bar over an extension new-tab page, until its focus is resolved.
     var extensionNewTabFocusWatch: ExtensionNewTabFocusWatch?
@@ -1293,10 +1294,12 @@ final class Browser {
 
     // MARK: Spaces
 
-    func presentCreation(_ mode: SpaceCreationMode, moving tab: BrowserTab? = nil) {
+    func presentCreation(_ mode: SpaceCreationMode, moving tab: BrowserTab? = nil,
+                         movingFolder: (spaceID: UUID, folderID: UUID)? = nil) {
         guard !currentSpace.isPrivate else { return }
         commandBar = nil
         tabMovingToNewSpace = mode == .space ? tab : nil
+        folderMovingToNewSpace = mode == .space ? movingFolder : nil
         creationSheet = mode
     }
 

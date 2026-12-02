@@ -122,6 +122,9 @@ struct SpaceTabs: View {
                             guard let destination = browser.regularSpaces.first(where: { $0.id == destinationID }) else { return }
                             browser.library.movePinFolder(folderID, from: space, to: destination)
                         },
+                        moveFolderToNewSpace: { folderID in
+                            browser.presentCreation(.space, movingFolder: (space.id, folderID))
+                        },
                         turnFolderIntoSpace: { folder in
                             guard space.pinFolders.contains(where: { $0.id == folder.id && $0.feed == nil }) else { return }
                             let destination = browser.library.addSpace()
