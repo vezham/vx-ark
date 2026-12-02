@@ -1085,6 +1085,14 @@ struct TabMenu: View {
         Divider()
         if !tab.isPinned {
             Button("Close Other Tabs") { withAnimation(Motion.spring) { browser.closeOtherTabs(than: tab) } }
+            if !tab.isPrivate, tab.favoriteID == nil {
+                Button("Archive Tab", systemImage: "archivebox") { withAnimation(Motion.spring) { browser.library.archiveTab(tab) } }
+                    .disabled(tab.url == nil)
+                Button("Archive Tabs Above") { withAnimation(Motion.spring) { browser.archiveTabs(relativeTo: tab, above: true) } }
+                    .disabled(browser.tabsToArchive(relativeTo: tab, above: true).isEmpty)
+                Button("Archive Tabs Below") { withAnimation(Motion.spring) { browser.archiveTabs(relativeTo: tab, above: false) } }
+                    .disabled(browser.tabsToArchive(relativeTo: tab, above: false).isEmpty)
+            }
         }
         Button(tab.isPinned ? "Unload Tab" : "Close Tab", systemImage: "xmark", role: .destructive) {
             withAnimation(Motion.snappy) { browser.close(tab) }

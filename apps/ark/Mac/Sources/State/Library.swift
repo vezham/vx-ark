@@ -1703,6 +1703,22 @@ final class Library {
 
     // MARK: Archive
 
+    /// Archive an open Today tab through the normal close path, retaining its profile for restoration.
+    func archiveTab(_ tab: BrowserTab) {
+        guard !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil,
+              let space = space(containing: tab), !space.isPrivate, tab.url != nil else { return }
+        let profileID = space.websiteProfileID
+        close(tab)
+        // A close guard can reject the operation; do not archive a tab that is still open.
+        guard self.space(containing: tab) == nil else { return }
+        _ = popRecentlyClosed(tab.id)
+        tab.websiteSessionProfileID = profileID
+        tab.windowKey = nil
+        archive.insert(tab, at: 0)
+        archive = Array(archive.prefix(500))
+        scheduleSave()
+    }
+
     /// Today tabs left alone for longer than the setting go to the archive, like Arc.
     func archiveStaleTabs(now: Date = .now) {
         guard settings.automaticArchiveInterval != nil else { return }

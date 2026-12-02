@@ -1211,6 +1211,26 @@ final class Browser {
         for t in listedToday(in: currentSpace) where t.id != keep.id { close(t, batchID: batch) }
     }
 
+    /// The selected row can stand for a split or a folded group; keep that entire row intact.
+    func tabsToArchive(relativeTo tab: BrowserTab, above: Bool) -> [BrowserTab] {
+        guard let space = space(containing: tab), space.id == currentSpace.id else { return [] }
+        let tabs = listedToday(in: space)
+        var protected = Set([tab.id])
+        if let group = tab.todayGroup, foldedTodayGroupIDs.contains(group.id) {
+            protected.formUnion(tabs.filter { $0.todayGroup?.id == group.id }.map(\.id))
+        }
+        let split = sidebarSplitMembers(in: tabs, space: space)
+        if split.contains(where: { protected.contains($0.id) }) { protected.formUnion(split.map(\.id)) }
+        let indices = tabs.indices.filter { protected.contains(tabs[$0].id) }
+        guard let first = indices.first, let last = indices.last else { return [] }
+        let selected = Array(above ? tabs[..<first] : tabs[(last + 1)...])
+        return selected.filter { $0.url != nil }
+    }
+
+    func archiveTabs(relativeTo tab: BrowserTab, above: Bool) {
+        for candidate in tabsToArchive(relativeTo: tab, above: above) { library.archiveTab(candidate) }
+    }
+
     func clearableTodayTabs(in space: Space) -> [BrowserTab] {
         let shown = Set(visibleTabIDs)
         return listedToday(in: space).filter { !shown.contains($0.id) }
