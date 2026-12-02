@@ -415,20 +415,25 @@ public struct PinFolderList<TabRow: View>: View {
             if folderRowHeights[folder.id] != height { folderRowHeights[folder.id] = height }
         }
         .contextMenu {
-            if folder.feed == nil, let openAllFolderTabs {
-                Button("Open All Tabs in Folder", systemImage: "square.stack") { openAllFolderTabs(folder) }
+            if allowsCollectionSharing, let archive = SpaceLinkArchive(space: space, folderID: folder.id) {
+                ShareLink(item: archive, preview: SharePreview(archive.name)) {
+                    Label("Share Folder Links…", systemImage: "square.and.arrow.up")
+                }
             }
-            Button("Rename Folder…", systemImage: "pencil") { edit(folder) }
+            if space.canNestPinFolder(in: folder.id) {
+                Button("New Nested Folder…", systemImage: "folder.badge.plus") { edit(inside: folder.id) }
+            }
             if folder.feed == nil, let turnFolderIntoSpace {
                 Button("Turn into Space", systemImage: "rectangle.stack") { turnFolderIntoSpace(folder) }
-            }
-            Button("Duplicate Folder", systemImage: "plus.square.on.square") {
-                if space.duplicatePinFolder(folder.id) != nil { save() }
             }
             Button("Change Icon…", systemImage: "face.smiling") {
                 iconFolderID = folder.id
                 folderIcon = folder.icon ?? ""
                 editingIcon = true
+            }
+            Button("Rename Folder…", systemImage: "pencil") { edit(folder) }
+            Button("Duplicate Folder", systemImage: "plus.square.on.square") {
+                if space.duplicatePinFolder(folder.id) != nil { save() }
             }
             Menu("Move to Folder", systemImage: "folder") {
                 Button("Top Level") {
@@ -455,10 +460,11 @@ public struct PinFolderList<TabRow: View>: View {
                     }
                 }
             }
+            Divider()
+            if folder.feed == nil, let openAllFolderTabs {
+                Button("Open All Tabs in Folder", systemImage: "square.stack") { openAllFolderTabs(folder) }
+            }
             if allowsCollectionSharing, let archive = SpaceLinkArchive(space: space, folderID: folder.id) {
-                ShareLink(item: archive, preview: SharePreview(archive.name)) {
-                    Label("Share Folder Links…", systemImage: "square.and.arrow.up")
-                }
                 #if os(macOS)
                 Button("Copy All Links", systemImage: "link") {
                     copyFolderLinks(archive, asMarkdown: false)
@@ -471,7 +477,6 @@ public struct PinFolderList<TabRow: View>: View {
                 #endif
             }
             if space.canNestPinFolder(in: folder.id) {
-                Button("New Subfolder…", systemImage: "folder.badge.plus") { edit(inside: folder.id) }
                 if openArticle != nil {
                     Button("New Live Subfolder…", systemImage: "dot.radiowaves.left.and.right") { editFeed(inside: folder.id) }
                         .disabled(loadingFeed)
