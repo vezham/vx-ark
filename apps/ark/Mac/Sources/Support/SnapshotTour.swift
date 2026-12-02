@@ -1690,7 +1690,11 @@ struct SnapshotTour {
         sample.url = URL(string: "http://example.com:8080/home#part")
         let differentFragment = sample.canReturnToPinnedPage
         sample.url = URL(string: "http://example.com:8080/home/")
-        note("pinned-home address distinctions: \(differentPort && differentScheme && differentFragment && !sample.canReturnToPinnedPage)")
+        let differentPath = sample.canReturnToPinnedPage
+        sample.pinnedHomeURL = URL(string: "https://example.com")
+        sample.url = URL(string: "https://example.com/")
+        let equivalentRoot = !sample.canReturnToPinnedPage
+        note("pinned-home address distinctions: \(differentPort && differentScheme && differentFragment && differentPath && equivalentRoot)")
     }
 
     /// Checks the opt-in close behavior using the previously selected Today tab.

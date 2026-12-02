@@ -131,12 +131,14 @@ public final class BrowserTab: Identifiable {
     /// Whether the pin has navigated away from its original address.
     public var canReturnToPinnedPage: Bool {
         guard isPinned, let home = pinnedHomeURL, let url else { return false }
-        func withoutTrailingSlash(_ url: URL) -> String {
-            var address = url.absoluteString
-            while address.hasSuffix("/") { address.removeLast() }
-            return address
+        func withNormalizedRoot(_ url: URL) -> String {
+            guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+                return url.absoluteString
+            }
+            if components.percentEncodedPath == "/" { components.percentEncodedPath = "" }
+            return components.string ?? url.absoluteString
         }
-        return withoutTrailingSlash(home) != withoutTrailingSlash(url)
+        return withNormalizedRoot(home) != withNormalizedRoot(url)
     }
 }
 
