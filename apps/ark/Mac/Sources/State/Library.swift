@@ -181,7 +181,7 @@ final class Library {
         }
     }
     /// Original placement for restoring a closed tab. This stays in memory with the tab.
-    private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int, batchID: UUID?)] = [:]
+    private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int, batchID: UUID?, split: TabSplit?)] = [:]
     private var recentlyClosedAt: [UUID: Date] = [:]
     private var recentlyClosedStepCount = 0
     /// The open windows, most recently active first.
@@ -1291,17 +1291,17 @@ final class Library {
 
     // MARK: Closing
 
-    func close(_ tab: BrowserTab, batchID: UUID? = nil) {
+    func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) {
         if let closeGuard, !closeGuard(tab) { return }
         guard let space = space(containing: tab) else { return }
         let mirrorOwner = owner(of: tab)
         for w in windows { w.closeGlanceIfSource(tab.id) }
         for w in windows { w.cancelPrompts(for: tab.id) }
-        if !space.isPrivate, !tab.isPrivate, !tab.isPinned, tab.url != nil {
+        if !space.isPrivate, !tab.isPrivate, !tab.isPinned, tab.url != nil || sidebarSplit != nil {
             controllers[tab.id]?.freeze()
             let previousBatch = recentlyClosed.last.flatMap { recentlyClosedPositions[$0.id]?.batchID }
             if batchID == nil || batchID != previousBatch { recentlyClosedStepCount += 1 }
-            recentlyClosedPositions[tab.id] = (space.id, space.today.firstIndex { $0.id == tab.id } ?? space.today.count, batchID)
+            recentlyClosedPositions[tab.id] = (space.id, space.today.firstIndex { $0.id == tab.id } ?? space.today.count, batchID, sidebarSplit)
             recentlyClosedAt[tab.id] = .now
             recentlyClosed.append(tab)
             if recentlyClosedStepCount > 30, let oldest = recentlyClosed.first {
@@ -1364,9 +1364,10 @@ final class Library {
         tabMirroringDidChange(in: space, from: mirrorOwner)
     }
 
-    func popRecentlyClosed() -> (tabs: [(tab: BrowserTab, spaceID: UUID?, index: Int?)], isBatch: Bool)? {
+    func popRecentlyClosed() -> (tabs: [(tab: BrowserTab, spaceID: UUID?, index: Int?)], isBatch: Bool, split: TabSplit?)? {
         guard let latest = recentlyClosed.last else { return nil }
-        let batch = recentlyClosedPositions[latest.id]?.batchID
+        let placement = recentlyClosedPositions[latest.id]
+        let batch = placement?.batchID
         var restored: [(tab: BrowserTab, spaceID: UUID?, index: Int?)] = []
         while let next = recentlyClosed.last {
             if !restored.isEmpty, batch == nil || recentlyClosedPositions[next.id]?.batchID != batch { break }
@@ -1376,7 +1377,7 @@ final class Library {
             restored.append((tab, position?.spaceID, position?.index))
         }
         recentlyClosedStepCount -= 1
-        return (restored, batch != nil)
+        return (restored, batch != nil, placement?.split)
     }
 
     private func popRecentlyClosed(_ id: UUID) -> (tab: BrowserTab, spaceID: UUID?, index: Int?)? {

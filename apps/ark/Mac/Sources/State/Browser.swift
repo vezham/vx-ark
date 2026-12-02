@@ -1253,16 +1253,17 @@ final class Browser {
         let members = sidebarSplitMembers(in: siblings, space: space)
         guard members.contains(where: { $0.id == tab.id }) else { close(tab); return }
         let batchID = UUID()
-        for member in members { close(member, batchID: batchID) }
+        let split = splitBySpace[space.id]
+        for member in members { close(member, batchID: batchID, sidebarSplit: split) }
     }
 
-    func close(_ tab: BrowserTab, batchID: UUID? = nil) {
+    func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) {
         let space = currentSpace
         let keepWindow = Preferences.keepWindowAfterLast && currentTab === tab && !tab.isPinned && !tab.isPrivate
             && today(in: space).count == 1 && activeSplit == nil
             && !space.pinned.contains { library.existingController(for: $0) != nil }
-        if keepWindow, tab.url == nil { return }
-        library.close(tab, batchID: batchID)
+        if keepWindow, tab.url == nil, sidebarSplit == nil { return }
+        library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit)
         if keepWindow, library.space(containing: tab) == nil, currentTab == nil {
             newTab(url: nil, in: space)
         }
@@ -1333,7 +1334,15 @@ final class Browser {
             tab.windowKey = windowKey
             target.today.insert(tab, at: min(max(0, entry.index ?? 0), target.today.count))
         }
-        if !closed.isBatch, let tab = closed.tabs.first?.tab {
+        // Rebuild the layout only when this undo restored every original pane together.
+        // A partial restore or a newer split in the destination keeps its current layout.
+        if let split = closed.split, Set(closed.tabs.map { $0.tab.id }) == Set(split.tabs),
+           let focused = closed.tabs.first(where: { $0.tab.id == split.focused })?.tab,
+           let space = space(containing: focused), splitBySpace[space.id] == nil,
+           canShowSplit(split, in: space) {
+            splitBySpace[space.id] = split
+            select(focused)
+        } else if !closed.isBatch, let tab = closed.tabs.first?.tab {
             tab.lastActive = .now
             select(tab)
         } else {

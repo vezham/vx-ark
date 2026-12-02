@@ -470,9 +470,12 @@ private struct DraggableTabRow: View {
     }
 
     var body: some View {
-        TabRow(tab: tab, selected: tab.id == browser.selectedTabID(in: space),
+        let split = paneCount > 1 ? browser.splitBySpace[space.id] : nil
+        let members = split.flatMap { browser.splitMembers(of: $0, in: space) } ?? []
+        let selection = browser.selectedTabID(in: space)
+        TabRow(tab: tab, selected: selection == tab.id || members.contains { $0.id == selection },
                bulkSelected: browser.selectedSidebarPinIDs.contains(tab.id) || browser.selectedSidebarTodayIDs.contains(tab.id),
-               paneCount: paneCount, isLifted: collapsed)
+               paneMembers: members, isLifted: collapsed)
             .overlay(alignment: insertionEdge == .bottom ? .bottom : .top) {
                 if insertionEdge != nil {
                     Capsule().fill(Color.accentColor).frame(height: 2).allowsHitTesting(false)
@@ -619,7 +622,8 @@ struct TabRow: View {
     let tab: BrowserTab
     let selected: Bool
     var bulkSelected = false
-    var paneCount = 1
+    var paneMembers: [BrowserTab] = []
+    private var paneCount: Int { max(1, paneMembers.count) }
     /// Drawn under the pointer while dragged.
     var isLifted = false
     @State private var hovering = false
@@ -641,54 +645,56 @@ struct TabRow: View {
         let address = selected && draft == nil ? TabAddressAtRest.make(tab.url) : nil
         let showAddress = address.map { $0.warns || (showActiveAddress && !hovering) } ?? false
         HStack(spacing: square ? 0 : 10) {
-            ZStack {
-                if tab.canReturnToPinnedPage {
-                    Button { browser.returnToPinnedPage(tab) } label: {
-                        ZStack {
-                            TabIcon(tab: tab, size: 16).opacity(iconHovering ? 0 : 1)
-                            Image(systemName: "arrow.uturn.backward")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .opacity(iconHovering ? 1 : 0)
+            if square || paneMembers.isEmpty || draft != nil {
+                ZStack {
+                    if tab.canReturnToPinnedPage {
+                        Button { browser.returnToPinnedPage(tab) } label: {
+                            ZStack {
+                                TabIcon(tab: tab, size: 16).opacity(iconHovering ? 0 : 1)
+                                Image(systemName: "arrow.uturn.backward")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                    .opacity(iconHovering ? 1 : 0)
+                            }
+                            .frame(width: 16, height: 16)
+                            .contentShape(.rect)
                         }
-                        .frame(width: 16, height: 16)
-                        .contentShape(.rect)
+                        .buttonStyle(.plain)
+                        .onHover { iconHovering = $0 }
+                        .help("Back to Pinned Page")
+                    } else {
+                        TabIcon(tab: tab, size: 16)
                     }
-                    .buttonStyle(.plain)
-                    .onHover { iconHovering = $0 }
-                    .help("Back to Pinned Page")
-                } else {
-                    TabIcon(tab: tab, size: 16)
+                    if tab.isLoading && tab.estimatedProgress < 0.5 {
+                        ProgressView().controlSize(.mini)
+                    }
+                    if paneCount > 1 {
+                        Text("\(paneCount)")
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .frame(width: 12, height: 12)
+                            .background(Color.accentColor, in: Circle())
+                            .offset(x: 5, y: 5)
+                    }
                 }
-                if tab.isLoading && tab.estimatedProgress < 0.5 {
-                    ProgressView().controlSize(.mini)
-                }
-                if paneCount > 1 {
-                    Text("\(paneCount)")
-                        .font(.system(size: 8, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(width: 12, height: 12)
-                        .background(Color.accentColor, in: Circle())
-                        .offset(x: 5, y: 5)
-                }
-            }
-            .frame(width: 16, height: 16)
-            .opacity(dimmed ? 0.55 : 1)
-            .overlay(alignment: .topTrailing) {
-                if square, tab.hasLiveMacPage, tab.title.trimmingCharacters(in: .whitespaces).hasPrefix("("),
-                   let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
-                    Text(unread)
-                        .font(.system(size: 7, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 2)
-                        .frame(minWidth: 11, minHeight: 11)
-                        .background(Color.red, in: Capsule())
-                        .fixedSize()
-                        .offset(x: 6, y: -5)
-                        .allowsHitTesting(false)
-                        .accessibilityLabel("\(unread) unread")
+                .frame(width: 16, height: 16)
+                .opacity(dimmed ? 0.55 : 1)
+                .overlay(alignment: .topTrailing) {
+                    if square, tab.hasLiveMacPage, tab.title.trimmingCharacters(in: .whitespaces).hasPrefix("("),
+                       let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
+                        Text(unread)
+                            .font(.system(size: 7, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 2)
+                            .frame(minWidth: 11, minHeight: 11)
+                            .background(Color.red, in: Capsule())
+                            .fixedSize()
+                            .offset(x: 6, y: -5)
+                            .allowsHitTesting(false)
+                            .accessibilityLabel("\(unread) unread")
+                    }
                 }
             }
             if !square {
@@ -703,6 +709,28 @@ struct TabRow: View {
                             .onChange(of: nameFocused) { if !nameFocused { commitRename() } }
                             // Renaming a tab that isn't the selected one: switching to any tab keeps the name too.
                             .onChange(of: browser.currentTab?.id) { commitRename() }
+                    } else if paneMembers.count > 1 {
+                        HStack(spacing: 4) {
+                            ForEach(paneMembers) { member in
+                                if member.id != paneMembers.first?.id { Divider().frame(height: 14) }
+                                Button {
+                                    let flags = NSApp.currentEvent?.modifierFlags ?? []
+                                    let multiSelect = flags.contains(.command) || flags.contains(.shift)
+                                    browser.clickSidebarTab(multiSelect ? tab : member, modifiers: flags)
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        TabIcon(tab: member, size: 14)
+                                        Text(member.displayTitle).lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(member.displayTitle)
+                                .accessibilityAddTraits(browser.currentTab?.id == member.id ? .isSelected : [])
+                                .help(member.url?.absoluteString ?? member.displayTitle)
+                            }
+                        }
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 4) {
