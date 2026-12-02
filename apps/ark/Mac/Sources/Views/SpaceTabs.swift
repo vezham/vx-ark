@@ -92,12 +92,30 @@ struct SpaceTabs: View {
         ZStack {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 2) {
-                    // Spaces are named by their icon in the switcher below, so only a private space gets a header.
                     if space.isPrivate {
                         SpaceHeader(space: space)
                             .padding(.bottom, 4)
                     } else {
-                        Color.clear.frame(height: 6)
+                        HStack {
+                            Text(space.name)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            Menu { spaceMenu(for: space) } label: {
+                                Image(systemName: "ellipsis")
+                                    .frame(width: 24, height: 24)
+                                    .contentShape(.rect)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .accessibilityLabel("Edit \(space.name)")
+                            .help("Space options")
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                     }
 
                     if showPinnedRows && !space.isPrivate { PinFolderList(
@@ -214,60 +232,7 @@ struct SpaceTabs: View {
                 .padding(.horizontal, 10)
             }
             .contextMenu {
-                if !space.isPrivate {
-                    Button("Change Space Icon…", systemImage: "face.smiling") { editingSpaceIcon = space }
-                    Button("Rename Space…", systemImage: "pencil") {
-                        renamingSpace = space
-                        spaceName = space.name
-                        showingSpaceRename = true
-                    }
-                    Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
-                    Divider()
-                    Button("New Folder…", systemImage: "folder.badge.plus") {
-                        folderName = ""
-                        folderSpace = space
-                        creatingFolder = true
-                    }
-                    Menu("Live Folders") {
-                        Button("GitHub") {
-                            Task { await browser.refreshGitHubPullRequests(in: space) }
-                        }
-                    }
-                    Divider()
-                    Menu("Set Profile") {
-                        Button("Default") { browser.library.assignWebsiteProfile(nil, to: space) }
-                            .disabled(space.websiteProfileID == nil)
-                        ForEach(browser.settings.websiteProfiles) { profile in
-                            Button(profile.name) { browser.library.assignWebsiteProfile(profile.id, to: space) }
-                                .disabled(space.websiteProfileID == profile.id)
-                        }
-                        Divider()
-                        Button("New Profile…") { browser.presentCreation(.profile, assigningProfileTo: space.id) }
-                    }
-                    if let archive = SpaceLinkArchive(space: space) {
-                        ShareLink(item: archive, preview: SharePreview(space.name)) {
-                            Label("Share Space…", systemImage: "square.and.arrow.up")
-                        }
-                        if browser.regularSpaces.count > 1 {
-                            Menu("Export \(space.name) into Folder", systemImage: "folder.badge.plus") {
-                                ForEach(browser.regularSpaces.filter { $0.id != space.id }) { destination in
-                                    Button {
-                                        if archive.copyIntoFolder(in: destination) { browser.library.scheduleSave() }
-                                    } label: { Label { Text(destination.name) } icon: { SpaceSymbolView(destination.symbol) } }
-                                }
-                            }
-                        }
-                    }
-                    Button("Manage Spaces…", systemImage: "slider.horizontal.3") {
-                        browser.library.openSettings(pane: "spaces")
-                    }
-                    Divider()
-                    Button("Delete Space", systemImage: "trash", role: .destructive) {
-                        deletingSpace = space
-                        showingSpaceDelete = true
-                    }
-                    .disabled(browser.regularSpaces.count <= 1)
-                }
+                if !space.isPrivate { spaceMenu(for: space) }
             }
             .scrollIndicators(.never)
             .scrollPosition($scroll)
@@ -374,6 +339,61 @@ struct SpaceTabs: View {
         .frame(maxHeight: .infinity)
         // Tabs sliding between spaces never spill out of the sidebar.
         .clipped()
+    }
+
+    @ViewBuilder private func spaceMenu(for space: Space) -> some View {
+        Button("Change Space Icon…", systemImage: "face.smiling") { editingSpaceIcon = space }
+        Button("Rename Space…", systemImage: "pencil") {
+            renamingSpace = space
+            spaceName = space.name
+            showingSpaceRename = true
+        }
+        Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
+        Divider()
+        Button("New Folder…", systemImage: "folder.badge.plus") {
+            folderName = ""
+            folderSpace = space
+            creatingFolder = true
+        }
+        Menu("Live Folders") {
+            Button("GitHub") {
+                Task { await browser.refreshGitHubPullRequests(in: space) }
+            }
+        }
+        Divider()
+        Menu("Set Profile") {
+            Button("Default") { browser.library.assignWebsiteProfile(nil, to: space) }
+                .disabled(space.websiteProfileID == nil)
+            ForEach(browser.settings.websiteProfiles) { profile in
+                Button(profile.name) { browser.library.assignWebsiteProfile(profile.id, to: space) }
+                    .disabled(space.websiteProfileID == profile.id)
+            }
+            Divider()
+            Button("New Profile…") { browser.presentCreation(.profile, assigningProfileTo: space.id) }
+        }
+        if let archive = SpaceLinkArchive(space: space) {
+            ShareLink(item: archive, preview: SharePreview(space.name)) {
+                Label("Share Space…", systemImage: "square.and.arrow.up")
+            }
+            if browser.regularSpaces.count > 1 {
+                Menu("Export \(space.name) into Folder", systemImage: "folder.badge.plus") {
+                    ForEach(browser.regularSpaces.filter { $0.id != space.id }) { destination in
+                        Button {
+                            if archive.copyIntoFolder(in: destination) { browser.library.scheduleSave() }
+                        } label: { Label { Text(destination.name) } icon: { SpaceSymbolView(destination.symbol) } }
+                    }
+                }
+            }
+        }
+        Button("Manage Spaces…", systemImage: "slider.horizontal.3") {
+            browser.library.openSettings(pane: "spaces")
+        }
+        Divider()
+        Button("Delete Space", systemImage: "trash", role: .destructive) {
+            deletingSpace = space
+            showingSpaceDelete = true
+        }
+        .disabled(browser.regularSpaces.count <= 1)
     }
 
     private var shortcutHints: [UUID: Int] {
@@ -574,11 +594,18 @@ private struct NewTabRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "plus")
-                .font(.system(size: 12, weight: .medium))
-                .frame(width: 16, height: 16)
-            Text("New Tab")
-            Spacer()
+            Button { browser.showCommandBar(.newTab) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 16, height: 16)
+                    Text("New Tab")
+                }
+                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(Shortcuts.shared.help("New Tab", .newTab))
             if hovering, canClear, !space.isPrivate {
                 Button { withAnimation(Motion.spring) { browser.clearToday() } } label: {
                     Text("Clear Tabs")
@@ -601,9 +628,7 @@ private struct NewTabRow: View {
         .frame(height: 34)
         .background(.primary.opacity(hovering ? 0.06 : 0), in: .rect(cornerRadius: 8, style: .continuous))
         .contentShape(.rect)
-        .onTapGesture { browser.showCommandBar(.newTab) }
         .onHover { h in withAnimation(Motion.snappy) { hovering = h } }
-        .help(Shortcuts.shared.help("New Tab", .newTab))
     }
 }
 
