@@ -167,6 +167,8 @@ final class Library {
     var downloads: [EngineDownload] = [] { didSet { scheduleDownloadHistorySave() } }
     /// Permission answers given in private tabs, by host. Kept in memory and dropped with the private space.
     @ObservationIgnored var privatePermissions: [String: [String: Bool]] = [:]
+    /// Explicit private-session Ask choices mask any saved non-private answer.
+    @ObservationIgnored private var privatePermissionAsks: [String: Set<String>] = [:]
     /// Exact certificate approvals made in private tabs; never persisted.
     @ObservationIgnored var privateCertificateExceptions: [String: String] = [:]
     var filterStatus = FilterStatus()
@@ -1517,7 +1519,9 @@ final class Library {
     func sitePermissions(for host: String, isPrivate: Bool) -> [String: Bool] {
         let saved = settings.sitePermissions[host] ?? [:]
         guard isPrivate else { return saved }
-        return saved.merging(privatePermissions[host] ?? [:]) { _, privateAnswer in privateAnswer }
+        var answers = saved.merging(privatePermissions[host] ?? [:]) { _, privateAnswer in privateAnswer }
+        for key in privatePermissionAsks[host] ?? [] { answers[key] = nil }
+        return answers
     }
 
     /// Private answers last until the private space closes and are never written to settings.
@@ -1526,6 +1530,9 @@ final class Library {
             var answers = privatePermissions[host] ?? [:]
             answers[key] = value
             privatePermissions[host] = answers.isEmpty ? nil : answers
+            var asks = privatePermissionAsks[host] ?? []
+            if value == nil { asks.insert(key) } else { asks.remove(key) }
+            privatePermissionAsks[host] = asks.isEmpty ? nil : asks
         } else {
             var answers = settings.sitePermissions[host] ?? [:]
             answers[key] = value
@@ -1730,6 +1737,7 @@ final class Library {
         privateDeveloperModeSites.removeAll()
         privateSiteShapes.removeAll()
         privatePermissions = [:]
+        privatePermissionAsks = [:]
         privateCertificateExceptions = [:]
         engine.resetEphemeralProfile()
         scheduleSave()
