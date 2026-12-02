@@ -1026,7 +1026,7 @@ struct FavoriteTile: View {
                     .environment(browser)
             }
             .popover(isPresented: $editingIcon) {
-                FavoriteIconPicker(current: favorite.customIcon) { icon in
+                SidebarIconPicker(current: favorite.customIcon, resetLabel: "Use Website Icon") { icon in
                     browser.library.setFavoriteIcon(favorite.id, icon: icon, profileID: browser.currentSpace.websiteProfileID)
                     editingIcon = false
                 }
@@ -1034,49 +1034,6 @@ struct FavoriteTile: View {
     }
 }
 
-private struct FavoriteIconPicker: View {
-    let current: String?
-    let select: (String?) -> Void
-    @State private var showSymbols = false
-    @State private var emoji = ""
-    private let symbols = ["star.fill", "bookmark.fill", "heart.fill", "flag.fill", "bolt.fill", "bell.fill", "lightbulb.fill", "square.grid.2x2.fill", "folder.fill", "calendar", "envelope.fill", "book.fill", "person.2.fill", "terminal.fill", "moon.fill", "sun.max.fill", "leaf.fill", "cloud.fill", "pawprint.fill", "gift.fill", "airplane", "music.note", "paintpalette.fill", "chevron.left.forwardslash.chevron.right"]
-    private let emojis = ["😀", "😃", "😊", "😍", "🥳", "😎", "🤔", "😂", "❤️", "⭐️", "🔥", "✨", "🌈", "🌍", "🌱", "🐘", "🐱", "☕️", "🍎", "🎉", "🎨", "🎵", "🚀", "💡"]
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Picker("Icon type", selection: $showSymbols) {
-                Text("Emoji").tag(false)
-                Text("Icon").tag(true)
-            }.pickerStyle(.segmented)
-            if !showSymbols {
-                TextField("Enter an emoji", text: $emoji)
-                    .onSubmit {
-                        if let character = emoji.first,
-                           character.unicodeScalars.contains(where: { $0.properties.isEmoji && !$0.isASCII }) {
-                            select("emoji:\(character)")
-                        }
-                    }
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
-                if showSymbols {
-                    ForEach(symbols, id: \.self) { symbol in
-                        Button { select("symbol:\(symbol)") } label: {
-                            Image(systemName: symbol).frame(width: 30, height: 30)
-                        }.buttonStyle(.plain).help(symbol)
-                    }
-                } else {
-                    ForEach(emojis, id: \.self) { value in
-                        Button { select("emoji:\(value)") } label: {
-                            Text(value).font(.system(size: 21)).frame(width: 30, height: 30)
-                        }.buttonStyle(.plain)
-                    }
-                }
-            }
-            if current != nil { Button("Use Website Icon") { select(nil) } }
-        }
-        .padding(16).frame(width: 280)
-    }
-}
 
 private struct FavoriteAddressSheet: View {
     @Environment(Browser.self) private var browser

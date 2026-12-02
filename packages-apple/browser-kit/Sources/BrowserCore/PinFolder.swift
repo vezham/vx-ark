@@ -124,8 +124,20 @@ extension Space {
 
     public func setPinFolderIcon(_ id: UUID, to icon: String) {
         guard let index = pinFolders.firstIndex(where: { $0.id == id }) else { return }
+        pinFolders[index].icon = Self.normalizedPinFolderIcon(icon)
+    }
+
+    nonisolated static func normalizedPinFolderIcon(_ icon: String) -> String? {
         let trimmed = icon.trimmingCharacters(in: .whitespacesAndNewlines)
-        pinFolders[index].icon = trimmed.isEmpty ? nil : String(trimmed.prefix(1))
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.hasPrefix("symbol:") {
+            let name = trimmed.dropFirst(7)
+            guard !name.isEmpty, name.utf8.count <= 100,
+                  name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }) else { return nil }
+            return trimmed
+        }
+        let emoji = trimmed.hasPrefix("emoji:") ? String(trimmed.dropFirst(6)) : trimmed
+        return emoji.first.map(String.init)
     }
 
     /// Copies a folder, its descendants, and their pins without sharing page sessions.

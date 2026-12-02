@@ -260,7 +260,7 @@ public enum BrowserSyncItems {
                     let previous = local?.pinFolders?.first { $0.id == folderID }
                     var restored = PinFolder(id: folder.id, name: folder.name, parentID: folder.parentID,
                                              isCollapsed: previous?.isCollapsed ?? false)
-                    restored.icon = folder.icon.map { String($0.prefix(1)) }
+                    restored.icon = folder.icon.flatMap(Space.normalizedPinFolderIcon)
                     if let source = folder.feedSource.flatMap(safeWebURL) {
                         let title = folder.feedTitle ?? folder.name
                         let sameSource = previous?.feed?.source == source

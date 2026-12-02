@@ -206,6 +206,7 @@ public struct PinFolderList<TabRow: View>: View {
                 }
                 .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            #if !os(macOS)
             .alert("Change Folder Icon", isPresented: $editingIcon) {
                 TextField("Emoji", text: $folderIcon)
                 Button("Cancel", role: .cancel) { iconFolderID = nil }
@@ -216,6 +217,7 @@ public struct PinFolderList<TabRow: View>: View {
             } message: {
                 Text("Enter an emoji, or leave it empty to use the folder icon.")
             }
+            #endif
             .alert("New Live Folder", isPresented: $addingFeed) {
                 TextField("Feed or Website Address", text: $feedAddress)
                     .autocorrectionDisabled()
@@ -313,7 +315,9 @@ public struct PinFolderList<TabRow: View>: View {
                 Image(systemName: folder.isCollapsed ? "chevron.right" : "chevron.down")
                     .font(.caption2)
                     .frame(width: 10)
-                if let icon = folder.icon, !icon.isEmpty {
+                if let icon = folder.icon, icon.hasPrefix("symbol:") {
+                    Image(systemName: String(icon.dropFirst(7))).frame(width: 16)
+                } else if let icon = folder.icon, !icon.isEmpty {
                     Text(String(icon.prefix(1))).frame(width: 16)
                 } else {
                     Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
@@ -334,6 +338,17 @@ public struct PinFolderList<TabRow: View>: View {
         }
         .buttonStyle(.plain)
         #if os(macOS)
+        .popover(isPresented: Binding(
+            get: { editingIcon && iconFolderID == folder.id },
+            set: { if !$0 { editingIcon = false; iconFolderID = nil } }
+        )) {
+            SidebarIconPicker(current: folder.icon, resetLabel: "Use Folder Icon") { icon in
+                space.setPinFolderIcon(folder.id, to: icon ?? "")
+                save()
+                editingIcon = false
+                iconFolderID = nil
+            }
+        }
         .onHover { hovered in folderHover(folder, hovered: hovered) }
         .popover(isPresented: Binding(
             get: { previewFolderID == folder.id && folder.isCollapsed },
@@ -594,5 +609,56 @@ public struct MovePinMenu: View {
     private func move(to folderID: UUID?) {
         space.setPinFolder(folderID, for: tab)
         save()
+    }
+}
+
+public struct SidebarIconPicker: View {
+    let current: String?
+    let resetLabel: String
+    let select: (String?) -> Void
+
+    public init(current: String?, resetLabel: String, select: @escaping (String?) -> Void) {
+        self.current = current
+        self.resetLabel = resetLabel
+        self.select = select
+    }
+    @State private var showSymbols = false
+    @State private var emoji = ""
+    private let symbols = ["star.fill", "bookmark.fill", "heart.fill", "flag.fill", "bolt.fill", "bell.fill", "lightbulb.fill", "square.grid.2x2.fill", "folder.fill", "calendar", "envelope.fill", "book.fill", "person.2.fill", "terminal.fill", "moon.fill", "sun.max.fill", "leaf.fill", "cloud.fill", "pawprint.fill", "gift.fill", "airplane", "music.note", "paintpalette.fill", "chevron.left.forwardslash.chevron.right"]
+    private let emojis = ["😀", "😃", "😊", "😍", "🥳", "😎", "🤔", "😂", "❤️", "⭐️", "🔥", "✨", "🌈", "🌍", "🌱", "🐘", "🐱", "☕️", "🍎", "🎉", "🎨", "🎵", "🚀", "💡"]
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            Picker("Icon type", selection: $showSymbols) {
+                Text("Emoji").tag(false)
+                Text("Icon").tag(true)
+            }.pickerStyle(.segmented)
+            if !showSymbols {
+                TextField("Enter an emoji", text: $emoji)
+                    .onSubmit {
+                        if let character = emoji.first,
+                           character.unicodeScalars.contains(where: { $0.properties.isEmoji && !$0.isASCII }) {
+                            select("emoji:\(character)")
+                        }
+                    }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
+                if showSymbols {
+                    ForEach(symbols, id: \.self) { symbol in
+                        Button { select("symbol:\(symbol)") } label: {
+                            Image(systemName: symbol).frame(width: 30, height: 30)
+                        }.buttonStyle(.plain).help(symbol)
+                    }
+                } else {
+                    ForEach(emojis, id: \.self) { value in
+                        Button { select("emoji:\(value)") } label: {
+                            Text(value).font(.system(size: 21)).frame(width: 30, height: 30)
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            if current != nil { Button(resetLabel) { select(nil) } }
+        }
+        .padding(16).frame(width: 280)
     }
 }
