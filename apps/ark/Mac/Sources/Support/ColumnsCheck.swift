@@ -14,11 +14,33 @@ struct ColumnsCheck {
         var waited = 0.0
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
-        browser.newTab(url: URL(string: "https://en.wikipedia.org/wiki/Web_browser")!)
+        let right = UserDefaults.standard.string(forKey: "ark.sidebar.position") == "right"
+        let sidebarIndex = right ? 2 : 0
+        let panelIndex = right ? 0 : 2
+        func dividerX(_ split: NSSplitView, for index: Int) -> CGFloat {
+            let frame = split.subviews[index].frame
+            return index == 0 ? frame.maxX + split.dividerThickness / 2 : frame.minX - split.dividerThickness / 2
+        }
+        browser.newTab(url: URL(string: "about:blank")!)
         await pause(3)
+        guard let split = find(window.contentView), split.subviews.count == 3 else { note("no split view"); exit(1) }
+        if !browser.isSidebarDocked { browser.toggleSidebar() }
+        browser.panel = nil
+        await pause(1)
+        func checkSidebarDrag() async {
+            let before = split.subviews[sidebarIndex].frame.width
+            let delta: CGFloat = before > 320 ? -40 : 40
+            let start = NSPoint(x: dividerX(split, for: sidebarIndex), y: split.bounds.midY)
+            await drag(window, split, from: start, by: right ? -delta : delta, label: "sidebar")
+            await pause(0.5)
+            let after = split.subviews[sidebarIndex].frame.width
+            note("sidebar drag: \(before) -> \(after), saved=\(browser.sidebarWidth), panel=\(browser.panel ?? "closed")")
+            guard abs(after - before - delta) <= 1, abs(browser.sidebarWidth - after) <= 1 else { exit(1) }
+        }
+        await checkSidebarDrag()
         browser.showPanel("notes")
         await pause(1.5)
-        guard let split = find(window.contentView) else { note("no split view"); exit(1) }
+        await checkSidebarDrag()
         note("start: \(frames(split)) panelWidth=\(Int(browser.panelWidth)) panel=\(browser.panel ?? "nil")")
         save(window, "0-open")
         for (i, v) in split.subviews.enumerated() {
@@ -29,8 +51,8 @@ struct ColumnsCheck {
         // The panel's divider: drag left 120 pt (wider), then right 200 pt (narrower), then far right (past its minimum).
         for (name, dx) in [("wider", -120.0), ("wider-again", -60.0), ("narrower", 200.0), ("past-minimum", 400.0)] {
             guard split.subviews.count >= 3 else { break }
-            let x = split.subviews[2].frame.minX - split.dividerThickness / 2
-            await drag(window, split, from: NSPoint(x: x, y: split.bounds.midY), by: dx, label: name)
+            let x = dividerX(split, for: panelIndex)
+            await drag(window, split, from: NSPoint(x: x, y: split.bounds.midY), by: right ? -dx : dx, label: name)
             await pause(0.8)
             note("after \(name): \(frames(split)) panelWidth=\(Int(browser.panelWidth)) panel=\(browser.panel ?? "nil")")
             save(window, "1-\(name)")
@@ -39,44 +61,39 @@ struct ColumnsCheck {
         // Cmd-S: the sidebar hides and comes back, with the panel open, plain and right after a drag.
         for round in ["panel open", "after a drag", "quick double"] {
             if round == "after a drag", split.subviews.count >= 3 {
-                let x = split.subviews[2].frame.minX - split.dividerThickness / 2
-                await drag(window, split, from: NSPoint(x: x, y: split.bounds.midY), by: -40, label: "pre-toggle drag")
+                let x = dividerX(split, for: panelIndex)
+                await drag(window, split, from: NSPoint(x: x, y: split.bounds.midY), by: right ? 40 : -40, label: "pre-toggle drag")
                 await pause(0.5)
             }
             browser.toggleSidebar()
             if round == "quick double" { await pause(0.1); browser.toggleSidebar(); await pause(0.1); browser.toggleSidebar() }
             var trace: [String] = []
-            for _ in 0..<8 { await pause(0.1); trace.append("\(Int(split.subviews[0].frame.width))\(split.isSubviewCollapsed(split.subviews[0]) ? "c" : "")") }
+            for _ in 0..<8 { await pause(0.1); trace.append("\(Int(split.subviews[sidebarIndex].frame.width))\(split.isSubviewCollapsed(split.subviews[sidebarIndex]) ? "c" : "")") }
             note("toggle (\(round)): docked=\(browser.isSidebarDocked) sidebar widths over 0.8 s: \(trace.joined(separator: " ")) -> \(frames(split))")
             browser.toggleSidebar()
             await pause(1)
             note("toggle back (\(round)): docked=\(browser.isSidebarDocked) -> \(frames(split))")
         }
-        // The sidebar's divider still works.
-        let sx = split.subviews[0].frame.maxX + split.dividerThickness / 2
-        await drag(window, split, from: NSPoint(x: sx, y: split.bounds.midY), by: 60, label: "sidebar")
-        await pause(0.8)
-        note("after sidebar drag: \(frames(split)) sidebarWidth=\(Int(browser.sidebarWidth))")
+        browser.panel = nil
+        await pause(1)
+        await checkSidebarDrag()
         save(window, "2-sidebar")
         exit(0)
     }
 
-    /// Mouse down at `start` (split view coordinates), drags in steps, mouse up. NSSplitView tracks the
+    /// Mouse down at `start` (split view coordinates), drags to the requested offset, mouse up. NSSplitView tracks the
     /// drag inside mouseDown by pulling the queued events, so they're queued first.
     private func drag(_ window: NSWindow, _ split: NSSplitView, from start: NSPoint, by dx: Double, label: String) async {
         let p0 = split.convert(start, to: nil)
-        let steps = 12
         var t = ProcessInfo.processInfo.systemUptime
         func event(_ type: NSEvent.EventType, _ p: NSPoint) -> NSEvent? {
             t += 0.016
             return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: t, windowNumber: window.windowNumber,
                                       context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
         }
-        for i in 1...steps {
-            let p = NSPoint(x: p0.x + dx * Double(i) / Double(steps), y: p0.y)
-            if let e = event(.leftMouseDragged, p) { NSApp.postEvent(e, atStart: false) }
-        }
-        if let up = event(.leftMouseUp, NSPoint(x: p0.x + dx, y: p0.y)) { NSApp.postEvent(up, atStart: false) }
+        let end = NSPoint(x: p0.x + dx, y: p0.y)
+        if let move = event(.leftMouseDragged, end) { NSApp.postEvent(move, atStart: false) }
+        if let up = event(.leftMouseUp, end) { NSApp.postEvent(up, atStart: false) }
         if let down = event(.leftMouseDown, p0) {
             note("\(label): mouse down at x=\(Int(start.x)), hit \(split.hitTest(start).map { "\(type(of: $0))" } ?? "nil")")
             window.sendEvent(down)

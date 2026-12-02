@@ -51,7 +51,7 @@ struct SplitPageView: View {
     private func pane(_ tab: BrowserTab) -> some View {
         let focused = browser.currentTab?.id == tab.id
         return VStack(spacing: 0) {
-            let inWindowCorner = tab.id == tabs.first?.id && (sidebarPosition == "right" || sidebarPosition == "bottom"
+            let inWindowCorner = tab.id == tabs.first?.id && ((sidebarPosition == "right" && browser.panel == nil) || sidebarPosition == "bottom"
                 || (sidebarPosition == "top" && !browser.isSidebarDocked))
             if !focusedHeaderOnly || focused || inWindowCorner {
                 SitePaneHeader(tab: tab, split: split, focused: focused, reservesWindowButtons: inWindowCorner)

@@ -73,8 +73,7 @@ struct Sidebar: View {
         #endif
     }
 
-    /// Room for the traffic lights and the sidebar button on the left; back, forward and reload at
-    /// the right edge, like Arc.
+    /// Place the sidebar toggle at the window edge and navigation beside the page.
     private var topRow: some View {
         let isFullScreen = browser.isFullScreen
         let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
@@ -101,12 +100,18 @@ struct Sidebar: View {
         return HStack(spacing: 2) {
             // The window's buttons are part of the sidebar, so they come and go with it, docked or
             // floating. In full screen they're here too, as well as dropping down with the menu bar.
-            if sidebarPosition != "right" { windowButtons }
-            sidebarButton
-            Spacer(minLength: 0)
+            if sidebarPosition != "right" {
+                windowButtons
+                sidebarButton
+                Spacer(minLength: 0)
+            }
             backButton
             forwardButton
             progressButton
+            if sidebarPosition == "right" {
+                Spacer(minLength: 0)
+                sidebarButton
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // A little more room from the window's top and side edges than a title bar gives, like
@@ -121,32 +126,40 @@ struct Sidebar: View {
 
     private var bottomRow: some View {
         HStack(spacing: 4) {
-            if alwaysShowDownloads || browser.isShowingDownloads || browser.downloads.contains(where: { $0.status == .running }) {
-                DownloadsButton()
-            }
+            if sidebarPosition == "right" { spacesMenu } else { downloadsButton }
             Spacer(minLength: 0)
             SpaceSwitcher()
             Spacer(minLength: 0)
-            Menu {
-                Button("New Space", systemImage: "plus.rectangle.on.rectangle") { withAnimation(Motion.spring) { browser.addSpace() } }
-                Button("New Private Tab", systemImage: "eye.slash") { browser.run(command: "private") }
-                Divider()
-                Button("Archived Tabs…", systemImage: "archivebox") { browser.isArchivePresented = true }
-                Button("Library", systemImage: "square.grid.2x2") { browser.openLibrary() }
-                Button("Settings…", systemImage: "gearshape") { browser.library.openSettings() }
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 28, height: 26)
-                    .contentShape(.rect)
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help("Spaces and more")
+            if sidebarPosition == "right" { downloadsButton } else { spacesMenu }
         }
         .frame(height: 30)
+    }
+
+    @ViewBuilder private var downloadsButton: some View {
+        if alwaysShowDownloads || browser.isShowingDownloads || browser.downloads.contains(where: { $0.status == .running }) {
+            DownloadsButton()
+        }
+    }
+
+    private var spacesMenu: some View {
+        Menu {
+            Button("New Space", systemImage: "plus.rectangle.on.rectangle") { withAnimation(Motion.spring) { browser.addSpace() } }
+            Button("New Private Tab", systemImage: "eye.slash") { browser.run(command: "private") }
+            Divider()
+            Button("Archived Tabs…", systemImage: "archivebox") { browser.isArchivePresented = true }
+            Button("Library", systemImage: "square.grid.2x2") { browser.openLibrary() }
+            Button("Settings…", systemImage: "gearshape") { browser.library.openSettings() }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 28, height: 26)
+                .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help("Spaces and more")
     }
 }
 

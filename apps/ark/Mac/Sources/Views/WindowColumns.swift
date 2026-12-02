@@ -44,23 +44,22 @@ final class ColumnsController: NSSplitViewController {
         startsOpen = panelOpen
         sidebarItem = NSSplitViewItem(viewController: Self.host(Sidebar().spaceContrast(), browser))
         pageItem = NSSplitViewItem(viewController: Self.host(PageColumn(), browser))
-        panelItem = NSSplitViewItem(viewController: Self.host(PanelColumn(), browser))
+        panelItem = NSSplitViewItem(viewController: Self.host(PanelColumn(onLeft: sidebarOnRight), browser))
         super.init(nibName: nil, bundle: nil)
 
         sidebarItem.canCollapse = true
         sidebarItem.minimumThickness = Sidebar.minimumWidth
         sidebarItem.maximumThickness = 420
         // The page takes up a window resize; the side columns keep their widths.
-        sidebarItem.holdingPriority = .init(260)
+        sidebarItem.holdingPriority = .init(sidebarOnRight ? 250 : 260)
         pageItem.holdingPriority = .init(240)
         pageItem.minimumThickness = 320
         panelItem.canCollapse = true
         panelItem.minimumThickness = 240
         panelItem.maximumThickness = 560
-        // Between the page's and the sidebar's: with the sidebar's priority, dragging the panel's divider
-        // couldn't widen it (the panel slid over, leaving an empty strip at the window edge, then snapped
-        // back). Still above the page's, so a window resize goes to the page.
-        panelItem.holdingPriority = .init(250)
+        // The trailing column needs lower holding priority than the leading column to follow
+        // its divider. The page has the lowest priority so it absorbs window resizes.
+        panelItem.holdingPriority = .init(sidebarOnRight ? 260 : 250)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -90,15 +89,9 @@ final class ColumnsController: NSSplitViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        if sidebarOnRight {
-            addSplitViewItem(pageItem)
-            addSplitViewItem(panelItem)
-            addSplitViewItem(sidebarItem)
-        } else {
-            addSplitViewItem(sidebarItem)
-            addSplitViewItem(pageItem)
-            addSplitViewItem(panelItem)
-        }
+        addSplitViewItem(sidebarOnRight ? panelItem : sidebarItem)
+        addSplitViewItem(pageItem)
+        addSplitViewItem(sidebarOnRight ? sidebarItem : panelItem)
     }
 
     /// Sets the saved widths once there's a size to set them in, then collapses what starts closed.
@@ -107,13 +100,8 @@ final class ColumnsController: NSSplitViewController {
         super.viewDidLayout()
         guard !placed, splitView.bounds.width > 0 else { return }
         placed = true
-        if sidebarOnRight {
-            splitView.setPosition(splitView.bounds.width - browser.sidebarWidth - browser.panelWidth - 2 * splitView.dividerThickness, ofDividerAt: 0)
-            splitView.setPosition(splitView.bounds.width - browser.sidebarWidth - splitView.dividerThickness, ofDividerAt: 1)
-        } else {
-            splitView.setPosition(browser.sidebarWidth, ofDividerAt: 0)
-            splitView.setPosition(splitView.bounds.width - browser.panelWidth - splitView.dividerThickness, ofDividerAt: 1)
-        }
+        setWidth(browser.sidebarWidth, onRight: sidebarOnRight)
+        setWidth(browser.panelWidth, onRight: !sidebarOnRight)
         sidebarItem.isCollapsed = !startsDocked
         panelItem.isCollapsed = !startsOpen
     }
@@ -138,14 +126,16 @@ final class ColumnsController: NSSplitViewController {
             item.isCollapsed = wantsCollapsed(item)
         }
         if !sidebarItem.isCollapsed, abs(sidebarItem.viewController.view.frame.width - browser.sidebarWidth) > 1 {
-            splitView.setPosition(sidebarOnRight ? splitView.bounds.width - browser.sidebarWidth - splitView.dividerThickness : browser.sidebarWidth,
-                                  ofDividerAt: sidebarOnRight ? 1 : 0)
+            setWidth(browser.sidebarWidth, onRight: sidebarOnRight)
         }
         if !panelItem.isCollapsed, abs(panelItem.viewController.view.frame.width - browser.panelWidth) > 1 {
-            let right = sidebarOnRight && !sidebarItem.isCollapsed ? browser.sidebarWidth + splitView.dividerThickness : 0
-            splitView.setPosition(splitView.bounds.width - right - browser.panelWidth - splitView.dividerThickness,
-                                  ofDividerAt: sidebarOnRight ? 0 : 1)
+            setWidth(browser.panelWidth, onRight: !sidebarOnRight)
         }
+    }
+
+    private func setWidth(_ width: CGFloat, onRight: Bool) {
+        let position = onRight ? splitView.bounds.width - width - splitView.dividerThickness : width
+        splitView.setPosition(position, ofDividerAt: onRight ? 1 : 0)
     }
 
     /// Whether `item` should be collapsed, from the app's state (not from the split view, which can be
@@ -261,7 +251,7 @@ private struct PageColumn: View {
             VStack(spacing: 0) {
                 if browser.activeSplit == nil && (browser.currentTab != nil || horizontal || sidebarPosition == "right") {
                     SitePaneHeader(tab: browser.currentTab, split: nil, focused: true,
-                                   reservesWindowButtons: sidebarPosition == "right" || sidebarPosition == "bottom"
+                                   reservesWindowButtons: (sidebarPosition == "right" && browser.panel == nil) || sidebarPosition == "bottom"
                                        || (sidebarPosition == "top" && !browser.isSidebarDocked))
                 }
                 PageArea()
@@ -402,6 +392,7 @@ private struct HorizontalBrowserTabs: View {
 
 /// The right panel's column. It keeps showing the last tool while it slides shut.
 private struct PanelColumn: View {
+    let onLeft: Bool
     @Environment(Browser.self) private var browser
     @State private var lastTool = Preferences.lastPanelTool
 
@@ -409,7 +400,8 @@ private struct PanelColumn: View {
         RightPanel(toolID: browser.panel ?? lastTool)
             .frame(minWidth: 0, maxWidth: .infinity)
             .padding(.vertical, PageCard.inset)
-            .padding(.trailing, PageCard.inset)
+            .padding(onLeft ? .leading : .trailing, PageCard.inset)
+            .padding(.top, onLeft ? 35 : 0)
             .onChange(of: browser.panel) { _, new in if let new { lastTool = new } }
     }
 }
