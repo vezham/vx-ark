@@ -269,7 +269,7 @@ extension Browser {
         case "fold-all-groups": setAllTodayGroupsFolded(true)
         case "unfold-all-groups": setAllTodayGroupsFolded(false)
         case "pin": if let t = currentTab { pinTabs(from: t) }
-        case "favourite": if let t = currentTab, let url = t.url { addFavorite(url: url, title: t.displayTitle) }
+        case "favourite": if let t = currentTab { addFavorite(from: t) }
         case "close": if let t = currentTab { close(t) }
         case "copy-link": copyCurrentLink()
         case "copy-markdown": copyCurrentLinkAsMarkdown()
@@ -597,7 +597,7 @@ extension Browser {
             removeFavorite(f)
             showToast("Removed from Favourites")
         } else {
-            addFavorite(url: url, title: tab.displayTitle)
+            addFavorite(from: tab)
             showToast("Added to Favourites")
         }
     }

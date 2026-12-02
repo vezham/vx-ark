@@ -463,15 +463,9 @@ final class SidebarDragging {
     private func makeFavourite(_ tab: BrowserTab, at index: Int, browser: Browser) {
         guard let url = tab.url else { return }
         let others = browser.sortedFavorites
-        browser.addFavorite(url: url, title: tab.displayTitle)
+        browser.addFavorite(from: tab)
         let key = URLNormalizer.key(for: url)
         guard let fav = browser.favorites.first(where: { URLNormalizer.key(for: $0.url) == key }) else { return }
-        if let name = tab.customTitle {
-            browser.library.renameFavorite(fav.id, to: name, profileID: browser.currentSpace.websiteProfileID)
-        }
-        if let icon = tab.customIcon {
-            browser.library.setFavoriteIcon(fav.id, icon: icon, profileID: browser.currentSpace.websiteProfileID)
-        }
         if index < others.count { browser.moveFavorite(fav, before: others[index]) }
         if tab.isPinned { browser.move(tab, before: nil, pinned: false) }
         tab.favoriteID = fav.id

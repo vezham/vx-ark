@@ -1098,7 +1098,7 @@ struct TabMenu: View {
             }
             PreviewLinkButton(url: url, tab: tab)
             Button(browser.isFavorite(url) ? "Already a Favourite" : "Add to Favourites", systemImage: "star") {
-                withAnimation(Motion.snappy) { browser.addFavorite(url: url, title: tab.displayTitle) }
+                withAnimation(Motion.snappy) { browser.addFavorite(from: tab) }
             }
             .disabled(browser.isFavorite(url))
             if !tab.isPrivate, browser.space(containing: tab)?.isPrivate == false {

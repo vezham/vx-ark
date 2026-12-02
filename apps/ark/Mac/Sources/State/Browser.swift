@@ -273,6 +273,15 @@ final class Browser {
     func controller(for tab: BrowserTab) -> TabController { library.controller(for: tab) }
     func isFavorite(_ url: URL) -> Bool { library.isFavorite(url, profileID: currentSpace.websiteProfileID) }
     func addFavorite(url: URL, title: String) { library.addFavorite(url: url, title: title, profileID: currentSpace.websiteProfileID) }
+    func addFavorite(from tab: BrowserTab) {
+        guard let url = tab.url, !isFavorite(url) else { return }
+        addFavorite(url: url, title: tab.displayTitle)
+        let key = URLNormalizer.key(for: url)
+        guard let favorite = favorites.first(where: { URLNormalizer.key(for: $0.url) == key }) else { return }
+        let profileID = currentSpace.websiteProfileID
+        if let name = tab.customTitle { library.renameFavorite(favorite.id, to: name, profileID: profileID) }
+        if let icon = tab.customIcon { library.setFavoriteIcon(favorite.id, icon: icon, profileID: profileID) }
+    }
     func removeFavorite(_ fav: Favorite) { library.removeFavorite(fav, profileID: currentSpace.websiteProfileID) }
     func moveFavorite(_ fav: Favorite, before target: Favorite?) { library.moveFavorite(fav, before: target, profileID: currentSpace.websiteProfileID) }
     func togglePinned(_ tab: BrowserTab) { library.togglePinned(tab) }
