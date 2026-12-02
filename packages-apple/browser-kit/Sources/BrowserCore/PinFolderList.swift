@@ -16,6 +16,14 @@ public enum PinFolderDragItem {
         guard value.hasPrefix("folder:") else { return nil }
         return UUID(uuidString: String(value.dropFirst(7)))
     }
+
+    @MainActor
+    public static func moveToRoot(_ value: String, in space: Space, moveToday: ((UUID) -> Bool)? = nil) -> Bool {
+        if let folder = folderID(value) { return space.movePinFolder(folder, into: nil) }
+        if let pin = pinID(value) { return space.movePinnedTab(pin, into: nil) }
+        guard let tab = UUID(uuidString: value) else { return false }
+        return moveToday?(tab) ?? false
+    }
 }
 
 public enum PinFolderPreview {
@@ -39,6 +47,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let moveFolderToSpace: ((UUID, UUID) -> Void)?
     private let moveFolderToNewSpace: ((UUID) -> Void)?
     private let turnFolderIntoSpace: ((PinFolder) -> Void)?
+    private let rootFeedRequest: Binding<Bool>?
     private let allowsCollectionSharing: Bool
     private let tabRow: (BrowserTab, Int) -> TabRow
     @State private var parentID: UUID?
@@ -80,6 +89,7 @@ public struct PinFolderList<TabRow: View>: View {
         moveFolderToNewSpace: ((UUID) -> Void)? = nil,
         turnFolderIntoSpace: ((PinFolder) -> Void)? = nil,
         allowsCollectionSharing: Bool = true,
+        rootFeedRequest: Binding<Bool>? = nil,
         @ViewBuilder tabRow: @escaping (BrowserTab, Int) -> TabRow
     ) {
         self.space = space
@@ -99,6 +109,7 @@ public struct PinFolderList<TabRow: View>: View {
         self.moveFolderToNewSpace = moveFolderToNewSpace
         self.turnFolderIntoSpace = turnFolderIntoSpace
         self.allowsCollectionSharing = allowsCollectionSharing
+        self.rootFeedRequest = rootFeedRequest
         self.tabRow = tabRow
     }
 
@@ -168,46 +179,12 @@ public struct PinFolderList<TabRow: View>: View {
                         .padding(.leading, CGFloat(depth) * 12)
                     }
                 }
-                Button { edit() } label: {
-                    Label("New Pin Folder", systemImage: "folder.badge.plus")
-                        .font(.callout)
-                        #if !os(macOS)
-                        .foregroundStyle(.secondary)
-                        #endif
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                }
-                .buttonStyle(.plain)
-                .dropDestination(for: String.self) { items, _ in
-                    guard let value = items.first else { return false }
-                    if let pinID = PinFolderDragItem.pinID(value) {
-                        guard space.movePinnedTab(pinID, into: nil) else { return false }
-                    } else {
-                        if let folderID = PinFolderDragItem.folderID(value) {
-                            guard space.movePinFolder(folderID, into: nil) else { return false }
-                        } else if let tabID = UUID(uuidString: value),
-                                  moveTodayTab?(tabID, nil, nil, false) == true {
-                            // A Today tab joined the top-level pinned rows.
-                        } else {
-                            return false
-                        }
-                    }
-                    save()
-                    return true
-                }
-                if openArticle != nil {
-                    Button { editFeed() } label: {
-                        Label(loadingFeed ? "Adding Live Folder…" : "New Live Folder", systemImage: "dot.radiowaves.left.and.right")
-                            .font(.callout)
-                            #if !os(macOS)
-                            .foregroundStyle(.secondary)
-                            #endif
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(loadingFeed)
-                }
+                if rootFeedRequest == nil { creationRows }
+            }
+            .onChange(of: rootFeedRequest?.wrappedValue, initial: true) { _, requested in
+                guard requested == true else { return }
+                rootFeedRequest?.wrappedValue = false
+                if !loadingFeed { editFeed() }
             }
             .alert(renameID == nil ? "New Pin Folder" : "Rename Pin Folder", isPresented: $editing) {
                 TextField("Folder Name", text: $folderName)
@@ -611,6 +588,41 @@ public struct PinFolderList<TabRow: View>: View {
         }
     }
     #endif
+
+    @ViewBuilder private var creationRows: some View {
+        Button { edit() } label: {
+            Label("New Pin Folder", systemImage: "folder.badge.plus")
+                .font(.callout)
+                #if !os(macOS)
+                .foregroundStyle(.secondary)
+                #endif
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+        }
+        .buttonStyle(.plain)
+        .dropDestination(for: String.self) { items, _ in
+            guard let value = items.first else { return false }
+            let moved = PinFolderDragItem.moveToRoot(value, in: space) { id in
+                moveTodayTab?(id, nil, nil, false) ?? false
+            }
+            guard moved else { return false }
+            save()
+            return true
+        }
+        if openArticle != nil {
+            Button { editFeed() } label: {
+                Label(loadingFeed ? "Adding Live Folder…" : "New Live Folder", systemImage: "dot.radiowaves.left.and.right")
+                    .font(.callout)
+                    #if !os(macOS)
+                    .foregroundStyle(.secondary)
+                    #endif
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+            }
+            .buttonStyle(.plain)
+            .disabled(loadingFeed)
+        }
+    }
 
     private func edit(_ folder: PinFolder? = nil, inside parent: UUID? = nil) {
         renameID = folder?.id

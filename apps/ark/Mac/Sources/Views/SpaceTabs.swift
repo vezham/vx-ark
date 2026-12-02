@@ -32,6 +32,7 @@ struct SpaceTabs: View {
     @State private var shortcutModifierHeld = false
     @State private var shortcutModifierMonitor: Any?
     let newFolder: (Space) -> Void
+    @State private var addingRootFeed = false
     @State private var renamingSpace: Space?
     @State private var spaceName = ""
     @State private var showingSpaceRename = false
@@ -114,6 +115,13 @@ struct SpaceTabs: View {
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                        .dropDestination(for: String.self) { items, _ in
+                            guard let value = items.first else { return false }
+                            let moved = PinFolderDragItem.moveToRoot(value, in: space)
+                            if moved { browser.library.scheduleSave() }
+                            return moved
+                        }
                     }
 
                     if showPinnedRows && !space.isPrivate { PinFolderList(
@@ -159,7 +167,8 @@ struct SpaceTabs: View {
                             browser.library.scheduleSave()
                             browser.selectSpace(destination)
                         },
-                        allowsCollectionSharing: space.id != Preferences.agentSpaceID
+                        allowsCollectionSharing: space.id != Preferences.agentSpaceID,
+                        rootFeedRequest: $addingRootFeed
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)
                     } }
@@ -353,6 +362,10 @@ struct SpaceTabs: View {
         Divider()
         Button("New Folder", systemImage: "folder.badge.plus") { newFolder(space) }
         Menu("Live Folders") {
+            Button("Add Feed…") {
+                showPinnedRows = true
+                addingRootFeed = true
+            }
             Button("GitHub") {
                 Task { await browser.refreshGitHubPullRequests(in: space) }
             }
@@ -1360,7 +1373,6 @@ struct TabMenu: View {
                     }
                 }
             }
-
         }
         Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
         Divider()
