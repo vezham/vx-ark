@@ -1033,14 +1033,14 @@ struct FavoriteTile: View {
                     Button("Mute", systemImage: "speaker.slash") {}.disabled(true)
                 }
                 Menu("Edit Pinned Page", systemImage: "pin") {
-                    if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }),
-                       let url = tab.url {
-                        Button("Replace Pinned URL with Current") {
+                    let currentURL = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) })?.url
+                    Button("Replace Pinned URL with Current") {
+                        if let url = currentURL {
                             browser.library.updateFavoriteAddress(favorite.id, address: url.absoluteString,
                                                                   profileID: browser.currentSpace.websiteProfileID)
                         }
-                        .disabled(url == favorite.url)
                     }
+                    .disabled(currentURL == nil || currentURL == favorite.url)
                     Button("Edit…") { editingAddress = true }
                 }
                 Button("Duplicate", systemImage: "plus.square.on.square") {

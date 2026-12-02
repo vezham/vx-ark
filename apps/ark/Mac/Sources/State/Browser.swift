@@ -1187,6 +1187,10 @@ final class Browser {
         }
         let key = URLNormalizer.key(for: favorite.url)
         if let existing = currentSpace.allTabs.first(where: { lists($0) && $0.url.map(URLNormalizer.key(for:)) == key }) {
+            if !existing.isPinned && existing.favoriteID == nil {
+                existing.favoriteID = favorite.id
+                scheduleSave()
+            }
             select(existing)
         } else {
             let tab = newTab(url: favorite.url, in: currentSpace, source: .bookmark)
