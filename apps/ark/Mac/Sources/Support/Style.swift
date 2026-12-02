@@ -284,6 +284,22 @@ struct FaviconView: View {
     }
 }
 
+/// GitHub's monochrome favicon needs a light foreground against a dark sidebar.
+struct FavoriteIcon: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let url: URL
+    let name: String
+
+    var body: some View {
+        let icon = FaviconView(url: url, size: 16, letter: name)
+        if colorScheme == .dark && url.host()?.lowercased() == "github.com" {
+            icon.colorInvert()
+        } else {
+            icon
+        }
+    }
+}
+
 /// The raised look of the selected tab or favourite: a light pill in light mode, a lifted
 /// translucent one in dark mode, never darker than the sidebar.
 /// A slot routed into the sidebar, where something dragged will land. Lit from above: a chamfered

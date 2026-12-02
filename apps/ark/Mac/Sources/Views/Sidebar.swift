@@ -875,7 +875,7 @@ struct FavoriteTile: View {
     }
 
     var body: some View {
-        FaviconView(url: favorite.url, size: 26, chip: true, letter: favorite.customName ?? favorite.title)
+        FavoriteIcon(url: favorite.url, name: favorite.customName ?? favorite.title)
             .overlay(alignment: .topTrailing) {
                 if let call {
                     CallBadge(call: call, compact: true)
