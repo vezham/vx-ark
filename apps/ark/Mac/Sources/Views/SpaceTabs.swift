@@ -39,6 +39,8 @@ struct SpaceTabs: View {
     @State private var showingSpaceRename = false
     @State private var editingSpaceTheme: Space?
     @State private var editingSpaceIcon: Space?
+    @State private var deletingSpace: Space?
+    @State private var showingSpaceDelete = false
 
     /// A row in a section: a tab, or the gap a dragged tab would land in.
     private struct Slot: Identifiable {
@@ -233,6 +235,12 @@ struct SpaceTabs: View {
                     Button("Manage Spaces…", systemImage: "slider.horizontal.3") {
                         browser.library.openSettings(pane: "spaces")
                     }
+                    Divider()
+                    Button("Delete Space", systemImage: "trash", role: .destructive) {
+                        deletingSpace = space
+                        showingSpaceDelete = true
+                    }
+                    .disabled(browser.regularSpaces.count <= 1)
                 }
             }
             .scrollIndicators(.never)
@@ -275,6 +283,17 @@ struct SpaceTabs: View {
                 renamingSpace = nil
             }
             .disabled(spaceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .alert("Delete Space?", isPresented: $showingSpaceDelete, presenting: deletingSpace) { space in
+            Button("Cancel", role: .cancel) { deletingSpace = nil }
+            Button("Delete", role: .destructive) {
+                if browser.regularSpaces.count > 1, browser.library.spaces.contains(where: { $0 === space }) {
+                    withAnimation(Motion.spring) { browser.deleteSpace(space) }
+                }
+                deletingSpace = nil
+            }
+        } message: { space in
+            Text("Delete \(space.name) and its tabs and folders?")
         }
         .popover(item: $editingSpaceTheme) { space in
             SpaceThemeEditor(space: space) { browser.library.scheduleSave() }
