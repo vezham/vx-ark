@@ -120,6 +120,7 @@ struct TabSplit: Codable, Equatable {
 
     var layout: SiteSplitLayout
     var focused: UUID
+    var favoriteID: UUID?
     var isOpen = true
     var tabs: [UUID] { layout.tabs }
     var first: UUID { tabs[0] }
@@ -146,6 +147,7 @@ struct TabSplit: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let data = try decoder.container(keyedBy: CodingKeys.self)
+        favoriteID = try data.decodeIfPresent(UUID.self, forKey: .favoriteID)
         focused = try data.decode(UUID.self, forKey: .focused)
         isOpen = try data.decodeIfPresent(Bool.self, forKey: .isOpen) ?? true
         if let saved = try data.decodeIfPresent(SiteSplitLayout.self, forKey: .layout) {

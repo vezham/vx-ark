@@ -1583,7 +1583,7 @@ final class Library {
 
     func isFavorite(_ url: URL, profileID: UUID? = nil) -> Bool {
         let key = URLNormalizer.key(for: url)
-        return favorites(for: profileID).contains { URLNormalizer.key(for: $0.url) == key }
+        return favorites(for: profileID).contains { $0.split == nil && URLNormalizer.key(for: $0.url) == key }
     }
 
     func addFavorite(url: URL, title: String, profileID: UUID? = nil) {
@@ -1601,7 +1601,7 @@ final class Library {
         favoritesByProfile[key, default: []].removeAll { $0.id == fav.id }
         // Its tabs go back to being ordinary Today tabs.
         for tab in allTabs where tab.favoriteID == fav.id { tab.favoriteID = nil }
-        Task { await profileHistory.store(for: profileID).setBookmarked(fav.url, false) }
+        if fav.split == nil { Task { await profileHistory.store(for: profileID).setBookmarked(fav.url, false) } }
         scheduleSave()
     }
 
@@ -1631,7 +1631,7 @@ final class Library {
               let index = sourceItems.firstIndex(where: { $0.id == id }) else { return false }
         var favorite = sourceItems[index]
         var destinationItems = favoritesByProfile[destinationKey] ?? []
-        guard !destinationItems.contains(where: { $0.id == id || URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: favorite.url) }) else { return false }
+        guard !destinationItems.contains(where: { $0.id == id || (favorite.split == nil && $0.split == nil && URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: favorite.url)) }) else { return false }
         sourceItems.remove(at: index)
         favorite.order = (destinationItems.map(\.order).max() ?? -1) + 1
         destinationItems.append(favorite)
@@ -1644,9 +1644,11 @@ final class Library {
             }
         }
         let url = favorite.url
-        Task {
-            await profileHistory.store(for: source).setBookmarked(url, false)
-            await profileHistory.store(for: destination).setBookmarked(url, true)
+        if favorite.split == nil {
+            Task {
+                await profileHistory.store(for: source).setBookmarked(url, false)
+                await profileHistory.store(for: destination).setBookmarked(url, true)
+            }
         }
         scheduleSave()
         return true
@@ -1658,8 +1660,8 @@ final class Library {
               url.host != nil, url.user == nil, url.password == nil,
               url.absoluteString.utf8.count <= 2048 else { return nil }
         let key = FavoriteProfileKey.key(for: profileID)
-        guard let items = favoritesByProfile[key], items.contains(where: { $0.id == id }),
-              !items.contains(where: { $0.id != id && URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: url) }) else { return nil }
+        guard let items = favoritesByProfile[key], items.contains(where: { $0.id == id && $0.split == nil }),
+              !items.contains(where: { $0.id != id && $0.split == nil && URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: url) }) else { return nil }
         return url
     }
 
@@ -2084,7 +2086,7 @@ final class Library {
         let history: any HistoryIndex = inPrivate ? InMemoryHistoryIndex() : profileHistory.store(for: profileID)
         return SuggestEngine(
             history: history,
-            favorites: { [weak self] in await MainActor.run { inPrivate ? [] : self?.favorites(for: profileID) ?? [] } },
+            favorites: { [weak self] in await MainActor.run { inPrivate ? [] : self?.favorites(for: profileID).filter { $0.split == nil } ?? [] } },
             openTabs: { [weak self, weak window] in
                 await MainActor.run {
                     guard let self, let window else { return [] }

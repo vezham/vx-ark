@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.316 · Save a Split View as one Favorite
+
+Choose **Add Split to Favourites** from a pane’s **…** menu or a split row’s context menu. Click the resulting tile to return to the live split. In another Space using the same profile, the tile opens the saved addresses with their pane order, divider positions and focus. Right-click the tile to rename it, change its icon or copy all its links.
+
 ## 1.0.315 · Split Favorites on Mac
 
 Option-click a Favorite to open it beside the current page. Option-click its tile again to detach that pane. From an empty Space, choose **Open in Split View** on a Favorite to open it beside a blank pane with the address field ready. [Mac preview](../../../../../preview/ark/mac/features/favorite-split.png)

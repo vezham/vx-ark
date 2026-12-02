@@ -39,4 +39,8 @@ In an isolated Mac library, ⌘W added a Today tab, Reopen Closed Tab removed it
 
 Ark 1.0.315 passed the Mac build. With the sidebar on the right, the Favorite context menu in an empty Space opened a local web page beside a blank pane and focused the command bar. A normal click returned to the Favorite. Option-click added a second and third live Favorite, then detached the middle one while both remaining pages and all three tiles stayed visible. Dragging that tile from the right sidebar onto the page restored the third pane. [Mac preview](../../preview/ark/mac/features/favorite-split.png) · [Arc’s Option-click reference](https://resources.arc.net/hc/en-us/articles/20498463803799-Arc-for-macOS-2021-Release-Notes)
 
-Saving a complete split as a single Favorite tile remains open.
+## Saved split Favorites
+
+Ark 1.0.316 saved a three-page split from its pane menu as one tile, alongside three existing single-site Favorites. The Mac QA app renamed it, quit, and reopened it in a different Space in the same profile. It restored Alpha, Gamma and Beta in order, the 55% and 50% dividers, and focus on Beta. Opening the same group from its tile and by name from the command bar kept a typed form draft. Dragging the tile into Today and saving it again from the split row kept all three pages live. A new Favorite created from that row uses the page titles as its initial name. [Mac preview](../../preview/ark/mac/features/saved-split-favorite.png) · [Arc’s saved split reference](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes)
+
+A compiled model check round-tripped the grouped Favorite through the sync projection. A split containing a local-file second pane was excluded. Cross-device sync and mobile interactions remain unverified.

@@ -74,6 +74,29 @@ public struct Suggestion: Identifiable, Hashable, Sendable {
 }
 
 /// A single site the user has starred to appear in the new-tab sheet.
+/// A reusable browser split. Leaves are saved addresses, independent of live tab and window IDs.
+public struct FavoriteSplit: Codable, Hashable, Sendable {
+    public indirect enum Layout: Codable, Hashable, Sendable {
+        case page(URL)
+        case divided(stacked: Bool, fraction: Double, first: Layout, second: Layout)
+
+        public var urls: [URL] {
+            switch self {
+            case .page(let url): [url]
+            case let .divided(_, _, first, second): first.urls + second.urls
+            }
+        }
+    }
+
+    public let layout: Layout
+    public let focusedIndex: Int
+
+    public init(layout: Layout, focusedIndex: Int) {
+        self.layout = layout
+        self.focusedIndex = focusedIndex
+    }
+}
+
 public struct Favorite: Identifiable, Hashable, Codable, Sendable {
     public var id: UUID
     public var url: URL
@@ -83,6 +106,7 @@ public struct Favorite: Identifiable, Hashable, Codable, Sendable {
     /// An optional sidebar icon, encoded as an emoji or an SF Symbol name.
     public var customIcon: String?
     public var order: Int
+    public var split: FavoriteSplit?
 
     public init(id: UUID = UUID(), url: URL, title: String, customName: String? = nil, customIcon: String? = nil, order: Int) {
         self.id = id
@@ -94,7 +118,7 @@ public struct Favorite: Identifiable, Hashable, Codable, Sendable {
     }
 
     public var displayName: String {
-        customName ?? URLNormalizer.displayHost(url)
+        customName ?? (split == nil ? URLNormalizer.displayHost(url) : title)
     }
 }
 

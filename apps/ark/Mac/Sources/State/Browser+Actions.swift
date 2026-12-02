@@ -94,7 +94,11 @@ extension Browser {
             if !tab.isPrivate {
                 out.append(BrowserCommand(id: "pin", title: tab.isPinned ? "Unpin Tab" : "Pin Tab", keywords: ["tab"]))
             }
-            if let url = tab.url, !isFavorite(url) {
+            if let group = activeSplit {
+                if savedFavoriteSplit(group) != nil && !favorites.contains(where: { $0.id == group.favoriteID }) {
+                    out.append(BrowserCommand(id: "favorite-split", title: "Add Split to Favourites", keywords: ["favorite", "star"]))
+                }
+            } else if let url = tab.url, !isFavorite(url) {
                 out.append(BrowserCommand(id: "favourite", title: "Add to Favourites", subtitle: tab.displayTitle,
                                           keywords: ["favorite", "star", "bookmark"]))
             }
@@ -195,6 +199,10 @@ extension Browser {
             out.append(BrowserCommand(id: "close-private", title: "Close Private Tabs", subtitle: "\(today(in: p).count) tabs",
                                       keywords: ["incognito", "private", "clear"]))
         }
+        for favorite in favorites where favorite.split != nil {
+            out.append(BrowserCommand(id: "open-split:" + favorite.id.uuidString, title: favorite.displayName,
+                                      subtitle: "Saved Split View", keywords: ["favorite", "split"]))
+        }
         for s in spaces where s.id != selectedSpaceID {
             out.append(BrowserCommand(id: "space:" + s.id.uuidString, title: "Switch to \(s.name)", subtitle: "Space", keywords: ["space"]))
         }
@@ -228,6 +236,7 @@ extension Browser {
 
     /// The icon a command row shows: the tool's own, or a generic one.
     func symbol(forCommand id: String) -> String {
+        if id.hasPrefix("open-split:") { return "rectangle.split.2x1" }
         if id.hasPrefix("tool:") {
             let parts = id.split(separator: ":", maxSplits: 2).map(String.init)
             if parts.count == 3, let entry = library.workbench.commands.first(where: { $0.tool.id == parts[1] && $0.command.id == parts[2] }) {
@@ -254,6 +263,11 @@ extension Browser {
     func run(command id: String) {
         commandBar = nil
         if library.workbench.run(commandID: id, in: self) { return }
+        if id.hasPrefix("open-split:"), let uuid = UUID(uuidString: String(id.dropFirst("open-split:".count))),
+           let favorite = favorites.first(where: { $0.id == uuid && $0.split != nil }) {
+            open(favorite)
+            return
+        }
         if id.hasPrefix("copy-text:") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(String(id.dropFirst("copy-text:".count)), forType: .string)
@@ -265,6 +279,7 @@ extension Browser {
             return
         }
         switch id {
+        case "favorite-split": if let group = activeSplit { favoriteSplit(group) }
         case "panel": togglePanel()
         case "fold-all-groups": setAllTodayGroupsFolded(true)
         case "unfold-all-groups": setAllTodayGroupsFolded(false)
@@ -598,7 +613,16 @@ extension Browser {
     func toggleFavoriteForCurrentTab() {
         guard let tab = currentTab, let url = tab.url else { return }
         let key = URLNormalizer.key(for: url)
-        if let f = favorites.first(where: { URLNormalizer.key(for: $0.url) == key }) {
+        if let group = activeSplit {
+            if let existing = favorites.first(where: { $0.id == group.favoriteID }) {
+                removeFavorite(existing)
+                showToast("Removed Split from Favourites")
+            } else if favoriteSplit(group) != nil {
+                showToast("Added Split to Favourites")
+            }
+            return
+        }
+        if let f = favorites.first(where: { $0.split == nil && URLNormalizer.key(for: $0.url) == key }) {
             removeFavorite(f)
             showToast("Removed from Favourites")
         } else {

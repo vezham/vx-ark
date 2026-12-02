@@ -279,6 +279,25 @@ final class SidebarDragging {
                 browser.moveFavorite(fav, before: i < favouriteOrder.count ? browser.favorites.first { $0.id == favouriteOrder[i] } : nil)
                 return
             }
+            if let saved = fav.split {
+                browser.openFavoriteSplit(fav, saved: saved)
+                guard let split = browser.activeSplit, split.favoriteID == fav.id,
+                      let members = browser.splitMembers(of: split, in: space) else { return }
+                let folderID = target.folderID
+                let pinned = target.isPinned || folderID != nil
+                let rows = pinned ? space.pinned.filter { $0.pinFolderID == folderID } : listedToday(in: space)
+                let others = rows.filter { !split.contains($0.id) }
+                let before = others.indices.contains(target.index) ? others[target.index] : nil
+                // Existing single-page Favorites keep their tiles when a saved split becomes a row.
+                for member in members {
+                    if member.favoriteID != nil { member.favoriteID = nil }
+                    browser.library.move(member, before: before, pinned: pinned, fallback: space, folderID: folderID)
+                    if pinned { member.pinAsRow = true }
+                }
+                browser.removeFavorite(fav)
+                browser.scheduleSave()
+                return
+            }
             if let folderID = target.folderID {
                 guard space.pinFolders.contains(where: { $0.id == folderID && $0.feed == nil }) else { return }
                 let pins = space.pinned.filter { $0.pinFolderID == folderID }
@@ -468,9 +487,15 @@ final class SidebarDragging {
     private func makeFavourite(_ tab: BrowserTab, at index: Int, browser: Browser) {
         guard let url = tab.url else { return }
         let others = browser.sortedFavorites
+        if let split = browser.split(containing: tab.id, in: browser.currentSpace) {
+            if let favorite = browser.favoriteSplit(split), index < others.count {
+                browser.moveFavorite(favorite, before: others[index])
+            }
+            return
+        }
         browser.addFavorite(from: tab)
         let key = URLNormalizer.key(for: url)
-        guard let fav = browser.favorites.first(where: { URLNormalizer.key(for: $0.url) == key }) else { return }
+        guard let fav = browser.favorites.first(where: { $0.split == nil && URLNormalizer.key(for: $0.url) == key }) else { return }
         if index < others.count { browser.moveFavorite(fav, before: others[index]) }
         if tab.isPinned { browser.move(tab, before: nil, pinned: false) }
         tab.favoriteID = fav.id
@@ -485,6 +510,7 @@ final class SidebarDragging {
     /// A tab can join the favourites if it has an address that isn't one already.
     func canFavourite(_ tab: BrowserTab, browser: Browser) -> Bool {
         guard !tab.isPrivate, let url = tab.url, !Welcome.isWelcome(url) else { return false }
+        if let split = browser.split(containing: tab.id, in: browser.currentSpace) { return browser.savedFavoriteSplit(split) != nil }
         return !browser.isFavorite(url)
     }
 
@@ -603,7 +629,7 @@ struct LiftedTabRow: View {
             .padding(.horizontal, 8)
             .frame(width: lift.size.width, height: lift.size.height)
             .opacity(asRow ? 1 : 0)
-            FavoriteIcon(url: fav.url, name: name, customIcon: fav.customIcon)
+            FavoriteIcon(url: fav.url, name: name, customIcon: fav.customIcon ?? (fav.split == nil ? nil : "symbol:rectangle.split.2x1"))
                 .frame(width: size.width, height: size.height)
                 .opacity(asRow ? 0 : 1)
         }

@@ -228,6 +228,8 @@ struct SitePaneHeader: View {
                     Button("Side by Side") { browser.setSplitAxis(.sideBySide) }
                     Button("Stacked") { browser.setSplitAxis(.stacked) }
                 }
+                Button("Add Split to Favourites", systemImage: "star") { browser.favoriteSplit(split) }
+                    .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
                 Button("Equal Panes") { browser.equaliseSplit() }
                 let candidates = browser.splitCandidatesForPane(tab)
                 if !candidates.isEmpty {
@@ -277,7 +279,7 @@ struct SplitTabPicker: View {
             } else {
                 ScrollView {
                     VStack(spacing: 4) {
-                        ForEach(browser.sortedFavorites) { favorite in
+                        ForEach(browser.sortedFavorites.filter { $0.split == nil }) { favorite in
                             Button {
                                 browser.split(favorite: favorite)
                                 dismiss()

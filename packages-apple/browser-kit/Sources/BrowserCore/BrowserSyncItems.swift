@@ -56,6 +56,7 @@ public enum BrowserSyncItems {
         var title: String
         var customName: String?
         var customIcon: String?
+        var split: FavoriteSplit?
     }
 
     private struct SyncedFolder: Codable, Sendable {
@@ -114,11 +115,11 @@ public enum BrowserSyncItems {
         for (profile, favorites) in profileFavorites where !localOnlyProfileIDs.contains(where: {
             $0.uuidString.caseInsensitiveCompare(profile) == .orderedSame
         }) {
-            let safe = favorites.filter { isShareable($0.url) }
+            let safe = favorites.filter { isShareable($0.url) && $0.split?.layout.urls.allSatisfy(isShareable) != false }
             values["favorites:order:\(profile)"] = BrowserSyncMerge.text(safe.map { $0.id.uuidString })
             for favorite in safe {
                 let item = SyncedFavorite(id: favorite.id, url: favorite.url, title: favorite.title,
-                                          customName: favorite.customName, customIcon: favorite.customIcon)
+                                          customName: favorite.customName, customIcon: favorite.customIcon, split: favorite.split)
                 values["favorite:\(profile):\(favorite.id.uuidString)"] = BrowserSyncMerge.text(item)
             }
         }
@@ -329,15 +330,17 @@ public enum BrowserSyncItems {
             guard isValidProfileKey(profile) else { continue }
             let prefix = "favorite:\(profile):"
             let byID = decodeItems(SyncedFavorite.self, values: values, prefix: prefix)
-                .filter { safeWebURL($0.value.url) != nil }
+                .filter { safeWebURL($0.value.url) != nil && $0.value.split?.layout.urls.allSatisfy(isShareable) != false }
             let order = (decodeStrings(values[orderKey]) ?? []).compactMap(UUID.init(uuidString:))
             let shared = ordered(Set(byID.keys), by: order, fallback: favorites[profile, default: []].map(\.id))
                 .compactMap { id -> Favorite? in
                     guard let item = byID[id] else { return nil }
-                    return Favorite(id: item.id, url: item.url, title: item.title,
+                    var favorite = Favorite(id: item.id, url: item.url, title: item.title,
                                     customName: item.customName, customIcon: item.customIcon, order: 0)
+                    favorite.split = item.split
+                    return favorite
                 }
-            let localOnly = favorites[profile, default: []].filter { !isShareable($0.url) }
+            let localOnly = favorites[profile, default: []].filter { !isShareable($0.url) || $0.split?.layout.urls.allSatisfy(isShareable) == false }
             favorites[profile] = (shared + localOnly).enumerated().map { index, favorite in
                 var favorite = favorite
                 favorite.order = index
@@ -415,7 +418,7 @@ public enum BrowserSyncItems {
         if key.hasPrefix("folder:") { return BrowserSyncMerge.value(SyncedFolder.self, from: value) != nil }
         if key.hasPrefix("favorite:") {
             guard let favorite = BrowserSyncMerge.value(SyncedFavorite.self, from: value) else { return false }
-            return isShareable(favorite.url)
+            return isShareable(favorite.url) && favorite.split?.layout.urls.allSatisfy(isShareable) != false
         }
         if key.hasPrefix("websiteProfile:") { return BrowserSyncMerge.value(SyncedProfile.self, from: value) != nil }
         if key.hasPrefix("deviceTabs:") {

@@ -1338,10 +1338,15 @@ struct TabMenu: View {
                 }
             }
             PreviewLinkButton(url: url, tab: tab)
-            Button(browser.isFavorite(url) ? "Already a Favourite" : "Add to Favourites", systemImage: "star") {
-                withAnimation(Motion.snappy) { browser.addFavorite(from: tab) }
+            if groupRow, let split = browser.split(containing: tab.id, in: browser.currentSpace) {
+                Button("Add Split to Favourites", systemImage: "star") { browser.favoriteSplit(split) }
+                    .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
+            } else {
+                Button(browser.isFavorite(url) ? "Already a Favourite" : "Add to Favourites", systemImage: "star") {
+                    withAnimation(Motion.snappy) { browser.addFavorite(from: tab) }
+                }
+                .disabled(browser.isFavorite(url))
             }
-            .disabled(browser.isFavorite(url))
             if !tab.isPrivate, browser.space(containing: tab)?.isPrivate == false {
                 Button("Add to New Tab Sites", systemImage: "plus.square") { browser.addPageToNewTabTiles(tab) }
             }

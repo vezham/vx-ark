@@ -43,12 +43,88 @@ extension Browser {
         showCommandBar(.editCurrent)
     }
 
+    func savedFavoriteSplit(_ split: TabSplit) -> FavoriteSplit? {
+        guard !currentSpace.isPrivate, currentSpace.id != Preferences.agentSpaceID,
+              let members = splitMembers(of: split, in: currentSpace),
+              let focus = split.tabs.firstIndex(of: split.focused) else { return nil }
+        func capture(_ node: SiteSplitLayout) -> FavoriteSplit.Layout? {
+            switch node {
+            case .pane(let id):
+                guard let url = members.first(where: { $0.id == id })?.url, url.host != nil,
+                      url.user == nil, url.password == nil else { return nil }
+                return .page(url)
+            case let .divided(axis, ratio, a, b):
+                guard let first = capture(a), let second = capture(b) else { return nil }
+                return .divided(stacked: axis == .stacked, fraction: ratio, first: first, second: second)
+            }
+        }
+        guard let layout = capture(split.layout) else { return nil }
+        return FavoriteSplit(layout: layout, focusedIndex: focus)
+    }
+
+    @discardableResult
+    func favoriteSplit(_ split: TabSplit) -> Favorite? {
+        if let existing = favorites.first(where: { $0.id == split.favoriteID }) { return existing }
+        guard let saved = savedFavoriteSplit(split), let first = saved.layout.urls.first,
+              let members = splitMembers(of: split, in: currentSpace) else { return nil }
+        var favorite = Favorite(url: first, title: members.map(\.displayTitle).joined(separator: " + "),
+                                order: (favorites.map(\.order).max() ?? -1) + 1)
+        favorite.split = saved
+        let key = FavoriteProfileKey.key(for: currentSpace.websiteProfileID)
+        library.favoritesByProfile[key, default: []].append(favorite)
+        var group = split
+        group.favoriteID = favorite.id
+        storeSplit(group, in: currentSpace)
+        scheduleSave()
+        return favorite
+    }
+
+    func openFavoriteSplit(_ favorite: Favorite, saved: FavoriteSplit) {
+        guard !currentSpace.isPrivate, currentSpace.id != Preferences.agentSpaceID,
+              favorites.contains(where: { $0.id == favorite.id }) else { return }
+        if let live = splits(in: currentSpace).first(where: { $0.favoriteID == favorite.id && canShowSplit($0, in: currentSpace) }),
+           let member = currentSpace.allTabs.first(where: { $0.id == live.focused }) {
+            select(member)
+            return
+        }
+        // Validate the whole tree before creating tabs; a malformed layout must leave the Space intact.
+        var urls = [URL]()
+        func restore(_ node: FavoriteSplit.Layout, depth: Int) -> SiteSplitLayout? {
+            guard depth < TabSplit.maxPanes else { return nil }
+            switch node {
+            case .page(let url):
+                guard urls.count < TabSplit.maxPanes, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                      url.host != nil, url.user == nil, url.password == nil else { return nil }
+                urls.append(url)
+                return .pane(UUID())
+            case let .divided(stacked, ratio, first, second):
+                guard ratio.isFinite, ratio > 0, ratio < 1,
+                      let a = restore(first, depth: depth + 1), let b = restore(second, depth: depth + 1) else { return nil }
+                return .divided(stacked ? .stacked : .sideBySide, ratio, a, b)
+            }
+        }
+        guard var layout = restore(saved.layout, depth: 0), urls.count >= 2,
+              urls.indices.contains(saved.focusedIndex), layout.dimensions.columns <= TabSplit.maxColumns,
+              layout.dimensions.rows <= TabSplit.maxRows else { return }
+        let tabs = urls.map { newTab(url: $0, in: currentSpace, source: .bookmark, select: false) }
+        for (placeholder, tab) in zip(layout.tabs, tabs) {
+            if let mapped = layout.replacing(placeholder, with: .pane(tab.id)) { layout = mapped }
+        }
+        let focused = tabs[saved.focusedIndex]
+        var split = TabSplit(first: tabs[0].id, second: tabs[1].id, focused: focused.id)
+        split.layout = layout
+        split.favoriteID = favorite.id
+        storeSplit(split, in: currentSpace)
+        select(focused)
+    }
+
     private func visiblePane(for favorite: Favorite) -> BrowserTab? {
         guard let split = activeSplit, let panes = splitMembers(of: split, in: currentSpace) else { return nil }
         return matchingTab(for: favorite, in: panes)
     }
 
     func clickSidebarFavorite(_ favorite: Favorite, modifiers: NSEvent.ModifierFlags) {
+        if let saved = favorite.split { openFavoriteSplit(favorite, saved: saved); return }
         guard modifiers.intersection([.command, .shift, .control, .option]) == .option else {
             open(favorite)
             return
@@ -61,6 +137,7 @@ extension Browser {
     }
 
     func split(favorite: Favorite) {
+        if let saved = favorite.split { openFavoriteSplit(favorite, saved: saved); return }
         guard canSplit(favorite: favorite) else { return }
         if let visible = visiblePane(for: favorite), visible !== currentTab {
             focusSplitPane(visible)
@@ -143,7 +220,7 @@ extension Browser {
     var canAddSplitPane: Bool { currentTab.flatMap { availableAxis(for: $0) } != nil }
 
     var canChooseSplitPartner: Bool {
-        canAddSplitPane && (!splitCandidates.isEmpty || !sortedFavorites.isEmpty)
+        canAddSplitPane && (!splitCandidates.isEmpty || sortedFavorites.contains { $0.split == nil })
     }
 
     var splitCandidates: [BrowserTab] {
@@ -212,6 +289,7 @@ extension Browser {
               !split.contains(tab.id), splitCandidates.contains(where: { $0 === tab }),
               let axis = axis ?? availableAxis(for: target),
               let layout = split.layout.splitting(target.id, with: tab.id, on: axis) else { return }
+        split.favoriteID = nil
         split.layout = layout
         storeSplit(split, in: currentSpace)
         followGlance()
@@ -316,6 +394,7 @@ extension Browser {
         }
         setSplits(splits(in: space).filter { !$0.contains(tab.id) }, in: space)
         if remaining.count >= 2, let layout = split.layout.replacing(tab.id, with: nil) {
+            split.favoriteID = nil
             split.layout = layout
             if split.focused == tab.id { split.focused = partner?.id ?? remaining[0] }
             if canShowSplit(split, in: space) { storeSplit(split, in: space) }

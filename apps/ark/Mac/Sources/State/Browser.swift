@@ -286,7 +286,7 @@ final class Browser {
         guard let url = tab.url, !isFavorite(url) else { return }
         addFavorite(url: url, title: tab.displayTitle)
         let key = URLNormalizer.key(for: url)
-        guard let favorite = favorites.first(where: { URLNormalizer.key(for: $0.url) == key }) else { return }
+        guard let favorite = favorites.first(where: { $0.split == nil && URLNormalizer.key(for: $0.url) == key }) else { return }
         let profileID = currentSpace.websiteProfileID
         if let name = tab.customTitle { library.renameFavorite(favorite.id, to: name, profileID: profileID) }
         if let icon = tab.customIcon { library.setFavoriteIcon(favorite.id, icon: icon, profileID: profileID) }
@@ -737,7 +737,14 @@ final class Browser {
         selectedSidebarTodayIDs.formIntersection(visibleSidebarTodayTabs(in: currentSpace).map(\.id))
     }
 
-    func listedToday(in space: Space) -> [BrowserTab] { space.listedToday.filter(lists) }
+    func listedToday(in space: Space) -> [BrowserTab] {
+        let groups = splits(in: space)
+        let tabs = space.listedToday.filter(lists)
+        guard groups.contains(where: { $0.favoriteID != nil }) else { return tabs }
+        let tiles = Set(library.favorites(for: space.websiteProfileID).filter { $0.split != nil }.map(\.id))
+        let held = Set(groups.filter { $0.favoriteID.map(tiles.contains) == true }.flatMap(\.tabs))
+        return tabs.filter { !held.contains($0.id) }
+    }
 
     /// This window's Today tabs in a space, favourite tabs included.
     func today(in space: Space) -> [BrowserTab] { space.today.filter(lists) }
@@ -1239,6 +1246,7 @@ final class Browser {
     }
 
     func matchingTab(for favorite: Favorite, in tabs: [BrowserTab]) -> BrowserTab? {
+        guard favorite.split == nil else { return nil }
         if let owned = tabs.first(where: { $0.favoriteID == favorite.id }) { return owned }
         let key = URLNormalizer.key(for: favorite.url)
         return tabs.first { $0.favoriteID == nil && $0.url.map(URLNormalizer.key(for:)) == key }
@@ -1248,6 +1256,7 @@ final class Browser {
     /// The tile holds its own tab, kept out of Today. One click returns to it, selects an existing
     /// tab for the site, or opens a new one in this Space.
     func open(_ favorite: Favorite) {
+        if let saved = favorite.split { openFavoriteSplit(favorite, saved: saved); return }
         if let existing = matchingTab(for: favorite, in: currentSpace.allTabs.filter(lists)) {
             if !existing.isPinned && existing.favoriteID == nil {
                 existing.favoriteID = favorite.id

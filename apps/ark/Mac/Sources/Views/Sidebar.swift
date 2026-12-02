@@ -973,6 +973,7 @@ struct FavoriteTile: View {
 
     /// Showing its own tab (even after the site redirected elsewhere), or a tab on the same address.
     private var isCurrent: Bool {
+        if favorite.split != nil { return browser.activeSplit?.favoriteID == favorite.id }
         guard let tab = browser.currentTab else { return false }
         return browser.matchingTab(for: favorite, in: [tab]) != nil
     }
@@ -995,7 +996,7 @@ struct FavoriteTile: View {
     /// root host, so a redirect or `www` favourite also includes workspace
     /// subdomains.
     private var appPreview: (name: String, host: String, includingSubdomains: Bool)? {
-        guard !browser.currentSpace.isPrivate, browser.currentSpace.id != Preferences.agentSpaceID,
+        guard favorite.split == nil, !browser.currentSpace.isPrivate, browser.currentSpace.id != Preferences.agentSpaceID,
               let host = favorite.url.host()?.lowercased(),
               favorite.url.scheme == "http" || favorite.url.scheme == "https" else { return nil }
         if host == "notion.so" || host.hasSuffix(".notion.so") { return ("Notion", "notion.so", true) }
@@ -1040,7 +1041,7 @@ struct FavoriteTile: View {
     }
 
     var body: some View {
-        FavoriteIcon(url: favorite.url, name: favorite.customName ?? favorite.title, customIcon: favorite.customIcon)
+        FavoriteIcon(url: favorite.url, name: favorite.customName ?? favorite.title, customIcon: favorite.customIcon ?? (favorite.split == nil ? nil : "symbol:rectangle.split.2x1"))
             .overlay(alignment: .topTrailing) {
                 if let call {
                     CallBadge(call: call, compact: true)
@@ -1128,44 +1129,54 @@ struct FavoriteTile: View {
                 if !now, dragging.isLiftedFavourite(favorite.id) { dragging.ended(favorite, in: browser.currentSpace, browser: browser) }
             }
             .contextMenu {
-                Button("Copy Link", systemImage: "link") {
-                    browser.copyLink(favorite.url)
+                if let saved = favorite.split {
+                    Button("Open Saved Split", systemImage: "rectangle.split.2x1") { browser.open(favorite) }
+                    Button("Copy Links", systemImage: "link") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(saved.layout.urls.map(\.absoluteString).joined(separator: "\n"), forType: .string)
+                    }
+                } else {
+                    Button("Copy Link", systemImage: "link") {
+                        browser.copyLink(favorite.url)
+                    }
+                    ShareLink(item: favorite.url) { Label("Share…", systemImage: "square.and.arrow.up") }
                 }
-                ShareLink(item: favorite.url) { Label("Share…", systemImage: "square.and.arrow.up") }
                 Button("Change Icon…", systemImage: "face.smiling") { editingIcon = true }
                 Button("Rename…", systemImage: "pencil") {
                     renaming = true
                 }
-                if let audioTab {
-                    let controller = browser.library.existingController(for: audioTab)
-                    Button(audioTab.isAudioMuted ? "Unmute" : "Mute",
-                           systemImage: audioTab.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
-                        if let controller { controller.toggleAudioMute() }
-                        else if audioTab.isAudioMuted { audioTab.isAudioMuted = false }
-                    }
-                    .disabled(!(controller?.canMuteAudio ?? audioTab.isAudioMuted))
-                } else {
-                    Button("Mute", systemImage: "speaker.slash") {}.disabled(true)
-                }
-                Menu("Edit Pinned Page", systemImage: "pin") {
-                    let currentURL = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) })?.url
-                    Button("Replace Pinned URL with Current") {
-                        if let url = currentURL {
-                            browser.library.updateFavoriteAddress(favorite.id, address: url.absoluteString,
-                                                                  profileID: browser.currentSpace.websiteProfileID)
+                if favorite.split == nil {
+                    if let audioTab {
+                        let controller = browser.library.existingController(for: audioTab)
+                        Button(audioTab.isAudioMuted ? "Unmute" : "Mute",
+                               systemImage: audioTab.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
+                            if let controller { controller.toggleAudioMute() }
+                            else if audioTab.isAudioMuted { audioTab.isAudioMuted = false }
                         }
+                        .disabled(!(controller?.canMuteAudio ?? audioTab.isAudioMuted))
+                    } else {
+                        Button("Mute", systemImage: "speaker.slash") {}.disabled(true)
                     }
-                    .disabled(currentURL.map {
-                        $0 == favorite.url || !browser.library.canUpdateFavoriteAddress(
-                            favorite.id, address: $0.absoluteString, profileID: browser.currentSpace.websiteProfileID)
-                    } ?? true)
-                    Button("Edit…") { editingAddress = true }
-                }
-                Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.split(favorite: favorite) }
-                    .disabled(!browser.canSplit(favorite: favorite))
-                Button("Duplicate", systemImage: "plus.square.on.square") {
-                    let tab = browser.currentSpace.today.first { $0.favoriteID == favorite.id && browser.lists($0) }
-                    browser.newTab(url: tab?.url ?? favorite.url, in: browser.currentSpace, source: .bookmark)
+                    Menu("Edit Pinned Page", systemImage: "pin") {
+                        let currentURL = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) })?.url
+                        Button("Replace Pinned URL with Current") {
+                            if let url = currentURL {
+                                browser.library.updateFavoriteAddress(favorite.id, address: url.absoluteString,
+                                                                      profileID: browser.currentSpace.websiteProfileID)
+                            }
+                        }
+                        .disabled(currentURL.map {
+                            $0 == favorite.url || !browser.library.canUpdateFavoriteAddress(
+                                favorite.id, address: $0.absoluteString, profileID: browser.currentSpace.websiteProfileID)
+                        } ?? true)
+                        Button("Edit…") { editingAddress = true }
+                    }
+                    Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.split(favorite: favorite) }
+                        .disabled(!browser.canSplit(favorite: favorite))
+                    Button("Duplicate", systemImage: "plus.square.on.square") {
+                        let tab = browser.currentSpace.today.first { $0.favoriteID == favorite.id && browser.lists($0) }
+                        browser.newTab(url: tab?.url ?? favorite.url, in: browser.currentSpace, source: .bookmark)
+                    }
                 }
                 Menu("Move to") {
                     Picker("Profile", selection: Binding<UUID?>(
@@ -1175,21 +1186,23 @@ struct FavoriteTile: View {
                         }
                     )) {
                         Text("Default").tag(nil as UUID?)
-                            .disabled(browser.currentSpace.websiteProfileID != nil && browser.library.isFavorite(favorite.url, profileID: nil))
+                            .disabled(favorite.split == nil && browser.currentSpace.websiteProfileID != nil && browser.library.isFavorite(favorite.url, profileID: nil))
                         ForEach(browser.settings.websiteProfiles) { profile in
                             Text(profile.name).tag(Optional(profile.id))
-                                .disabled(profile.id != browser.currentSpace.websiteProfileID && browser.library.isFavorite(favorite.url, profileID: profile.id))
+                                .disabled(favorite.split == nil && profile.id != browser.currentSpace.websiteProfileID && browser.library.isFavorite(favorite.url, profileID: profile.id))
                         }
                     }
                     .pickerStyle(.menu)
                 }
                 Divider()
-                Button("Open in New Tab", systemImage: "plus.square.on.square") {
-                    browser.newTab(url: favorite.url, in: browser.currentSpace, source: .bookmark)
-                }
-                PreviewLinkButton(url: favorite.url)
-                if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }) {
-                    Button("Close Tab", systemImage: "xmark") { browser.close(tab) }
+                if favorite.split == nil {
+                    Button("Open in New Tab", systemImage: "plus.square.on.square") {
+                        browser.newTab(url: favorite.url, in: browser.currentSpace, source: .bookmark)
+                    }
+                    PreviewLinkButton(url: favorite.url)
+                    if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }) {
+                        Button("Close Tab", systemImage: "xmark") { browser.close(tab) }
+                    }
                 }
                 Divider()
                 Button("Remove from Favourites", systemImage: "star.slash", role: .destructive) {
@@ -1205,7 +1218,7 @@ struct FavoriteTile: View {
                     .environment(browser)
             }
             .popover(isPresented: $editingIcon) {
-                SidebarIconPicker(current: favorite.customIcon, resetLabel: "Use Website Icon") { icon in
+                SidebarIconPicker(current: favorite.customIcon, resetLabel: favorite.split == nil ? "Use Website Icon" : "Use Split Icon") { icon in
                     browser.library.setFavoriteIcon(favorite.id, icon: icon, profileID: browser.currentSpace.websiteProfileID)
                     editingIcon = false
                 }
