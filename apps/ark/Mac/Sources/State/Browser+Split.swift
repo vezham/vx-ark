@@ -43,41 +43,62 @@ extension Browser {
         showCommandBar(.editCurrent)
     }
 
-    func split(favorite: Favorite) {
-        guard let active = currentTab else { return }
-        let sameURL = URLNormalizer.key(for: favorite.url)
-        let matches = currentSpace.allTabs.filter { tab in
-            tab.favoriteID == favorite.id || tab.url.map(URLNormalizer.key(for:)) == sameURL
+    private func visiblePane(for favorite: Favorite) -> BrowserTab? {
+        guard let split = activeSplit, let panes = splitMembers(of: split, in: currentSpace) else { return nil }
+        return matchingTab(for: favorite, in: panes)
+    }
+
+    func clickSidebarFavorite(_ favorite: Favorite, modifiers: NSEvent.ModifierFlags) {
+        guard modifiers.intersection([.command, .shift, .control, .option]) == .option else {
+            open(favorite)
+            return
         }
-        if let visible = matches.first(where: { $0 !== active && activeSplit?.contains($0.id) == true }) {
+        if let pane = visiblePane(for: favorite) {
+            removeSplitPane(pane)
+        } else {
+            split(favorite: favorite)
+        }
+    }
+
+    func split(favorite: Favorite) {
+        guard canSplit(favorite: favorite) else { return }
+        if let visible = visiblePane(for: favorite), visible !== currentTab {
             focusSplitPane(visible)
             return
         }
-        guard let axis = availableAxis(for: active) else { return }
-        if matches.contains(where: { $0 === active }) {
-            addBlankSplitPane(on: axis)
+        if let active = currentTab, matchingTab(for: favorite, in: [active]) != nil {
+            addBlankSplitPane()
             return
         }
-        let candidates = splitCandidates
-        let tab: BrowserTab
-        if let existing = matches.first(where: { candidate in candidates.contains(where: { $0 === candidate }) }) {
-            tab = existing
+        // A shared tile can already be live in another window or saved split.
+        // Only reuse tabs available to this split. A second copy stays a Today tab.
+        let eligible: [BrowserTab]
+        if currentTab == nil {
+            eligible = currentSpace.allTabs.filter { tab in
+                canSplit(tab) && split(containing: tab.id, in: currentSpace) == nil && library.window(showing: tab) == nil
+            }
         } else {
-            tab = newTab(url: favorite.url, in: currentSpace, source: .bookmark, select: false)
-            if !matches.contains(where: { $0.favoriteID == favorite.id }) { tab.favoriteID = favorite.id }
+            eligible = splitCandidates
         }
-        if activeSplit == nil { splitWith(tab, on: axis) }
-        else { addToSplit(tab, on: axis) }
-        focusSplitPane(tab)
+        let tab = matchingTab(for: favorite, in: eligible)
+            ?? newTab(url: favorite.url, in: currentSpace, source: .bookmark, select: false)
+        if !tab.isPinned, tab.favoriteID == nil, !currentSpace.today.contains(where: { $0.favoriteID == favorite.id }) {
+            tab.favoriteID = favorite.id
+            scheduleSave()
+        }
+        if currentTab == nil {
+            select(tab)
+            addBlankSplitPane()
+        } else {
+            openInSplit(tab)
+        }
     }
 
     func canSplit(favorite: Favorite) -> Bool {
-        guard let active = currentTab else { return false }
-        let sameURL = URLNormalizer.key(for: favorite.url)
-        if currentSpace.allTabs.contains(where: { tab in
-            tab !== active && activeSplit?.contains(tab.id) == true &&
-                (tab.favoriteID == favorite.id || tab.url.map(URLNormalizer.key(for:)) == sameURL)
-        }) { return true }
+        guard !currentSpace.isPrivate, let scheme = favorite.url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return false }
+        guard let active = currentTab else { return true }
+        if let visible = visiblePane(for: favorite), visible !== active { return true }
         return availableAxis(for: active) != nil
     }
 

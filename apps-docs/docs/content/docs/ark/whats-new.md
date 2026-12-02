@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.315 · Split Favorites on Mac
+
+Option-click a Favorite to open it beside the current page. Option-click its tile again to detach that pane. From an empty Space, choose **Open in Split View** on a Favorite to open it beside a blank pane with the address field ready. [Mac preview](../../../../../preview/ark/mac/features/favorite-split.png)
+
 ## 1.0.314 · Search archived tabs on Mac
 
 Open **History → Archived Tabs** to search closed pages by title or address. Filter by automatic or manual closure, by Space, or by Little Ark. Closing an ordinary Today tab or a regular Little Ark page adds it to Archive. Restoring a tab removes its archive entry.

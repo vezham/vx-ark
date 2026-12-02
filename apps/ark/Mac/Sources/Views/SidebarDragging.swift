@@ -241,7 +241,7 @@ final class SidebarDragging {
         guard let lift, lift.isFavourite, !settling else { return }
         let point = CGPoint(x: location.x + originInWindow.x, y: location.y + originInWindow.y)
         if droppedOnPage, target == nil, !(0...max(0, browser.sidebarWidth)).contains(location.x),
-           browser.pageCardFrame()?.contains(point) == true, browser.canAddSplitPane {
+           browser.pageCardFrame()?.contains(point) == true, browser.canSplit(favorite: fav) {
             self.lift = nil
             target = nil
             retarget = nil

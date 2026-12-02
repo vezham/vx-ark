@@ -1238,16 +1238,17 @@ final class Browser {
         ])
     }
 
+    func matchingTab(for favorite: Favorite, in tabs: [BrowserTab]) -> BrowserTab? {
+        if let owned = tabs.first(where: { $0.favoriteID == favorite.id }) { return owned }
+        let key = URLNormalizer.key(for: favorite.url)
+        return tabs.first { $0.favoriteID == nil && $0.url.map(URLNormalizer.key(for:)) == key }
+    }
+
     /// Favourites are shared by the profile and open in the current Space; routing never moves them.
     /// The tile holds its own tab, kept out of Today. One click returns to it, selects an existing
     /// tab for the site, or opens a new one in this Space.
     func open(_ favorite: Favorite) {
-        if let owned = currentSpace.today.first(where: { $0.favoriteID == favorite.id }) {
-            select(owned)
-            return
-        }
-        let key = URLNormalizer.key(for: favorite.url)
-        if let existing = currentSpace.allTabs.first(where: { lists($0) && $0.url.map(URLNormalizer.key(for:)) == key }) {
+        if let existing = matchingTab(for: favorite, in: currentSpace.allTabs.filter(lists)) {
             if !existing.isPinned && existing.favoriteID == nil {
                 existing.favoriteID = favorite.id
                 scheduleSave()

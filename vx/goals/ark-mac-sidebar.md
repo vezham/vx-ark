@@ -34,3 +34,9 @@ Next Tab and Previous Tab moved between two regular previews while a private pre
 Arc’s Archive offers search, date groups, and filters by closure reason and location. Ark 1.0.314 implements manual and automatic reasons, Space and Little Ark locations, and title or URL search in the Mac side panel. The Media location in Arc remains outside this milestone.
 
 In an isolated Mac library, ⌘W added a Today tab, Reopen Closed Tab removed it from Archive, and a regular Little Ark window added its page when closed. A private preview left no matching entry. After restart, the automatic sweep archived an eligible background tab, and filtering by both Research and Auto-Closed isolated that entry. Clicking its row restored the live page. Restoring a manually closed tab through Archive also consumed its undo entry. A record from the older format remained under Earlier Archive with its original title. [Mac preview](../../preview/ark/mac/features/auto-archive.png)
+
+## Favorite tiles in Split View
+
+Ark 1.0.315 passed the Mac build. With the sidebar on the right, the Favorite context menu in an empty Space opened a local web page beside a blank pane and focused the command bar. A normal click returned to the Favorite. Option-click added a second and third live Favorite, then detached the middle one while both remaining pages and all three tiles stayed visible. Dragging that tile from the right sidebar onto the page restored the third pane. [Mac preview](../../preview/ark/mac/features/favorite-split.png) · [Arc’s Option-click reference](https://resources.arc.net/hc/en-us/articles/20498463803799-Arc-for-macOS-2021-Release-Notes)
+
+Saving a complete split as a single Favorite tile remains open.

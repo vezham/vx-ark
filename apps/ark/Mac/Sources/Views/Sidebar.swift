@@ -974,7 +974,7 @@ struct FavoriteTile: View {
     /// Showing its own tab (even after the site redirected elsewhere), or a tab on the same address.
     private var isCurrent: Bool {
         guard let tab = browser.currentTab else { return false }
-        return tab.favoriteID == favorite.id || tab.url.map(URLNormalizer.key(for:)) == URLNormalizer.key(for: favorite.url)
+        return browser.matchingTab(for: favorite, in: [tab]) != nil
     }
 
     /// This favourite's tab is in a call (whichever space it's open in).
@@ -1058,7 +1058,7 @@ struct FavoriteTile: View {
             .opacity(isLifted ? 0 : 1)
             .background { if isLifted { SunkenSlot(cornerRadius: 12, active: dragging.target?.isFavourite == true) } }
             .contentShape(.rect)
-            .onTapGesture { browser.open(favorite) }
+            .onTapGesture { browser.clickSidebarFavorite(favorite, modifiers: NSApp.currentEvent?.modifierFlags ?? []) }
             // A tap gesture alone gives VoiceOver nothing to press.
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(call == nil ? favorite.displayName : "\(favorite.displayName), in a call")
