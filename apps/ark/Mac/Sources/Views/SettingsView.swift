@@ -1403,13 +1403,22 @@ private struct SpaceIconPicker: View {
         .onHover { hovering = $0 }
         .help("Change icon")
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            ScrollView {
+            SpaceIconGrid(symbol: $symbol) { onPick(); open = false }
+        }
+    }
+}
+
+struct SpaceIconGrid: View {
+    @Binding var symbol: String
+    let onPick: () -> Void
+
+    var body: some View {
+        ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 4), count: 8), spacing: 4) {
                 ForEach(SpacePalette.symbols, id: \.self) { s in
                     Button {
                         symbol = s
                         onPick()
-                        open = false
                     } label: {
                         Image(systemName: s)
                             .font(.system(size: 13))
@@ -1422,9 +1431,8 @@ private struct SpaceIconPicker: View {
                 }
             }
             .padding(10)
-            }
-            .frame(width: 8 * 28 + 7 * 4 + 20, height: 280)
         }
+        .frame(width: 8 * 28 + 7 * 4 + 20, height: 280)
     }
 }
 

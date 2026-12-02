@@ -38,6 +38,7 @@ struct SpaceTabs: View {
     @State private var spaceName = ""
     @State private var showingSpaceRename = false
     @State private var editingSpaceTheme: Space?
+    @State private var editingSpaceIcon: Space?
 
     /// A row in a section: a tab, or the gap a dragged tab would land in.
     private struct Slot: Identifiable {
@@ -186,6 +187,7 @@ struct SpaceTabs: View {
             }
             .contextMenu {
                 if !space.isPrivate {
+                    Button("Change Space Icon…", systemImage: "face.smiling") { editingSpaceIcon = space }
                     Button("Rename Space…", systemImage: "pencil") {
                         renamingSpace = space
                         spaceName = space.name
@@ -276,6 +278,12 @@ struct SpaceTabs: View {
         }
         .popover(item: $editingSpaceTheme) { space in
             SpaceThemeEditor(space: space) { browser.library.scheduleSave() }
+        }
+        .popover(item: $editingSpaceIcon) { space in
+            SpaceIconGrid(symbol: Binding(get: { space.symbol }, set: { space.symbol = $0 })) {
+                browser.library.scheduleSave()
+                editingSpaceIcon = nil
+            }
         }
         .environment(\.tabNumberHints, hints)
         .onAppear {
