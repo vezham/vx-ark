@@ -247,7 +247,7 @@ final class SidebarDragging {
         settling = true
         DispatchQueue.main.async { [self] in
             let firstPin = target?.isPinned == true && rootPins(in: space).isEmpty
-            let landing = firstPin ? pinZoneFrame : gapFrame
+            let landing = target?.folderID.flatMap { folderFrames[$0] } ?? (firstPin ? pinZoneFrame : gapFrame)
             withAnimation(Motion.snappy) {
                 if target?.isFavourite == true {
                     location = CGPoint(x: landing.midX, y: landing.midY)
@@ -274,6 +274,22 @@ final class SidebarDragging {
                 browser.moveFavorite(fav, before: i < favouriteOrder.count ? browser.favorites.first { $0.id == favouriteOrder[i] } : nil)
                 return
             }
+            if let folderID = target.folderID {
+                guard space.pinFolders.contains(where: { $0.id == folderID && $0.feed == nil }) else { return }
+                let pins = space.pinned.filter { $0.pinFolderID == folderID }
+                let siblings = browser.sidebarRows(pins, split: browser.sidebarSplitMembers(in: pins, space: space))
+                let before: BrowserTab?
+                if case .folderSlot(_, let index) = target, siblings.indices.contains(index) {
+                    before = siblings[index]
+                } else {
+                    before = nil
+                }
+                let tab = space.today.first { $0.favoriteID == fav.id && browser.lists($0) }
+                    ?? browser.newTab(url: fav.url, in: space, source: .bookmark, select: false)
+                browser.removeFavorite(fav)
+                browser.move(tab, before: before, pinned: true, folderID: folderID)
+                return
+            }
             // Down into the list: its own tab if it has one here, otherwise a new one, and it's no
             // longer a favourite.
             let others = target.isPinned ? rootPins(in: space) : listedToday(in: space)
@@ -298,6 +314,20 @@ final class SidebarDragging {
         guard !space.isPrivate, listFrame.contains(location) || pinZoneFrame.contains(location)
                 || newTabFrame.contains(location) else { return nil }
         let pinned = location.y < newTabFrame.midY
+        if showPinnedRows, pinned, listFrame.contains(location),
+           let folder = space.pinFolders.first(where: { folderFrames[$0.id]?.contains(location) == true }) {
+            return folder.feed == nil ? .folder(folder.id) : nil
+        }
+        if showPinnedRows, pinned, listFrame.contains(location),
+           let hovered = space.pinned.first(where: {
+               $0.pinFolderID != nil && rowFrames[$0.id]?.contains(location) == true
+           }), let folderID = hovered.pinFolderID, let frame = rowFrames[hovered.id] {
+            let pins = space.pinned.filter { $0.pinFolderID == folderID }
+            let siblings = browser.map { $0.sidebarRows(pins, split: $0.sidebarSplitMembers(in: pins, space: space)) } ?? pins
+            if let index = siblings.firstIndex(where: { $0.id == hovered.id }) {
+                return .folderSlot(folderID, index + (location.y >= frame.midY ? 1 : 0))
+            }
+        }
         let others = pinned ? rootPins(in: space) : listedToday(in: space)
         let index = insertionIndex(in: others)
         return pinned ? .pinned(index) : .today(index)
@@ -474,7 +504,7 @@ final class SidebarDragging {
         let pinned = location.y < newTabFrame.midY && !space.isPrivate && !tab.isPrivate
         if showPinnedRows, pinned, listFrame.contains(location),
            let folder = space.pinFolders.first(where: { folderFrames[$0.id]?.contains(location) == true }) {
-            return .folder(folder.id)
+            return folder.feed == nil ? .folder(folder.id) : nil
         }
         if showPinnedRows, pinned, listFrame.contains(location),
            let hovered = space.pinned.first(where: {

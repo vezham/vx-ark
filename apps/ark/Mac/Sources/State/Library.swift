@@ -1437,7 +1437,7 @@ final class Library {
         let to = target.flatMap(space(containing:)) ?? fallback
         guard from.isPrivate == to.isPrivate else { return }
         if let folderID {
-            guard pinned, !to.isPrivate, to.pinFolders.contains(where: { $0.id == folderID }) else { return }
+            guard pinned, !to.isPrivate, to.pinFolders.contains(where: { $0.id == folderID && $0.feed == nil }) else { return }
         }
         let showingPinnedWindow = tab.isPinned && from.id == to.id ? window(showing: tab) : nil
         if browsingProfile(in: from) != browsingProfile(in: to) {
