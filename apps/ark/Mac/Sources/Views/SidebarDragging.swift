@@ -469,6 +469,8 @@ final class SidebarDragging {
             }
             return .favourite(before.count)
         }
+        guard listFrame.contains(location) || pinZoneFrame.contains(location)
+                || newTabFrame.contains(location) else { return nil }
         let pinned = location.y < newTabFrame.midY && !space.isPrivate && !tab.isPrivate
         if showPinnedRows, pinned, listFrame.contains(location),
            let folder = space.pinFolders.first(where: { folderFrames[$0.id]?.contains(location) == true }) {
