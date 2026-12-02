@@ -129,7 +129,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
 
     private func step(by offset: Int) {
         guard let library else { return }
-        let previews = library.linkWindows.values.sorted { $0.openedAt < $1.openedAt }
+        let previews = library.linkWindows.values.filter { $0.profile == profile }.sorted { $0.openedAt < $1.openedAt }
         guard previews.count > 1, let index = previews.firstIndex(where: { $0 === self }) else { return }
         previews[(index + offset + previews.count) % previews.count].window?.makeKeyAndOrderFront(nil)
     }

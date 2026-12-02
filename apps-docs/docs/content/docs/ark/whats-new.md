@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.313 · Keep incoming links in their profile
+
+When Ark reuses an open page for a link from another app, it looks in the destination Space’s browsing profile. Private previews stay private. Next Tab and Previous Tab in Little Ark cycle through previews in the same profile.
+
 ## 1.0.312 · Choose a Space from Little Ark
 
 Press **⌘O** to move the current page into the Space named in the Little Ark toolbar. Use the arrow beside it to search for another Space. Spaces using the same profile keep the live page. Choosing a different profile opens the address in that profile’s browsing session.

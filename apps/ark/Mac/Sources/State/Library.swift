@@ -772,16 +772,22 @@ final class Library {
 
     /// A link from another app, in the window in use, or a new one when none is open.
     func openExternal(_ url: URL, sourceApp: String? = nil, inLinkWindow: Bool = Preferences.externalLinksInPreview) {
-        let hasExplicitRoute = SpaceRouter.shared.externalSpace(for: url, sourceApp: sourceApp, in: regularSpaces) != nil
-        if !hasExplicitRoute, Preferences.externalLinksFindExistingTab, url.host() != nil,
+        let route = SpaceRouter.shared.externalSpace(for: url, sourceApp: sourceApp, in: regularSpaces)
+        let opensPreview = inLinkWindow && LinkPreviewWindow.supports(url)
+        let launchSpace = windows.isEmpty && !opensPreview ? regularSpaces.first { $0.id == launchSpaceID } : nil
+        let target = route ?? defaultExternalLinkDestination(fallback: launchSpace)
+        if route == nil, Preferences.externalLinksFindExistingTab, url.host() != nil,
            ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-            if let preview = linkWindows.values.first(where: { Self.sameExternalPage(url, $0.tab.url) }) {
+            let profile = browsingProfile(in: target)
+            if let preview = linkWindows.values.first(where: {
+                !$0.tab.isPrivate && $0.profile == profile && Self.sameExternalPage(url, $0.tab.url)
+            }) {
                 preview.showWindow(nil)
                 activateForIncomingLink()
                 return
             }
             for window in windows {
-                guard !window.currentSpace.isPrivate,
+                guard !window.isPrivateWindow, browsingProfile(in: window.currentSpace) == profile,
                       let tab = window.currentSpace.allTabs.first(where: {
                           window.lists($0) && !$0.isPrivate && Self.sameExternalPage(url, $0.url)
                       }) else { continue }
@@ -791,11 +797,7 @@ final class Library {
                 return
             }
         }
-        let window = activeWindow
-        let opensPreview = inLinkWindow && LinkPreviewWindow.supports(url)
-        let launchSpace = window == nil && !opensPreview ? regularSpaces.first { $0.id == launchSpaceID } : nil
-        let target = externalLinkDestination(for: url, sourceApp: sourceApp, fallback: launchSpace)
-        if !hasExplicitRoute, UserDefaults.standard.bool(forKey: Preferences.askExternalLinkSpaceKey),
+        if route == nil, UserDefaults.standard.bool(forKey: Preferences.askExternalLinkSpaceKey),
            ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host() != nil,
            externalLinkChooser.eligibleSpaces.count > 1 {
             externalLinkChooser.enqueue(url: url, sourceApp: sourceApp, inLinkWindow: opensPreview, suggested: target.id)
@@ -833,8 +835,10 @@ final class Library {
     @discardableResult
     func showLinkPreview(_ url: URL?, popup: (any EnginePage)? = nil, from parent: LinkPreviewWindow? = nil,
                          destination: Space? = nil, requestedSize: NSSize? = nil) -> LinkPreviewWindow {
+        let target = destination ?? SpaceRouter.shared.externalSpace(for: url, sourceApp: nil, in: regularSpaces)
+            ?? defaultExternalLinkDestination()
         let preview = LinkPreviewWindow(url: url, library: self, popup: popup, parent: parent,
-                                        target: destination ?? externalLinkDestination(for: url), requestedSize: requestedSize)
+                                        target: target, requestedSize: requestedSize)
         if requestedSize == nil, let last = linkWindows.values.first(where: { $0.window?.isKeyWindow == true }),
            let position = last.window?.frame.origin {
             preview.window?.setFrameOrigin(NSPoint(x: position.x + 20, y: position.y - 20))
@@ -859,10 +863,10 @@ final class Library {
         }
     }
 
-    private func externalLinkDestination(for url: URL?, sourceApp: String? = nil, fallback: Space? = nil) -> Space {
-        let routed = SpaceRouter.shared.externalSpace(for: url, sourceApp: sourceApp, in: regularSpaces)
-            ?? regularSpaces.first { $0.id == settings.externalLinksSpaceID }
-        return routed ?? activeWindow.flatMap { $0.currentSpace.isPrivate ? nil : $0.currentSpace } ?? fallback ?? regularSpaces[0]
+    private func defaultExternalLinkDestination(fallback: Space? = nil) -> Space {
+        regularSpaces.first { $0.id == settings.externalLinksSpaceID }
+            ?? windows.first { !$0.isPrivateWindow }?.currentSpace
+            ?? fallback ?? regularSpaces[0]
     }
 
     func linkPreviewDestination(_ id: UUID, isPrivate: Bool) -> Space? {

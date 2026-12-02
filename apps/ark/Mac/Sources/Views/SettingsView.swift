@@ -720,7 +720,7 @@ private struct GeneralSettings: View {
                 Toggle("Keep the browser window usable during full-screen video", isOn: $keepBrowserWindowInFullscreen)
                 Toggle("Ask which Space opens links from other apps", isOn: $askExternalLinkSpace)
                 Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab)
-                Text("When a link from another app is already open in Ark, switch to that tab instead of opening another copy. Space routes take precedence.")
+                Text("For links from other apps, reuse an open tab or Little Ark window in the destination’s browsing profile. Links with a Space routing rule open in that Space.")
                     .font(.caption).foregroundStyle(.secondary)
                 Picker("Links from pinned tabs", selection: $pinnedLinkAction) {
                     ForEach(PinnedLinkAction.allCases) { action in
