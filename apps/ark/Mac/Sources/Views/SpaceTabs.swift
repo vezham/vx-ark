@@ -443,7 +443,10 @@ private struct DraggableTabRow: View {
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
                 .updating($held) { _, held, _ in held = true }
                 .onChanged { dragging.changed(tab, $0, in: space, browser: browser) }
-                .onEnded { _ in dragging.ended(tab, in: space, browser: browser) })
+                .onEnded { value in
+                    dragging.changed(tab, value, in: space, browser: browser)
+                    dragging.ended(tab, in: space, browser: browser)
+                })
             // A drag the system cancels (no onEnded) still puts the tab down.
             .onChange(of: held) { _, now in
                 if !now, dragging.isLifted(tab.id) { dragging.ended(tab, in: space, browser: browser) }
