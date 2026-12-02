@@ -1393,7 +1393,7 @@ private struct SpaceIconPicker: View {
 
     var body: some View {
         Button { open.toggle() } label: {
-            Image(systemName: symbol)
+            SpaceSymbolView(symbol)
                 .font(.system(size: 13))
                 .frame(width: 26, height: 26)
                 .background(.quaternary.opacity(hovering || open ? 1 : 0.6), in: .rect(cornerRadius: 6, style: .continuous))
@@ -1411,28 +1411,51 @@ private struct SpaceIconPicker: View {
 struct SpaceIconGrid: View {
     @Binding var symbol: String
     let onPick: () -> Void
+    @State private var emoji = ""
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 4), count: 8), spacing: 4) {
-                ForEach(SpacePalette.symbols, id: \.self) { s in
-                    Button {
-                        symbol = s
-                        onPick()
-                    } label: {
-                        Image(systemName: s)
-                            .font(.system(size: 13))
-                            .frame(width: 28, height: 28)
-                            .background(s == symbol ? AnyShapeStyle(Color.accentColor.opacity(0.2)) : AnyShapeStyle(.clear),
-                                        in: .rect(cornerRadius: 6, style: .continuous))
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                }
+        VStack(spacing: 8) {
+            HStack {
+                TextField("Enter an emoji", text: $emoji)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(selectEmoji)
+                Button("Use", action: selectEmoji)
+                    .disabled(!isValidEmoji)
             }
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.top, 10)
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 4), count: 8), spacing: 4) {
+                    ForEach(SpacePalette.symbols, id: \.self) { s in
+                        Button {
+                            symbol = s
+                            onPick()
+                        } label: {
+                            Image(systemName: s)
+                                .font(.system(size: 13))
+                                .frame(width: 28, height: 28)
+                                .background(s == symbol ? AnyShapeStyle(Color.accentColor.opacity(0.2)) : AnyShapeStyle(.clear),
+                                            in: .rect(cornerRadius: 6, style: .continuous))
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(10)
+            }
         }
-        .frame(width: 8 * 28 + 7 * 4 + 20, height: 280)
+        .frame(width: 8 * 28 + 7 * 4 + 20, height: 320)
+    }
+
+    private var isValidEmoji: Bool {
+        guard let character = emoji.trimmingCharacters(in: .whitespacesAndNewlines).first else { return false }
+        return character.unicodeScalars.contains { $0.properties.isEmoji && !$0.isASCII }
+    }
+
+    private func selectEmoji() {
+        guard isValidEmoji, let character = emoji.trimmingCharacters(in: .whitespacesAndNewlines).first else { return }
+        symbol = "emoji:\(character)"
+        onPick()
     }
 }
 

@@ -503,8 +503,13 @@ extension Browser {
     /// `[Title](url)`, like Arc's ⌥⇧⌘C.
     func copyCurrentLinkAsMarkdown() {
         guard let tab = currentTab, let url = currentAddress else { return }
-        let title = tab.displayTitle.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
-        let copied = tab.loadError?.url == url ? url : linkForCopy(url)
+        copyLinkAsMarkdown(url, title: tab.displayTitle, preserveURL: tab.loadError?.url == url)
+    }
+
+    func copyLinkAsMarkdown(_ url: URL, title: String, preserveURL: Bool = false) {
+        let title = title.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+            .replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
+        let copied = preserveURL ? url : linkForCopy(url)
         let link = copied.absoluteString.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString("[\(title)](\(link))", forType: .string)

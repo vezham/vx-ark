@@ -516,7 +516,7 @@ private struct SpacePicker: View {
     var body: some View {
         Picker("Opens in", selection: Binding(get: { selection }, set: onPick)) {
             if allowsNone || selection == nil { Text("Choose…").tag(UUID?.none) }
-            ForEach(spaces) { s in Label(s.name, systemImage: s.symbol).tag(Optional(s.id)) }
+            ForEach(spaces) { s in Label { Text(s.name) } icon: { SpaceSymbolView(s.symbol) }.tag(Optional(s.id)) }
         }
         .labelsHidden()
         .fixedSize()
@@ -936,7 +936,7 @@ private struct ExternalLinkChooserView: View {
     private func spaceButton(_ space: Space, index: Int) -> some View {
         Button { chooser.choose(space.id) } label: {
             HStack {
-                Image(systemName: space.symbol).frame(width: 20)
+                SpaceSymbolView(space.symbol).frame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(space.name)
                     Text(chooser.profileName(for: space)).font(.caption).foregroundStyle(.secondary)

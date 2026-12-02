@@ -189,7 +189,7 @@ private struct SpaceContrast: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        let dark = SpacePalette.surface(for: browser.currentSpace, dark: scheme == .dark).isDark
+        let dark = SpacePalette.surface(for: browser.displayedThemeSpace, dark: scheme == .dark).isDark
         content.environment(\.colorScheme, tintEnabled ? (dark ? .dark : .light) : scheme)
     }
 }

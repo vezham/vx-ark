@@ -11,21 +11,21 @@ struct BrowserWindow: View {
     @AppStorage(Preferences.automaticVideoPiPKey) private var automaticVideoPiP = false
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
 
-    var body: some View {
-        @Bindable var browser = browser
+    private var windowColumns: some View {
         let docked = browser.isSidebarDocked
         let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
         // Resolve actor-bound state before passing concrete views to SwiftUI modifiers.
-        let backgroundSurface = SpacePalette.surface(for: browser.currentSpace, dark: colorScheme == .dark)
-        let backgroundSpaceID = browser.selectedSpaceID
+        let themeSpace = browser.displayedThemeSpace
+        let backgroundSurface = SpacePalette.surface(for: themeSpace, dark: colorScheme == .dark)
+        let backgroundSpaceID = themeSpace.id
         let isIntroHoldingSidebar = browser.isIntroHoldingSidebar
         let windowBackground = BrowserWindowBackground(
-            gradient: browser.currentSpace.isPrivate ? nil : browser.currentSpace.gradient,
+            gradient: themeSpace.isPrivate ? nil : themeSpace.gradient,
             color: Color(nsColor: backgroundSurface.color), opacity: backgroundSurface.opacity,
             spaceID: backgroundSpaceID, isIntroHoldingSidebar: isIntroHoldingSidebar,
             presentation: docked && !browser.isSidebarPeeking ? .docked : .plain
         )
-        WindowColumns(browser: browser, sidebarDocked: docked && !horizontal, panelOpen: browser.panel != nil,
+        return WindowColumns(browser: browser, sidebarDocked: docked && !horizontal, panelOpen: browser.panel != nil,
                       sidebarOnRight: sidebarPosition == "right")
         // Only the left/right column order requires a new split controller. Moving the tab bar
         // above or below the page should not tear down the page's hosting view.
@@ -65,6 +65,11 @@ struct BrowserWindow: View {
                 RecentTabCycleOverlay(cycle: cycle)
             }
         }
+    }
+
+    var body: some View {
+        @Bindable var browser = browser
+        windowColumns
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
             if let window = note.object as? NSWindow, window === browser.nsWindow {
                 browser.cancelRecentTabCycle()
@@ -111,9 +116,10 @@ struct BrowserWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             fullScreenChanged(note, to: false)
         }
-        .sheet(item: Binding(get: { browser.creationSheet == .profile ? .profile : nil },
-                             set: { browser.creationSheet = $0 }), onDismiss: {
+        .sheet(item: Binding<SpaceCreationMode?>(get: { browser.creationSheet == .profile ? .profile : nil },
+                             set: { if browser.creationSheet == .profile { browser.creationSheet = $0 } }), onDismiss: {
             browser.tabMovingToNewSpace = nil
+            browser.movingSidebarGroupToNewSpace = false
             browser.folderMovingToNewSpace = nil
             browser.profileCreationSpaceID = nil
         }) { mode in
@@ -164,7 +170,7 @@ struct BrowserWindow: View {
         }
         .onChange(of: automaticVideoPiP) { if !automaticVideoPiP { browser.library.videoPictureInPicture.stop() } }
         // A space set to Light or Dark switches the window as you move to it, or as you change its theme.
-        .onChange(of: SpacePalette.appearance(for: browser.currentSpace)?.name) {
+        .onChange(of: SpacePalette.appearance(for: browser.displayedThemeSpace)?.name) {
             if let window = browser.nsWindow { configure(window) }
         }
     }
@@ -216,7 +222,7 @@ struct BrowserWindow: View {
         // the view's appearance for prefers-color-scheme). Set on the content view, not the window: SwiftUI
         // resets NSWindow.appearance on its next update, which left a space stuck in Dark after going back
         // to Auto (the window read nil again, so nothing changed, while the views kept the dark scheme).
-        let appearance = SpacePalette.appearance(for: browser.currentSpace)
+        let appearance = SpacePalette.appearance(for: browser.displayedThemeSpace)
         guard let content = window.contentView else { return }
         if content.appearance?.name != appearance?.name {
             // Cross-fade rather than snap, moving between a light space and a dark one.
@@ -271,7 +277,7 @@ private struct SidebarPeekOverlay: View {
                     }
             }
             if browser.isSidebarPeeking {
-                let space = browser.currentSpace
+                let space = browser.displayedThemeSpace
                 let surface = SpacePalette.surface(for: space, dark: scheme == .dark)
                 Sidebar(isFloating: true)
                     .spaceContrast()
@@ -351,7 +357,7 @@ private struct BrowserIntroOverlay: View {
 /// A concrete background view avoids a builder closure that captures actor-bound AppKit values
 /// while SwiftUI updates the window graph.
 @MainActor
-private struct BrowserWindowBackground: View {
+struct BrowserWindowBackground: View {
     enum Presentation { case docked, plain, floating }
     @AppStorage(SpacePalette.sidebarGlassKey) private var glass = true
     @AppStorage(SpacePalette.tintEnabledKey) private var tintEnabled = true

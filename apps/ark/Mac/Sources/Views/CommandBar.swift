@@ -638,7 +638,7 @@ private struct SuggestionRow: View {
     @ViewBuilder private var icon: some View {
         switch suggestion.kind {
         case .searchQuery, .searchSuggestion: Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-        case .command: Image(systemName: symbol ?? "command").foregroundStyle(.secondary)
+        case .command: SpaceSymbolView(symbol ?? "command").foregroundStyle(.secondary)
         case .entity: Image(systemName: "book.closed").foregroundStyle(.secondary)
         case .archived: Image(systemName: "archivebox").foregroundStyle(.secondary)
         default:

@@ -43,8 +43,9 @@ struct Sidebar: View {
 
         VStack(spacing: 10) {
             topRowView
-            if browser.creationSheet == .space {
-                SpaceCreationSidebar(browser: browser)
+            if let draft = browser.draftSpace {
+                SpaceCreationSidebar(browser: browser, draft: draft)
+                    .id(draft.id)
             } else {
             agentDrivingPill
             addressPill
@@ -1233,7 +1234,7 @@ struct SpaceSwitcher: View {
                 let selected = s.id == browser.selectedSpaceID
                 Button { withAnimation(Motion.spring) { browser.selectSpace(s) } } label: {
                     // Every space shows its icon, like Arc; the ones you're not in are dimmed.
-                    Image(systemName: s.symbol)
+                    SpaceSymbolView(s.symbol)
                         .font(.system(size: 12))
                         .frame(width: 22, height: 22)
                         .contentShape(.rect)
@@ -1244,7 +1245,7 @@ struct SpaceSwitcher: View {
                 // A tab dragged over the dot: the space shows its icon, ready to take it.
                 .overlay {
                     if dragging.target == .space(s.id) {
-                        Image(systemName: s.symbol)
+                        SpaceSymbolView(s.symbol)
                             .font(.system(size: 12))
                             .foregroundStyle(Color.accentColor)
                             .frame(width: 26, height: 26)

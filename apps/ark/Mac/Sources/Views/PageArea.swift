@@ -502,7 +502,7 @@ private struct EmptyPage: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: browser.currentSpace.symbol)
+            SpaceSymbolView(browser.currentSpace.symbol)
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(SpacePalette.color(for: browser.currentSpace).opacity(0.6))
             Text(browser.currentSpace.name).font(.title3.weight(.semibold))

@@ -14,16 +14,14 @@ struct SpaceCreationSidebar: View {
     @State private var profileID: UUID?
     @State private var profileName = ""
     private let newProfileID = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
-    @State private var draft: Space
+    let draft: Space
     @State private var showIcon = false
     @State private var showTheme = false
 
-    init(browser: Browser) {
+    init(browser: Browser, draft: Space) {
         self.browser = browser
+        self.draft = draft
         _profileID = State(initialValue: browser.currentSpace.websiteProfileID)
-        let used = Set(browser.library.spaces.map(\.colorIndex))
-        let color = (0..<SpacePalette.colors.count).first { !used.contains($0) } ?? browser.library.spaces.count
-        _draft = State(initialValue: Space(name: "", symbol: "circle.fill", colorIndex: color))
     }
 
     var body: some View {
@@ -40,7 +38,7 @@ struct SpaceCreationSidebar: View {
                         .padding(.bottom, 20)
                     HStack(spacing: 8) {
                         Button { showIcon.toggle() } label: {
-                            Image(systemName: draft.symbol == "circle.fill" ? "plus.square.dashed" : draft.symbol)
+                            SpaceSymbolView(draft.symbol == "circle.fill" ? "plus.square.dashed" : draft.symbol)
                                 .frame(width: 24, height: 28)
                         }
                         .buttonStyle(.plain)
@@ -109,28 +107,28 @@ struct SpaceCreationSidebar: View {
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 20)
-            HStack(spacing: 12) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(browser.regularSpaces) { space in
-                            Button {
-                                browser.dismissSpaceCreation()
-                                browser.selectSpace(space)
-                            } label: {
-                                Circle().fill(.primary.opacity(0.25)).frame(width: 5, height: 5)
-                                    .frame(width: 12, height: 18)
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .help(space.name)
-                            .accessibilityLabel("Switch to \(space.name)")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(browser.regularSpaces) { space in
+                        Button {
+                            browser.dismissSpaceCreation()
+                            browser.selectSpace(space)
+                        } label: {
+                            Circle().fill(.primary.opacity(0.25)).frame(width: 4, height: 4)
+                                .frame(width: 12, height: 18)
+                                .contentShape(.rect)
                         }
+                        .buttonStyle(.plain)
+                        .help(space.name)
+                        .accessibilityLabel("Switch to \(space.name)")
                     }
+                    Circle().fill(.primary.opacity(0.65)).frame(width: 8, height: 8)
+                        .frame(width: 12, height: 18)
+                        .accessibilityLabel("Creating a Space")
                 }
-                Circle().fill(.primary.opacity(0.65)).frame(width: 8, height: 8)
-                    .frame(width: 12, height: 18)
-                    .accessibilityLabel("Creating a Space")
             }
+            .defaultScrollAnchor(.trailing)
+            .defaultScrollAnchor(.center, for: .alignment)
             .padding(.horizontal, 14)
             .padding(.bottom, 10)
         }
@@ -181,7 +179,10 @@ struct SpaceCreationSidebar: View {
         space.appearance = draft.appearance
         library.assignWebsiteProfile(selectedProfileID, to: space)
         let movingTab = browser.tabMovingToNewSpace
-        if let movingTab, library.space(containing: movingTab) != nil { browser.moveSidebarRow(movingTab, to: space) }
+        if let movingTab, library.space(containing: movingTab) != nil {
+            if browser.movingSidebarGroupToNewSpace { browser.moveSidebarRow(movingTab, to: space) }
+            else { browser.move(movingTab, to: space) }
+        }
         if let (source, folderID) = folderSource { library.movePinFolder(folderID, from: source, to: space) }
         browser.selectSpace(space)
         if let movingTab, library.space(containing: movingTab)?.id == space.id { browser.select(movingTab) }

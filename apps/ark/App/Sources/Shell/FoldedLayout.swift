@@ -89,10 +89,10 @@ struct NewTabMenu: View {
             browser.presentAddressEditor()
         }
         ForEach(browser.regularSpaces) { s in
-            Button("New Tab in \(s.name)", systemImage: s.symbol) {
+            Button {
                 browser.selectSpace(s)
                 browser.presentNewTab()
-            }
+            } label: { Label { Text("New Tab in \(s.name)") } icon: { SpaceSymbolView(s.symbol) } }
         }
         Divider()
         Button("GitHub Pull Requests Live Folder", systemImage: "arrow.triangle.branch") {

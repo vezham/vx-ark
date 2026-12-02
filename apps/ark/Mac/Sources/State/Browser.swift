@@ -99,7 +99,10 @@ final class Browser {
     var translationPresented = false
     var commandBar: CommandBarMode?
     var creationSheet: SpaceCreationMode?
+    private(set) var draftSpace: Space?
+    var displayedThemeSpace: Space { draftSpace ?? currentSpace }
     var tabMovingToNewSpace: BrowserTab?
+    var movingSidebarGroupToNewSpace = false
     var folderMovingToNewSpace: (spaceID: UUID, folderID: UUID)?
     var profileCreationSpaceID: UUID?
     var editingPinnedPage: BrowserTab?
@@ -1243,6 +1246,16 @@ final class Browser {
 
     // MARK: Closing
 
+    /// Closing a collapsed sidebar split row closes or unloads every pane it represents.
+    func closeSidebarRow(_ tab: BrowserTab) {
+        guard let space = space(containing: tab) else { return }
+        let siblings = tab.isPinned ? space.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: space)
+        let members = sidebarSplitMembers(in: siblings, space: space)
+        guard members.contains(where: { $0.id == tab.id }) else { close(tab); return }
+        let batchID = UUID()
+        for member in members { close(member, batchID: batchID) }
+    }
+
     func close(_ tab: BrowserTab, batchID: UUID? = nil) {
         let space = currentSpace
         let keepWindow = Preferences.keepWindowAfterLast && currentTab === tab && !tab.isPinned && !tab.isPrivate
@@ -1330,14 +1343,22 @@ final class Browser {
 
     // MARK: Spaces
 
-    func presentCreation(_ mode: SpaceCreationMode, moving tab: BrowserTab? = nil,
+    func presentCreation(_ mode: SpaceCreationMode, moving tab: BrowserTab? = nil, movingSidebarGroup: Bool = false,
                          movingFolder: (spaceID: UUID, folderID: UUID)? = nil,
                          assigningProfileTo spaceID: UUID? = nil) {
         guard !currentSpace.isPrivate else { return }
         commandBar = nil
         tabMovingToNewSpace = mode == .space ? tab : nil
+        movingSidebarGroupToNewSpace = mode == .space && movingSidebarGroup
         folderMovingToNewSpace = mode == .space ? movingFolder : nil
         profileCreationSpaceID = mode == .profile ? spaceID : nil
+        if mode == .space {
+            let used = Set(library.spaces.map(\.colorIndex))
+            let index = SpacePalette.colors.indices.first { !used.contains($0) } ?? library.spaces.count
+            draftSpace = Space(name: "", symbol: "circle.fill", colorIndex: index)
+        } else {
+            draftSpace = nil
+        }
         creationSheet = mode
         let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
         if mode == .space && (!isSidebarDocked || position == "top" || position == "bottom") {
@@ -1346,8 +1367,10 @@ final class Browser {
     }
 
     func dismissSpaceCreation() {
+        draftSpace = nil
         creationSheet = nil
         tabMovingToNewSpace = nil
+        movingSidebarGroupToNewSpace = false
         folderMovingToNewSpace = nil
     }
 

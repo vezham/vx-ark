@@ -356,7 +356,7 @@ struct TabGridOverlay: View {
         Menu {
             ForEach(browser.spaces) { s in
                 Button { withAnimation(Motion.snappy) { browser.selectSpace(s) } } label: {
-                    Label(s.name, systemImage: s.symbol)
+                    Label { Text(s.name) } icon: { SpaceSymbolView(s.symbol) }
                 }
             }
             if browser.privateSpace != nil {
@@ -367,7 +367,7 @@ struct TabGridOverlay: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: browser.currentSpace.symbol).font(.subheadline)
+                SpaceSymbolView(browser.currentSpace.symbol).font(.subheadline)
                 Text(browser.currentSpace.name).fontWeight(.semibold)
                 Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)

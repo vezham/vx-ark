@@ -541,7 +541,7 @@ private struct SpaceEditorRow: View {
                     Button(sym, systemImage: sym) { space.symbol = sym; browser.scheduleSave() }
                 }
             } label: {
-                Image(systemName: space.symbol)
+                SpaceSymbolView(space.symbol)
                     .foregroundStyle(SpacePalette.color(space.colorIndex))
                     .frame(width: 28)
             }

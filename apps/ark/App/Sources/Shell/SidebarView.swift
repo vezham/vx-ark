@@ -174,7 +174,7 @@ struct SidebarView: View {
         HStack(spacing: 14) {
             ForEach(browser.spaces) { s in
                 Button { withAnimation(Motion.spring) { browser.selectSpace(s) } } label: {
-                    Image(systemName: s.symbol)
+                    SpaceSymbolView(s.symbol)
                         .foregroundStyle(s.id == browser.selectedSpaceID ? .primary : .secondary)
                         .frame(width: 32, height: 32)
                 }

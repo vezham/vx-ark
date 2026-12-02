@@ -229,6 +229,7 @@ final class ColumnsSplitView: NSSplitView {
 /// The page, with the gap above and below it. The dividers make the gaps at its sides.
 private struct PageColumn: View {
     @Environment(Browser.self) private var browser
+    @Environment(\.colorScheme) private var colorScheme
 
     @AppStorage("ark.hidePageDuringAddressEntry") private var hidePage = false
     @AppStorage("ark.bookmarks.bar") private var bookmarksBar = false
@@ -263,9 +264,15 @@ private struct PageColumn: View {
                     }
                     .background(PageCardMarker(browser: browser))
             }
+            .allowsHitTesting(browser.draftSpace == nil)
+            .accessibilityHidden(browser.draftSpace != nil)
             .overlay {
-                if browser.creationSheet == .space {
-                    Color(nsColor: .windowBackgroundColor)
+                if let draft = browser.draftSpace {
+                    let surface = SpacePalette.surface(for: draft, dark: colorScheme == .dark)
+                    BrowserWindowBackground(gradient: draft.gradient, color: Color(nsColor: surface.color),
+                                            opacity: surface.opacity, spaceID: draft.id,
+                                            isIntroHoldingSidebar: false, presentation: .plain)
+                        .overlay { Color.primary.opacity(0.035) }
                 }
             }
             .clipShape(.rect(cornerRadius: browser.activeSplit == nil ? PageCard.radius : 0))
@@ -321,7 +328,7 @@ private struct HorizontalBrowserTabs: View {
             if above { Color.clear.frame(width: WindowButtons.width + 8) }
             Menu {
                 ForEach(browser.shownSpaces) { space in
-                    Button { browser.selectSpace(space) } label: { Label(space.name, systemImage: space.symbol) }
+                    Button { browser.selectSpace(space) } label: { Label { Text(space.name) } icon: { SpaceSymbolView(space.symbol) } }
                 }
                 Divider()
                 if !browser.currentSpace.isPrivate {
@@ -330,7 +337,7 @@ private struct HorizontalBrowserTabs: View {
                 }
                 Button("Show Sidebar") { browser.isSidebarPeeking = true }
             } label: {
-                Label(browser.currentSpace.name, systemImage: browser.currentSpace.symbol)
+                Label { Text(browser.currentSpace.name) } icon: { SpaceSymbolView(browser.currentSpace.symbol) }
                     .labelStyle(.titleAndIcon).lineLimit(1)
             }
             .menuStyle(.borderlessButton).frame(maxWidth: 128, alignment: .leading)
