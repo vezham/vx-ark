@@ -207,6 +207,15 @@ struct SpaceTabs: View {
                         ShareLink(item: archive, preview: SharePreview(space.name)) {
                             Label("Share Space…", systemImage: "square.and.arrow.up")
                         }
+                        if browser.regularSpaces.count > 1 {
+                            Menu("Export \(space.name) into Folder", systemImage: "folder.badge.plus") {
+                                ForEach(browser.regularSpaces.filter { $0.id != space.id }) { destination in
+                                    Button(destination.name, systemImage: destination.symbol) {
+                                        if archive.copyIntoFolder(in: destination) { browser.library.scheduleSave() }
+                                    }
+                                }
+                            }
+                        }
                     }
                     Button("Manage Spaces…", systemImage: "slider.horizontal.3") {
                         browser.library.openSettings(pane: "spaces")

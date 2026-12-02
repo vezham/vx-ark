@@ -267,6 +267,48 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         makeSpace(colorIndex: colorIndex, websiteProfileID: websiteProfileID, windowKey: windowKey, cachedArticles: [:])
     }
 
+    /// Copy a Space's portable links into a new folder, without moving its live tabs or website data.
+    @MainActor
+    @discardableResult
+    public func copyIntoFolder(in destination: Space) -> Bool {
+        guard !destination.isPrivate, let root = destination.addPinFolder(named: name) else { return false }
+        let records = pinFolders ?? []
+        let children = Dictionary(grouping: records, by: \.parentID)
+        var mapped: [UUID: UUID] = [:]
+        var visited = Set<UUID>()
+        var queue: [(PinFolder, UUID)] = (children[nil] ?? []).map { ($0, root.id) }
+        var position = 0
+        while position < queue.count {
+            let (record, parent) = queue[position]
+            position += 1
+            guard visited.insert(record.id).inserted else { continue }
+            let target: UUID
+            if let folder = destination.addPinFolder(named: record.name, inside: parent) {
+                target = folder.id
+                if let index = destination.pinFolders.firstIndex(where: { $0.id == target }) {
+                    destination.pinFolders[index].icon = record.icon
+                    destination.pinFolders[index].feed = record.feed
+                    destination.pinFolders[index].feedNeedsActivation = record.feed == nil ? nil : true
+                    destination.pinFolders[index].isCollapsed = record.isCollapsed
+                }
+            } else {
+                // Keep links accessible when the extra root would exceed the nesting limit.
+                target = parent
+            }
+            mapped[record.id] = target
+            queue.append(contentsOf: (children[record.id] ?? []).map { ($0, target) })
+        }
+        for link in pinned + today {
+            let home = link.pinnedHomeURL ?? link.url
+            let tab = BrowserTab(url: home, title: link.title, isPinned: true)
+            tab.pinnedHomeURL = home
+            tab.pinAsRow = true
+            tab.pinFolderID = link.pinFolderID.flatMap { mapped[$0] } ?? root.id
+            destination.pinned.append(tab)
+        }
+        return true
+    }
+
     @MainActor
     func makeSpace(colorIndex: Int, websiteProfileID: UUID?, windowKey: UUID?,
                    cachedArticles: [UUID: [LiveFolderFeed.Article]]) -> Space {
