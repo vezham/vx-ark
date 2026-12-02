@@ -77,10 +77,10 @@ struct SpaceTabs: View {
         let space = browser.currentSpace
         // Dragging with nothing else pinned: a zone to drop on stands in for the Pinned section.
         let allRootPins = showPinnedRows ? space.rootPins : space.pinned
-        let pinnedSplit = showPinnedRows ? browser.sidebarSplitMembers(in: allRootPins, space: space) : []
-        let rootPins = browser.sidebarRows(allRootPins, split: pinnedSplit)
+        let pinnedSplit = showPinnedRows ? browser.sidebarSplitGroups(in: allRootPins, space: space) : []
+        let rootPins = browser.sidebarRows(allRootPins, groups: pinnedSplit)
         let listedToday = browser.listedToday(in: space)
-        let todaySplit = browser.sidebarSplitMembers(in: listedToday, space: space)
+        let todaySplit = browser.sidebarSplitGroups(in: listedToday, space: space)
         let todayTabs = browser.visibleSidebarTodayTabs(in: space)
         let groupHeaders = firstGroupMembers(in: todayTabs)
         let pinZone = dragging.lift != nil && !space.isPrivate && !rootPins.contains { !dragging.isLifted($0.id) }
@@ -134,7 +134,7 @@ struct SpaceTabs: View {
                                   space.pinFolders.contains(where: { $0.id == folderID && $0.feed?.isGitHubPullRequests == true }) else { return }
                             if try await space.refreshGitHubPullRequests(cookies: cookies) != nil { browser.library.scheduleSave() }
                         },
-                        folderSplitMembers: { browser.sidebarSplitMembers(in: $0, space: space) },
+                        folderSplitGroups: { browser.sidebarSplitGroups(in: $0, space: space) },
                         moveFolderDestinations: browser.regularSpaces.filter { $0.id != space.id }.map { (id: $0.id, name: $0.name) },
                         moveFolderToSpace: { folderID, destinationID in
                             guard let destination = browser.regularSpaces.first(where: { $0.id == destinationID }) else { return }
@@ -412,9 +412,9 @@ struct SpaceTabs: View {
         })
     }
 
-    @ViewBuilder private func row(_ slot: Slot, in space: Space, split: [BrowserTab]) -> some View {
+    @ViewBuilder private func row(_ slot: Slot, in space: Space, split: [[BrowserTab]]) -> some View {
         if let tab = slot.tab {
-            let count = split.contains(where: { $0.id == tab.id }) ? split.count : 1
+            let count = split.first { $0.contains { $0.id == tab.id } }?.count ?? 1
             DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count,
                             flatPin: tab.isPinned && !showPinnedRows)
         } else {
@@ -481,16 +481,17 @@ private struct DraggableTabRow: View {
         guard !collapsed, case .folderSlot(let folderID, let index) = dragging.target,
               tab.pinFolderID == folderID else { return nil }
         let pins = space.pinned.filter { $0.pinFolderID == folderID }
-        let split = browser.sidebarSplitMembers(in: pins, space: space)
-        let movingIDs = split.contains(where: { dragging.isLifted($0.id) }) ? Set(split.map(\.id)) : []
-        let siblings = browser.sidebarRows(pins, split: split).filter { !dragging.isLifted($0.id) && !movingIDs.contains($0.id) }
+        let groups = browser.sidebarSplitGroups(in: pins, space: space)
+        let moving = groups.first { $0.contains { dragging.isLifted($0.id) } } ?? []
+        let movingIDs = Set(moving.map(\.id))
+        let siblings = browser.sidebarRows(pins, groups: groups).filter { !dragging.isLifted($0.id) && !movingIDs.contains($0.id) }
         if siblings.indices.contains(index), siblings[index].id == tab.id { return .top }
         if index == siblings.count, siblings.last?.id == tab.id { return .bottom }
         return nil
     }
 
     var body: some View {
-        let split = paneCount > 1 ? browser.splitBySpace[space.id] : nil
+        let split = paneCount > 1 ? browser.split(containing: tab.id, in: space) : nil
         let members = split.flatMap { browser.splitMembers(of: $0, in: space) } ?? []
         let selection = browser.selectedTabID(in: space)
         TabRow(tab: tab, selected: selection == tab.id || members.contains { $0.id == selection },
@@ -1083,7 +1084,7 @@ struct TabMenu: View {
 
     var body: some View {
         if groupRow, let space = browser.space(containing: tab),
-           let split = browser.splitBySpace[space.id], split.contains(tab.id),
+           let split = browser.split(containing: tab.id, in: space),
            let members = browser.splitMembers(of: split, in: space) {
             let canAddPane = [TabSplit.Axis.sideBySide, .stacked].contains { axis in
                 split.layout.splitting(tab.id, with: tab.id, on: axis) != nil
@@ -1095,7 +1096,7 @@ struct TabMenu: View {
             if !links.isEmpty {
                 ShareLink(item: links) { Label("Share Split View…", systemImage: "square.and.arrow.up") }
             }
-            Button("Separate All Tabs", systemImage: "rectangle.split.2x1") { browser.separateSplit() }
+            Button("Separate All Tabs", systemImage: "rectangle.split.2x1") { browser.separateSplit(containing: tab) }
             Button("Add Tab…", systemImage: "plus") {
                 browser.select(tab)
                 browser.addBlankSplitPane(beside: tab)
@@ -1157,7 +1158,7 @@ struct TabMenu: View {
         }
         let selectedPins = browser.selectedSidebarPins(for: tab)
         if tab.isPinned, tab.pinFolderID == nil,
-           (tab.pinAsRow == false || browser.space(containing: tab).map({ browser.splitBySpace[$0.id]?.contains(tab.id) != true }) == true) {
+           (tab.pinAsRow == false || browser.space(containing: tab).map({ browser.split(containing: tab.id, in: $0) == nil }) == true) {
             Button(tab.pinAsRow == false ? "Show Pin as Row" : "Show Pin as Tile",
                    systemImage: tab.pinAsRow == false ? "list.bullet" : "square.grid.2x2") {
                 tab.pinAsRow = tab.pinAsRow == false
@@ -1187,7 +1188,7 @@ struct TabMenu: View {
             let rowTargets: [BrowserTab] = {
                 guard groupRow, let space = browser.space(containing: tab) else { return pinTargets }
                 let siblings = tab.isPinned ? space.pinned.filter { $0.pinFolderID == tab.pinFolderID } : browser.listedToday(in: space)
-                let split = browser.sidebarSplitMembers(in: siblings, space: space)
+                let split = browser.sidebarSplitMembers(containing: tab, in: siblings, space: space)
                 return split.contains(where: { $0.id == tab.id }) ? split : pinTargets
             }()
             Button(tab.isPinned ? (rowTargets.count > 1 ? "Unpin \(rowTargets.count) Tabs" : "Unpin Tab") : rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs" : "Pin Tab",
@@ -1208,7 +1209,7 @@ struct TabMenu: View {
                 Button(rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs as Rows" : "Pin Tab as Row", systemImage: "list.bullet") {
                     withAnimation(Motion.snappy) {
                         if pinTargets.count == 1, let space = browser.space(containing: tab),
-                           let split = browser.splitBySpace[space.id], split.contains(tab.id),
+                           let split = browser.split(containing: tab.id, in: space),
                            let group = browser.splitMembers(of: split, in: space),
                            group.allSatisfy({ member in !member.isPrivate && !member.isPinned && member.favoriteID == nil && space.today.contains(where: { $0.id == member.id }) }) {
                             for member in group {
@@ -1218,7 +1219,7 @@ struct TabMenu: View {
                             browser.library.scheduleSave()
                         } else {
                             if let space = browser.space(containing: tab),
-                               browser.splitBySpace[space.id]?.contains(tab.id) == true {
+                               browser.split(containing: tab.id, in: space) != nil {
                                 _ = browser.detachSplit(containing: tab, in: space)
                             }
                             browser.pinTabs(from: tab)
@@ -1232,7 +1233,7 @@ struct TabMenu: View {
                 MovePinMenu(tab: tab, space: space, save: browser.library.scheduleSave) { folderID in
                     guard groupRow else { space.setPinFolder(folderID, for: tab); return }
                     let siblings = space.pinned.filter { $0.pinFolderID == tab.pinFolderID }
-                    let split = browser.sidebarSplitMembers(in: siblings, space: space)
+                    let split = browser.sidebarSplitMembers(containing: tab, in: siblings, space: space)
                     let targets = split.contains(where: { $0.id == tab.id }) ? split : [tab]
                     for target in targets { space.setPinFolder(folderID, for: target) }
                 }
@@ -1345,7 +1346,7 @@ struct TabMenu: View {
         }
         Divider()
         if groupRow, !tab.isPinned, let space = browser.space(containing: tab),
-           let split = browser.splitBySpace[space.id], let members = browser.splitMembers(of: split, in: space) {
+           let split = browser.split(containing: tab.id, in: space), let members = browser.splitMembers(of: split, in: space) {
             Button("Archive Split Tabs", systemImage: "archivebox") {
                 withAnimation(Motion.spring) { for member in members { browser.library.archiveTab(member) } }
             }

@@ -3,6 +3,33 @@ import BrowserCore
 import Suggest
 
 extension Browser {
+    func splits(in space: Space) -> [TabSplit] { splitBySpace[space.id]?.groups ?? [] }
+
+    func split(containing tabID: UUID, in space: Space) -> TabSplit? {
+        splits(in: space).first { $0.contains(tabID) }
+    }
+
+    func setSplits(_ groups: [TabSplit], in space: Space) {
+        let value = groups.isEmpty ? nil : SpaceSplitGroups(groups)
+        if splitBySpace[space.id] != value { splitBySpace[space.id] = value }
+    }
+
+    /// Callers add disjoint groups or update a group using at least one of its original panes.
+    func storeSplit(_ split: TabSplit, in space: Space) {
+        var groups = splits(in: space)
+        if let index = groups.firstIndex(where: { group in split.tabs.contains(where: group.contains) }) {
+            groups[index] = split
+        } else {
+            groups.append(split)
+        }
+        if split.isOpen {
+            for index in groups.indices where !groups[index].contains(split.focused) {
+                groups[index].isOpen = false
+            }
+        }
+        setSplits(groups, in: space)
+    }
+
     /// Adds an empty Today tab beside the current page and starts editing its address.
     func addBlankSplitPane(on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil) {
         guard let target = target ?? currentTab, let axis = axis ?? availableAxis(for: target),
@@ -99,7 +126,8 @@ extension Browser {
     var splitCandidates: [BrowserTab] {
         guard let active = currentTab, canSplit(active) else { return [] }
         let elsewhere = Set(library.windows.filter { $0 !== self }.flatMap(\.visibleTabIDs))
-        return currentSpace.allTabs.filter { $0.id != active.id && canSplit($0) && !elsewhere.contains($0.id) }
+        let grouped = Set(splits(in: currentSpace).flatMap(\.tabs))
+        return currentSpace.allTabs.filter { $0.id != active.id && canSplit($0) && !elsewhere.contains($0.id) && !grouped.contains($0.id) }
     }
 
     var additionalSplitCandidates: [BrowserTab] {
@@ -114,8 +142,7 @@ extension Browser {
 
     var activeSplit: TabSplit? {
         let space = currentSpace
-        guard let pair = splitBySpace[space.id], pair.isOpen,
-              let focused = selectedTabID(in: space), pair.contains(focused),
+        guard let focused = selectedTabID(in: space), let pair = split(containing: focused, in: space), pair.isOpen,
               splitMembers(of: pair, in: space) != nil else { return nil }
         return pair
     }
@@ -147,10 +174,11 @@ extension Browser {
     func splitWith(_ tab: BrowserTab, on axis: TabSplit.Axis = .sideBySide) {
         guard let active = currentTab, active.id != tab.id,
               let space = space(containing: tab), space.id == currentSpace.id,
-              canSplit(active), canSplit(tab) else { return }
+              canSplit(active), canSplit(tab), split(containing: active.id, in: space) == nil,
+              split(containing: tab.id, in: space) == nil else { return }
         let pair = TabSplit(first: active.id, second: tab.id, axis: axis, focused: active.id)
         guard canShowSplit(pair, in: space) else { return }
-        splitBySpace[space.id] = pair
+        storeSplit(pair, in: space)
         followGlance()
         reader = nil
         isSplitPickerPresented = false
@@ -162,7 +190,7 @@ extension Browser {
               let axis = axis ?? availableAxis(for: target),
               let layout = split.layout.splitting(target.id, with: tab.id, on: axis) else { return }
         split.layout = layout
-        splitBySpace[currentSpace.id] = split
+        storeSplit(split, in: currentSpace)
         followGlance()
     }
 
@@ -201,7 +229,7 @@ extension Browser {
         currentSpace.pinned = reordered(currentSpace.pinned)
         currentSpace.today = reordered(currentSpace.today)
         split.layout = split.layout.reversed()
-        splitBySpace[currentSpace.id] = split
+        storeSplit(split, in: currentSpace)
         library.scheduleSave()
     }
 
@@ -211,33 +239,33 @@ extension Browser {
         let next = SiteSplitLayout.divided(axis, ratio, a, b)
         guard next.dimensions.columns <= TabSplit.maxColumns, next.dimensions.rows <= TabSplit.maxRows else { return }
         split.layout = next
-        splitBySpace[currentSpace.id] = split
+        storeSplit(split, in: currentSpace)
     }
 
     func resizeSplit(to fraction: Double) {
         guard var split = activeSplit, split.tabs.count == 2, fraction.isFinite else { return }
         guard case let .divided(axis, _, a, b) = split.layout else { return }
         split.layout = .divided(axis, min(0.8, max(0.2, fraction)), a, b)
-        splitBySpace[currentSpace.id] = split
+        storeSplit(split, in: currentSpace)
     }
 
     func resizeSplit(after index: Int, by delta: Double) {
         guard var split = activeSplit else { return }
         split.layout = split.layout.resized(at: index, by: delta)
-        splitBySpace[currentSpace.id] = split
+        storeSplit(split, in: currentSpace)
     }
 
     func equaliseSplit() {
         guard var split = activeSplit else { return }
         split.layout = split.layout.equalised()
-        splitBySpace[currentSpace.id] = split
+        storeSplit(split, in: currentSpace)
     }
 
     func moveSplitPane(_ tab: BrowserTab, by step: Int) {
         guard var split = activeSplit, let index = split.tabs.firstIndex(of: tab.id),
               abs(step) == 1, split.tabs.indices.contains(index + step) else { return }
         split.layout = split.layout.swapping(tab.id, split.tabs[index + step])
-        splitBySpace[currentSpace.id] = split
+        storeSplit(split, in: currentSpace)
         library.scheduleSave()
     }
 
@@ -249,24 +277,25 @@ extension Browser {
         library.scheduleSave()
     }
 
-    func separateSplit() {
-        splitBySpace[currentSpace.id] = nil
+    func separateSplit(containing tab: BrowserTab? = nil) {
+        guard let target = tab ?? currentTab, let space = space(containing: target) else { return }
+        setSplits(splits(in: space).filter { !$0.contains(target.id) }, in: space)
         followGlance()
     }
 
     func detachSplit(containing tab: BrowserTab, in space: Space) -> BrowserTab? {
-        guard var split = splitBySpace[space.id], let index = split.tabs.firstIndex(of: tab.id) else { return nil }
+        guard var split = split(containing: tab.id, in: space), let index = split.tabs.firstIndex(of: tab.id) else { return nil }
         var remaining = split.tabs
         remaining.remove(at: index)
         let other = remaining[min(index, remaining.count - 1)]
         let partner = splitMember(other, in: space).flatMap { candidate in
             library.windows.contains { $0 !== self && candidate.isPinned && $0.isShowing(other) } ? nil : candidate
         }
-        splitBySpace[space.id] = nil
+        setSplits(splits(in: space).filter { !$0.contains(tab.id) }, in: space)
         if remaining.count >= 2, let layout = split.layout.replacing(tab.id, with: nil) {
             split.layout = layout
             if split.focused == tab.id { split.focused = partner?.id ?? remaining[0] }
-            if canShowSplit(split, in: space) { splitBySpace[space.id] = split }
+            if canShowSplit(split, in: space) { storeSplit(split, in: space) }
         }
         return partner
     }

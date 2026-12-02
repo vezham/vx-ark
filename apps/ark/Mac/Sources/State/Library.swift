@@ -1770,7 +1770,7 @@ final class Library {
         let onScreen = Set(windows.flatMap(\.visibleTabIDs))
         let prompts = Set(windows.compactMap { $0.activePrompt?.tabID })
         for space in spaces where !space.isPrivate {
-            let splits = windows.compactMap { $0.splitBySpace[space.id]?.tabs }
+            let splits = windows.flatMap { $0.splits(in: space).map(\.tabs) }
             let staleIDs = settings.archivableTabIDs(in: space, now: now, splits: splits) { tab in
                 onScreen.contains(tab.id) || prompts.contains(tab.id) || videoMiniPlayer.tabID == tab.id
                     || videoPictureInPicture.isFloating(tab.id) || controllers[tab.id]?.page.state.isBusy == true
@@ -1778,9 +1778,8 @@ final class Library {
             guard !staleIDs.isEmpty else { continue }
             let stale = space.today.filter { staleIDs.contains($0.id) }
             for window in windows {
-                if let split = window.splitBySpace[space.id], split.tabs.contains(where: staleIDs.contains) {
-                    window.splitBySpace[space.id] = nil
-                }
+                let kept = window.splits(in: space).filter { !$0.tabs.contains(where: staleIDs.contains) }
+                window.setSplits(kept, in: space)
             }
             space.today.removeAll { staleIDs.contains($0.id) }
             for tab in stale {

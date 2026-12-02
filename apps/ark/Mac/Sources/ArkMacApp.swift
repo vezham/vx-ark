@@ -64,7 +64,7 @@ private struct WindowRoot: View {
     /// macOS does not always restore a scene after Quit. Keep the first window's state as a
     /// fallback for the next normal launch; restored scenes still use their own state.
     private struct SplitSession: Codable {
-        let splits: [UUID: TabSplit]
+        let splits: [UUID: SpaceSplitGroups]
         let space: UUID
     }
     @AppStorage("ark.window.firstSplitSession") private var firstSplitSession = Data()
@@ -99,7 +99,7 @@ private struct WindowRoot: View {
                 let fallback = saved == nil && library.persistsSession && library.windows.isEmpty && !library.startedFresh
                     ? try? JSONDecoder().decode(SplitSession.self, from: firstSplitSession) : nil
                 let splits = saved == nil ? fallback?.splits ?? [:]
-                    : (try? JSONDecoder().decode([UUID: TabSplit].self, from: savedSplits)) ?? [:]
+                    : (try? JSONDecoder().decode([UUID: SpaceSplitGroups].self, from: savedSplits)) ?? [:]
                 let foldedData = saved != nil ? savedFoldedGroups
                     : (library.windows.isEmpty && !library.startedFresh ? firstWindowFoldedGroups : Data())
                 let folded = (try? JSONDecoder().decode(Set<UUID>.self, from: foldedData)) ?? []

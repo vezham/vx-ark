@@ -71,7 +71,7 @@ struct RecentTabsPicker: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(tab.displayTitle).fontWeight(.medium)
-                    if let split = browser.recentTabSplit, split.contains(tab.id) {
+                    if let split = browser.split(containing: tab.id, in: browser.currentSpace), browser.canShowSplit(split, in: browser.currentSpace) {
                         Label("Split View · \(split.tabs.count) panes", systemImage: "rectangle.split.2x1")
                             .font(.caption)
                             .foregroundStyle(.secondary)

@@ -317,13 +317,11 @@ private struct HorizontalBrowserTabs: View {
         // horizontal tab bar must still show them, particularly when one is the active page.
         let space = browser.currentSpace
         let tabs = browser.orderedTabs
-        let split = browser.splitBySpace[space.id]
-        let members = split.flatMap { browser.canShowSplit($0, in: space) ? browser.splitMembers(of: $0, in: space) : nil } ?? []
-        let rows = browser.sidebarRows(tabs, split: members)
-        let memberIDs = Set(members.map(\.id))
-        let focusedMember = members.first { $0.id == split?.focused }
+        let groups = browser.splits(in: space).filter { browser.canShowSplit($0, in: space) }
+        let rows = browser.sidebarRows(tabs, groups: groups.compactMap { browser.splitMembers(of: $0, in: space) })
         let selectedID = browser.currentTab?.id
-        let selectedRow = rows.first { $0.id == selectedID || (memberIDs.contains($0.id) && browser.activeSplit != nil) }?.id
+        let active = browser.activeSplit
+        let selectedRow = rows.first { $0.id == selectedID || active?.contains($0.id) == true }?.id
         HStack(spacing: 6) {
             if above { Color.clear.frame(width: WindowButtons.width + 8) }
             Menu {
@@ -346,15 +344,15 @@ private struct HorizontalBrowserTabs: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         ForEach(rows) { row in
-                            let grouped = memberIDs.contains(row.id)
-                            let tab = grouped ? (focusedMember ?? row) : row
+                            let split = groups.first { $0.contains(row.id) }
+                            let tab = split.flatMap { group in tabs.first { $0.id == group.focused } } ?? row
                             let selected = selectedRow == row.id
                             HStack(spacing: 4) {
                                 Button { browser.select(tab) } label: {
                                     HStack(spacing: 6) {
-                                        if grouped {
-                                            Image(systemName: split?.axis == .stacked ? "rectangle.split.1x2" : "rectangle.split.2x1")
-                                                .accessibilityLabel("Split View, \(members.count) panes")
+                                        if let split {
+                                            Image(systemName: split.axis == .stacked ? "rectangle.split.1x2" : "rectangle.split.2x1")
+                                                .accessibilityLabel("Split View, \(split.tabs.count) panes")
                                         } else { TabIcon(tab: tab, size: 16) }
                                         Text(tab.displayTitle).lineLimit(1)
                                     }

@@ -44,8 +44,7 @@ final class Browser {
 
     func backgroundLinkInsertionIndex(from opener: BrowserTab, in space: Space) -> Int {
         let tabs = space.today
-        let splitEnd = splitBySpace[space.id].flatMap { split -> Int? in
-            guard split.contains(opener.id) else { return nil }
+        let splitEnd = split(containing: opener.id, in: space).flatMap { split -> Int? in
             let members = Set(split.tabs)
             return tabs.indices.filter { members.contains(tabs[$0].id) }.max()
         }
@@ -77,7 +76,7 @@ final class Browser {
 
     private(set) var recentTabCycle: RecentTabCycle?
     @ObservationIgnored private var recentTabCycleMonitor: Any?
-    var splitBySpace: [UUID: TabSplit]
+    var splitBySpace: [UUID: SpaceSplitGroups]
     var isSplitPickerPresented = false
     var isRecentTabsPresented = false
     var isSiteStyleEditorPresented = false
@@ -162,7 +161,7 @@ final class Browser {
     @ObservationIgnored private var spaceBeforePrivate: UUID?
     @ObservationIgnored var lastCookieToastURL: URL?
 
-    init(library: Library, windowKey: UUID = UUID(), isNewWindow: Bool = true, splits: [UUID: TabSplit] = [:],
+    init(library: Library, windowKey: UUID = UUID(), isNewWindow: Bool = true, splits: [UUID: SpaceSplitGroups] = [:],
          splitSpace: UUID? = nil, foldedGroups: Set<UUID> = []) {
         self.library = library
         self.windowKey = windowKey
@@ -191,13 +190,18 @@ final class Browser {
         library.register(self)
 
         if fresh {
-            splitBySpace = splitBySpace.filter { id, split in
-                guard let space = library.regularSpaces.first(where: { $0.id == id }) else { return false }
-                return splitMembers(of: split, in: space) != nil
-            }.mapValues { split in
-                var kept = split
-                kept.isOpen = false
-                return kept
+            for (id, stored) in splits {
+                guard let space = library.regularSpaces.first(where: { $0.id == id }) else {
+                    splitBySpace[id] = nil
+                    continue
+                }
+                let kept = stored.groups.compactMap { split -> TabSplit? in
+                    guard splitMembers(of: split, in: space) != nil else { return nil }
+                    var kept = split
+                    kept.isOpen = false
+                    return kept
+                }
+                setSplits(kept, in: space)
             }
         }
 
@@ -292,22 +296,16 @@ final class Browser {
     func togglePinned(_ tab: BrowserTab) { library.togglePinned(tab) }
     func move(_ tab: BrowserTab, to space: Space) { library.move(tab, to: space) }
 
-    /// A collapsed split row represents every pane. A Space currently holds one saved split,
-    /// so don't overwrite an existing one when moving a group there.
     func canMoveSidebarRow(_ tab: BrowserTab, to destination: Space) -> Bool {
-        guard let source = space(containing: tab), source.id != destination.id,
-              !source.isPrivate, !destination.isPrivate, !tab.isPrivate else { return false }
-        let siblings = tab.isPinned ? source.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: source)
-        let members = sidebarSplitMembers(in: siblings, space: source)
-        guard members.contains(where: { $0.id == tab.id }) else { return true }
-        return splitBySpace[destination.id] == nil
+        guard let source = space(containing: tab) else { return false }
+        return source.id != destination.id && !source.isPrivate && !destination.isPrivate && !tab.isPrivate
     }
 
     func moveSidebarRow(_ tab: BrowserTab, to destination: Space) {
         guard let source = space(containing: tab), canMoveSidebarRow(tab, to: destination) else { return }
         let siblings = tab.isPinned ? source.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: source)
-        let members = sidebarSplitMembers(in: siblings, space: source)
-        guard members.contains(where: { $0.id == tab.id }), var split = splitBySpace[source.id] else {
+        let members = sidebarSplitMembers(containing: tab, in: siblings, space: source)
+        guard members.contains(where: { $0.id == tab.id }), var split = split(containing: tab.id, in: source) else {
             library.move(tab, to: destination)
             return
         }
@@ -323,12 +321,12 @@ final class Browser {
             }
         }
         split.isOpen = false
-        splitBySpace[destination.id] = split
+        storeSplit(split, in: destination)
         library.scheduleSave()
     }
     func move(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, folderID: UUID? = nil) {
         let space = currentSpace
-        if let split = splitBySpace[space.id], split.contains(tab.id),
+        if let split = split(containing: tab.id, in: space),
            let members = splitMembers(of: split, in: space),
            members.allSatisfy({ $0.isPinned == tab.isPinned && $0.pinFolderID == tab.pinFolderID && $0.favoriteID == nil }) {
             guard target.map({ target in !members.contains(where: { $0.id == target.id }) }) ?? true else { return }
@@ -473,7 +471,7 @@ final class Browser {
 
         let owner = library.window(showing: tab) ?? self
         let wasCurrent = currentTab === tab
-        let isInSplit = splitBySpace[space.id]?.contains(tab.id) == true || space.splitPair?.contains(tab.id) == true
+        let isInSplit = split(containing: tab.id, in: space) != nil || space.splitPair?.contains(tab.id) == true
         var pinRecord = tab.record
         pinRecord.id = UUID()
         pinRecord.syncPinID = tab.syncPinID ?? tab.id
@@ -504,7 +502,7 @@ final class Browser {
             !candidate.isPrivate && !candidate.isPinned && candidate.favoriteID == nil
                 && ["http", "https"].contains(candidate.url?.scheme?.lowercased() ?? "")
                 && currentSpace.splitPair?.contains(candidate.id) != true
-                && splitBySpace[currentSpace.id]?.contains(candidate.id) != true
+                && split(containing: candidate.id, in: currentSpace) == nil
         }) else { return [tab] }
         return selected
     }
@@ -522,19 +520,32 @@ final class Browser {
         return visibleSidebarPinnedTabs(in: currentSpace).filter { selectedSidebarPinIDs.contains($0.id) }
     }
 
-    func sidebarSplitMembers(in tabs: [BrowserTab], space: Space) -> [BrowserTab] {
-        guard let split = splitBySpace[space.id], let members = splitMembers(of: split, in: space),
-              let first = members.first, members.allSatisfy({ member in
-                  tabs.contains { $0.id == member.id } && member.isPinned == first.isPinned
-                      && (!member.isPinned || member.pinFolderID == first.pinFolderID)
-              }) else { return [] }
-        return members
+    func sidebarSplitGroups(in tabs: [BrowserTab], space: Space) -> [[BrowserTab]] {
+        let ids = Set(tabs.map(\.id))
+        return splits(in: space).compactMap { split in
+            guard split.tabs.allSatisfy(ids.contains), let members = splitMembers(of: split, in: space),
+                  let first = members.first, members.allSatisfy({ member in
+                      member.isPinned == first.isPinned && (!member.isPinned || member.pinFolderID == first.pinFolderID)
+                  }) else { return nil }
+            return members
+        }
     }
 
-    func sidebarRows(_ tabs: [BrowserTab], split: [BrowserTab]) -> [BrowserTab] {
-        guard let first = tabs.first(where: { tab in split.contains { $0.id == tab.id } }) else { return tabs }
-        let ids = Set(split.map(\.id))
-        return tabs.filter { !ids.contains($0.id) || $0.id == first.id }
+    func sidebarSplitMembers(containing tab: BrowserTab, in tabs: [BrowserTab], space: Space) -> [BrowserTab] {
+        sidebarSplitGroups(in: tabs, space: space).first { $0.contains { $0.id == tab.id } } ?? []
+    }
+
+    func sidebarRows(_ tabs: [BrowserTab], groups: [[BrowserTab]]) -> [BrowserTab] {
+        guard !groups.isEmpty else { return tabs }
+        var groupForTab: [UUID: Int] = [:]
+        for (index, members) in groups.enumerated() {
+            for member in members { groupForTab[member.id] = index }
+        }
+        var shown = Set<Int>()
+        return tabs.filter { tab in
+            guard let index = groupForTab[tab.id] else { return true }
+            return shown.insert(index).inserted
+        }
     }
 
     private func visibleSidebarPinnedTabs(in space: Space) -> [BrowserTab] {
@@ -548,12 +559,12 @@ final class Browser {
             for folder in folders[parentID] ?? [] where !folder.isCollapsed {
                 appendFolders(inside: folder.id)
                 let folderPins = space.pinned.filter { $0.pinFolderID == folder.id }
-                visible.append(contentsOf: sidebarRows(folderPins, split: sidebarSplitMembers(in: folderPins, space: space)))
+                visible.append(contentsOf: sidebarRows(folderPins, groups: sidebarSplitGroups(in: folderPins, space: space)))
             }
         }
         appendFolders(inside: nil)
         let rootPins = space.rootPins
-        visible.append(contentsOf: sidebarRows(rootPins, split: sidebarSplitMembers(in: rootPins, space: space)))
+        visible.append(contentsOf: sidebarRows(rootPins, groups: sidebarSplitGroups(in: rootPins, space: space)))
         return visible
     }
 
@@ -702,9 +713,9 @@ final class Browser {
     /// This window's Today tabs in a space, without the ones favourite tiles hold.
     func visibleSidebarTodayTabs(in space: Space) -> [BrowserTab] {
         let tabs = listedToday(in: space)
-        let split = sidebarSplitMembers(in: tabs, space: space)
+        let groups = sidebarSplitGroups(in: tabs, space: space)
         let rows = space.sidebarTodayRows(tabs, foldedGroups: foldedTodayGroupIDs, visibleTabs: Set(visibleTabIDs))
-        return sidebarRows(rows, split: split)
+        return sidebarRows(rows, groups: groups)
     }
 
     var currentTodayGroupIDs: Set<UUID> {
@@ -852,21 +863,18 @@ final class Browser {
     private func resolveSelection(in space: Space) {
         if let remembered = tabSelection[space.id] {
             let busy = library.windows.contains { $0 !== self && $0.isShowing(remembered) }
-            if var pair = splitBySpace[space.id], pair.isOpen, !canShowSplit(pair, in: space) {
+            if var pair = split(containing: remembered, in: space), pair.isOpen, !canShowSplit(pair, in: space) {
                 pair.isOpen = false
-                splitBySpace[space.id] = pair
+                storeSplit(pair, in: space)
             }
             if !busy { return }
             tabSelection[space.id] = nil
         }
-        if let pair = splitBySpace[space.id], splitMembers(of: pair, in: space) != nil {
-            // Scene storage keeps this window's presentation even if another window changed the Space's selection.
-            if pair.isOpen, canShowSplit(pair, in: space) {
-                tabSelection[space.id] = pair.contains(pair.focused) ? pair.focused : pair.first
-                return
-            }
-        } else {
-            splitBySpace[space.id] = nil
+        let valid = splits(in: space).filter { splitMembers(of: $0, in: space) != nil }
+        setSplits(valid, in: space)
+        if let pair = valid.first(where: { $0.isOpen && canShowSplit($0, in: space) }) {
+            tabSelection[space.id] = pair.contains(pair.focused) ? pair.focused : pair.first
+            return
         }
         // The space's last tab if it's this window's, else this window's most recent one there.
         let mine = { (t: BrowserTab) in t.isPinned || t.favoriteID != nil || t.windowKey == self.windowKey }
@@ -883,11 +891,13 @@ final class Browser {
         }
         tabSelection[space.id] = tab?.id
         library.videoMiniPlayer.selected(tab, in: self)
-        if var split = splitBySpace[space.id] {
+        let groups = splits(in: space).map { saved in
+            var split = saved
             split.isOpen = tab.map { split.contains($0.id) && canShowSplit(split, in: space) } ?? false
             if let tab, split.isOpen { split.focused = tab.id }
-            if splitBySpace[space.id] != split { splitBySpace[space.id] = split }
+            return split
         }
+        setSplits(groups, in: space)
         // Remembered with the space, for the next launch.
         space.selectedTabID = tab?.id
         if let tab, let c = library.existingController(for: tab) {
@@ -966,9 +976,9 @@ final class Browser {
             return orderedTabs.map { ($0.id, $0) }
         }
         let space = currentSpace
-        let pins = sidebarRows(space.pinned, split: sidebarSplitMembers(in: space.pinned, space: space))
+        let pins = sidebarRows(space.pinned, groups: sidebarSplitGroups(in: space.pinned, space: space))
         let todayTabs = today(in: space).filter { $0.favoriteID == nil }
-        let rows = sidebarRows(todayTabs, split: sidebarSplitMembers(in: todayTabs, space: space))
+        let rows = sidebarRows(todayTabs, groups: sidebarSplitGroups(in: todayTabs, space: space))
         let selectedID = currentTab?.id
         var groups: [UUID] = []
         var byGroup: [UUID: [BrowserTab]] = [:]
@@ -1090,11 +1100,6 @@ final class Browser {
         if let lastUsedTab { select(lastUsedTab) }
     }
 
-    var recentTabSplit: TabSplit? {
-        guard let split = splitBySpace[currentSpace.id], canShowSplit(split, in: currentSpace) else { return nil }
-        return split
-    }
-
     private func switcherTabs(prioritizePrevious: Bool) -> [BrowserTab] {
         let active = currentTab?.id
         let previous = prioritizePrevious ? lastUsedTab?.id : nil
@@ -1115,13 +1120,12 @@ final class Browser {
             if (left.id == previous) != (right.id == previous) { return left.id == previous }
             return left.lastActive > right.lastActive
         }
-        guard let split = recentTabSplit else { return ranked }
-        let members = Set(split.tabs)
-        guard let first = ranked.first(where: { members.contains($0.id) }) else { return ranked }
-        let representative = ranked.first { $0.id == split.focused } ?? first
-        return ranked.compactMap { tab in
-            if tab.id == first.id { return representative }
-            return members.contains(tab.id) ? nil : tab
+        let groups = splits(in: currentSpace).filter { canShowSplit($0, in: currentSpace) }
+        let rows = sidebarRows(ranked, groups: groups.compactMap { splitMembers(of: $0, in: currentSpace) })
+        return rows.map { row in
+            guard let group = groups.first(where: { $0.contains(row.id) }),
+                  let focused = ranked.first(where: { $0.id == group.focused }) else { return row }
+            return focused
         }
     }
 
@@ -1250,10 +1254,10 @@ final class Browser {
     func closeSidebarRow(_ tab: BrowserTab) {
         guard let space = space(containing: tab) else { return }
         let siblings = tab.isPinned ? space.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: space)
-        let members = sidebarSplitMembers(in: siblings, space: space)
+        let members = sidebarSplitMembers(containing: tab, in: siblings, space: space)
         guard members.contains(where: { $0.id == tab.id }) else { close(tab); return }
         let batchID = UUID()
-        let split = splitBySpace[space.id]
+        let split = split(containing: tab.id, in: space)
         for member in members { close(member, batchID: batchID, sidebarSplit: split) }
     }
 
@@ -1293,11 +1297,15 @@ final class Browser {
         guard let space = space(containing: tab), space.id == currentSpace.id else { return [] }
         let tabs = listedToday(in: space)
         let rows = visibleSidebarTodayTabs(in: space)
-        let split = sidebarSplitMembers(in: tabs, space: space)
-        let splitIDs = Set(split.map(\.id))
-        let splitRow = rows.first { splitIDs.contains($0.id) }?.id
+        var splitRowIDs: [UUID: UUID] = [:]
+        for members in sidebarSplitGroups(in: tabs, space: space) {
+            let ids = Set(members.map(\.id))
+            if let row = rows.first(where: { ids.contains($0.id) }) {
+                for id in ids { splitRowIDs[id] = row.id }
+            }
+        }
         func rowID(for candidate: BrowserTab) -> UUID? {
-            if splitIDs.contains(candidate.id), let splitRow { return splitRow }
+            if let rowID = splitRowIDs[candidate.id] { return rowID }
             if let group = candidate.todayGroup?.id, foldedTodayGroupIDs.contains(group) {
                 return rows.first { $0.todayGroup?.id == group }?.id
             }
@@ -1335,12 +1343,12 @@ final class Browser {
             target.today.insert(tab, at: min(max(0, entry.index ?? 0), target.today.count))
         }
         // Rebuild the layout only when this undo restored every original pane together.
-        // A partial restore or a newer split in the destination keeps its current layout.
+        // A partial restore leaves the surviving tabs in their current layout.
         if let split = closed.split, Set(closed.tabs.map { $0.tab.id }) == Set(split.tabs),
            let focused = closed.tabs.first(where: { $0.tab.id == split.focused })?.tab,
-           let space = space(containing: focused), splitBySpace[space.id] == nil,
+           let space = space(containing: focused),
            canShowSplit(split, in: space) {
-            splitBySpace[space.id] = split
+            storeSplit(split, in: space)
             select(focused)
         } else if !closed.isBatch, let tab = closed.tabs.first?.tab {
             tab.lastActive = .now

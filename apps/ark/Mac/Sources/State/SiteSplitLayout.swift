@@ -168,3 +168,24 @@ struct TabSplit: Codable, Equatable {
         }
     }
 }
+
+/// A window's independent split groups in one Space. Older sessions stored one TabSplit here.
+struct SpaceSplitGroups: Codable, Equatable {
+    let groups: [TabSplit]
+
+    init(_ groups: [TabSplit]) { self.groups = groups }
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer()
+        if let groups = try? value.decode([TabSplit].self) {
+            self.groups = groups
+        } else {
+            groups = [try value.decode(TabSplit.self)]
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var value = encoder.singleValueContainer()
+        try value.encode(groups)
+    }
+}

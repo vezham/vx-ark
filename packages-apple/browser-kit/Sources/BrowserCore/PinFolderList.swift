@@ -33,6 +33,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let selectFolderTab: ((BrowserTab) -> Void)?
     private let refreshGitHub: ((UUID) async throws -> Void)?
     private let moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)?
+    private let folderSplitGroups: (([BrowserTab]) -> [[BrowserTab]])?
     private let folderSplitMembers: (([BrowserTab]) -> [BrowserTab])?
     private let moveFolderDestinations: [(id: UUID, name: String)]
     private let moveFolderToSpace: ((UUID, UUID) -> Void)?
@@ -73,6 +74,7 @@ public struct PinFolderList<TabRow: View>: View {
         refreshGitHub: ((UUID) async throws -> Void)? = nil,
         moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)? = nil,
         folderSplitMembers: (([BrowserTab]) -> [BrowserTab])? = nil,
+        folderSplitGroups: (([BrowserTab]) -> [[BrowserTab]])? = nil,
         moveFolderDestinations: [(id: UUID, name: String)] = [],
         moveFolderToSpace: ((UUID, UUID) -> Void)? = nil,
         moveFolderToNewSpace: ((UUID) -> Void)? = nil,
@@ -90,6 +92,7 @@ public struct PinFolderList<TabRow: View>: View {
         self.selectFolderTab = selectFolderTab
         self.refreshGitHub = refreshGitHub
         self.moveTodayTab = moveTodayTab
+        self.folderSplitGroups = folderSplitGroups
         self.folderSplitMembers = folderSplitMembers
         self.moveFolderDestinations = moveFolderDestinations
         self.moveFolderToSpace = moveFolderToSpace
@@ -124,11 +127,12 @@ public struct PinFolderList<TabRow: View>: View {
                 if !folder.isCollapsed {
                     addChildren(of: folder.id, depth: depth + 1)
                     let folderPins = pins[folder.id] ?? []
-                    let splitMembers = folderSplitMembers?(folderPins) ?? space.splitMembers(in: folderPins) ?? []
-                    let first = folderPins.first { tab in splitMembers.contains { $0.id == tab.id } }
-                    let splitIDs = Set(splitMembers.map(\.id))
-                    for tab in folderPins where !splitIDs.contains(tab.id) || tab.id == first?.id {
-                        let paneCount = splitIDs.contains(tab.id) ? splitMembers.count : 1
+                    let groups = folderSplitGroups?(folderPins) ?? [folderSplitMembers?(folderPins) ?? space.splitMembers(in: folderPins) ?? []]
+                    var shown = Set<Int>()
+                    for tab in folderPins {
+                        let group = groups.firstIndex { $0.contains { $0.id == tab.id } }
+                        if let group, !shown.insert(group).inserted { continue }
+                        let paneCount = group.map { groups[$0].count } ?? 1
                         result.append(.tab(tab, depth: depth + 1, paneCount: paneCount))
                     }
                     if openArticle != nil, folder.feed != nil {

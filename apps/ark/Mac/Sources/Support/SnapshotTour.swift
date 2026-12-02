@@ -3032,7 +3032,7 @@ struct SnapshotTour {
         browser.setSplitAxis(.stacked)
         await saveSplitPreview("split-view-stacked", browser: browser, window: window, first: first, second: second)
         if let data = try? JSONEncoder().encode(browser.splitBySpace),
-           (try? JSONDecoder().decode([UUID: TabSplit].self, from: data)) == browser.splitBySpace {
+           (try? JSONDecoder().decode([UUID: SpaceSplitGroups].self, from: data)) == browser.splitBySpace {
             note("split width, axis, membership, and focus round-tripped")
         }
         let originalLayout = browser.activeSplit?.layout

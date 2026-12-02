@@ -30,14 +30,15 @@ final class SidebarDragging {
         let pins = showPinnedRows ? space.rootPins : space.pinned
         if !showPinnedRows { return pins }
         guard let browser else { return pins }
-        return browser.sidebarRows(pins, split: browser.sidebarSplitMembers(in: pins, space: space))
+        return browser.sidebarRows(pins, groups: browser.sidebarSplitGroups(in: pins, space: space))
     }
 
     private func folderSiblings(_ folderID: UUID, excluding tab: BrowserTab, in space: Space, browser: Browser) -> [BrowserTab] {
         let pins = space.pinned.filter { $0.pinFolderID == folderID }
-        let split = browser.sidebarSplitMembers(in: pins, space: space)
-        let movingIDs = split.contains(where: { $0.id == tab.id }) ? Set(split.map(\.id)) : [tab.id]
-        return browser.sidebarRows(pins, split: split).filter { !movingIDs.contains($0.id) }
+        let groups = browser.sidebarSplitGroups(in: pins, space: space)
+        let members = groups.first { $0.contains { $0.id == tab.id } } ?? [tab]
+        let movingIDs = Set(members.map(\.id))
+        return browser.sidebarRows(pins, groups: groups).filter { !movingIDs.contains($0.id) }
     }
 
     /// Where a dragged tab would land: a slot among the other tabs of a section, or among the
@@ -280,7 +281,7 @@ final class SidebarDragging {
             if let folderID = target.folderID {
                 guard space.pinFolders.contains(where: { $0.id == folderID && $0.feed == nil }) else { return }
                 let pins = space.pinned.filter { $0.pinFolderID == folderID }
-                let siblings = browser.sidebarRows(pins, split: browser.sidebarSplitMembers(in: pins, space: space))
+                let siblings = browser.sidebarRows(pins, groups: browser.sidebarSplitGroups(in: pins, space: space))
                 let before: BrowserTab?
                 if case .folderSlot(_, let index) = target, siblings.indices.contains(index) {
                     before = siblings[index]
@@ -333,7 +334,7 @@ final class SidebarDragging {
                $0.pinFolderID != nil && rowFrames[$0.id]?.contains(location) == true
            }), let folderID = hovered.pinFolderID, let frame = rowFrames[hovered.id] {
             let pins = space.pinned.filter { $0.pinFolderID == folderID }
-            let siblings = browser.map { $0.sidebarRows(pins, split: $0.sidebarSplitMembers(in: pins, space: space)) } ?? pins
+            let siblings = browser.map { $0.sidebarRows(pins, groups: $0.sidebarSplitGroups(in: pins, space: space)) } ?? pins
             if let index = siblings.firstIndex(where: { $0.id == hovered.id }) {
                 return .folderSlot(folderID, index + (location.y >= frame.midY ? 1 : 0))
             }
