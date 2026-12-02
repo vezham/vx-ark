@@ -1304,6 +1304,16 @@ final class Browser {
         folderMovingToNewSpace = mode == .space ? movingFolder : nil
         profileCreationSpaceID = mode == .profile ? spaceID : nil
         creationSheet = mode
+        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
+        if mode == .space && (!isSidebarDocked || position == "top" || position == "bottom") {
+            isSidebarPeeking = true
+        }
+    }
+
+    func dismissSpaceCreation() {
+        creationSheet = nil
+        tabMovingToNewSpace = nil
+        folderMovingToNewSpace = nil
     }
 
     // MARK: Archive

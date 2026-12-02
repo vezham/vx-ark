@@ -43,6 +43,9 @@ struct Sidebar: View {
 
         VStack(spacing: 10) {
             topRowView
+            if browser.creationSheet == .space {
+                SpaceCreationSidebar(browser: browser)
+            } else {
             agentDrivingPill
             addressPill
             favorites
@@ -53,6 +56,7 @@ struct Sidebar: View {
             backgroundAudio
             if !browser.isPrivateWindow { toolSections }
             bottomRowView
+            }
         }
         .background { SpaceSwipeArea { browser.selectAdjacentSpace($0) } }
         .overlay(alignment: .topLeading) { LiftedTabRow() }

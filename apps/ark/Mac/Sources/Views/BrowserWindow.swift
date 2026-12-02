@@ -111,7 +111,8 @@ struct BrowserWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             fullScreenChanged(note, to: false)
         }
-        .sheet(item: $browser.creationSheet, onDismiss: {
+        .sheet(item: Binding(get: { browser.creationSheet == .profile ? .profile : nil },
+                             set: { browser.creationSheet = $0 }), onDismiss: {
             browser.tabMovingToNewSpace = nil
             browser.folderMovingToNewSpace = nil
             browser.profileCreationSpaceID = nil
@@ -291,7 +292,7 @@ private struct SidebarPeekOverlay: View {
                         peekHide = Task { @MainActor in
                             try? await Task.sleep(for: .milliseconds(250))
                             // A stale leave event or an open popover should not hide the sidebar.
-                            while !Task.isCancelled, pointerOverPeekingSidebar || sidebarPopoverOpen {
+                            while !Task.isCancelled, pointerOverPeekingSidebar || sidebarPopoverOpen || browser.creationSheet == .space {
                                 try? await Task.sleep(for: .milliseconds(100))
                             }
                             guard !Task.isCancelled else { return }

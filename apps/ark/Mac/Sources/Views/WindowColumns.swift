@@ -263,6 +263,11 @@ private struct PageColumn: View {
                     }
                     .background(PageCardMarker(browser: browser))
             }
+            .overlay {
+                if browser.creationSheet == .space {
+                    Color(nsColor: .windowBackgroundColor)
+                }
+            }
             .clipShape(.rect(cornerRadius: browser.activeSplit == nil ? PageCard.radius : 0))
             .background {
                 if browser.activeSplit == nil {

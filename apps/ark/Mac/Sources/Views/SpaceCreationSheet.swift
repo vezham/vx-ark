@@ -6,6 +6,159 @@ enum SpaceCreationMode: String, Identifiable {
     var id: Self { self }
 }
 
+/// The new Space is a draft until Create is pressed, so cancelling never changes the library.
+struct SpaceCreationSidebar: View {
+    let browser: Browser
+    @FocusState private var nameFocused: Bool
+    @State private var name = ""
+    @State private var profileID: UUID?
+    @State private var profileName = ""
+    private let newProfileID = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+    @State private var draft: Space
+    @State private var showIcon = false
+    @State private var showTheme = false
+
+    init(browser: Browser) {
+        self.browser = browser
+        _profileID = State(initialValue: browser.currentSpace.websiteProfileID)
+        let used = Set(browser.library.spaces.map(\.colorIndex))
+        let color = (0..<SpacePalette.colors.count).first { !used.contains($0) } ?? browser.library.spaces.count
+        _draft = State(initialValue: Space(name: "", symbol: "circle.fill", colorIndex: color))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 12) {
+                    Image(systemName: "square.stack.3d.up.fill")
+                        .font(.system(size: 38))
+                        .padding(.top, 32)
+                        .accessibilityHidden(true)
+                    Text("Create a Space").font(.title3.bold()).padding(.top, 4)
+                    Text("Separate your tabs for life, work, projects, and more.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 20)
+                    HStack(spacing: 8) {
+                        Button { showIcon.toggle() } label: {
+                            Image(systemName: draft.symbol == "circle.fill" ? "plus.square.dashed" : draft.symbol)
+                                .frame(width: 24, height: 28)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Choose Space icon")
+                        .popover(isPresented: $showIcon) {
+                            SpaceIconGrid(symbol: Binding(get: { draft.symbol }, set: { draft.symbol = $0 })) {
+                                showIcon = false
+                            }
+                        }
+                        TextField("Space name…", text: $name)
+                            .textFieldStyle(.plain)
+                            .focused($nameFocused)
+                            .onSubmit(create)
+                    }
+                    .creationRow()
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.crop.circle").foregroundStyle(.secondary)
+                        Text("Profile").fontWeight(.semibold)
+                        Picker("Profile", selection: $profileID) {
+                            Text("Default").tag(UUID?.none)
+                            ForEach(browser.settings.websiteProfiles) { profile in
+                                Text(profile.name).tag(Optional(profile.id))
+                            }
+                            Divider()
+                            Text("New Profile…").tag(Optional(newProfileID))
+                        }
+                        .labelsHidden()
+                        Spacer(minLength: 0)
+                        Image(systemName: "info.circle")
+                            .help("Spaces sharing a profile share website data.")
+                    }
+                    .creationRow()
+                    if profileID == newProfileID {
+                        TextField("Profile name", text: $profileName)
+                            .textFieldStyle(.plain)
+                            .creationRow()
+                    }
+                    Button { showTheme.toggle() } label: {
+                        HStack {
+                            Image(systemName: "paintbrush.fill").foregroundStyle(.secondary)
+                            Text("Choose a Theme").fontWeight(.semibold)
+                            Spacer()
+                            Circle().fill(SpacePalette.color(for: draft)).frame(width: 16, height: 16)
+                        }
+                        .creationRow()
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $showTheme) { SpaceThemeEditor(space: draft, save: {}) }
+                }
+                .padding(.horizontal, 14)
+            }
+            Spacer(minLength: 10)
+            VStack(spacing: 12) {
+                Button(action: create) {
+                    Text("Create Space").frame(maxWidth: .infinity)
+                }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              (profileID == newProfileID && profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                    .keyboardShortcut(.defaultAction)
+                Button("Cancel") { browser.dismissSpaceCreation() }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 20)
+        }
+        .onAppear { nameFocused = true }
+    }
+
+    private func create() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let library = browser.library
+        guard !trimmed.isEmpty, !browser.currentSpace.isPrivate else { return }
+        if let profileID, profileID != newProfileID,
+           !library.settings.websiteProfiles.contains(where: { $0.id == profileID }) { return }
+        let folderSource: (Space, UUID)?
+        if let request = browser.folderMovingToNewSpace {
+            guard let source = library.regularSpaces.first(where: { $0.id == request.spaceID }),
+                  source.pinFolders.contains(where: { $0.id == request.folderID }) else { return }
+            folderSource = (source, request.folderID)
+        } else { folderSource = nil }
+        let selectedProfileID: UUID?
+        if profileID == newProfileID {
+            guard let profile = WebsiteProfile(name: profileName) else { return }
+            library.settings.websiteProfiles.append(profile)
+            selectedProfileID = profile.id
+        } else { selectedProfileID = profileID }
+        let space = library.addSpace()
+        space.name = trimmed
+        space.symbol = draft.symbol
+        space.colorIndex = draft.colorIndex
+        space.gradient = draft.gradient
+        space.themeHue = draft.themeHue
+        space.themeShade = draft.themeShade
+        space.appearance = draft.appearance
+        library.assignWebsiteProfile(selectedProfileID, to: space)
+        let movingTab = browser.tabMovingToNewSpace
+        if let movingTab, library.space(containing: movingTab) != nil { browser.move(movingTab, to: space) }
+        if let (source, folderID) = folderSource { library.movePinFolder(folderID, from: source, to: space) }
+        browser.selectSpace(space)
+        if let movingTab, library.space(containing: movingTab)?.id == space.id { browser.select(movingTab) }
+        library.scheduleSave()
+        browser.dismissSpaceCreation()
+    }
+}
+
+private extension View {
+    func creationRow() -> some View {
+        self.padding(10)
+            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+            .background(.primary.opacity(0.08), in: .rect(cornerRadius: 8))
+    }
+}
+
 struct SpaceCreationSheet: View {
     let browser: Browser
     let mode: SpaceCreationMode
