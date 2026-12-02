@@ -271,14 +271,28 @@ struct SplitTabPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Split View").font(.headline)
-            if browser.splitCandidates.isEmpty {
+            if !browser.canChooseSplitPartner {
                 Text("Open another web tab in this Space to use Split View.")
                     .foregroundStyle(.secondary)
             } else {
                 ScrollView {
                     VStack(spacing: 4) {
-                        ForEach(browser.splitCandidates) { tab in
-                            Button { browser.splitWith(tab) } label: {
+                        ForEach(browser.sortedFavorites) { favorite in
+                            Button {
+                                browser.split(favorite: favorite)
+                                dismiss()
+                            } label: {
+                                Label(favorite.displayName, systemImage: "star")
+                                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                        ForEach(browser.splitCandidates.filter { $0.favoriteID == nil && browser.activeSplit?.contains($0.id) != true }) { tab in
+                            Button {
+                                if browser.activeSplit == nil { browser.splitWith(tab) }
+                                else { browser.addToSplit(tab) }
+                                dismiss()
+                            } label: {
                                 Label(tab.displayTitle, systemImage: "rectangle.split.2x1")
                                     .lineLimit(1)
                                     .padding(8)

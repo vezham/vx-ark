@@ -1,5 +1,6 @@
 import AppKit
 import BrowserCore
+import Suggest
 
 extension Browser {
     /// Adds an empty Today tab beside the current page and starts editing its address.
@@ -15,6 +16,33 @@ extension Browser {
         showCommandBar(.editCurrent)
     }
 
+    func split(favorite: Favorite) {
+        guard let active = currentTab, let axis = availableAxis(for: active) else { return }
+        let sameURL = URLNormalizer.key(for: favorite.url)
+        let matches = currentSpace.allTabs.filter { tab in
+            tab.favoriteID == favorite.id || tab.url.map(URLNormalizer.key(for:)) == sameURL
+        }
+        if matches.contains(where: { $0 === active }) {
+            addBlankSplitPane(on: axis)
+            return
+        }
+        if let visible = matches.first(where: { activeSplit?.contains($0.id) == true }) {
+            focusSplitPane(visible)
+            return
+        }
+        let candidates = splitCandidates
+        let tab: BrowserTab
+        if let existing = matches.first(where: { candidate in candidates.contains(where: { $0 === candidate }) }) {
+            tab = existing
+        } else {
+            tab = newTab(url: favorite.url, in: currentSpace, source: .bookmark, select: false)
+            if !matches.contains(where: { $0.favoriteID == favorite.id }) { tab.favoriteID = favorite.id }
+        }
+        if activeSplit == nil { splitWith(tab, on: axis) }
+        else { addToSplit(tab, on: axis) }
+        focusSplitPane(tab)
+    }
+
     func canSplitPane(_ tab: BrowserTab, on axis: TabSplit.Axis) -> Bool {
         guard canSplit(tab) else { return false }
         guard let split = activeSplit else { return currentTab?.id == tab.id }
@@ -28,6 +56,10 @@ extension Browser {
     }
 
     var canAddSplitPane: Bool { currentTab.flatMap { availableAxis(for: $0) } != nil }
+
+    var canChooseSplitPartner: Bool {
+        canAddSplitPane && (!splitCandidates.isEmpty || !sortedFavorites.isEmpty)
+    }
 
     var splitCandidates: [BrowserTab] {
         guard let active = currentTab, canSplit(active) else { return [] }
@@ -73,8 +105,8 @@ extension Browser {
 
     func canShowSplit(_ pair: TabSplit, in space: Space) -> Bool {
         guard let members = splitMembers(of: pair, in: space) else { return false }
-        let pinned = members.filter(\.isPinned)
-        return !library.windows.contains { window in window !== self && pinned.contains { window.isShowing($0.id) } }
+        let shared = members.filter { $0.isPinned || $0.favoriteID != nil }
+        return !library.windows.contains { window in window !== self && shared.contains { window.isShowing($0.id) } }
     }
 
     func splitWith(_ tab: BrowserTab, on axis: TabSplit.Axis = .sideBySide) {
@@ -211,7 +243,7 @@ extension Browser {
     }
 
     private func canSplit(_ tab: BrowserTab) -> Bool {
-        guard !tab.isPrivate, tab.favoriteID == nil, lists(tab) else { return false }
+        guard !tab.isPrivate, lists(tab) else { return false }
         guard let url = tab.url else { return !tab.isPinned }
         guard let scheme = url.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https"

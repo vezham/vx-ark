@@ -232,8 +232,17 @@ final class SidebarDragging {
         retarget?()
     }
 
-    func ended(_ fav: Favorite, in space: Space, browser: Browser) {
+    func ended(_ fav: Favorite, in space: Space, browser: Browser, droppedOnPage: Bool = false) {
         guard let lift, lift.isFavourite, !settling else { return }
+        let point = CGPoint(x: location.x + originInWindow.x, y: location.y + originInWindow.y)
+        if droppedOnPage, target == nil, !(0...max(0, browser.sidebarWidth)).contains(location.x),
+           browser.pageCardFrame()?.contains(point) == true, browser.canAddSplitPane {
+            self.lift = nil
+            target = nil
+            retarget = nil
+            browser.split(favorite: fav)
+            return
+        }
         if target == nil { withAnimation(Motion.snappy) { target = lift.origin } }
         settling = true
         DispatchQueue.main.async { [self] in

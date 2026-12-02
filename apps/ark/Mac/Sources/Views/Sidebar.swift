@@ -44,20 +44,14 @@ struct Sidebar: View {
         VStack(spacing: 10) {
             topRowView
             agentDrivingPill
-            if browser.editsAddressInSidebar && !isFloating {
-                CommandBar(mode: .editCurrent, inlineAddress: true)
-                    .padding(.horizontal, 10)
-                    .id(browser.currentTab?.id)
-            } else {
-                addressPill
-            }
+            addressPill
             favorites
             if bookmarksBar && bookmarksSidebar && !browser.currentSpace.isPrivate && browser.currentTab?.isPrivate != true {
                 SidebarBookmarkBar().padding(.horizontal, 10)
             }
             tabs
             backgroundAudio
-            toolSections
+            if !browser.isPrivateWindow { toolSections }
             bottomRowView
         }
         .background { SpaceSwipeArea { browser.selectAdjacentSpace($0) } }
@@ -143,11 +137,16 @@ struct Sidebar: View {
 
     private var spacesMenu: some View {
         Menu {
-            Button("New Space", systemImage: "plus.rectangle.on.rectangle") { withAnimation(Motion.spring) { browser.addSpace() } }
+            if !browser.currentSpace.isPrivate {
+                Button("New Space…", systemImage: "plus.rectangle.on.rectangle") { browser.presentCreation(.space) }
+                Button("New Profile…", systemImage: "person.crop.circle.badge.plus") { browser.presentCreation(.profile) }
+            }
             Button("New Private Window", systemImage: "eye.slash") { browser.run(command: "private") }
             Divider()
-            Button("Archived Tabs…", systemImage: "archivebox") { browser.showPanel("archive") }
-            Button("Library", systemImage: "square.grid.2x2") { browser.openLibrary() }
+            if !browser.isPrivateWindow {
+                Button("Archived Tabs…", systemImage: "archivebox") { browser.showPanel("archive") }
+                Button("Library", systemImage: "square.grid.2x2") { browser.openLibrary() }
+            }
             Button("Settings…", systemImage: "gearshape") { browser.library.openSettings() }
         } label: {
             Image(systemName: "slider.horizontal.3")
@@ -942,7 +941,7 @@ struct FavoriteTile: View {
                 .onChanged { dragging.changed(favorite, from: $0.startLocation, to: $0.location, in: browser.currentSpace, browser: browser) }
                 .onEnded { value in
                     dragging.changed(favorite, from: value.startLocation, to: value.location, in: browser.currentSpace, browser: browser)
-                    dragging.ended(favorite, in: browser.currentSpace, browser: browser)
+                    dragging.ended(favorite, in: browser.currentSpace, browser: browser, droppedOnPage: true)
                 })
             // A drag the system cancels (no onEnded) still puts it down.
             .onChange(of: held) { _, now in
@@ -952,6 +951,8 @@ struct FavoriteTile: View {
                 Button("Open in New Tab", systemImage: "plus.square.on.square") {
                     browser.newTab(url: favorite.url, in: browser.currentSpace, source: .bookmark)
                 }
+                Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.split(favorite: favorite) }
+                    .disabled(!browser.canAddSplitPane)
                 PreviewLinkButton(url: favorite.url)
                 Button("Copy Link", systemImage: "link") {
                     browser.copyLink(favorite.url)
@@ -1144,4 +1145,3 @@ private struct ToolCard: View {
         .onHover { h in withAnimation(Motion.snappy) { hovering = h } }
     }
 }
-

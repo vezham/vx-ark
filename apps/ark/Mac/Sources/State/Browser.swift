@@ -14,8 +14,10 @@ final class Browser {
     let library: Library
     /// Stable for the window's life, for extensions.
     let id = UUID()
-    /// Names the window across launches (SwiftUI restores it with the window), so each window
-    /// gets its own Today tabs back. Saved on those tabs as `BrowserTab.windowKey`.
+    /// Retain the private Space through AppKit teardown, even after the library removes its last tab.
+    private let privateWindowSpace: Space?
+    var isPrivateWindow: Bool { privateWindowSpace != nil }
+    /// Names the window across launches so each window gets its own Today tabs back.
     let windowKey: UUID
     /// Opened just now rather than restored from the last launch, so it takes its size from the
     /// window in use (see `WindowSizing`).
@@ -95,13 +97,8 @@ final class Browser {
     /// The floating command bar, when it's open.
     var groupEdit: TodayGroupEdit?
     var translationPresented = false
-    var commandBar: CommandBarMode? {
-        didSet { if commandBar != .editCurrent { inlineAddressRequested = false } }
-    }
-    var inlineAddressRequested = false
-    var editsAddressInSidebar: Bool {
-        inlineAddressRequested && commandBar == .editCurrent && isSidebarDocked && currentTab != nil
-    }
+    var commandBar: CommandBarMode?
+    var creationSheet: SpaceCreationMode?
     /// The automatic command bar over an extension new-tab page, until its focus is resolved.
     var extensionNewTabFocusWatch: ExtensionNewTabFocusWatch?
     /// Sidebar docked beside the page. Off, it slides over the page when the pointer reaches the edge.
@@ -170,12 +167,20 @@ final class Browser {
         sidebarWidth = max(Preferences.sidebarWidth, Sidebar.minimumWidth)
         panelWidth = Preferences.panelWidth
         let request = library.takeWindowRequest()
+        switch request {
+        case .privateTab:
+            privateWindowSpace = library.openPrivateSpace()
+        case .tab(let tab) where tab.isPrivate:
+            privateWindowSpace = library.openPrivateSpace()
+        default:
+            privateWindowSpace = nil
+        }
         let isFirst = library.windows.isEmpty
         let fresh = library.needsFreshWindow
         let launch = library.regularSpaces.first { $0.id == library.launchSpaceID } ?? library.regularSpaces[0]
         let nearby = library.activeWindow.map { $0.currentSpace }.flatMap { $0.isPrivate ? nil : $0 }
         let restored = splitSpace.flatMap { id in splits[id] == nil ? nil : library.regularSpaces.first { $0.id == id } }
-        selectedSpaceID = fresh ? launch.id : (restored ?? (isFirst ? launch : nearby ?? launch)).id
+        selectedSpaceID = privateWindowSpace?.id ?? (fresh ? launch.id : (restored ?? (isFirst ? launch : nearby ?? launch)).id)
         library.register(self)
 
         if fresh {
@@ -196,6 +201,7 @@ final class Browser {
                 if !tab.isPinned, tab.favoriteID == nil { tab.windowKey = windowKey }
                 select(tab)
             }
+        case .create(let mode): presentCreation(mode)
         case .externalLink(let url, let spaceID):
             newTab(url: url, in: regularSpaces.first { $0.id == spaceID }, source: .link)
         case .privateTab(let url):
@@ -214,7 +220,7 @@ final class Browser {
                 if currentTab == nil { commandBar = .newTab }
             }
         }
-        if isFirst {
+        if !isPrivateWindow, isFirst {
             for link in library.takeQueuedExternalLinks() {
                 newTab(url: link.url, in: regularSpaces.first { $0.id == link.spaceID }, source: .link)
             }
@@ -223,12 +229,15 @@ final class Browser {
 
     // MARK: Shared state, as this window sees it
 
-    var spaces: [Space] { library.spaces }
-    var regularSpaces: [Space] { library.regularSpaces }
-    var privateSpace: Space? { library.privateSpace }
-    var favorites: [Favorite] { library.favorites(for: currentSpace.websiteProfileID) }
-    var sortedFavorites: [Favorite] { library.sortedFavorites(for: currentSpace.websiteProfileID) }
-    var archive: [BrowserTab] { library.archive }
+    var spaces: [Space] {
+        if let privateWindowSpace { return [privateWindowSpace] }
+        return library.spaces.filter { !$0.isPrivate || $0.today.contains { $0.windowKey == windowKey } }
+    }
+    var regularSpaces: [Space] { isPrivateWindow ? [] : library.regularSpaces }
+    var privateSpace: Space? { spaces.first { $0.isPrivate } }
+    var favorites: [Favorite] { currentSpace.isPrivate ? [] : library.favorites(for: currentSpace.websiteProfileID) }
+    var sortedFavorites: [Favorite] { currentSpace.isPrivate ? [] : library.sortedFavorites(for: currentSpace.websiteProfileID) }
+    var archive: [BrowserTab] { isPrivateWindow ? [] : library.archive }
     var settings: BrowserSettings {
         get { library.settings }
         set { library.settings = newValue }
@@ -236,7 +245,7 @@ final class Browser {
     var downloadsPopoverVisible = false
     var downloads: [EngineDownload] { library.downloads }
     var filterStatus: FilterStatus { library.filterStatus }
-    var recentlyClosed: [BrowserTab] { library.recentlyClosed }
+    var recentlyClosed: [BrowserTab] { isPrivateWindow ? [] : library.recentlyClosed }
     var engine: any BrowserEngine { library.engine }
     var history: HistoryStore { library.history }
     var suggest: SuggestEngine { library.makeSuggestEngine(for: self) }
@@ -250,7 +259,7 @@ final class Browser {
         return library.spaces
             .filter { $0.isPrivate == currentSpace.isPrivate }
             .flatMap { space in
-                space.allTabs.filter { ($0.isPlayingAudio || $0.isBackgroundPlaybackPaused) && !visible.contains($0.id) }
+                space.allTabs.filter { ($0.isPlayingAudio || $0.isBackgroundPlaybackPaused) && !visible.contains($0.id) && (!isPrivateWindow || lists($0)) }
                     .map { (space: space, tab: $0) }
             }
             .sorted {
@@ -285,7 +294,18 @@ final class Browser {
         }
     }
     func deleteSpace(_ space: Space) { library.deleteSpace(space) }
-    func closePrivateSpace() { library.closePrivateSpace() }
+    func closePrivateSpace() {
+        if isPrivateWindow { closePrivateWindow() }
+        else { library.closePrivateSpace() }
+    }
+
+    @ObservationIgnored private var closingPrivateWindow = false
+
+    func closePrivateWindow() {
+        guard !closingPrivateWindow else { return }
+        closingPrivateWindow = true
+        DispatchQueue.main.async { [weak self] in self?.nsWindow?.performClose(nil) }
+    }
     func forgetPermissions(for host: String) { library.forgetPermissions(for: host) }
     func updateFilters(force: Bool) async { await library.updateFilters(force: force) }
     func scheduleSave() { library.scheduleSave() }
@@ -603,6 +623,7 @@ final class Browser {
         // Avoid an actor-isolated predicate passed through Sequence.first(where:). In the SwiftUI
         // window builder that closure can cross the dynamic executor check before BrowserWindow's
         // body has finished evaluating. This lookup is small and synchronous; iterate in place.
+        if let privateWindowSpace { return privateWindowSpace }
         for space in spaces where space.id == selectedSpaceID { return space }
         return regularSpaces[0]
     }
@@ -617,6 +638,7 @@ final class Browser {
     /// Whether this window's sidebar lists a tab: pinned and favourite tabs in every window,
     /// Today tabs only in the window they belong to (see `Library.owner(of:)`).
     func lists(_ tab: BrowserTab) -> Bool {
+        if isPrivateWindow { return tab.isPrivate && tab.windowKey == windowKey }
         if library.tabMirroringEnabled, !tab.isPinned, tab.favoriteID == nil,
            tab.windowKey != windowKey, let mirrorID = tab.mirroredTabID,
            let space = space(containing: tab),
@@ -693,6 +715,7 @@ final class Browser {
 
     /// Shows a tab. If another window already shows it, that window comes forward instead, like Arc.
     func select(_ tab: BrowserTab) {
+        guard !isPrivateWindow || lists(tab) else { return }
         if recentTabCycle != nil { cancelRecentTabCycle() }
         if currentTab?.id == tab.id, frontFullscreenVideo(for: tab) { return }
         if currentTab?.id != tab.id { library.catchUpMirroredTab(tab) }
@@ -737,7 +760,7 @@ final class Browser {
     func selectSpace(_ space: Space) { selectSpace(space, resolving: true) }
 
     private func selectSpace(_ space: Space, resolving: Bool) {
-        guard space.id != selectedSpaceID else { return }
+        guard !isPrivateWindow, space.id != selectedSpaceID, spaces.contains(where: { $0 === space }) else { return }
         backgroundLinkRun = nil
         if recentTabCycle != nil { cancelRecentTabCycle() }
         let previouslyVisible = currentTab
@@ -868,6 +891,7 @@ final class Browser {
 
     /// The space this window shows was deleted or closed.
     func leaveSpace() {
+        if isPrivateWindow { closePrivateWindow(); return }
         tabSelection[selectedSpaceID] = nil
         lastUsedTabIDs[selectedSpaceID] = nil
         splitBySpace[selectedSpaceID] = nil
@@ -1093,7 +1117,7 @@ final class Browser {
 
     /// The spaces the switcher shows: the Agent space only while it's in use (or you're in it).
     var shownSpaces: [Space] {
-        spaces.filter { $0.id == selectedSpaceID || library.agents.showsInSidebar($0) }
+        spaces.filter { $0.id == selectedSpaceID || (!$0.isPrivate && library.agents.showsInSidebar($0)) }
     }
 
     // MARK: Opening tabs
@@ -1103,7 +1127,7 @@ final class Browser {
                 source: Frecency.VisitSource = .typed, select shouldSelect: Bool = true,
                 promoting glance: GlanceSession? = nil) -> BrowserTab {
         // Space Routing: a site with a rule opens in its Space, unless a Space was asked for or the tab is private.
-        var target = space ?? currentSpace
+        var target = privateWindowSpace ?? space ?? currentSpace
         var routed: SpaceRouter.Match?
         if space == nil, !isPrivate, !currentSpace.isPrivate, let match = SpaceRouter.shared.match(for: url, in: regularSpaces),
            match.space.id != currentSpace.id {
@@ -1198,6 +1222,7 @@ final class Browser {
     }
 
     func reopenClosedTab() {
+        guard !isPrivateWindow else { return }
         guard let closed = library.popRecentlyClosed() else { return }
         for entry in closed.tabs {
             let tab = entry.tab
@@ -1216,13 +1241,16 @@ final class Browser {
 
     // MARK: Spaces
 
-    func addSpace() {
-        selectSpace(library.addSpace())
+    func presentCreation(_ mode: SpaceCreationMode) {
+        guard !currentSpace.isPrivate else { return }
+        commandBar = nil
+        creationSheet = mode
     }
 
     // MARK: Archive
 
     func restoreFromArchive(_ tab: BrowserTab) {
+        guard !isPrivateWindow else { return }
         library.takeFromArchive(tab, into: currentSpace.isPrivate ? regularSpaces[0] : currentSpace, for: self)
         select(tab)
     }
@@ -1326,6 +1354,7 @@ enum WindowRequest {
     case tab(BrowserTab)
     case externalLink(URL, spaceID: UUID)
     case privateTab(URL?)
+    case create(SpaceCreationMode)
 }
 
 /// Preferences that aren't part of the synced browser state.
@@ -1534,6 +1563,7 @@ extension Browser {
     var panel: String? {
         get { panels[selectedSpaceID] }
         set {
+            guard !isPrivateWindow || newValue == nil || newValue == "downloads" else { return }
             panels[selectedSpaceID] = newValue
             if let newValue { Preferences.lastPanelTool = newValue }
         }

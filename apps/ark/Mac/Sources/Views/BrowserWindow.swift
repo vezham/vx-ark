@@ -58,7 +58,7 @@ struct BrowserWindow: View {
         }
         .overlay(SidebarPeekOverlay(docked: docked && !horizontal, revealAtEdge: !horizontal, onRight: sidebarPosition == "right"),
                  alignment: sidebarPosition == "right" ? .trailing : .leading)
-        .overlay(BrowserCommandBarOverlay(browser: browser, horizontal: horizontal))
+        .overlay(BrowserCommandBarOverlay(browser: browser))
         .overlay(BrowserIntroOverlay(browser: browser))
         .overlay {
             if let cycle = browser.recentTabCycle, cycle.originPreviewID == nil {
@@ -111,6 +111,9 @@ struct BrowserWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             fullScreenChanged(note, to: false)
         }
+        .sheet(item: $browser.creationSheet) { mode in
+            SpaceCreationSheet(browser: browser, mode: mode)
+        }
         .sheet(item: $browser.groupEdit) { request in
             TodayGroupEditor(request: request, save: {
                 browser.scheduleSave()
@@ -160,6 +163,7 @@ struct BrowserWindow: View {
 
     private func configure(_ window: NSWindow) {
         if browser.nsWindow !== window {
+            if browser.isPrivateWindow { window.isRestorable = false }
             browser.nsWindow = window
             // SwiftUI may exclude a WindowGroup's first window from the Window menu and Dock
             // window list. Every Ark browser window should be discoverable there.
@@ -312,10 +316,9 @@ private struct SidebarPeekOverlay: View {
 @MainActor
 private struct BrowserCommandBarOverlay: View {
     let browser: Browser
-    let horizontal: Bool
 
     var body: some View {
-        if let mode = browser.commandBar, horizontal || !browser.editsAddressInSidebar {
+        if let mode = browser.commandBar {
             CommandBar(mode: mode)
                 .environment(browser)
                 .id(mode)

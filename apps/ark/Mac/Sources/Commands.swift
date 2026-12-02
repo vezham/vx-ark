@@ -100,6 +100,8 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.littleArk))
             Button("New Private Window") { library.openWindow(.privateTab(nil)) }
             .keyboardShortcut(keys.shortcut(.privateTab))
+            Button("New Profile…") { create(.profile) }
+                .disabled(browser?.currentSpace.isPrivate == true)
             Button("Open Location…") { newTab(.editCurrent) }
                 .keyboardShortcut(keys.shortcut(.openLocation))
             Button("Commands and Tools") { newTab(.commands) }
@@ -110,7 +112,7 @@ struct BrowserCommands: Commands {
                 .disabled(tab == nil)
             Button("Reopen Closed Tab") { browser?.reopenClosedTab() }
                 .keyboardShortcut(keys.shortcut(.reopen))
-                .disabled(browser == nil || library.recentlyClosed.isEmpty)
+                .disabled(browser?.recentlyClosed.isEmpty != false)
             Button("Move Tab to New Window") { if let tab { browser?.openInNewWindow(tab) } }
                 .disabled(tab == nil)
             Button("Translate Page…") { browser?.translationPresented = true }
@@ -289,7 +291,7 @@ struct BrowserCommands: Commands {
                 .disabled(browser == nil || library.recentlyClosed.isEmpty)
             Button("Archived Tabs…") { browser?.showPanel("archive") }
                 .keyboardShortcut(keys.shortcut(.archive))
-                .disabled(browser == nil)
+                .disabled(browser?.isPrivateWindow != false)
         }
 
         CommandMenu("Tabs") {
@@ -297,7 +299,7 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.addSplitPane))
                 .disabled(browser?.canAddSplitPane != true)
             Button("Split View With…") { browser?.isSplitPickerPresented = true }
-                .disabled(browser?.splitCandidates.isEmpty != false)
+                .disabled(browser?.canChooseSplitPartner != true)
             Button(ShortcutAction.focusPreviousSplitPane.title) { browser?.focusAdjacentSplitPane(-1) }
                 .keyboardShortcut(keys.shortcut(.focusPreviousSplitPane))
                 .disabled(browser?.activeSplit == nil)
@@ -369,11 +371,10 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: spacesOnCommand ? .command : .control)
             }
             Divider()
-            Button("New Space") {
-                if let browser { browser.addSpace() } else { library.addSpace() }
-            }
-            Button("Close Private Tabs") { library.closePrivateSpace() }
-                .disabled(library.privateSpace == nil)
+            Button("New Space…") { create(.space) }
+                .disabled(browser?.currentSpace.isPrivate == true)
+            Button("Close Private Tabs") { if let browser { browser.closePrivateSpace() } else { library.closePrivateSpace() } }
+                .disabled(browser?.privateSpace == nil)
         }
 
         if Set(library.regularSpaces.map(\.websiteProfileID)).count > 1 {
@@ -399,6 +400,11 @@ struct BrowserCommands: Commands {
     }
 
     /// Cmd-T and friends. With every window closed they open a fresh one.
+    private func create(_ mode: SpaceCreationMode) {
+        if let browser { browser.presentCreation(mode) }
+        else { library.openWindow(.create(mode)) }
+    }
+
     private func newTab(_ mode: CommandBarMode) {
         if let browser { browser.showCommandBar(mode) } else { library.openWindow() }
     }

@@ -90,7 +90,7 @@ struct SpaceTabs: View {
                         Color.clear.frame(height: 6)
                     }
 
-                    if showPinnedRows { PinFolderList(
+                    if showPinnedRows && !space.isPrivate { PinFolderList(
                         space: space, save: browser.library.scheduleSave,
                         dropTarget: dragging.target?.folderID,
                         coordinateSpace: SidebarDragging.coordinateSpace,

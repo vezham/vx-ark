@@ -42,6 +42,7 @@ extension Browser {
 
     /// Opens the welcome tab (or goes to the one already open), optionally playing the intro.
     func openWelcome(playingIntro: Bool) {
+        guard !isPrivateWindow else { return }
         Preferences.hasSeenWelcome = true
         let space = currentSpace.isPrivate ? regularSpaces[0] : currentSpace
         if let existing = space.allTabs.first(where: { lists($0) && Welcome.isWelcome($0.url) }) {

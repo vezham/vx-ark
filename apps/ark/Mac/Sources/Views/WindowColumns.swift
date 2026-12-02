@@ -315,10 +315,14 @@ private struct HorizontalBrowserTabs: View {
         HStack(spacing: 6) {
             if above { Color.clear.frame(width: WindowButtons.width + 8) }
             Menu {
-                ForEach(browser.spaces) { space in
+                ForEach(browser.shownSpaces) { space in
                     Button { browser.selectSpace(space) } label: { Label(space.name, systemImage: space.symbol) }
                 }
                 Divider()
+                if !browser.currentSpace.isPrivate {
+                    Button("New Space…") { browser.presentCreation(.space) }
+                    Button("New Profile…") { browser.presentCreation(.profile) }
+                }
                 Button("Show Sidebar") { browser.isSidebarPeeking = true }
             } label: {
                 Label(browser.currentSpace.name, systemImage: browser.currentSpace.symbol)

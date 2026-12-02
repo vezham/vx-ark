@@ -268,7 +268,6 @@ final class CommandBarModel {
 struct CommandBar: View {
     @Environment(Browser.self) private var browser
     let mode: CommandBarMode
-    var inlineAddress = false
     @State private var model: CommandBarModel?
     @State private var fieldText = ""
     @AppStorage("ark.newTabTiles.enabled") private var newTabTilesEnabled = false
@@ -278,13 +277,7 @@ struct CommandBar: View {
     @State private var fieldFocusRequest = 0
 
     var body: some View {
-        Group {
-            if inlineAddress {
-                panel
-            } else {
-                overlay
-            }
-        }
+        overlay
         .task(id: "\(browser.currentSpace.id)-\(String(describing: browser.currentSpace.websiteProfileID))-\(recentPlacesEnabled)-\(newTabFindTabs)") {
             let tabSource: (@MainActor () -> [BrowserTab])? = mode == .newTab && newTabFindTabs ? matchingTabSource : nil
             let m = mode == .commands
@@ -417,7 +410,7 @@ struct CommandBar: View {
                     onMove: { model?.moveHighlight($0) ?? false },
                     onHorizontal: { model?.moveToolHighlight($0) ?? false },
                     onTabToTiles: {
-                        guard mode == .newTab, newTabTilesEnabled, model?.isTyping != true,
+                        guard mode == .newTab, !browser.currentSpace.isPrivate, newTabTilesEnabled, model?.isTyping != true,
                               !(browser.library.newTabTilesByProfile[FavoriteProfileKey.key(for: browser.currentSpace.websiteProfileID)] ?? []).isEmpty else { return false }
                         tileFocusRequest += 1
                         return true
@@ -452,7 +445,7 @@ struct CommandBar: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, inlineAddress ? 4 : 14)
+            .padding(.vertical, 14)
 
             if mode == .commands, model?.isTyping != true {
                 Divider().opacity(0.6)
@@ -468,7 +461,7 @@ struct CommandBar: View {
                     }
             }
 
-            if mode == .newTab, model?.isTyping != true, newTabTilesEnabled {
+            if mode == .newTab, !browser.currentSpace.isPrivate, model?.isTyping != true, newTabTilesEnabled {
                 Divider().opacity(0.6)
                 NewTabTilesStrip(focusRequest: tileFocusRequest, returnToField: { fieldFocusRequest += 1 }) { close() }
             }
@@ -511,7 +504,7 @@ struct CommandBar: View {
                 .onChange(of: model.highlighted) { _, i in if let i { proxy.scrollTo(i) } }
             }
             .scrollIndicators(.never)
-            .frame(maxHeight: inlineAddress ? 180 : 420)
+            .frame(maxHeight: 420)
             .fixedSize(horizontal: false, vertical: true)
         }
     }

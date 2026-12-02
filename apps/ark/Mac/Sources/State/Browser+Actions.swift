@@ -8,7 +8,6 @@ extension Browser {
     // MARK: Command bar
 
     func showCommandBar(_ mode: CommandBarMode) {
-        inlineAddressRequested = mode == .editCurrent && isSidebarDocked
         extensionNewTabFocusWatch = nil
         if mode == .newTab, !currentSpace.isPrivate {
             let selected = UserDefaults.standard.string(forKey: "ark.newTabExtension") ?? ""
@@ -174,7 +173,7 @@ extension Browser {
             out.append(BrowserCommand(id: ShortcutAction.addSplitPane.rawValue, title: ShortcutAction.addSplitPane.title,
                                       keywords: ["new", "pane", "split", "side by side"]))
         }
-        if !splitCandidates.isEmpty {
+        if canChooseSplitPartner {
             out.append(BrowserCommand(id: "split-view", title: "Split View With…", keywords: ["pane", "side by side", "stack"]))
         }
         if activeSplit != nil {
@@ -193,17 +192,22 @@ extension Browser {
         out.append(BrowserCommand(id: "little-ark", title: "New Little Ark Window", keywords: ["mini", "quick lookup"]))
         out.append(BrowserCommand(id: "private", title: "New Private Window", keywords: ["incognito", "private tab"]))
         if let p = privateSpace {
-            out.append(BrowserCommand(id: "close-private", title: "Close Private Tabs", subtitle: "\(p.allTabs.count) tabs",
+            out.append(BrowserCommand(id: "close-private", title: "Close Private Tabs", subtitle: "\(today(in: p).count) tabs",
                                       keywords: ["incognito", "private", "clear"]))
         }
         for s in spaces where s.id != selectedSpaceID {
             out.append(BrowserCommand(id: "space:" + s.id.uuidString, title: "Switch to \(s.name)", subtitle: "Space", keywords: ["space"]))
         }
-        out.append(BrowserCommand(id: "new-space", title: "New Space", keywords: ["space", "profile"]))
+        if !currentSpace.isPrivate {
+            out.append(BrowserCommand(id: "new-space", title: "New Space…", keywords: ["space", "profile"]))
+            out.append(BrowserCommand(id: "new-profile", title: "New Profile…", keywords: ["profile", "account"]))
+        }
         if !downloads.isEmpty {
             out.append(BrowserCommand(id: "downloads", title: "Show Downloads", subtitle: "\(downloads.count) files", keywords: ["files"]))
         }
-        out.append(BrowserCommand(id: "archive", title: "Show Archive", subtitle: "\(archive.count) archived tabs", keywords: ["history", "closed"]))
+        if !isPrivateWindow {
+            out.append(BrowserCommand(id: "archive", title: "Show Archive", subtitle: "\(archive.count) archived tabs", keywords: ["history", "closed"]))
+        }
         out.append(BrowserCommand(id: "library", title: "Library", keywords: ["extensions", "plugins", "add-ons", "packs", "manage extensions"]))
         out.append(BrowserCommand(id: "settings", title: "Settings", keywords: ["preferences", "search engine"]))
         out.append(BrowserCommand(id: "panel", title: panel == nil ? "Show Panel" : "Hide Panel", keywords: ["right", "side", "tools"]))
@@ -313,7 +317,8 @@ extension Browser {
         case "private": library.openWindow(.privateTab(nil))
         case "little-ark": library.showLinkPreview(nil, destination: currentSpace)
         case "close-private": closePrivateSpace()
-        case "new-space": addSpace()
+        case "new-space": presentCreation(.space)
+        case "new-profile": presentCreation(.profile)
         case "downloads": openDownloads()
         case "archive": showPanel("archive")
         case "library": openLibrary()

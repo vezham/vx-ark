@@ -384,7 +384,7 @@ final class Library {
         windows.insert(window, at: 0)
         let firstWindow = windowsByAge.isEmpty
         if !windowsByAge.contains(where: { $0 === window }) { windowsByAge.append(window) }
-        if tabMirroringEnabled {
+        if tabMirroringEnabled, !window.isPrivateWindow {
             if firstWindow && !regularSpaces.contains(where: { space in
                 space.today.contains { $0.windowKey == window.windowKey }
             }) {
@@ -419,7 +419,9 @@ final class Library {
         window.closeObserver = nil
         // Closing one of several windows archives its Today tabs, like Arc. The last window's tabs,
         // and every window's when quitting, stay put for the next window to pick up.
-        if !windows.isEmpty, !isTerminating {
+        if window.isPrivateWindow {
+            for tab in privateSpace?.allTabs ?? [] where tab.windowKey == window.windowKey { close(tab) }
+        } else if windows.contains(where: { !$0.isPrivateWindow }), !isTerminating {
             let count = archiveTabs(of: window)
             windowLog.debug("Closed a window: \(count) tabs to the archive")
         } else if windows.isEmpty, !isTerminating {
@@ -492,7 +494,7 @@ final class Library {
     /// one isn't open (or the tab predates per-window tabs). Pinned and favourite tabs show in every window.
     func owner(of tab: BrowserTab) -> Browser? {
         if let key = tab.windowKey, let w = windowsByAge.first(where: { $0.windowKey == key }) { return w }
-        return windowsByAge.first
+        return windowsByAge.first { !$0.isPrivateWindow }
     }
 
     /// Whether a tab belongs to another window that's open right now.
@@ -545,7 +547,7 @@ final class Library {
 
     /// On window close, discard duplicate instances but preserve a tab if it has no surviving copy.
     private func detachMirroredTabs(of window: Browser) {
-        guard let survivor = windowsByAge.first else { return }
+        guard let survivor = windowsByAge.first(where: { !$0.isPrivateWindow }) else { return }
         for space in regularSpaces {
             let owned = space.today.filter { $0.windowKey == window.windowKey && !$0.isPrivate && $0.mirroredTabID != nil }
             let otherIDs = Set(space.today.compactMap { tab -> UUID? in
@@ -581,7 +583,7 @@ final class Library {
 
     /// Join and publish are separate so a new empty window cannot close other windows' tabs.
     func joinTabMirroring(in space: Space, for window: Browser) {
-        guard !space.isPrivate, windowsByAge.contains(where: { $0 === window }),
+        guard !window.isPrivateWindow, !space.isPrivate, windowsByAge.contains(where: { $0 === window }),
               let row = tabMirrorCoordinator.join(window: window.windowKey, space: space.id,
                                                    tabs: mirrorDefinitions(in: space, for: window)) else { return }
         applyMirroredRow(row, in: space)
@@ -799,7 +801,7 @@ final class Library {
     }
 
     func deliverExternal(_ url: URL, to target: Space, inLinkWindow: Bool) {
-        let window = activeWindow
+        let window = windows.first { !$0.currentSpace.isPrivate }
         if inLinkWindow {
             showLinkPreview(url, destination: target)
             return
@@ -861,7 +863,7 @@ final class Library {
 
     func keepLinkPreview(_ controller: TabController, destination: UUID, profile: BrowsingProfile) {
         let tab = controller.tab
-        let window = activeWindow
+        let window = windows.first { $0.currentSpace.isPrivate == tab.isPrivate }
         let target = (tab.isPrivate ? openPrivateSpace() : nil)
             ?? regularSpaces.first { $0.id == destination }
             ?? window.flatMap { $0.currentSpace.isPrivate ? nil : $0.currentSpace }
@@ -1351,6 +1353,8 @@ final class Library {
         } else {
             unload(tab.id, onlyIfClosed: !tab.isPinned)
         }
+        if tab.isPrivate, let owner = windows.first(where: { $0.isPrivateWindow && $0.windowKey == tab.windowKey }),
+           !space.today.contains(where: { $0.windowKey == owner.windowKey }) { owner.closePrivateWindow() }
         if let p = privateSpace, p.allTabs.isEmpty { closePrivateSpace() }
         scheduleSave()
         tabMirroringDidChange(in: space, from: mirrorOwner)
@@ -1895,15 +1899,16 @@ final class Library {
         let profileID = window.currentSpace.websiteProfileID
         let spaceID = window.currentSpace.id
         let inPrivate = window.currentSpace.isPrivate
+        let history: any HistoryIndex = inPrivate ? InMemoryHistoryIndex() : profileHistory.store(for: profileID)
         return SuggestEngine(
-            history: profileHistory.store(for: profileID),
-            favorites: { [weak self] in await MainActor.run { self?.favorites(for: profileID) ?? [] } },
+            history: history,
+            favorites: { [weak self] in await MainActor.run { inPrivate ? [] : self?.favorites(for: profileID) ?? [] } },
             openTabs: { [weak self, weak window] in
                 await MainActor.run {
                     guard let self, let window else { return [] }
-                    return self.spaces.filter { $0.websiteProfileID == profileID && (inPrivate || !$0.isPrivate) }
+                    return self.spaces.filter { $0.websiteProfileID == profileID && $0.isPrivate == inPrivate }
                         .flatMap(\.allTabs)
-                        .filter { $0.url != nil && $0.id != window.currentTab?.id }
+                        .filter { $0.url != nil && $0.id != window.currentTab?.id && (!inPrivate || $0.windowKey == window.windowKey) }
                         .sorted { $0.lastActive > $1.lastActive }
                         .map { OpenTabSnapshot(id: $0.id, url: $0.url!, title: $0.title) }
                 }
@@ -1934,7 +1939,7 @@ final class Library {
                 }),
                 ArchivedTabsProvider(tabs: { [weak self] in
                     await MainActor.run {
-                        (self?.archive ?? []).filter { $0.websiteSessionProfileID == profileID }
+                        (inPrivate ? [] : self?.archive ?? []).filter { $0.websiteSessionProfileID == profileID }
                             .compactMap { t in t.url.map { OpenTabSnapshot(id: t.id, url: $0, title: t.title) } }
                     }
                 }),

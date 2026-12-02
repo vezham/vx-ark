@@ -22,6 +22,7 @@ enum LibraryPage {
 extension Browser {
     /// Opens the Library tab, or goes to the one already open, at a page in it if given.
     func openLibrary(_ target: String? = nil) {
+        guard !isPrivateWindow else { return }
         libraryTarget = target
         libraryRequest += 1
         let space = currentSpace.isPrivate ? regularSpaces[0] : currentSpace
