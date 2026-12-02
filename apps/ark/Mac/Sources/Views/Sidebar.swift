@@ -706,7 +706,7 @@ private struct ExtensionFooterButton: View {
 struct FavoritesGrid: View {
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
-    private let columns = [GridItem(.adaptive(minimum: 48, maximum: 80), spacing: 6)]
+    private let columns = [GridItem(.adaptive(minimum: 72, maximum: 100), spacing: 6)]
 
 
     enum GridEntry: Identifiable, Equatable {
