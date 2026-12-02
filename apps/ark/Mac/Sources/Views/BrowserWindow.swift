@@ -126,9 +126,6 @@ struct BrowserWindow: View {
             PromptSheet(prompt: prompt)
                 .environment(browser)
         }
-        .sheet(isPresented: $browser.isArchivePresented) {
-            ArchiveSheet().environment(browser)
-        }
         .sheet(isPresented: $browser.isSplitPickerPresented) {
             SplitTabPicker().environment(browser)
         }

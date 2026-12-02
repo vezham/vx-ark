@@ -39,6 +39,11 @@ enum BuiltInTools {
             panel: { AnyView(DownloadsPanel()) }))
 
         workbench.register(Tool(
+            id: "archive", title: "Archive", symbol: "archivebox",
+            summary: "Restore archived tabs",
+            panel: { AnyView(ArchivePanel()) }))
+
+        workbench.register(Tool(
             id: "bookmarks", title: "Bookmarks", symbol: "bookmark",
             summary: "Saved links and folders for this profile",
             panel: { AnyView(BookmarksPanel()) }))

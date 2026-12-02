@@ -286,7 +286,8 @@ final class SidebarDragging {
             }
             return .favourite(before.count)
         }
-        guard !space.isPrivate else { return nil }
+        guard !space.isPrivate, listFrame.contains(location) || pinZoneFrame.contains(location)
+                || newTabFrame.contains(location) else { return nil }
         let pinned = location.y < newTabFrame.midY
         let others = pinned ? rootPins(in: space) : listedToday(in: space)
         let index = insertionIndex(in: others)

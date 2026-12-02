@@ -144,9 +144,9 @@ struct Sidebar: View {
     private var spacesMenu: some View {
         Menu {
             Button("New Space", systemImage: "plus.rectangle.on.rectangle") { withAnimation(Motion.spring) { browser.addSpace() } }
-            Button("New Private Tab", systemImage: "eye.slash") { browser.run(command: "private") }
+            Button("New Private Window", systemImage: "eye.slash") { browser.run(command: "private") }
             Divider()
-            Button("Archived Tabs…", systemImage: "archivebox") { browser.isArchivePresented = true }
+            Button("Archived Tabs…", systemImage: "archivebox") { browser.showPanel("archive") }
             Button("Library", systemImage: "square.grid.2x2") { browser.openLibrary() }
             Button("Settings…", systemImage: "gearshape") { browser.library.openSettings() }
         } label: {
@@ -255,16 +255,25 @@ struct AddressPill: View {
         let isWelcome = Welcome.isWelcome(tab?.url) || LibraryPage.isLibrary(tab?.url)
         HStack(spacing: 8) {
             SiteMenu()
-            let devServer = RadarStore.shared.server(for: tab?.url)
-            if let devServer, devServer.isWorktree {
-                Image(systemName: "arrow.triangle.branch").font(.system(size: 10)).foregroundStyle(.secondary)
-                    .help(Text(verbatim: "Worktree of \(devServer.project), on localhost:\(devServer.port)"))
+            Button { browser.showCommandBar(.editCurrent) } label: {
+                HStack(spacing: 6) {
+                    let devServer = RadarStore.shared.server(for: tab?.url)
+                    if let devServer, devServer.isWorktree {
+                        Image(systemName: "arrow.triangle.branch").font(.system(size: 10)).foregroundStyle(.secondary)
+                            .help(Text(verbatim: "Worktree of \(devServer.project), on localhost:\(devServer.port)"))
+                    }
+                    Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? tab?.url.map(URLNormalizer.displayHost) ?? "Search or enter address")
+                        .lineLimit(1)
+                        .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(.rect)
             }
-            Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? tab?.url.map(URLNormalizer.displayHost) ?? "Search or enter address")
-                .lineLimit(1)
-                .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
-                .foregroundStyle(.primary)
-            Spacer(minLength: 0)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Edit address")
+            .accessibilityValue(browser.currentAddress?.absoluteString ?? "")
             if hovering, tab?.url != nil, !isWelcome {
                 Button { browser.copyCurrentLink() } label: { Image(systemName: "link") }
                     .buttonStyle(.plain)
@@ -289,7 +298,6 @@ struct AddressPill: View {
         .frame(height: 32)
         .background(.primary.opacity(hovering ? 0.09 : 0.06), in: .rect(cornerRadius: 9, style: .continuous))
         .contentShape(.rect)
-        .onTapGesture { browser.showCommandBar(.editCurrent) }
         .onHover { h in withAnimation(Motion.snappy) { hovering = h } }
         .help(Shortcuts.shared.help("Search or enter address", .openLocation))
     }
@@ -819,7 +827,7 @@ struct FavoriteTile: View {
 
     private func updateAppPreview(hovered: Bool) {
         previewTask?.cancel()
-        guard let appPreview else {
+        guard dragging.lift == nil, let appPreview else {
             previewTask = nil
             isAppPreviewPresented = false
             previewPages = []
@@ -878,6 +886,12 @@ struct FavoriteTile: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { browser.open(favorite) }
             .onHover { hovering = $0; updateAppPreview(hovered: $0) }
+            .onChange(of: dragging.lift?.tabID) { _, id in
+                if id != nil {
+                    previewTask?.cancel()
+                    isAppPreviewPresented = false
+                }
+            }
             .onChange(of: favorite.url) { _, _ in
                 previewTask?.cancel()
                 previewTask = nil
@@ -926,7 +940,10 @@ struct FavoriteTile: View {
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
                 .updating($held) { _, held, _ in held = true }
                 .onChanged { dragging.changed(favorite, from: $0.startLocation, to: $0.location, in: browser.currentSpace, browser: browser) }
-                .onEnded { _ in dragging.ended(favorite, in: browser.currentSpace, browser: browser) })
+                .onEnded { value in
+                    dragging.changed(favorite, from: value.startLocation, to: value.location, in: browser.currentSpace, browser: browser)
+                    dragging.ended(favorite, in: browser.currentSpace, browser: browser)
+                })
             // A drag the system cancels (no onEnded) still puts it down.
             .onChange(of: held) { _, now in
                 if !now, dragging.isLiftedFavourite(favorite.id) { dragging.ended(favorite, in: browser.currentSpace, browser: browser) }

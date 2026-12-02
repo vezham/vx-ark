@@ -190,7 +190,8 @@ extension Browser {
         }
         out.append(BrowserCommand(id: "sidebar", title: isSidebarDocked ? "Hide Sidebar" : "Show Sidebar", keywords: ["toggle"]))
         out.append(BrowserCommand(id: "new-window", title: "New Window", keywords: ["window"]))
-        out.append(BrowserCommand(id: "private", title: "New Private Tab", keywords: ["incognito"]))
+        out.append(BrowserCommand(id: "little-ark", title: "New Little Ark Window", keywords: ["mini", "quick lookup"]))
+        out.append(BrowserCommand(id: "private", title: "New Private Window", keywords: ["incognito", "private tab"]))
         if let p = privateSpace {
             out.append(BrowserCommand(id: "close-private", title: "Close Private Tabs", subtitle: "\(p.allTabs.count) tabs",
                                       keywords: ["incognito", "private", "clear"]))
@@ -309,11 +310,12 @@ extension Browser {
         case "close-others": if let t = currentTab { closeOtherTabs(than: t) }
         case "reopen": reopenClosedTab()
         case "sidebar": toggleSidebar()
-        case "private": newTab(url: nil, isPrivate: true); showCommandBar(.editCurrent)
+        case "private": library.openWindow(.privateTab(nil))
+        case "little-ark": library.showLinkPreview(nil, destination: currentSpace)
         case "close-private": closePrivateSpace()
         case "new-space": addSpace()
         case "downloads": openDownloads()
-        case "archive": isArchivePresented = true
+        case "archive": showPanel("archive")
         case "library": openLibrary()
         case "settings": library.openSettings()
         default:
@@ -535,6 +537,7 @@ extension Browser {
         case .commands: showCommandBar(.commands)
         case .newWindow: library.openWindow()
         case .privateTab: run(command: "private")
+        case .littleArk: run(command: "little-ark")
         case .close: if let t = currentTab { withAnimation(Motion.snappy) { close(t) } }
         case .reopen: reopenClosedTab()
         case .closeOthers: if let t = currentTab { closeOtherTabs(than: t) }
@@ -550,7 +553,7 @@ extension Browser {
         case .reverseSplitPanes: reverseSplitPanes()
         case .pin: if let t = currentTab, !t.isPrivate { withAnimation(Motion.snappy) { pinTabs(from: t) } }
         case .favourite: toggleFavoriteForCurrentTab()
-        case .archive: isArchivePresented = true
+        case .archive: showPanel("archive")
         case .nextSpace: selectAdjacentSpace(1)
         case .previousSpace: selectAdjacentSpace(-1)
         case .nextProfile: selectAdjacentWebsiteProfile(1)

@@ -423,6 +423,7 @@ final class Library {
             let count = archiveTabs(of: window)
             windowLog.debug("Closed a window: \(count) tabs to the archive")
         } else if windows.isEmpty, !isTerminating {
+            for tab in privateSpace?.allTabs ?? [] where tab.windowKey == window.windowKey { close(tab) }
             Task { [weak self] in await self?.unloadIdlePages(after: 0) }
         }
         scheduleSave()

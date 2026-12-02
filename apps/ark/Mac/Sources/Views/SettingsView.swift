@@ -709,13 +709,13 @@ private struct GeneralSettings: View {
                     }
                 if addressLauncher {
                     LauncherKeyRecorder { launcherShortcutUnavailable = !$0 }
-                    Toggle("Open launcher results in a preview window", isOn: $launcherPreview)
+                    Toggle("Open launcher results in Little Ark", isOn: $launcherPreview)
                         .onChange(of: launcherPreview) { AddressLauncher.shared.refreshRegistration() }
                 }
                 if launcherShortcutUnavailable {
                     Text("The shortcut is already in use.").foregroundStyle(.secondary)
                 }
-                Toggle("Open links from other apps in a preview window", isOn: $externalLinksInPreview)
+                Toggle("Open links from other apps in Little Ark", isOn: $externalLinksInPreview)
                 Toggle("Press Escape twice to leave full screen", isOn: $fullscreenEscapeTwice)
                 Toggle("Keep the browser window usable during full-screen video", isOn: $keepBrowserWindowInFullscreen)
                 Toggle("Ask which Space opens links from other apps", isOn: $askExternalLinkSpace)

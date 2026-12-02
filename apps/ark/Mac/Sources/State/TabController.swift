@@ -481,9 +481,9 @@ final class TabController: EnginePageDelegate {
     func page(_ page: any EnginePage, decide request: NavigationRequest) async -> NavigationDecision {
         guard let library else { return .allow }
         if request.wantsPrivate {
-            guard linkPreview == nil, let window, window.isShowing(tab.id),
+            guard linkPreview != nil || window?.isShowing(tab.id) == true,
                   ["http", "https"].contains(request.url.scheme?.lowercased() ?? "") else { return .cancel }
-            window.newTab(url: request.url, isPrivate: true, source: .link)
+            library.openWindow(.privateTab(request.url))
             return .cancel
         }
         if request.wantsGlance {
@@ -501,8 +501,8 @@ final class TabController: EnginePageDelegate {
             return .cancel
         }
         if request.wantsNewTab {
-            if linkPreview != nil, LinkPreviewWindow.supports(request.url) {
-                library.showLinkPreview(request.url)
+            if let linkPreview, LinkPreviewWindow.supports(request.url) {
+                library.showLinkPreview(request.url, from: linkPreview)
                 return .cancel
             }
             library.openInNewTab(request.url, from: tab, foreground: request.wantsForeground)

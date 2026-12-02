@@ -1258,7 +1258,7 @@ final class ArkWebView: WKWebView {
             menu.insertItem(split, at: insertAt)
             insertAt += 1
             if configuration.websiteDataStore.isPersistent, let privateItem = original.copy() as? NSMenuItem {
-                privateItem.title = "Open Link in Private Tab"
+                privateItem.title = "Open Link in Private Window"
                 privateItem.identifier = NSUserInterfaceItemIdentifier("ArkOpenLinkInPrivateTab")
                 privateItem.target = self
                 privateItem.action = #selector(openLinkInPrivate(_:))

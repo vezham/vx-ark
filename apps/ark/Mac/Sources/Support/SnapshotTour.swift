@@ -3088,10 +3088,10 @@ struct SnapshotTour {
         stale.lastActive = .now.addingTimeInterval(-(browser.settings.archiveAfterHours + 24) * 3_600)
         browser.library.archiveStaleTabs()
         guard browser.archive.contains(where: { $0.id == stale.id }) else { note("fixture tab was not archived"); return }
-        browser.isArchivePresented = true
+        browser.showPanel("archive")
         await pause(0.7)
         saveVisible("auto-archive", in: window.attachedSheet ?? window)
-        browser.isArchivePresented = false
+        browser.panel = nil
         await pause(0.7)
         browser.openLibrary()
         await pause(0.7)

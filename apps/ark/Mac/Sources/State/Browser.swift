@@ -137,7 +137,6 @@ final class Browser {
     var siteStyleHost: String?
     /// Reader, when it's showing over the current tab.
     var reader: ReaderSession?
-    var isArchivePresented = false
     /// A page to show in the Library (a plugin, pack or extension id), from a ark://library/… link.
     var libraryTarget: String?
     /// Bumped with each request, so asking for the same page twice still opens it.
@@ -199,9 +198,9 @@ final class Browser {
             }
         case .externalLink(let url, let spaceID):
             newTab(url: url, in: regularSpaces.first { $0.id == spaceID }, source: .link)
-        case .privateTab:
-            newTab(url: nil, isPrivate: true)
-            commandBar = .editCurrent
+        case .privateTab(let url):
+            newTab(url: url, isPrivate: true, source: url == nil ? .typed : .link)
+            if url == nil { showCommandBar(.editCurrent) }
         case nil:
             if isFirst {
                 // The first window picks up where Ark left off. The very first launch says hello.
@@ -1326,7 +1325,7 @@ struct FindState: Equatable {
 enum WindowRequest {
     case tab(BrowserTab)
     case externalLink(URL, spaceID: UUID)
-    case privateTab
+    case privateTab(URL?)
 }
 
 /// Preferences that aren't part of the synced browser state.

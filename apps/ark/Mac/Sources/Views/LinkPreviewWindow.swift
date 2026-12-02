@@ -2,6 +2,7 @@ import AppKit
 import BrowserCore
 import BrowserEngine
 import SwiftUI
+import Suggest
 
 @MainActor
 final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
@@ -12,6 +13,8 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
     let profile: BrowsingProfile
     private let openedAt = ContinuousClock.now
     private weak var cycleBrowser: Browser?
+    private let address: PreviewAddress
+    private let isPopup: Bool
     private var kept = false
     private var keyMonitor: Any?
 
@@ -22,6 +25,8 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
     init(url: URL?, library: Library, popup: (any EnginePage)? = nil, parent: LinkPreviewWindow? = nil,
          target: Space, requestedSize: NSSize? = nil) {
         self.library = library
+        isPopup = popup != nil
+        address = PreviewAddress(editing: url == nil && popup == nil)
         destination = parent?.destination ?? target.id
         let profile = parent?.profile ?? library.browsingProfile(in: target)
         self.profile = profile
@@ -32,7 +37,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 540),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
-        window.title = "Link Preview"
+        window.title = popup == nil ? "Little Ark" : "Link Preview"
         window.tabbingMode = .disallowed
         window.minSize = requestedSize == nil ? NSSize(width: 360, height: 300) : NSSize(width: 200, height: 150)
         window.isReleasedWhenClosed = false
@@ -55,7 +60,8 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         } else {
             window.center()
         }
-        window.contentView = NSHostingView(rootView: LinkPreviewContent(tab: tab, page: controller.page, cycle: { [weak self, weak library] in
+        window.contentView = NSHostingView(rootView: LinkPreviewContent(tab: tab, page: controller.page,
+            address: address, isPopup: isPopup, navigate: { [weak self] text in self?.navigate(text) }, cycle: { [weak self, weak library] in
             guard let cycle = library?.activeWindow?.recentTabCycle, cycle.originPreviewID == self?.tab.id else { return nil }
             return cycle
         }) { [weak self] in
@@ -71,8 +77,23 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
 
     required init?(coder: NSCoder) { nil }
 
+    private func navigate(_ input: String) {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let library else { return }
+        let url: URL
+        if let candidate = URLNormalizer.urlIfNavigable(text) {
+            guard Self.supports(candidate) else { NSSound.beep(); return }
+            url = candidate
+        } else {
+            url = library.settings.searchEngine.searchURL(for: text)
+        }
+        address.editing = false
+        window?.makeFirstResponder(controller.page.view)
+        controller.load(url, source: .typed)
+    }
+
     func keep() {
-        guard !kept, let library else { return }
+        guard !kept, isPopup || tab.url != nil, let library else { return }
         kept = true
         controller.linkPreview = nil
         close()
@@ -122,40 +143,71 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             return true
         }
         switch Shortcuts.shared.action(for: event) {
+        case .openLocation where !isPopup:
+            address.editing = true
+            if let editor = window.firstResponder as? NSTextView, editor.isFieldEditor { editor.selectAll(nil) }
+            return true
         case .nextTab: step(by: 1); return true
         case .previousTab: step(by: -1); return true
         default: break
         }
-        if event.keyCode == 53 { close(); return true }
+        if event.keyCode == 53 {
+            if address.editing, tab.url != nil { address.editing = false } else { close() }
+            return true
+        }
         if event.keyCode == 36, event.modifierFlags.contains(.command) { keep(); return true }
         return false
     }
 }
 
+@Observable private final class PreviewAddress {
+    var editing: Bool
+    init(editing: Bool) { self.editing = editing }
+}
+
 private struct LinkPreviewContent: View {
     let tab: BrowserTab
     let page: any EnginePage
+    let address: PreviewAddress
+    let isPopup: Bool
+    let navigate: (String) -> Void
     let cycle: () -> Browser.RecentTabCycle?
     let keep: () -> Void
+
+    private var pageTitle: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(tab.displayTitle).font(.callout.weight(.medium))
+            if let host = tab.url?.host() { Text(host).font(.caption).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .lineLimit(1)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 TabIcon(tab: tab)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tab.displayTitle).font(.callout.weight(.medium))
-                    if let host = tab.url?.host() {
-                        Text(host).font(.caption).foregroundStyle(.secondary)
-                    }
+                if address.editing {
+                    CommandField(initialText: tab.url?.absoluteString ?? "", placeholder: "Search or enter address",
+                                 inline: nil, onChange: { _, _ in }, onMove: { _ in false }, onSubmit: navigate,
+                                 onShiftSubmit: { _ in false }, onPasteAndGo: { navigate($0.absoluteString) },
+                                 onPreview: { _ in false }, onCancel: { address.editing = false })
+                } else if isPopup {
+                    pageTitle
+                } else {
+                    Button { address.editing = true } label: { pageTitle }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Edit address")
                 }
-                .lineLimit(1)
-                Spacer()
+                Spacer(minLength: 0)
                 Button("Open as Tab", systemImage: "arrow.up.right", action: keep)
+                    .disabled(!isPopup && tab.url == nil)
                     .help("Open as Tab (⌘Return)")
             }
             .padding(12)
             .background(PanelFill())
-            PageHost(view: page.view, focusesPage: true)
+            PageHost(view: page.view, focusesPage: !address.editing)
                 .overlay(alignment: .top) {
                     ProgressLine(isLoading: tab.isLoading, progress: tab.estimatedProgress)
                 }

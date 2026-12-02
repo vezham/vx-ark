@@ -154,7 +154,7 @@ struct SitePaneHeader: View {
         HStack(spacing: 4) {
             if reservesWindowButtons { Color.clear.frame(width: WindowButtons.width + 8) }
             Button {
-                if let tab, split != nil { browser.focusSplitPane(tab) }
+                if let tab, split != nil, !focused { browser.focusSplitPane(tab) }
                 else { browser.showCommandBar(.editCurrent) }
             } label: {
                 HStack(spacing: 6) {

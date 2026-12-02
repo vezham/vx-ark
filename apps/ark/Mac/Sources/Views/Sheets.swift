@@ -152,9 +152,8 @@ private struct OpenAppSheet: View {
 }
 
 /// Today tabs that were archived after going unused.
-struct ArchiveSheet: View {
+struct ArchivePanel: View {
     @Environment(Browser.self) private var browser
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 0) {
@@ -163,7 +162,6 @@ struct ArchiveSheet: View {
                 Spacer()
                 Button("Clear All") { browser.library.clearArchive() }
                     .disabled(browser.archive.isEmpty)
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding(16)
             Divider()
@@ -181,12 +179,12 @@ struct ArchiveSheet: View {
                             Text(tab.lastActive, style: .relative).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Restore") { browser.restoreFromArchive(tab); dismiss() }
+                        Button("Restore") { browser.restoreFromArchive(tab) }
                     }
                     .padding(.vertical, 2)
                 }
             }
         }
-        .frame(width: 460, height: 420)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

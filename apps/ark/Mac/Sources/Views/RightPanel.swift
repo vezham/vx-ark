@@ -40,28 +40,19 @@ struct RightPanel: View {
                 if tool.stage == .preview { PreviewBadge() }
             }
             Spacer(minLength: 4)
-            ForEach(workbench.panelTools) { t in
-                Button { browser.showPanel(t.id) } label: {
-                    Image(systemName: t.symbol)
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(width: 26, height: 24)
-                        .overlay(alignment: .topTrailing) {
-                            // Asks waiting for you, on the Agents button.
-                            if t.id == "agents", !browser.library.agents.requests.isEmpty {
-                                Text(verbatim: "\(browser.library.agents.requests.count)")
-                                    .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                                    .frame(minWidth: 13, minHeight: 13)
-                                    .background(.orange, in: .capsule)
-                                    .offset(x: 2, y: -1)
-                            }
-                        }
-                        .background(t.id == toolID ? AnyShapeStyle(.primary.opacity(0.08)) : AnyShapeStyle(.clear),
-                                    in: .rect(cornerRadius: 6, style: .continuous))
-                        .contentShape(.rect)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { toolButtons }
+                    .fixedSize()
+                Menu {
+                    ForEach(workbench.panelTools) { tool in
+                        Button(tool.title, systemImage: tool.symbol) { browser.showPanel(tool.id) }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(t.id == toolID ? .primary : .secondary)
-                .help(t.title)
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("Choose panel")
             }
             Divider().frame(height: 14)
             SidebarIconButton(symbol: "xmark", help: Shortcuts.shared.help("Close Panel", .panel)) { browser.togglePanel() }
@@ -70,6 +61,33 @@ struct RightPanel: View {
         .padding(.trailing, 6)
         .frame(height: 38)
     }
+
+    private var toolButtons: some View {
+        ForEach(workbench.panelTools) { t in
+            Button { browser.showPanel(t.id) } label: {
+                Image(systemName: t.symbol)
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 26, height: 24)
+                    .overlay(alignment: .topTrailing) {
+                        // Asks waiting for you, on the Agents button.
+                        if t.id == "agents", !browser.library.agents.requests.isEmpty {
+                            Text(verbatim: "\(browser.library.agents.requests.count)")
+                                .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                .frame(minWidth: 13, minHeight: 13)
+                                .background(.orange, in: .capsule)
+                                .offset(x: 2, y: -1)
+                        }
+                    }
+                    .background(t.id == toolID ? AnyShapeStyle(.primary.opacity(0.08)) : AnyShapeStyle(.clear),
+                                in: .rect(cornerRadius: 6, style: .continuous))
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(t.id == toolID ? .primary : .secondary)
+            .help(t.title)
+        }
+    }
+
 }
 
 /// What a panel shows when it has nothing yet: centred in the space it has, with an icon, a line
