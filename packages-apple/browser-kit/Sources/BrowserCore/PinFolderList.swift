@@ -705,5 +705,13 @@ public struct SidebarIconPicker: View {
             if current != nil { Button(resetLabel) { select(nil) } }
         }
         .padding(16).frame(width: 280)
+        .onAppear {
+            showSymbols = current?.hasPrefix("symbol:") == true
+            if let current, !showSymbols {
+                emoji = current.hasPrefix("emoji:") ? String(current.dropFirst(6)) : current
+            } else {
+                emoji = ""
+            }
+        }
     }
 }
