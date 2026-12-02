@@ -1133,11 +1133,14 @@ struct TabMenu: View {
                     }
                     Picker("Camera and Microphone", selection: Binding(
                         get: { mediaPermission(for: host, tab: tab) },
-                        set: { setMediaPermission($0, for: host, tab: tab) }
+                        set: { if $0 != .mixed { setMediaPermission($0.value, for: host, tab: tab) } }
                     )) {
-                        Text("Ask").tag(Bool?.none)
-                        Text("Allow").tag(Bool?.some(true))
-                        Text("Block").tag(Bool?.some(false))
+                        if mediaPermission(for: host, tab: tab) == .mixed {
+                            Text("Mixed").tag(SiteMediaPermission.mixed).disabled(true)
+                        }
+                        ForEach(SiteMediaPermission.choices, id: \.self) { choice in
+                            Text(choice.title).tag(choice)
+                        }
                     }
                 }
             }
@@ -1172,11 +1175,9 @@ struct TabMenu: View {
         }
     }
 
-    private func mediaPermission(for host: String, tab: BrowserTab) -> Bool? {
+    private func mediaPermission(for host: String, tab: BrowserTab) -> SiteMediaPermission {
         let saved = browser.library.sitePermissions(for: host, isPrivate: tab.isPrivate)
-        return saved[EnginePermission.cameraAndMicrophone.rawValue]
-            ?? saved[EnginePermission.camera.rawValue]
-            ?? saved[EnginePermission.microphone.rawValue]
+        return SiteMediaPermission(saved: saved)
     }
 
     private func setMediaPermission(_ value: Bool?, for host: String, tab: BrowserTab) {

@@ -409,11 +409,11 @@ private struct SiteMenu: View {
             }
             let media = NSMenuItem(title: "Camera and Microphone", action: nil, keyEquivalent: "")
             let current = mediaPermission(host)
-            media.badge = NSMenuItemBadge(string: current == nil ? "Ask" : current! ? "Allow" : "Block")
+            media.badge = NSMenuItemBadge(string: current.title)
             let mediaMenu = NSMenu()
-            for (title, value) in [("Ask", Bool?.none), ("Allow", Bool?.some(true)), ("Block", Bool?.some(false))] {
-                let item = actions.item(title) { setMediaPermission(host, value) }
-                item.state = current == value ? .on : .off
+            for choice in SiteMediaPermission.choices {
+                let item = actions.item(choice.title) { setMediaPermission(host, choice.value) }
+                item.state = current == choice ? .on : .off
                 mediaMenu.addItem(item)
             }
             media.submenu = mediaMenu
@@ -461,16 +461,47 @@ private struct SiteMenu: View {
     }
 
     /// Saved answers for camera and microphone on this site: nil means Ark asks.
-    private func mediaPermission(_ host: String) -> Bool? {
+    private func mediaPermission(_ host: String) -> SiteMediaPermission {
         let isPrivate = browser.currentTab?.isPrivate == true
         let saved = browser.library.sitePermissions(for: host, isPrivate: isPrivate)
-        return saved[EnginePermission.cameraAndMicrophone.rawValue] ?? saved[EnginePermission.camera.rawValue] ?? saved[EnginePermission.microphone.rawValue]
+        return SiteMediaPermission(saved: saved)
     }
 
     private func setMediaPermission(_ host: String, _ value: Bool?) {
         let isPrivate = browser.currentTab?.isPrivate == true
         for p in [EnginePermission.camera, .microphone, .cameraAndMicrophone] {
             browser.library.setSitePermission(p.rawValue, value, for: host, isPrivate: isPrivate)
+        }
+    }
+}
+
+enum SiteMediaPermission: Hashable {
+    case ask, allow, block, mixed
+
+    static let choices: [Self] = [.ask, .allow, .block]
+
+    init(saved: [String: Bool]) {
+        let values = [EnginePermission.camera, .microphone, .cameraAndMicrophone].map { saved[$0.rawValue] }
+        if values.allSatisfy({ $0 == nil }) { self = .ask }
+        else if values.allSatisfy({ $0 == true }) { self = .allow }
+        else if values.allSatisfy({ $0 == false }) { self = .block }
+        else { self = .mixed }
+    }
+
+    var title: String {
+        switch self {
+        case .ask: "Ask"
+        case .allow: "Allow"
+        case .block: "Block"
+        case .mixed: "Mixed"
+        }
+    }
+
+    var value: Bool? {
+        switch self {
+        case .allow: true
+        case .block: false
+        case .ask, .mixed: nil
         }
     }
 }
