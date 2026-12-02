@@ -202,11 +202,22 @@ extension Space {
     /// `beforeID` is a sibling in the destination; nil places the folder last.
     @discardableResult
     public func movePinFolder(_ id: UUID, into parentID: UUID?, before beforeID: UUID? = nil) -> Bool {
-        guard !isPrivate, pinFolders.contains(where: { $0.id == id }), beforeID != id else { return false }
+        guard let updated = reorderedPinFolders(id, into: parentID, before: beforeID) else { return false }
+        pinFolders = updated
+        return true
+    }
+
+    /// Checks the same cycle, depth and destination constraints as an actual move.
+    public func canMovePinFolder(_ id: UUID, into parentID: UUID?) -> Bool {
+        reorderedPinFolders(id, into: parentID, before: nil) != nil
+    }
+
+    private func reorderedPinFolders(_ id: UUID, into parentID: UUID?, before beforeID: UUID?) -> [PinFolder]? {
+        guard !isPrivate, pinFolders.contains(where: { $0.id == id }), beforeID != id else { return nil }
         let recordsByID = Dictionary(uniqueKeysWithValues: pinFolders.map { ($0.id, $0) })
         let childrenByParent = Dictionary(grouping: pinFolders, by: \.parentID)
         if let parentID {
-            guard let parent = recordsByID[parentID], parent.feed == nil else { return false }
+            guard let parent = recordsByID[parentID], parent.feed == nil else { return nil }
         }
 
         var descendants: Set<UUID> = [id]
@@ -216,7 +227,7 @@ extension Space {
                 if descendants.insert(child.id).inserted { frontier.append(child.id) }
             }
         }
-        guard parentID.map({ !descendants.contains($0) }) ?? true else { return false }
+        guard parentID.map({ !descendants.contains($0) }) ?? true else { return nil }
 
         var subtreeHeight = 1
         var levels: [(UUID, Int)] = [(id, 1)]
@@ -232,17 +243,17 @@ extension Space {
         var ancestorVisited: Set<UUID> = []
         while let current = ancestor {
             guard ancestorVisited.insert(current).inserted,
-                  let record = recordsByID[current] else { return false }
+                  let record = recordsByID[current] else { return nil }
             parentDepth += 1
             ancestor = record.parentID
         }
-        guard parentDepth + subtreeHeight <= PinFolder.maxDepth else { return false }
+        guard parentDepth + subtreeHeight <= PinFolder.maxDepth else { return nil }
         if let beforeID {
-            guard let before = recordsByID[beforeID], before.parentID == parentID else { return false }
+            guard let before = recordsByID[beforeID], before.parentID == parentID else { return nil }
         }
 
         var updated = pinFolders
-        guard let index = updated.firstIndex(where: { $0.id == id }) else { return false }
+        guard let index = updated.firstIndex(where: { $0.id == id }) else { return nil }
         var moved = updated.remove(at: index)
         moved.parentID = parentID
         let insertion: Int
@@ -252,9 +263,7 @@ extension Space {
             insertion = updated.lastIndex(where: { $0.parentID == parentID }).map { $0 + 1 } ?? updated.endIndex
         }
         updated.insert(moved, at: insertion)
-        guard updated != pinFolders else { return false }
-        pinFolders = updated
-        return true
+        return updated != pinFolders ? updated : nil
     }
 
     /// Applies the destination for a dragged folder over a folder heading.

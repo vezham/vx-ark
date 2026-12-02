@@ -415,6 +415,18 @@ public struct PinFolderList<TabRow: View>: View {
                 folderIcon = folder.icon ?? ""
                 editingIcon = true
             }
+            Menu("Move to Folder", systemImage: "folder") {
+                Button("Top Level") {
+                    if space.movePinFolder(folder.id, into: nil) { save() }
+                }
+                .disabled(folder.parentID == nil || !space.canMovePinFolder(folder.id, into: nil))
+                ForEach(space.pinFolders.filter { $0.id != folder.id && $0.feed == nil }) { destination in
+                    Button(space.pinFolderName(destination)) {
+                        if space.movePinFolder(folder.id, into: destination.id) { save() }
+                    }
+                    .disabled(destination.id == folder.parentID || !space.canMovePinFolder(folder.id, into: destination.id))
+                }
+            }
             if allowsCollectionSharing, let archive = SpaceLinkArchive(space: space, folderID: folder.id) {
                 ShareLink(item: archive, preview: SharePreview(archive.name)) {
                     Label("Share Folder Links…", systemImage: "square.and.arrow.up")
