@@ -151,40 +151,122 @@ private struct OpenAppSheet: View {
     }
 }
 
-/// Today tabs that were archived after going unused.
 struct ArchivePanel: View {
     @Environment(Browser.self) private var browser
+    @State private var search = ""
+    @State private var automatic: Bool?
+    @State private var location = Location.all
+    @State private var confirmingClear = false
+
+    private enum Location: Hashable {
+        case all, littleArk, space(UUID)
+    }
+
+    private var filtered: [BrowserTab] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return browser.archive.filter { tab in
+            if let automatic, tab.archiveInfo?.automatic != automatic { return false }
+            switch location {
+            case .littleArk where tab.archiveInfo == nil || tab.archiveInfo?.spaceID != nil: return false
+            case .space(let id) where tab.archiveInfo?.spaceID != id: return false
+            default: break
+            }
+            return query.isEmpty || tab.displayTitle.localizedCaseInsensitiveContains(query)
+                || tab.url?.absoluteString.localizedCaseInsensitiveContains(query) == true
+        }
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            Picker("How was the tab closed?", selection: $automatic) {
+                Text("All closures").tag(nil as Bool?)
+                Text("Auto-Closed").tag(true as Bool?)
+                Text("Manually Closed").tag(false as Bool?)
+            }
+            Divider()
+            Picker("Where was the tab?", selection: $location) {
+                Text("All locations").tag(Location.all)
+                Text("Little Ark").tag(Location.littleArk)
+                ForEach(browser.regularSpaces) { space in
+                    Text(space.name).tag(Location.space(space.id))
+                }
+            }
+        } label: {
+            Image(systemName: automatic == nil && location == .all
+                  ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityLabel("Filter Archived Tabs")
+        .help("Filter Archived Tabs")
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Archived Tabs").font(.headline)
-                Spacer()
-                Button("Clear All") { browser.library.clearArchive() }
+                TextField("Search Archive…", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                filterMenu
+                Button("Clear All") { confirmingClear = true }
                     .disabled(browser.archive.isEmpty)
             }
-            .padding(16)
+            .padding(12)
             Divider()
+            let matches = filtered
             if browser.archive.isEmpty {
-                Text(browser.settings.automaticArchiveInterval == nil ? "Automatic archiving is off." : "Today tabs you haven't used for \(browser.settings.archiveAfterHours.formatted()) hours move here.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(30)
+                let subtitle = browser.settings.automaticArchiveInterval == nil
+                    ? "Automatic archiving is off."
+                    : "Inactive Today tabs are archived after \(browser.settings.archiveAfterHours.formatted()) hours."
+                ContentUnavailableView("No Archived Tabs", systemImage: "archivebox", description: Text(subtitle))
+            } else if matches.isEmpty {
+                ContentUnavailableView("No Matching Tabs", systemImage: "archivebox")
             } else {
-                List(browser.archive) { tab in
-                    HStack(spacing: 10) {
-                        TabIcon(tab: tab, size: 16)
-                        VStack(alignment: .leading) {
-                            Text(tab.displayTitle).lineLimit(1)
-                            Text(tab.lastActive, style: .relative).font(.caption).foregroundStyle(.secondary)
+                let days = Dictionary(grouping: matches) { tab in
+                    tab.archiveInfo.map { Calendar.current.startOfDay(for: $0.date) }
+                }
+                List {
+                    ForEach(days.keys.compactMap { $0 }.sorted(by: >), id: \.self) { day in
+                        Section(dayLabel(day)) {
+                            archiveRows(days[day] ?? [])
                         }
-                        Spacer()
-                        Button("Restore") { browser.restoreFromArchive(tab) }
                     }
-                    .padding(.vertical, 2)
+                    if let older = days[nil] {
+                        Section("Earlier Archive") { archiveRows(older) }
+                    }
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .confirmationDialog("Clear all archived tabs?", isPresented: $confirmingClear) {
+            Button("Clear Archive", role: .destructive) { browser.library.clearArchive() }
+        }
+    }
+
+    private func dayLabel(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Today" }
+        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    private func archiveRows(_ tabs: [BrowserTab]) -> some View {
+        ForEach(tabs) { tab in
+            Button { browser.restoreFromArchive(tab) } label: {
+                HStack(spacing: 10) {
+                    TabIcon(tab: tab, size: 16)
+                    VStack(alignment: .leading) {
+                        Text(tab.displayTitle).lineLimit(1)
+                        if let host = tab.url?.host() {
+                            Text(host).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer()
+                    Text("Restore").foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Restore \(tab.displayTitle)")
+        }
     }
 }

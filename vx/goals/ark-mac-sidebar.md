@@ -28,3 +28,9 @@ In Ark 1.0.312 on Mac, ⌘O moved a local form into its default Space with the t
 Installed Arc’s New Incognito Window opened a separate window with a temporary sidebar. Closing it returned to the regular window. In Ark 1.0.313, with existing-tab reuse enabled, macOS delivered a URL already open in a private preview to the regular Space. The regular page had an empty form. For a URL already open in a regular preview, the same external action brought the preview and its draft forward. Switching the destination to a different named profile opened a fresh page there.
 
 Next Tab and Previous Tab moved between two regular previews while a private preview stayed open. Next Tab in the only private preview kept its draft on screen. All checks used the isolated Mac QA library and loopback pages.
+
+## Phase 3 · Archive side panel
+
+Arc’s Archive offers search, date groups, and filters by closure reason and location. Ark 1.0.314 implements manual and automatic reasons, Space and Little Ark locations, and title or URL search in the Mac side panel. The Media location in Arc remains outside this milestone.
+
+In an isolated Mac library, ⌘W added a Today tab, Reopen Closed Tab removed it from Archive, and a regular Little Ark window added its page when closed. A private preview left no matching entry. After restart, the automatic sweep archived an eligible background tab, and filtering by both Research and Auto-Closed isolated that entry. Clicking its row restored the live page. Restoring a manually closed tab through Archive also consumed its undo entry. A record from the older format remained under Earlier Archive with its original title. [Mac preview](../../preview/ark/mac/features/auto-archive.png)

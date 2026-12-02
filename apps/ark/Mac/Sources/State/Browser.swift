@@ -1284,7 +1284,7 @@ final class Browser {
             && today(in: space).count == 1 && activeSplit == nil
             && !space.pinned.contains { library.existingController(for: $0) != nil }
         if keepWindow, tab.url == nil, sidebarSplit == nil { return }
-        library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit)
+        library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true)
         if keepWindow, library.space(containing: tab) == nil, currentTab == nil {
             newTab(url: nil, in: space)
         }

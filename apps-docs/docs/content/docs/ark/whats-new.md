@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.314 · Search archived tabs on Mac
+
+Open **History → Archived Tabs** to search closed pages by title or address. Filter by automatic or manual closure, by Space, or by Little Ark. Closing an ordinary Today tab or a regular Little Ark page adds it to Archive. Restoring a tab removes its archive entry.
+
 ## 1.0.313 · Keep incoming links in their profile
 
 When Ark reuses an open page for a link from another app, it looks in the destination Space’s browsing profile. Private previews stay private. Next Tab and Previous Tab in Little Ark cycle through previews in the same profile.

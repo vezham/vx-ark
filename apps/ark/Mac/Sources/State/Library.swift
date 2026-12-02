@@ -696,15 +696,10 @@ final class Library {
             let kept = leaving.filter { !$0.isPrivate }
             space.today.removeAll { t in kept.contains { $0.id == t.id } }
             if let id = space.selectedTabID, kept.contains(where: { $0.id == id }) { space.selectedTabID = nil }
-            for tab in kept {
-                unload(tab.id)
-                tab.websiteSessionProfileID = space.websiteProfileID
-                tab.windowKey = nil
-            }
-            archive.insert(contentsOf: kept.filter { $0.url != nil }, at: 0)
+            for tab in kept { unload(tab.id) }
+            recordArchived(kept, spaceID: space.id, profileID: space.websiteProfileID)
             count += kept.count
         }
-        archive = Array(archive.prefix(500))
         return count
     }
 
@@ -1301,7 +1296,7 @@ final class Library {
 
     // MARK: Closing
 
-    func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) {
+    func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil, archiveOnClose: Bool = false) {
         if let closeGuard, !closeGuard(tab) { return }
         guard let space = space(containing: tab) else { return }
         let mirrorOwner = owner(of: tab)
@@ -1347,6 +1342,9 @@ final class Library {
             }
         }
         space.today.removeAll { $0.id == tab.id }
+        if archiveOnClose, index != nil, !space.isPrivate {
+            recordArchived([tab], spaceID: space.id, profileID: space.websiteProfileID)
+        }
         for window in blankWindows { window.newTab(url: nil, in: space) }
         sleepingScrollStates[tab.id] = nil
         if space.selectedTabID == tab.id { space.selectedTabID = nil }
@@ -1393,12 +1391,17 @@ final class Library {
             restored.append((tab, position?.spaceID, position?.index))
         }
         recentlyClosedStepCount -= 1
+        let ids = Set(restored.map { $0.tab.id })
+        archive.removeAll { ids.contains($0.id) }
+        for entry in restored { entry.tab.archiveInfo = nil }
         return (restored, batch != nil, placement?.split)
     }
 
     private func popRecentlyClosed(_ id: UUID) -> (tab: BrowserTab, spaceID: UUID?, index: Int?)? {
         guard let index = recentlyClosed.firstIndex(where: { $0.id == id }) else { return nil }
         let tab = recentlyClosed.remove(at: index)
+        archive.removeAll { $0.id == id }
+        tab.archiveInfo = nil
         let position = recentlyClosedPositions.removeValue(forKey: id)
         recentlyClosedAt[id] = nil
         if position?.batchID == nil || !recentlyClosed.contains(where: { recentlyClosedPositions[$0.id]?.batchID == position?.batchID }) {
@@ -1775,6 +1778,27 @@ final class Library {
 
     // MARK: Archive
 
+    private func recordArchived(_ tabs: [BrowserTab], spaceID: UUID?, profileID: UUID?,
+                                automatically: Bool = false, at date: Date = .now) {
+        let entries = tabs.filter { !$0.isPrivate && !$0.isPinned && $0.favoriteID == nil && $0.url != nil }
+        guard !entries.isEmpty else { return }
+        let info = TabArchiveInfo(date: date, automatic: automatically, spaceID: spaceID)
+        for tab in entries {
+            tab.archiveInfo = info
+            tab.websiteSessionProfileID = profileID
+            tab.windowKey = nil
+        }
+        archive.insert(contentsOf: entries, at: 0)
+        if archive.count > 500 { archive.removeLast(archive.count - 500) }
+    }
+
+    func archiveLittleArk(_ tab: BrowserTab, profile: BrowsingProfile) {
+        guard !tab.isPrivate, profile != .ephemeral, let url = tab.url, LinkPreviewWindow.supports(url) else { return }
+        let profileID: UUID? = if case .named(let id) = profile { id } else { nil }
+        recordArchived([tab], spaceID: nil, profileID: profileID)
+        scheduleSave()
+    }
+
     /// Archive an open Today tab through the normal close path, retaining its profile for restoration.
     func archiveTab(_ tab: BrowserTab) {
         guard !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil,
@@ -1784,10 +1808,7 @@ final class Library {
         // A close guard can reject the operation; do not archive a tab that is still open.
         guard self.space(containing: tab) == nil else { return }
         _ = popRecentlyClosed(tab.id)
-        tab.websiteSessionProfileID = profileID
-        tab.windowKey = nil
-        archive.insert(tab, at: 0)
-        archive = Array(archive.prefix(500))
+        recordArchived([tab], spaceID: space.id, profileID: profileID)
         scheduleSave()
     }
 
@@ -1809,18 +1830,17 @@ final class Library {
                 window.setSplits(kept, in: space)
             }
             space.today.removeAll { staleIDs.contains($0.id) }
-            for tab in stale {
-                unload(tab.id)
-                tab.websiteSessionProfileID = space.websiteProfileID
-            }
-            archive.insert(contentsOf: stale, at: 0)
+            for tab in stale { unload(tab.id) }
+            recordArchived(stale, spaceID: space.id, profileID: space.websiteProfileID, automatically: true, at: now)
         }
-        archive = Array(archive.prefix(500))
         scheduleSave()
     }
 
     func takeFromArchive(_ tab: BrowserTab, into space: Space, for window: Browser? = nil) {
+        guard !space.isPrivate, archive.contains(where: { $0 === tab }) else { return }
+        _ = popRecentlyClosed(tab.id)
         archive.removeAll { $0.id == tab.id }
+        tab.archiveInfo = nil
         tab.lastActive = .now
         tab.windowKey = (window ?? activeWindow)?.windowKey
         space.today.insert(tab, at: 0)

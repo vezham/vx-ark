@@ -33,6 +33,7 @@ public final class BrowserTab: Identifiable {
     public var lastActive: Date
     /// Separate from recent-tab ordering. Older snapshots use lastActive.
     public var archiveTimerStartedAt: Date?
+    public var archiveInfo: TabArchiveInfo?
     public func restartArchiveTimer() { archiveTimerStartedAt = .now }
     /// WKWebView.interactionState (back/forward list + scroll), saved when the web view is evicted.
     public var interactionState: Data?
@@ -744,9 +745,23 @@ public struct TodayTabGroup: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// Archive metadata is absent on older records. A nil Space identifies a Little Ark window.
+public struct TabArchiveInfo: Codable, Sendable {
+    public let date: Date
+    public let automatic: Bool
+    public let spaceID: UUID?
+
+    public init(date: Date, automatic: Bool, spaceID: UUID?) {
+        self.date = date
+        self.automatic = automatic
+        self.spaceID = spaceID
+    }
+}
+
 /// The saved form of a tab. Shared by the iOS and Mac apps, so the formats can sync later.
 public struct TabRecord: Codable, Sendable {
     public var id: UUID, url: URL?, title: String, isPinned: Bool, lastActive: Date, interactionState: Data?
+    public var archiveInfo: TabArchiveInfo? = nil
     public var archiveTimerStartedAt: Date? = nil
     /// Missing in state saved before favourites owned their tabs.
     public var favoriteID: UUID? = nil
@@ -893,7 +908,7 @@ public enum FavoriteProfileKey {
 extension BrowserTab {
     public var record: TabRecord {
         TabRecord(id: id, url: url, title: title, isPinned: isPinned, lastActive: lastActive,
-                  interactionState: interactionState, archiveTimerStartedAt: archiveTimerStartedAt, favoriteID: favoriteID,
+                  interactionState: interactionState, archiveInfo: archiveInfo, archiveTimerStartedAt: archiveTimerStartedAt, favoriteID: favoriteID,
                   pinnedHomeURL: isPinned ? pinnedHomeURL : nil, pinAsRow: isPinned ? pinAsRow : nil,
                   windowKey: isPinned || favoriteID != nil ? nil : windowKey,
                   mirroredTabID: isPinned || favoriteID != nil || isPrivate ? nil : mirroredTabID, customTitle: customTitle, customIcon: customIcon,
@@ -912,6 +927,7 @@ extension BrowserTab {
         pinFolderID = r.isPinned ? r.pinFolderID : nil
         pinnedHomeURL = r.resolvedPinnedHomeURL
         pinAsRow = r.isPinned ? r.pinAsRow : nil
+        archiveInfo = r.archiveInfo
         archiveTimerStartedAt = r.archiveTimerStartedAt
         websiteSessionProfileID = r.websiteSessionProfileID
         syncPinID = r.isPinned ? r.syncPinID : nil

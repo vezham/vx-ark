@@ -123,7 +123,10 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         cancelCycle()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
-        if !kept { controller.page.close() }
+        if !kept {
+            if !isPopup { library?.archiveLittleArk(tab, profile: profile) }
+            controller.page.close()
+        }
         library?.linkWindows[tab.id] = nil
     }
 
