@@ -1040,7 +1040,10 @@ struct FavoriteTile: View {
                                                                   profileID: browser.currentSpace.websiteProfileID)
                         }
                     }
-                    .disabled(currentURL == nil || currentURL == favorite.url)
+                    .disabled(currentURL.map {
+                        $0 == favorite.url || !browser.library.canUpdateFavoriteAddress(
+                            favorite.id, address: $0.absoluteString, profileID: browser.currentSpace.websiteProfileID)
+                    } ?? true)
                     Button("Edit…") { editingAddress = true }
                 }
                 Button("Duplicate", systemImage: "plus.square.on.square") {

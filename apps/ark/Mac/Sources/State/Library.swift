@@ -1593,15 +1593,26 @@ final class Library {
         return true
     }
 
-    @discardableResult
-    func updateFavoriteAddress(_ id: UUID, address: String, profileID: UUID?) -> Bool {
+    private func validatedFavoriteAddress(_ id: UUID, address: String, profileID: UUID?) -> URL? {
         guard let url = URLNormalizer.urlIfNavigable(address),
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               url.host != nil, url.user == nil, url.password == nil,
-              url.absoluteString.utf8.count <= 2048 else { return false }
+              url.absoluteString.utf8.count <= 2048 else { return nil }
         let key = FavoriteProfileKey.key(for: profileID)
-        guard var items = favoritesByProfile[key], let index = items.firstIndex(where: { $0.id == id }),
-              !items.contains(where: { $0.id != id && URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: url) }) else { return false }
+        guard let items = favoritesByProfile[key], items.contains(where: { $0.id == id }),
+              !items.contains(where: { $0.id != id && URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: url) }) else { return nil }
+        return url
+    }
+
+    func canUpdateFavoriteAddress(_ id: UUID, address: String, profileID: UUID?) -> Bool {
+        validatedFavoriteAddress(id, address: address, profileID: profileID) != nil
+    }
+
+    @discardableResult
+    func updateFavoriteAddress(_ id: UUID, address: String, profileID: UUID?) -> Bool {
+        guard let url = validatedFavoriteAddress(id, address: address, profileID: profileID) else { return false }
+        let key = FavoriteProfileKey.key(for: profileID)
+        guard var items = favoritesByProfile[key], let index = items.firstIndex(where: { $0.id == id }) else { return false }
         let oldURL = items[index].url
         guard oldURL != url else { return true }
         items[index].url = url
