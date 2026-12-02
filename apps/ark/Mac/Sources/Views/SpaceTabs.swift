@@ -133,7 +133,7 @@ struct SpaceTabs: View {
                             if try await space.refreshGitHubPullRequests(cookies: cookies) != nil { browser.library.scheduleSave() }
                         },
                         folderSplitGroups: { browser.sidebarSplitGroups(in: $0, space: space) },
-                        moveFolderDestinations: browser.regularSpaces.filter { $0.id != space.id }.map { (id: $0.id, name: $0.name) },
+                        moveFolderDestinations: browser.regularSpaces.map { (id: $0.id, name: $0.name) },
                         moveFolderToSpace: { folderID, destinationID in
                             guard let destination = browser.regularSpaces.first(where: { $0.id == destinationID }) else { return }
                             browser.library.movePinFolder(folderID, from: space, to: destination)
@@ -335,36 +335,40 @@ struct SpaceTabs: View {
             showingSpaceRename = true
         }
         Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
-        Divider()
-        Button("New Folder…", systemImage: "folder.badge.plus") {
-            newFolder(space)
+        Menu("Set Profile") {
+            let profiles: [(id: UUID?, name: String)] = [(nil, "Default")] + browser.settings.websiteProfiles.map { ($0.id, $0.name) }
+            Picker("Profile", selection: Binding(
+                get: { space.websiteProfileID },
+                set: { if $0 != space.websiteProfileID { browser.library.assignWebsiteProfile($0, to: space) } }
+            )) {
+                ForEach(profiles.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, id: \.id) { profile in
+                    Text(profile.name).tag(profile.id)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Divider()
+            Button("New Profile…") { browser.presentCreation(.profile, assigningProfileTo: space.id) }
         }
+        Divider()
+        Button("New Folder", systemImage: "folder.badge.plus") { newFolder(space) }
         Menu("Live Folders") {
             Button("GitHub") {
                 Task { await browser.refreshGitHubPullRequests(in: space) }
             }
         }
         Divider()
-        Menu("Set Profile") {
-            Button("Default") { browser.library.assignWebsiteProfile(nil, to: space) }
-                .disabled(space.websiteProfileID == nil)
-            ForEach(browser.settings.websiteProfiles) { profile in
-                Button(profile.name) { browser.library.assignWebsiteProfile(profile.id, to: space) }
-                    .disabled(space.websiteProfileID == profile.id)
-            }
-            Divider()
-            Button("New Profile…") { browser.presentCreation(.profile, assigningProfileTo: space.id) }
-        }
         if let archive = SpaceLinkArchive(space: space) {
             ShareLink(item: archive, preview: SharePreview(space.name)) {
                 Label("Share Space…", systemImage: "square.and.arrow.up")
             }
             if browser.regularSpaces.count > 1 {
-                Menu("Export \(space.name) into Folder", systemImage: "folder.badge.plus") {
-                    ForEach(browser.regularSpaces.filter { $0.id != space.id }) { destination in
+                Menu("Export “\(space.name)” into Folder", systemImage: "folder.badge.plus") {
+                    ForEach(browser.regularSpaces) { destination in
                         Button {
                             if archive.copyIntoFolder(in: destination) { browser.library.scheduleSave() }
                         } label: { Label { Text(destination.name) } icon: { SpaceSymbolView(destination.symbol) } }
+                        .disabled(destination.id == space.id)
                     }
                 }
             }
@@ -1129,6 +1133,83 @@ struct TabMenu: View {
             }
             Divider()
         }
+        if let url = tab.url {
+            Button("Copy Link", systemImage: "link") {
+                browser.copyLink(url)
+            }
+            ShareLink(item: url) {
+                Label("Share…", systemImage: "square.and.arrow.up")
+            }
+        }
+        if let editIcon { Button("Change Icon…", systemImage: "face.smiling", action: editIcon) }
+        if let rename {
+            Button("Rename…", systemImage: "pencil", action: rename)
+        }
+        let audioController = browser.library.existingController(for: tab)
+        Button(tab.isAudioMuted ? "Unmute" : "Mute",
+               systemImage: tab.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
+            if let audioController { audioController.toggleAudioMute() }
+            else if tab.isAudioMuted { tab.isAudioMuted = false }
+        }
+        .disabled(!(audioController?.canMuteAudio ?? tab.isAudioMuted))
+        if let url = tab.url {
+            if tab.isPinned && !tab.isPrivate {
+                Menu("Edit Pinned Page", systemImage: "pin") {
+                    Button("Replace Pinned URL with Current") {
+                        guard tab.isPinned, browser.space(containing: tab) != nil else { return }
+                        tab.pinnedHomeURL = url
+                        browser.scheduleSave()
+                    }
+                    .disabled(tab.pinnedHomeURL == url)
+                    Button("Edit…") { browser.editingPinnedPage = tab }
+                }
+            }
+            if !tab.isPrivate, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                Button("Open in Split View", systemImage: "rectangle.split.2x1") {
+                    browser.openInSplit(tab)
+                }
+                .disabled(!browser.canOpenInSplit(tab))
+            }
+            Button("Duplicate", systemImage: "plus.square.on.square") {
+                browser.newTab(url: url, in: browser.space(containing: tab), source: .link)
+            }
+        }
+        if !tab.isPrivate, let source = browser.space(containing: tab) {
+            Menu("Move to") {
+                Picker("Space", selection: Binding(
+                    get: { source.id },
+                    set: { id in
+                        guard id != source.id, let destination = browser.regularSpaces.first(where: { $0.id == id }) else { return }
+                        withAnimation(Motion.spring) {
+                            if groupRow { browser.moveSidebarRow(tab, to: destination) }
+                            else { browser.move(tab, to: destination) }
+                        }
+                    }
+                )) {
+                    ForEach(browser.regularSpaces) { destination in
+                        Text(destination.name).tag(destination.id)
+                            .disabled(destination.id != source.id && groupRow && !browser.canMoveSidebarRow(tab, to: destination))
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                Divider()
+                Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab, movingSidebarGroup: groupRow) }
+            }
+        }
+        if !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil, !groupRow {
+            Button("Archive Tab", systemImage: "archivebox") { withAnimation(Motion.spring) { browser.library.archiveTab(tab) } }
+                .disabled(tab.url == nil)
+            Button("Archive Other Tabs", systemImage: "archivebox") {
+                withAnimation(Motion.spring) { browser.archiveOtherTabs(than: tab) }
+            }
+            .disabled(browser.otherTabsToArchive(than: tab).isEmpty)
+            Button("Archive Tabs Below") { withAnimation(Motion.spring) { browser.archiveTabs(relativeTo: tab, above: false) } }
+                .disabled(browser.tabsToArchive(relativeTo: tab, above: false).isEmpty)
+            Button("Archive Tabs Above") { withAnimation(Motion.spring) { browser.archiveTabs(relativeTo: tab, above: true) } }
+                .disabled(browser.tabsToArchive(relativeTo: tab, above: true).isEmpty)
+        }
+        Divider()
         if let space = browser.space(containing: tab) {
             TodayGroupMenu(tab: tab, tabs: browser.listedToday(in: space), select: { browser.select($0) }, edit: { create in
                 browser.groupEdit = TodayGroupEdit(space: space, tab: tab, createsGroup: create)
@@ -1153,17 +1234,6 @@ struct TabMenu: View {
                 browser.library.scheduleSave()
             }
         }
-        if let rename {
-            Button("Rename Tab…", systemImage: "pencil", action: rename)
-        }
-        if let editIcon { Button("Change Icon…", systemImage: "face.smiling", action: editIcon) }
-        let audioController = browser.library.existingController(for: tab)
-        Button(tab.isAudioMuted ? "Unmute Tab" : "Mute Tab",
-               systemImage: tab.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
-            if let audioController { audioController.toggleAudioMute() }
-            else if tab.isAudioMuted { tab.isAudioMuted = false }
-        }
-        .disabled(!(audioController?.canMuteAudio ?? tab.isAudioMuted))
         if tab.customTitle != nil {
             Button("Use Page Title", systemImage: "arrow.uturn.backward") {
                 tab.customTitle = nil
@@ -1179,7 +1249,7 @@ struct TabMenu: View {
                 let split = browser.sidebarSplitMembers(containing: tab, in: siblings, space: space)
                 return split.contains(where: { $0.id == tab.id }) ? split : pinTargets
             }()
-            Button(tab.isPinned ? (rowTargets.count > 1 ? "Unpin \(rowTargets.count) Tabs" : "Unpin Tab") : rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs" : "Pin Tab",
+            Button(tab.isPinned ? (rowTargets.count > 1 ? "Unpin \(rowTargets.count) Tabs" : "Remove Pin") : rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs" : "Pin Tab",
                    systemImage: tab.isPinned ? "pin.slash" : "pin") {
                 withAnimation(Motion.snappy) {
                     if groupRow && rowTargets.count > 1 {
@@ -1249,17 +1319,6 @@ struct TabMenu: View {
             }
         }
         if let url = tab.url {
-            if tab.isPinned && !tab.isPrivate {
-                Menu("Edit Pinned Page", systemImage: "pin") {
-                    Button("Replace Pinned URL with Current") {
-                        guard tab.isPinned, browser.space(containing: tab) != nil else { return }
-                        tab.pinnedHomeURL = url
-                        browser.scheduleSave()
-                    }
-                    .disabled(tab.pinnedHomeURL == url)
-                    Button("Edit…") { browser.editingPinnedPage = tab }
-                }
-            }
             if tab.canReturnToPinnedPage {
                 Button("Back to Pinned Page", systemImage: "arrow.uturn.backward") {
                     browser.returnToPinnedPage(tab)
@@ -1273,23 +1332,11 @@ struct TabMenu: View {
             if !tab.isPrivate, browser.space(containing: tab)?.isPrivate == false {
                 Button("Add to New Tab Sites", systemImage: "plus.square") { browser.addPageToNewTabTiles(tab) }
             }
-            Button("Copy Link", systemImage: "link") {
-                browser.copyLink(url)
-            }
-            ShareLink(item: url) {
-                Label("Share…", systemImage: "square.and.arrow.up")
-            }
             if !tab.isPrivate, !browser.library.agents.isInAgentSpace(tab), SiteStyles.host(of: url) != nil {
                 Button("Customize Page…", systemImage: "paintbrush") {
                     browser.select(tab)
                     browser.editSiteStyle()
                 }
-            }
-            if !tab.isPrivate, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                Button(tab.isPinned ? "Open in Split View" : "Add Split View", systemImage: "rectangle.split.2x1") {
-                    browser.openInSplit(tab)
-                }
-                .disabled(!browser.canOpenInSplit(tab))
             }
             if !tab.isPrivate, let host = url.host() {
                 Menu("Site Information…", systemImage: "info.circle") {
@@ -1313,25 +1360,9 @@ struct TabMenu: View {
                     }
                 }
             }
-            Button("Duplicate Tab", systemImage: "plus.square.on.square") {
-                browser.newTab(url: url, in: browser.space(containing: tab), source: .link)
-            }
+
         }
         Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
-        if !tab.isPrivate {
-            Menu("Move to Space") {
-                ForEach(browser.regularSpaces.filter { $0.id != browser.space(containing: tab)?.id }) { s in
-                    Button { withAnimation(Motion.spring) {
-                        if groupRow { browser.moveSidebarRow(tab, to: s) } else { browser.move(tab, to: s) }
-                    } } label: {
-                        Label { Text(s.name) } icon: { SpaceSymbolView(s.symbol) }
-                    }
-                        .disabled(groupRow && !browser.canMoveSidebarRow(tab, to: s))
-                }
-                if browser.regularSpaces.count > 1 { Divider() }
-                Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab, movingSidebarGroup: groupRow) }
-            }
-        }
         Divider()
         if groupRow, !tab.isPinned, let space = browser.space(containing: tab),
            let split = browser.split(containing: tab.id, in: space), let members = browser.splitMembers(of: split, in: space) {
@@ -1341,21 +1372,7 @@ struct TabMenu: View {
             .disabled(members.contains { $0.url == nil || $0.favoriteID != nil })
         }
         if !tab.isPinned && !groupRow {
-            if !tab.isPrivate, tab.favoriteID == nil {
-                Button("Archive Other Tabs", systemImage: "archivebox") {
-                    withAnimation(Motion.spring) { browser.archiveOtherTabs(than: tab) }
-                }
-                .disabled(browser.otherTabsToArchive(than: tab).isEmpty)
-            }
             Button("Close Other Tabs") { withAnimation(Motion.spring) { browser.closeOtherTabs(than: tab) } }
-            if !tab.isPrivate, tab.favoriteID == nil {
-                Button("Archive Tab", systemImage: "archivebox") { withAnimation(Motion.spring) { browser.library.archiveTab(tab) } }
-                    .disabled(tab.url == nil)
-                Button("Archive Tabs Above") { withAnimation(Motion.spring) { browser.archiveTabs(relativeTo: tab, above: true) } }
-                    .disabled(browser.tabsToArchive(relativeTo: tab, above: true).isEmpty)
-                Button("Archive Tabs Below") { withAnimation(Motion.spring) { browser.archiveTabs(relativeTo: tab, above: false) } }
-                    .disabled(browser.tabsToArchive(relativeTo: tab, above: false).isEmpty)
-            }
         }
         Button(groupRow ? (tab.isPinned ? "Unload Split Tabs" : "Close Split Tabs") : (tab.isPinned ? "Unload Tab" : "Close Tab"), systemImage: "xmark", role: .destructive) {
             withAnimation(Motion.snappy) { if groupRow { browser.closeSidebarRow(tab) } else { browser.close(tab) } }

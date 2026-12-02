@@ -419,24 +419,37 @@ public struct PinFolderList<TabRow: View>: View {
             if folderRowHeights[folder.id] != height { folderRowHeights[folder.id] = height }
         }
         .contextMenu {
-            if allowsCollectionSharing, let archive = SpaceLinkArchive(space: space, folderID: folder.id) {
+            let archive = allowsCollectionSharing ? SpaceLinkArchive(space: space, folderID: folder.id) : nil
+            if let archive {
                 ShareLink(item: archive, preview: SharePreview(archive.name)) {
-                    Label("Share Folder Links…", systemImage: "square.and.arrow.up")
+                    Label("Share Folder…", systemImage: "square.and.arrow.up")
                 }
             }
             if space.canNestPinFolder(in: folder.id) {
                 Button("New Nested Folder…", systemImage: "folder.badge.plus") { edit(inside: folder.id) }
             }
             if folder.feed == nil, let turnFolderIntoSpace {
-                Button("Turn into Space", systemImage: "rectangle.stack") { turnFolderIntoSpace(folder) }
+                Button("Turn “\(folder.name)” into Space", systemImage: "rectangle.stack") { turnFolderIntoSpace(folder) }
             }
+            #if os(macOS)
+            if let archive {
+                Button("Copy All Links", systemImage: "link") {
+                    copyFolderLinks(archive, asMarkdown: false)
+                }
+                .disabled(archive.pinned.isEmpty)
+                Button("Copy All Links as Markdown", systemImage: "doc.text") {
+                    copyFolderLinks(archive, asMarkdown: true)
+                }
+                .disabled(archive.pinned.isEmpty)
+            }
+            #endif
             Button("Change Icon…", systemImage: "face.smiling") {
                 iconFolderID = folder.id
                 folderIcon = folder.icon ?? ""
                 editingIcon = true
             }
-            Button("Rename Folder…", systemImage: "pencil") { edit(folder) }
-            Button("Duplicate Folder", systemImage: "plus.square.on.square") {
+            Button("Rename…", systemImage: "pencil") { edit(folder) }
+            Button("Duplicate", systemImage: "plus.square.on.square") {
                 if space.duplicatePinFolder(folder.id) != nil { save() }
             }
             Menu("Move to Folder", systemImage: "folder") {
@@ -452,11 +465,18 @@ public struct PinFolderList<TabRow: View>: View {
                 }
             }
             if moveFolderToSpace != nil || moveFolderToNewSpace != nil {
-                Menu("Move to Space", systemImage: "rectangle.stack") {
+                Menu("Move to", systemImage: "rectangle.stack") {
                     if let moveFolderToSpace {
-                        ForEach(moveFolderDestinations, id: \.id) { destination in
-                            Button(destination.name) { moveFolderToSpace(folder.id, destination.id) }
+                        Picker("Space", selection: Binding(
+                            get: { space.id },
+                            set: { if $0 != space.id { moveFolderToSpace(folder.id, $0) } }
+                        )) {
+                            ForEach(moveFolderDestinations, id: \.id) { destination in
+                                Text(destination.name).tag(destination.id)
+                            }
                         }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
                     }
                     if let moveFolderToNewSpace {
                         if !moveFolderDestinations.isEmpty { Divider() }
@@ -467,18 +487,6 @@ public struct PinFolderList<TabRow: View>: View {
             Divider()
             if folder.feed == nil, let openAllFolderTabs {
                 Button("Open All Tabs in Folder", systemImage: "square.stack") { openAllFolderTabs(folder) }
-            }
-            if allowsCollectionSharing, let archive = SpaceLinkArchive(space: space, folderID: folder.id) {
-                #if os(macOS)
-                Button("Copy All Links", systemImage: "link") {
-                    copyFolderLinks(archive, asMarkdown: false)
-                }
-                .disabled(archive.pinned.isEmpty)
-                Button("Copy All Links as Markdown", systemImage: "doc.text") {
-                    copyFolderLinks(archive, asMarkdown: true)
-                }
-                .disabled(archive.pinned.isEmpty)
-                #endif
             }
             if space.canNestPinFolder(in: folder.id) {
                 if openArticle != nil {
