@@ -993,6 +993,22 @@ struct FavoriteTile: View {
                     let tab = browser.currentSpace.today.first { $0.favoriteID == favorite.id && browser.lists($0) }
                     browser.newTab(url: tab?.url ?? favorite.url, in: browser.currentSpace, source: .bookmark)
                 }
+                if !browser.settings.websiteProfiles.isEmpty {
+                    Menu("Move to Profile", systemImage: "person.crop.circle") {
+                        if browser.currentSpace.websiteProfileID != nil {
+                            Button("Default") {
+                                browser.library.moveFavorite(favorite.id, from: browser.currentSpace.websiteProfileID, to: nil)
+                            }
+                            .disabled(browser.library.isFavorite(favorite.url, profileID: nil))
+                        }
+                        ForEach(browser.settings.websiteProfiles.filter { $0.id != browser.currentSpace.websiteProfileID }) { profile in
+                            Button(profile.name) {
+                                browser.library.moveFavorite(favorite.id, from: browser.currentSpace.websiteProfileID, to: profile.id)
+                            }
+                            .disabled(browser.library.isFavorite(favorite.url, profileID: profile.id))
+                        }
+                    }
+                }
                 if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }) {
                     Button("Close Tab", systemImage: "xmark") { browser.close(tab) }
                 }

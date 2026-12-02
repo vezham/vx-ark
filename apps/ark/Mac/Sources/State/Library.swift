@@ -1559,6 +1559,38 @@ final class Library {
         scheduleSave()
     }
 
+    /// Move the saved favorite, but keep any open pages in their original profile.
+    @discardableResult
+    func moveFavorite(_ id: UUID, from source: UUID?, to destination: UUID?) -> Bool {
+        guard source != destination,
+              destination.map({ id in settings.websiteProfiles.contains { $0.id == id } }) ?? true else { return false }
+        let sourceKey = FavoriteProfileKey.key(for: source)
+        let destinationKey = FavoriteProfileKey.key(for: destination)
+        guard var sourceItems = favoritesByProfile[sourceKey],
+              let index = sourceItems.firstIndex(where: { $0.id == id }) else { return false }
+        var favorite = sourceItems[index]
+        var destinationItems = favoritesByProfile[destinationKey] ?? []
+        guard !destinationItems.contains(where: { $0.id == id || URLNormalizer.key(for: $0.url) == URLNormalizer.key(for: favorite.url) }) else { return false }
+        sourceItems.remove(at: index)
+        favorite.order = (destinationItems.map(\.order).max() ?? -1) + 1
+        destinationItems.append(favorite)
+        favoritesByProfile[sourceKey] = sourceItems
+        favoritesByProfile[destinationKey] = destinationItems
+        for space in spaces where space.websiteProfileID == source && !space.isPrivate {
+            for tab in space.today where tab.favoriteID == id {
+                tab.windowKey = (window(showing: tab) ?? owner(of: tab))?.windowKey
+                tab.favoriteID = nil
+            }
+        }
+        let url = favorite.url
+        Task {
+            await profileHistory.store(for: source).setBookmarked(url, false)
+            await profileHistory.store(for: destination).setBookmarked(url, true)
+        }
+        scheduleSave()
+        return true
+    }
+
     @discardableResult
     func updateFavoriteAddress(_ id: UUID, address: String, profileID: UUID?) -> Bool {
         guard let url = URLNormalizer.urlIfNavigable(address),
