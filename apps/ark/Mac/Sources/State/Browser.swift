@@ -99,6 +99,7 @@ final class Browser {
     var translationPresented = false
     var commandBar: CommandBarMode?
     var creationSheet: SpaceCreationMode?
+    var editingPinnedPage: BrowserTab?
     /// The automatic command bar over an extension new-tab page, until its focus is resolved.
     var extensionNewTabFocusWatch: ExtensionNewTabFocusWatch?
     /// Sidebar docked beside the page. Off, it slides over the page when the pointer reaches the edge.

@@ -114,6 +114,9 @@ struct BrowserWindow: View {
         .sheet(item: $browser.creationSheet) { mode in
             SpaceCreationSheet(browser: browser, mode: mode)
         }
+        .sheet(item: $browser.editingPinnedPage) { tab in
+            PinnedPageEditor(tab: tab).environment(browser)
+        }
         .sheet(item: $browser.groupEdit) { request in
             TodayGroupEditor(request: request, save: {
                 browser.scheduleSave()

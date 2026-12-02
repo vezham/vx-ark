@@ -278,6 +278,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             guard let id = folderIDs[record.id] else { return nil }
             var folder = PinFolder(id: id, name: record.name, parentID: record.parentID.flatMap { folderIDs[$0] },
                                    isCollapsed: record.isCollapsed)
+            folder.icon = record.icon
             if let feed = record.feed {
                 folder.feed = LiveFolderFeed(source: feed.source, title: feed.title,
                                              articles: cachedArticles[record.id] ?? feed.articles)

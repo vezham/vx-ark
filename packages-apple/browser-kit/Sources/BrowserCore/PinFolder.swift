@@ -6,6 +6,7 @@ public struct PinFolder: Codable, Equatable, Identifiable, Sendable {
     public internal(set) var name: String
     public internal(set) var parentID: UUID?
     public internal(set) var isCollapsed: Bool
+    public internal(set) var icon: String?
     public internal(set) var feed: LiveFolderFeed?
     var feedNeedsActivation: Bool?
     var knownGitHubOwners: [String]?
@@ -119,6 +120,53 @@ extension Space {
         guard let index = pinFolders.firstIndex(where: { $0.id == id }),
               let name = Self.validFolderName(name) else { return }
         pinFolders[index].name = name
+    }
+
+    public func setPinFolderIcon(_ id: UUID, to icon: String) {
+        guard let index = pinFolders.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = icon.trimmingCharacters(in: .whitespacesAndNewlines)
+        pinFolders[index].icon = trimmed.isEmpty ? nil : String(trimmed.prefix(1))
+    }
+
+    /// Copies a folder, its descendants, and their pins without sharing page sessions.
+    @discardableResult
+    public func duplicatePinFolder(_ id: UUID) -> PinFolder? {
+        guard !isPrivate, let root = pinFolders.first(where: { $0.id == id }) else { return nil }
+        let children = Dictionary(grouping: pinFolders, by: \.parentID)
+        var ordered: [PinFolder] = []
+        var pending = [root]
+        var visited: Set<UUID> = []
+        while let folder = pending.popLast() {
+            guard visited.insert(folder.id).inserted else { continue }
+            ordered.append(folder)
+            pending.append(contentsOf: (children[folder.id] ?? []).reversed())
+        }
+
+        let ids = Dictionary(uniqueKeysWithValues: ordered.map { ($0.id, UUID()) })
+        let copies = ordered.compactMap { original -> PinFolder? in
+            guard let copyID = ids[original.id] else { return nil }
+            var copy = PinFolder(id: copyID, name: original.name,
+                                 parentID: original.id == id ? root.parentID : original.parentID.flatMap { ids[$0] },
+                                 isCollapsed: original.isCollapsed)
+            copy.icon = original.icon
+            if let feed = original.feed {
+                copy.feed = LiveFolderFeed(source: feed.source, title: feed.title, articles: [])
+                copy.feedNeedsActivation = true
+            }
+            return copy
+        }
+        pinFolders.append(contentsOf: copies)
+        let pins = pinned.filter { $0.pinFolderID.map(visited.contains) ?? false }.map { original in
+            let home = original.pinnedHomeURL ?? original.url
+            let copy = BrowserTab(url: home, title: original.title, isPinned: true)
+            copy.customTitle = original.customTitle
+            copy.pinnedHomeURL = home
+            copy.pinAsRow = original.pinAsRow
+            copy.pinFolderID = original.pinFolderID.flatMap { ids[$0] }
+            return copy
+        }
+        pinned.append(contentsOf: pins)
+        return copies.first
     }
 
     public func togglePinFolder(_ id: UUID) {

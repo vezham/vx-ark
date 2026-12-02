@@ -31,6 +31,9 @@ struct SpaceTabs: View {
     @AppStorage("ark.tabs.shortcutHints") private var showShortcutHints = false
     @State private var shortcutModifierHeld = false
     @State private var shortcutModifierMonitor: Any?
+    @State private var folderName = ""
+    @State private var folderSpace: Space?
+    @State private var creatingFolder = false
 
     /// A row in a section: a tab, or the gap a dragged tab would land in.
     private struct Slot: Identifiable {
@@ -177,6 +180,39 @@ struct SpaceTabs: View {
                 }
                 .padding(.horizontal, 10)
             }
+            .contextMenu {
+                if !space.isPrivate {
+                    Button("New Folder…", systemImage: "folder.badge.plus") {
+                        folderName = ""
+                        folderSpace = space
+                        creatingFolder = true
+                    }
+                    Menu("Live Folders") {
+                        Button("GitHub") {
+                            Task { await browser.refreshGitHubPullRequests(in: space) }
+                        }
+                    }
+                    Divider()
+                    Menu("Set Profile") {
+                        Button("Default") { browser.library.assignWebsiteProfile(nil, to: space) }
+                            .disabled(space.websiteProfileID == nil)
+                        ForEach(browser.settings.websiteProfiles) { profile in
+                            Button(profile.name) { browser.library.assignWebsiteProfile(profile.id, to: space) }
+                                .disabled(space.websiteProfileID == profile.id)
+                        }
+                        Divider()
+                        Button("New Profile…") { browser.presentCreation(.profile) }
+                    }
+                    if let archive = SpaceLinkArchive(space: space) {
+                        ShareLink(item: archive, preview: SharePreview(space.name)) {
+                            Label("Share Space…", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    Button("Manage Spaces…", systemImage: "slider.horizontal.3") {
+                        browser.library.openSettings(pane: "spaces")
+                    }
+                }
+            }
             .scrollIndicators(.never)
             .scrollPosition($scroll)
             .onScrollGeometryChange(for: [CGFloat].self) { g in
@@ -192,6 +228,18 @@ struct SpaceTabs: View {
                     try? await Task.sleep(for: .seconds(refreshInterval))
                 }
             }
+        }
+        .alert("New Folder", isPresented: $creatingFolder) {
+            TextField("Folder Name", text: $folderName)
+            Button("Cancel", role: .cancel) { folderSpace = nil }
+            Button("Create") {
+                if let folderSpace, browser.library.spaces.contains(where: { $0 === folderSpace }),
+                   folderSpace.addPinFolder(named: folderName) != nil {
+                    browser.library.scheduleSave()
+                }
+                folderSpace = nil
+            }
+            .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .environment(\.tabNumberHints, hints)
         .onAppear {
@@ -967,6 +1015,17 @@ struct TabMenu: View {
             }
         }
         if let url = tab.url {
+            if tab.isPinned && !tab.isPrivate {
+                Menu("Edit Pinned Page", systemImage: "pin") {
+                    Button("Replace Pinned URL with Current") {
+                        guard tab.isPinned, browser.space(containing: tab) != nil else { return }
+                        tab.pinnedHomeURL = url
+                        browser.scheduleSave()
+                    }
+                    .disabled(tab.pinnedHomeURL == url)
+                    Button("Edit…") { browser.editingPinnedPage = tab }
+                }
+            }
             if tab.canReturnToPinnedPage {
                 Button("Back to Pinned Page", systemImage: "arrow.uturn.backward") {
                     browser.returnToPinnedPage(tab)
@@ -1034,6 +1093,52 @@ struct TabMenu: View {
         for permission in [EnginePermission.camera, .microphone, .cameraAndMicrophone] {
             browser.library.setSitePermission(permission.rawValue, value, for: host, isPrivate: tab.isPrivate)
         }
+    }
+}
+
+struct PinnedPageEditor: View {
+    @Environment(Browser.self) private var browser
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    let tab: BrowserTab
+    @State private var address: String
+
+    init(tab: BrowserTab) {
+        self.tab = tab
+        _address = State(initialValue: (tab.pinnedHomeURL ?? tab.url)?.absoluteString ?? "")
+    }
+
+    private var validURL: URL? {
+        guard let url = URLNormalizer.urlIfNavigable(address),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              url.host != nil, url.user == nil, url.password == nil,
+              url.absoluteString.utf8.count <= 2048 else { return nil }
+        return url
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Edit Pinned Page").font(.headline)
+            TextField("Address", text: $address).focused($focused)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { save() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(validURL == nil)
+            }
+        }
+        .padding(24)
+        .frame(width: 400)
+        .onAppear { focused = true }
+        .onSubmit(save)
+    }
+
+    private func save() {
+        guard let url = validURL, tab.isPinned, browser.space(containing: tab) != nil else { return }
+        tab.pinnedHomeURL = url
+        browser.scheduleSave()
+        dismiss()
     }
 }
 

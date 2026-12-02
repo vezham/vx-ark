@@ -60,6 +60,7 @@ public enum BrowserSyncItems {
         var id: UUID
         var name: String
         var parentID: UUID?
+        var icon: String?
         var feedSource: URL?
         var feedTitle: String?
     }
@@ -101,6 +102,7 @@ public enum BrowserSyncItems {
             for folder in folders {
                 let source = folder.feed.flatMap { safeWebURL($0.source) }
                 let item = SyncedFolder(id: folder.id, name: folder.name, parentID: folder.parentID,
+                                        icon: folder.icon,
                                         feedSource: source, feedTitle: source == nil ? nil : folder.feed?.title)
                 values["folder:\(id):\(folder.id.uuidString)"] = BrowserSyncMerge.text(item)
             }
@@ -257,6 +259,7 @@ public enum BrowserSyncItems {
                     let previous = local?.pinFolders?.first { $0.id == folderID }
                     var restored = PinFolder(id: folder.id, name: folder.name, parentID: folder.parentID,
                                              isCollapsed: previous?.isCollapsed ?? false)
+                    restored.icon = folder.icon.map { String($0.prefix(1)) }
                     if let source = folder.feedSource.flatMap(safeWebURL) {
                         let title = folder.feedTitle ?? folder.name
                         let sameSource = previous?.feed?.source == source

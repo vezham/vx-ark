@@ -40,6 +40,9 @@ public struct PinFolderList<TabRow: View>: View {
     @State private var renameID: UUID?
     @State private var folderName = ""
     @State private var editing = false
+    @State private var iconFolderID: UUID?
+    @State private var folderIcon = ""
+    @State private var editingIcon = false
     @State private var addingFeed = false
     @State private var loadingFeed = false
     @State private var feedAddress = ""
@@ -203,6 +206,16 @@ public struct PinFolderList<TabRow: View>: View {
                 }
                 .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .alert("Change Folder Icon", isPresented: $editingIcon) {
+                TextField("Emoji", text: $folderIcon)
+                Button("Cancel", role: .cancel) { iconFolderID = nil }
+                Button("Save") {
+                    if let iconFolderID { space.setPinFolderIcon(iconFolderID, to: folderIcon); save() }
+                    iconFolderID = nil
+                }
+            } message: {
+                Text("Enter an emoji, or leave it empty to use the folder icon.")
+            }
             .alert("New Live Folder", isPresented: $addingFeed) {
                 TextField("Feed or Website Address", text: $feedAddress)
                     .autocorrectionDisabled()
@@ -300,8 +313,13 @@ public struct PinFolderList<TabRow: View>: View {
                 Image(systemName: folder.isCollapsed ? "chevron.right" : "chevron.down")
                     .font(.caption2)
                     .frame(width: 10)
-                Label(folder.name, systemImage: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
-                    .lineLimit(1)
+                if let icon = folder.icon, !icon.isEmpty {
+                    Text(String(icon.prefix(1))).frame(width: 16)
+                } else {
+                    Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
+                        .frame(width: 16)
+                }
+                Text(folder.name).lineLimit(1)
                 Spacer()
             }
             .font(.callout)
@@ -374,10 +392,28 @@ public struct PinFolderList<TabRow: View>: View {
                 Button("Open All Tabs in Folder", systemImage: "square.stack") { openAllFolderTabs(folder) }
             }
             Button("Rename Folder…", systemImage: "pencil") { edit(folder) }
+            Button("Duplicate Folder", systemImage: "plus.square.on.square") {
+                if space.duplicatePinFolder(folder.id) != nil { save() }
+            }
+            Button("Change Icon…", systemImage: "face.smiling") {
+                iconFolderID = folder.id
+                folderIcon = folder.icon ?? ""
+                editingIcon = true
+            }
             if allowsCollectionSharing, let archive = SpaceLinkArchive(space: space, folderID: folder.id) {
                 ShareLink(item: archive, preview: SharePreview(archive.name)) {
                     Label("Share Folder Links…", systemImage: "square.and.arrow.up")
                 }
+                #if os(macOS)
+                Button("Copy All Links", systemImage: "link") {
+                    copyFolderLinks(archive, asMarkdown: false)
+                }
+                .disabled(archive.pinned.isEmpty)
+                Button("Copy All Links as Markdown", systemImage: "doc.text") {
+                    copyFolderLinks(archive, asMarkdown: true)
+                }
+                .disabled(archive.pinned.isEmpty)
+                #endif
             }
             if space.canNestPinFolder(in: folder.id) {
                 Button("New Subfolder…", systemImage: "folder.badge.plus") { edit(inside: folder.id) }
@@ -417,6 +453,25 @@ public struct PinFolderList<TabRow: View>: View {
             }
         }
     }
+
+    #if os(macOS)
+    private func copyFolderLinks(_ archive: SpaceLinkArchive, asMarkdown: Bool) {
+        let links = archive.pinned.map { link in
+            let url = link.pinnedHomeURL ?? link.url
+            guard asMarkdown else { return url.absoluteString }
+            let title = link.title.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "[", with: "\\[")
+                .replacingOccurrences(of: "]", with: "\\]")
+                .replacingOccurrences(of: "\r", with: " ")
+                .replacingOccurrences(of: "\n", with: " ")
+            let address = url.absoluteString.replacingOccurrences(of: "(", with: "%28")
+                .replacingOccurrences(of: ")", with: "%29")
+            return "[\(title)](\(address))"
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(links.joined(separator: "\n"), forType: .string)
+    }
+    #endif
 
     #if os(macOS)
     private func folderHover(_ folder: PinFolder, hovered: Bool) {

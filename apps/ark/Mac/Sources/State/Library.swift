@@ -1544,6 +1544,14 @@ final class Library {
         scheduleSave()
     }
 
+    func renameFavorite(_ id: UUID, to name: String, profileID: UUID?) {
+        let key = FavoriteProfileKey.key(for: profileID)
+        guard let index = favoritesByProfile[key]?.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        favoritesByProfile[key]?[index].customName = trimmed.isEmpty ? nil : trimmed
+        scheduleSave()
+    }
+
     func moveFavorite(_ fav: Favorite, before target: Favorite?, profileID: UUID? = nil) {
         var sorted = sortedFavorites(for: profileID)
         sorted.removeAll { $0.id == fav.id }

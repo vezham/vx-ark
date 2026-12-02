@@ -662,7 +662,6 @@ struct FavoritesGrid: View {
             case .pending(let id, _, _): "tab:\(id)"
             }
         }
-        static func == (a: GridEntry, b: GridEntry) -> Bool { a.id == b.id }
     }
 
     /// A tab dragged from the list, shown where it would join the favourites.
@@ -788,6 +787,7 @@ struct FavoriteTile: View {
     @State private var isAppPreviewPresented = false
     @State private var previewTask: Task<Void, Never>?
     @State private var isPreviewHovered = false
+    @State private var renaming = false
     @Environment(SidebarDragging.self) private var dragging
     @GestureState private var held = false
 
@@ -957,11 +957,63 @@ struct FavoriteTile: View {
                 Button("Copy Link", systemImage: "link") {
                     browser.copyLink(favorite.url)
                 }
+                Button("Rename…", systemImage: "pencil") {
+                    renaming = true
+                }
+                Button("Duplicate", systemImage: "plus.square.on.square") {
+                    let tab = browser.currentSpace.today.first { $0.favoriteID == favorite.id && browser.lists($0) }
+                    browser.newTab(url: tab?.url ?? favorite.url, in: browser.currentSpace, source: .bookmark)
+                }
+                if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }) {
+                    Button("Close Tab", systemImage: "xmark") { browser.close(tab) }
+                }
                 Divider()
                 Button("Remove from Favourites", systemImage: "star.slash", role: .destructive) {
                     withAnimation(Motion.snappy) { browser.removeFavorite(favorite) }
                 }
             }
+            .sheet(isPresented: $renaming) {
+                FavoriteRenameSheet(favorite: favorite, profileID: browser.currentSpace.websiteProfileID)
+                    .environment(browser)
+            }
+    }
+}
+
+private struct FavoriteRenameSheet: View {
+    @Environment(Browser.self) private var browser
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    let favorite: Favorite
+    let profileID: UUID?
+    @State private var name: String
+
+    init(favorite: Favorite, profileID: UUID?) {
+        self.favorite = favorite
+        self.profileID = profileID
+        _name = State(initialValue: favorite.customName ?? favorite.displayName)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Rename Favorite").font(.headline)
+            TextField("Name", text: $name).focused($focused)
+            Text("Leave the name empty to use the site address.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { save() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 360)
+        .onAppear { focused = true }
+        .onSubmit(save)
+    }
+
+    private func save() {
+        browser.library.renameFavorite(favorite.id, to: name, profileID: profileID)
+        dismiss()
     }
 }
 
