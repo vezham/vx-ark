@@ -670,7 +670,7 @@ struct TabRow: View {
         let square = tab.isPinned && (!showPinnedRows || (tab.pinFolderID == nil && tab.pinAsRow == false))
         let address = selected && draft == nil ? TabAddressAtRest.make(tab.url) : nil
         let showAddress = address.map { $0.warns || (showActiveAddress && !hovering) } ?? false
-        HStack(spacing: square ? 0 : 10) {
+        let row = HStack(spacing: square ? 0 : 10) {
             if square || paneMembers.isEmpty || draft != nil {
                 ZStack {
                     if tab.canReturnToPinnedPage {
@@ -926,7 +926,11 @@ struct TabRow: View {
             }
         }
         .contextMenu { TabMenu(tab: tab, rename: startRename, editIcon: { editingIcon = true }, groupRow: paneCount > 1) }
-        .help(tab.url?.absoluteString ?? tab.displayTitle)
+        if square || paneMembers.count < 2 {
+            row.help(tab.url?.absoluteString ?? tab.displayTitle)
+        } else {
+            row
+        }
     }
 
     private func shortcutNumber(_ number: Int) -> some View {
