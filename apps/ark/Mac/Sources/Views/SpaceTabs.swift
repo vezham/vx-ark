@@ -869,7 +869,7 @@ struct TabRow: View {
                 editingIcon = false
             }
         }
-        .contextMenu { TabMenu(tab: tab, rename: startRename, editIcon: { editingIcon = true }) }
+        .contextMenu { TabMenu(tab: tab, rename: startRename, editIcon: { editingIcon = true }, groupRow: paneCount > 1) }
         .help(tab.url?.absoluteString ?? tab.displayTitle)
     }
 
@@ -1023,6 +1023,8 @@ struct TabMenu: View {
     /// Starts renaming the tab in place, where the menu's row can.
     var rename: (() -> Void)? = nil
     var editIcon: (() -> Void)? = nil
+    /// The collapsed sidebar row represents the whole split, unlike a pane's own menu.
+    var groupRow = false
 
     var body: some View {
         if let space = browser.space(containing: tab) {
@@ -1069,12 +1071,28 @@ struct TabMenu: View {
         }
         if !tab.isPrivate {
             let pinTargets = browser.pinTargets(for: tab)
-            Button(tab.isPinned ? "Unpin Tab" : pinTargets.count > 1 ? "Pin \(pinTargets.count) Tabs" : "Pin Tab",
+            let rowTargets: [BrowserTab] = {
+                guard groupRow, let space = browser.space(containing: tab) else { return pinTargets }
+                let siblings = tab.isPinned ? space.pinned.filter { $0.pinFolderID == tab.pinFolderID } : browser.listedToday(in: space)
+                let split = browser.sidebarSplitMembers(in: siblings, space: space)
+                return split.contains(where: { $0.id == tab.id }) ? split : pinTargets
+            }()
+            Button(tab.isPinned ? (rowTargets.count > 1 ? "Unpin \(rowTargets.count) Tabs" : "Unpin Tab") : rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs" : "Pin Tab",
                    systemImage: tab.isPinned ? "pin.slash" : "pin") {
-                withAnimation(Motion.snappy) { browser.pinTabs(from: tab) }
+                withAnimation(Motion.snappy) {
+                    if groupRow && rowTargets.count > 1 {
+                        let wasPinned = tab.isPinned
+                        let ordered = wasPinned ? Array(rowTargets.reversed()) : rowTargets
+                        for target in ordered {
+                            browser.togglePinned(target)
+                            if !wasPinned && target.isPinned { target.pinAsRow = true }
+                        }
+                        browser.library.scheduleSave()
+                    } else { browser.pinTabs(from: tab) }
+                }
             }
             if !tab.isPinned {
-                Button(pinTargets.count > 1 ? "Pin \(pinTargets.count) Tabs as Rows" : "Pin Tab as Row", systemImage: "list.bullet") {
+                Button(rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs as Rows" : "Pin Tab as Row", systemImage: "list.bullet") {
                     withAnimation(Motion.snappy) {
                         if pinTargets.count == 1, let space = browser.space(containing: tab),
                            let split = browser.splitBySpace[space.id], split.contains(tab.id),
