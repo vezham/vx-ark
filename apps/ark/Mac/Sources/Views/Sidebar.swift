@@ -985,10 +985,22 @@ struct FavoriteTile: View {
                 Button("Copy Link", systemImage: "link") {
                     browser.copyLink(favorite.url)
                 }
+                ShareLink(item: favorite.url) { Label("Share…", systemImage: "square.and.arrow.up") }
                 Button("Rename…", systemImage: "pencil") {
                     renaming = true
                 }
                 Button("Change Icon…", systemImage: "face.smiling") { editingIcon = true }
+                if let audioTab {
+                    let controller = browser.library.existingController(for: audioTab)
+                    Button(audioTab.isAudioMuted ? "Unmute" : "Mute",
+                           systemImage: audioTab.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
+                        if let controller { controller.toggleAudioMute() }
+                        else if audioTab.isAudioMuted { audioTab.isAudioMuted = false }
+                    }
+                    .disabled(!(controller?.canMuteAudio ?? audioTab.isAudioMuted))
+                } else {
+                    Button("Mute", systemImage: "speaker.slash") {}.disabled(true)
+                }
                 Menu("Edit Pinned Page", systemImage: "pin") {
                     if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }),
                        let url = tab.url {
