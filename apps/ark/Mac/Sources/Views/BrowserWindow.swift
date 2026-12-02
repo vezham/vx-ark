@@ -114,6 +114,7 @@ struct BrowserWindow: View {
         .sheet(item: $browser.creationSheet, onDismiss: {
             browser.tabMovingToNewSpace = nil
             browser.folderMovingToNewSpace = nil
+            browser.profileCreationSpaceID = nil
         }) { mode in
             SpaceCreationSheet(browser: browser, mode: mode)
         }

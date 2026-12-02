@@ -240,7 +240,7 @@ struct SpaceTabs: View {
                                 .disabled(space.websiteProfileID == profile.id)
                         }
                         Divider()
-                        Button("New Profile…") { browser.presentCreation(.profile) }
+                        Button("New Profile…") { browser.presentCreation(.profile, assigningProfileTo: space.id) }
                     }
                     if let archive = SpaceLinkArchive(space: space) {
                         ShareLink(item: archive, preview: SharePreview(space.name)) {

@@ -65,6 +65,10 @@ struct SpaceCreationSheet: View {
         if mode == .profile {
             guard let item = WebsiteProfile(name: name) else { return }
             library.settings.websiteProfiles.append(item)
+            if let spaceID = browser.profileCreationSpaceID,
+               let space = library.regularSpaces.first(where: { $0.id == spaceID }) {
+                library.assignWebsiteProfile(item.id, to: space)
+            }
         } else {
             let folderSource: (Space, UUID)?
             if let request = browser.folderMovingToNewSpace {
