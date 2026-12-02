@@ -1084,7 +1084,7 @@ struct TabMenu: View {
                     browser.addBlankSplitPane(beside: tab)
                 }
             }
-            if tab.isPinned, !tab.isPrivate, let host = url.host() {
+            if !tab.isPrivate, let host = url.host() {
                 Menu("Site Information…", systemImage: "info.circle") {
                     Text(URLNormalizer.displayHost(url)).disabled(true)
                     if browser.settings.blockContent {
