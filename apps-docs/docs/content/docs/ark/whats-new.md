@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.372 · Keep the active pane when opening a tab menu
+
+Right-clicking a split in the top tab bar keeps the same site focused while you use its menu or move the split to another window.
+
 ## 1.0.371 · Move a split to a new window
 
 On Mac, right-click a grouped split in the sidebar and choose **Open Split in New Window**. Its pages move together with their layout and focused pane. A private split opens in a private window.

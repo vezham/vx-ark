@@ -302,3 +302,9 @@ Installed Arc’s incognito site menu offered Copy Link, Duplicate and split act
 ### Open a sidebar split in a new window · 1.0.371
 
 Installed Arc showed one sidebar row for two local pages, with Separate All Tabs on the row and Separate from Split View under Tab Options for each page. Ark’s Open Split in New Window applies to the grouped row. With Mac tab mirroring enabled, two live pages moved into a new regular window with both edited form drafts, the focused page, and a 55% divider intact. After quit, the saved library contained one instance of each mirrored page per regular window. A stacked private split also moved into a new private window with both drafts. Closing it returned to the regular split, and the private addresses were absent from the saved library. Both runs used the vertical sidebar. The horizontal strip uses the same split menu.
+
+### Split focus from horizontal tab bars · 1.0.372
+
+With Station selected in the right pane, opening the top tab’s context menu in 1.0.371 switched focus to Harbor in the left pane before a menu item ran. The page click handler now uses the coordinate system AppKit expects for hit testing. On the fixed build, the grouped tab, pane header and destination window all kept Station selected. Clicking directly in either page still focused that pane. The bottom bar also moved a stacked pair with Station selected. Both destinations retained the 55% divider and both live form values. [Top tab bar](../../preview/ark/mac/features/top-split-window.png) · [Bottom tab bar](../../preview/ark/mac/features/bottom-split-window.png)
+
+During setup, immediate automated typing into a newly loaded form occasionally missed its first character before the window move. Retyping the field and repeating the move preserved the complete value. The cause of the initial input loss is unverified.

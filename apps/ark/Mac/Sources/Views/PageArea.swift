@@ -199,7 +199,10 @@ struct PageHost: NSViewRepresentable {
 
     static func focusClickedPane(_ event: NSEvent) {
         guard let content = event.window?.contentView else { return }
-        var view = content.hitTest(content.convert(event.locationInWindow, from: nil))
+        // hitTest takes a point in the receiver's superview. The hosting view itself
+        // can be flipped, which would map a top tab bar click onto a page below.
+        let location = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        var view = content.hitTest(location)
         while let candidate = view {
             if let pane = candidate as? Container {
                 pane.onClick?()
