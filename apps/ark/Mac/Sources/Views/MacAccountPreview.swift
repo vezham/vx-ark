@@ -26,8 +26,14 @@ enum MacAccountPreview: String {
         for (const link of links) {
             if (link.closest('[data-eventid]') !== node || !link.checkVisibility() || link.closest('[aria-hidden="true"]')) continue;
             const url = URL.parse(link.href);
-            if (url?.origin === 'https://meet.google.com' && !url.username && !url.password &&
+            if (!url || url.username || url.password) continue;
+            if (url.origin === 'https://meet.google.com' &&
                 /^[/][a-z]{3}-[a-z]{4}-[a-z]{3}[/]?$/.test(url.pathname)) return url.href;
+            if (url.origin === 'https://teams.microsoft.com') {
+                const shortMeeting = /^[/]meet[/][0-9]+[/]?$/.test(url.pathname);
+                const invitation = /^[/]l[/]meetup-join[/]19(?::|%3a)meeting_[a-z0-9_+=%-]+(?:@|%40)thread[.](?:v2|skype)[/]0[/]?$/i.test(url.pathname);
+                if (shortMeeting || invitation) return url.href;
+            }
         }
         return '';
     }

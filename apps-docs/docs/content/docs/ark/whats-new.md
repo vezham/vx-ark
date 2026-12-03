@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.398 · Join Teams meetings from Calendar previews
+
+An open Google Calendar event in the Mac sidebar preview can show **Join** for a Microsoft Teams meeting. Ark opens the meeting link shown in the event, including its passcode or invitation details.
+
 ## 1.0.397 · Close a tab from the switcher
 
 While holding Control in the Mac tab switcher, press W to close the highlighted tab. Closing a pinned site keeps its pin.
