@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.347 · Duplicate and share a saved split Favorite
+
+Right-click a saved split tile and choose **Duplicate Saved Split** to open an independent copy in Today with the saved pane arrangement. **Copy Links** and **Share Split View** include every saved address in pane order and use your link-cleaning preference.
+
 ## 1.0.346 · Split actions in the top and bottom tab bars
 
 Right-click a split tab to add a pane, change its orientation, duplicate it, or save the split as a Favorite. The tab’s close button closes the group. For a split of pinned sites, it unloads the pages and keeps the pins.

@@ -1047,9 +1047,13 @@ struct FavoriteTile: View {
             .contextMenu {
                 if let saved = favorite.split {
                     Button("Open Saved Split", systemImage: "rectangle.split.2x1") { browser.open(favorite) }
-                    Button("Copy Links", systemImage: "link") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(saved.layout.urls.map(\.absoluteString).joined(separator: "\n"), forType: .string)
+                    Button("Duplicate Saved Split", systemImage: "plus.square.on.square") {
+                        browser.openFavoriteSplit(favorite, saved: saved, asCopy: true)
+                    }
+                    let urls = saved.layout.urls.map(browser.settings.cleanedLinkForSharing)
+                    Button("Copy Links", systemImage: "link") { browser.copyLinks(urls) }
+                    ShareLink(item: urls.map(\.absoluteString).joined(separator: "\n")) {
+                        Label("Share Split View…", systemImage: "square.and.arrow.up")
                     }
                 } else {
                     Button("Copy Link", systemImage: "link") {

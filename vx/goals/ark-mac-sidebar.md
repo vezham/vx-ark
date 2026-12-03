@@ -198,3 +198,7 @@ Moving the row directly from a folder to a sibling Space retained its Favorite. 
 ### Horizontal split-tab actions · 1.0.346
 
 In both horizontal tab placements, clicking the rendered close button archived the two Today panes. Reopen Closed Tab restored the original side-by-side layout each time. In fresh Mac test windows, opening each native context menu showed Share Split View, Separate All Tabs, Add Tab, Add Existing Tab, Convert to Vertical Split View, Tab Options, Duplicate Split View, Add Split to Favourites, the focused site’s submenu and Close Split View. The menu inventory check covered availability. Individual actions share the sidebar implementations. [Top tab bar](../../preview/ark/mac/features/top-split-tab.png) · [Bottom tab bar](../../preview/ark/mac/features/bottom-split-tab.png)
+
+### Saved split Favorite menu · 1.0.347
+
+The rendered Favorite tile supplied Duplicate Saved Split, Copy Links and Share Split View. In an isolated Mac window, duplicating a saved three-pane layout before and after opening its Favorite produced separate Today tabs with the same 38% and 67% dividers. The tile reopened its original panes. Copying the three links preserved pane order and the functional query parameter, and removed the tracking parameter only when link cleaning was enabled. External share delivery was outside this check. [Mac preview](../../preview/ark/mac/features/duplicate-saved-split.png)

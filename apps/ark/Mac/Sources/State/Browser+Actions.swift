@@ -553,9 +553,13 @@ extension Browser {
             if let failed = tab.loadError?.url, ["http", "https"].contains(failed.scheme?.lowercased() ?? "") { return failed }
             return tab.url.map(linkForCopy)
         }
+        copyLinks(urls)
+    }
+
+    func copyLinks(_ urls: [URL], to pasteboard: NSPasteboard = .general) {
         guard !urls.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(urls.map(\.absoluteString).joined(separator: "\n"), forType: .string)
+        pasteboard.clearContents()
+        pasteboard.setString(urls.map(\.absoluteString).joined(separator: "\n"), forType: .string)
         showToast(urls.count == 1 ? "Link copied" : "\(urls.count) links copied")
     }
 

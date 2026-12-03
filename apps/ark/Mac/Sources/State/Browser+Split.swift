@@ -111,10 +111,10 @@ extension Browser {
         return favorite
     }
 
-    func openFavoriteSplit(_ favorite: Favorite, saved: FavoriteSplit) {
+    func openFavoriteSplit(_ favorite: Favorite, saved: FavoriteSplit, asCopy: Bool = false) {
         guard !currentSpace.isPrivate, currentSpace.id != Preferences.agentSpaceID,
-              favorites.contains(where: { $0.id == favorite.id }) else { return }
-        if let live = splits(in: currentSpace).first(where: { $0.favoriteID == favorite.id && canShowSplit($0, in: currentSpace) }),
+              favorites.contains(where: { $0.id == favorite.id && $0.split == saved }) else { return }
+        if !asCopy, let live = splits(in: currentSpace).first(where: { $0.favoriteID == favorite.id && canShowSplit($0, in: currentSpace) }),
            let member = currentSpace.allTabs.first(where: { $0.id == live.focused }) {
             select(member)
             return
@@ -145,7 +145,7 @@ extension Browser {
         let focused = tabs[saved.focusedIndex]
         var split = TabSplit(first: tabs[0].id, second: tabs[1].id, focused: focused.id)
         split.layout = layout
-        split.favoriteID = favorite.id
+        split.favoriteID = asCopy ? nil : favorite.id
         storeSplit(split, in: currentSpace)
         select(focused)
     }
