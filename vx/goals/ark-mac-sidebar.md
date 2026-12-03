@@ -125,7 +125,7 @@ Closing two loaded tabs together after dismissing the Peek restored those tabs a
 
 ### Paste a URL into a sidebar folder
 
-Arc documents pasting a copied URL into a folder from its context menu. Ark 1.0.329 adds **Paste URL as New Tab** to regular Mac sidebar folders. A disposable pasteboard check against the built BrowserCore module preserved the full address, placed a pin in a nested folder, expanded that folder and kept the original tab selected. A removed destination, file URL, ordinary text and multiple lines were rejected. The Mac build passed. Selecting the command from a live context menu still needs an interaction check. [Arc’s July 13 release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes)
+Arc documents pasting a copied URL into a folder from its context menu. Ark 1.0.329 adds **Paste URL as New Tab** to regular Mac sidebar folders. A disposable pasteboard check against the built BrowserCore module preserved the full address, placed a pin in a nested folder, expanded that folder and kept the original tab selected. A removed destination, file URL, ordinary text and multiple lines were rejected. The Mac build passed. In a separate Mac window hosting the built Ark folder list, invoking the native context-menu item on a root folder and a collapsed child placed one pin in each intended folder and preserved the selected tab. The child expanded, the full URL survived and each successful action called save once. Pasting ordinary text from the root menu created no pin and triggered no save. [Arc’s July 13 release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes)
 
 ### Open a copied address as a new tab
 
