@@ -35,7 +35,7 @@ A local Mac sync fixture also verified that a remote profile change replaces the
 
 Mac and shared iOS sync now preserve local changes made while a folder sync is in flight and coalesce overlapping requests. A local merge fixture covered a conflicting rename, deletion and remote addition; both Mac and generic iOS builds passed. Real-provider and multi-device verification remain open.
 
-Selecting a recent page in a Mac sidebar preview opened a new Today tab in the originating profile. Changing a Favorite’s address during an in-flight hover lookup still needs an interaction check.
+Selecting a recent page in a Mac sidebar preview opened a new Today tab in the originating profile. An isolated Mac check changed a Favorite’s address during the preview’s hover delay. The [rendered preview](../../../../../preview/ark/mac/features/favorite-preview-edited.png) showed the replacement host and its recent page. Editing the address after the history query starts still needs verification.
 
 An isolated Mac Glance fixture verified that closing a preview, invoking its navigation-commit callback, or promoting a fully loaded preview cancels a queued screen-permission request. The promotion retained its live page. Real WebKit screen sharing remains unverified.
 

@@ -241,6 +241,41 @@ struct SnapshotTour {
             browser.addFavorite(url: url, title: "Fixture Favorite")
             await browser.library.profileHistory.store(for: browser.currentSpace.websiteProfileID).recordVisit(url: pageURL, title: "Fixture Recent Page", source: .typed)
             guard let favorite = browser.favorites.first(where: { $0.url == url }) else { note("Favorite preview: favorite missing"); return }
+            if ProcessInfo.processInfo.environment["ARK_CHANGE_HOVER_ADDRESS"] == "1" {
+                let replacement = URL(string: "https://updated-preview.example/")!
+                await browser.library.profileHistory.store(for: browser.currentSpace.websiteProfileID).recordVisit(
+                    url: replacement.appending(path: "new-page"), title: "Updated Recent Page", source: .typed)
+                func anchor(hovered: Bool) -> some View {
+                    let address = browser.favorites.first { $0.id == favorite.id }?.url
+                    let source = MacRecentPageSource(id: favorite.id, url: address, kind: .favorite, recentPagesEnabled: true)
+                    return Text("Fixture Favorite").modifier(MacRecentPagesPreview(source: source, hovered: hovered,
+                                                                                  suspended: false)).environment(browser)
+                }
+                let host = NSHostingView(rootView: anchor(hovered: false))
+                let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 100),
+                                     styleMask: [.titled], backing: .buffered, defer: false)
+                panel.isReleasedWhenClosed = false
+                panel.contentView = host
+                panel.center()
+                panel.makeKeyAndOrderFront(nil)
+                defer { panel.close(); browser.removeFavorite(favorite) }
+                await pause(0.2)
+                let existing = Set(NSApp.windows.filter(\.isVisible).map(\.windowNumber))
+                host.rootView = anchor(hovered: true)
+                await pause(0.1)
+                guard browser.library.updateFavoriteAddress(favorite.id, address: replacement.absoluteString,
+                                                           profileID: browser.currentSpace.websiteProfileID) else {
+                    note("Favorite address edit failed"); return
+                }
+                host.rootView = anchor(hovered: true)
+                await pause(1)
+                guard let popover = NSApp.windows.first(where: { $0.isVisible && !existing.contains($0.windowNumber) && $0.className.contains("Popover") }) else {
+                    note("Edited Favorite preview missing"); return
+                }
+                saveVisible("favorite-preview-edited", in: popover)
+                note("Captured the edited Favorite preview")
+                return
+            }
             for _ in 0..<30 where browser.sidebarDragging?.tileFrames[favorite.id] == nil { await pause(0.1) }
             guard let dragging = browser.sidebarDragging, let frame = dragging.tileFrames[favorite.id] else { note("Favorite preview: tile frame missing"); return }
             let point = NSPoint(x: frame.midX + dragging.originInWindow.x,
