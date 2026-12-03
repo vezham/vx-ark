@@ -1325,7 +1325,8 @@ final class Browser {
         let members = sidebarSplitMembers(containing: tab, in: siblings, space: space)
         guard members.contains(where: { $0.id == tab.id }) else { close(tab); return }
         let batchID = UUID()
-        let split = split(containing: tab.id, in: space)
+        var split = split(containing: tab.id, in: space)
+        split?.isOpen = true // Reopening an explicitly closed row focuses it.
         for member in members { close(member, batchID: batchID, sidebarSplit: split) }
     }
 
@@ -1344,8 +1345,7 @@ final class Browser {
     func closeOtherTabs(than keep: BrowserTab) {
         // The tab chosen in the menu becomes the survivor, as it does in Search.
         select(keep)
-        let batch = UUID()
-        for t in listedToday(in: currentSpace) where t.id != keep.id { close(t, batchID: batch) }
+        closeTodayBatch(listedToday(in: currentSpace).filter { $0.id != keep.id })
     }
 
     enum SidebarArchiveScope { case selected, others, above, below }
@@ -1407,8 +1407,20 @@ final class Browser {
 
     /// Clears Today in the current Space while keeping visible tabs, active media and their split partners.
     func clearToday() {
+        closeTodayBatch(clearableTodayTabs(in: currentSpace))
+    }
+
+    private func closeTodayBatch(_ tabs: [BrowserTab]) {
         let batch = UUID()
-        for tab in clearableTodayTabs(in: currentSpace) { close(tab, batchID: batch) }
+        let ids = Set(tabs.map(\.id))
+        var layouts: [UUID: TabSplit] = [:]
+        for var group in splits(in: currentSpace) where group.tabs.allSatisfy(ids.contains) {
+            group.isOpen = false
+            for id in group.tabs { layouts[id] = group }
+        }
+        for tab in tabs {
+            close(tab, batchID: batch, sidebarSplit: layouts[tab.id])
+        }
     }
 
     func reopenClosedTab() {
@@ -1422,15 +1434,17 @@ final class Browser {
             tab.windowKey = windowKey
             target.today.insert(tab, at: min(max(0, entry.index ?? 0), target.today.count))
         }
-        // Rebuild the layout only when this undo restored every original pane together.
-        // A partial restore leaves the surviving tabs in their current layout.
-        if let split = closed.split, Set(closed.tabs.map { $0.tab.id }) == Set(split.tabs),
-           let focused = closed.tabs.first(where: { $0.tab.id == split.focused })?.tab,
-           let space = space(containing: focused),
-           canShowSplit(split, in: space) {
+        let restoredIDs = Set(closed.tabs.map { $0.tab.id })
+        var focus: BrowserTab?
+        for entry in closed.tabs {
+            guard let split = entry.split, entry.tab.id == split.focused,
+                  split.tabs.allSatisfy(restoredIDs.contains),
+                  let space = space(containing: entry.tab), canShowSplit(split, in: space) else { continue }
             storeSplit(split, in: space)
-            select(focused)
-        } else if !closed.isBatch, let tab = closed.tabs.first?.tab {
+            if split.isOpen { focus = entry.tab }
+        }
+        if let focus { select(focus) }
+        else if !closed.isBatch, let tab = closed.tabs.first?.tab {
             tab.lastActive = .now
             select(tab)
         } else {

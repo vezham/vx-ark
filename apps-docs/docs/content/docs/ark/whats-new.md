@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.343 · Reopen split tabs after clearing Today
+
+Use **Reopen Closed Tab** after **Clear Today’s Tabs** or **Close Other Tabs** to bring back complete split layouts, including their divider positions. The tab you kept stays selected.
+
 ## 1.0.342 · Keep playing tabs when clearing Today
 
 On Mac, **Clear Today’s Tabs** and auto-archive keep tabs with active media, including media playing in an embedded frame. A split stays together when one of its sites is playing. Once playback stops, the tab can be cleared normally.

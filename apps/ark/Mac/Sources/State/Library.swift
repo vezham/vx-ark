@@ -1393,23 +1393,23 @@ final class Library {
         tabMirroringDidChange(in: space, from: mirrorOwner)
     }
 
-    func popRecentlyClosed() -> (tabs: [(tab: BrowserTab, spaceID: UUID?, index: Int?)], isBatch: Bool, split: TabSplit?)? {
+    func popRecentlyClosed() -> (tabs: [(tab: BrowserTab, spaceID: UUID?, index: Int?, split: TabSplit?)], isBatch: Bool)? {
         guard let latest = recentlyClosed.last else { return nil }
         let placement = recentlyClosedPositions[latest.id]
         let batch = placement?.batchID
-        var restored: [(tab: BrowserTab, spaceID: UUID?, index: Int?)] = []
+        var restored: [(tab: BrowserTab, spaceID: UUID?, index: Int?, split: TabSplit?)] = []
         while let next = recentlyClosed.last {
             if !restored.isEmpty, batch == nil || recentlyClosedPositions[next.id]?.batchID != batch { break }
             let tab = recentlyClosed.removeLast()
             let position = recentlyClosedPositions.removeValue(forKey: tab.id)
             recentlyClosedAt[tab.id] = nil
-            restored.append((tab, position?.spaceID, position?.index))
+            restored.append((tab, position?.spaceID, position?.index, position?.split))
         }
         recentlyClosedStepCount -= 1
         let ids = Set(restored.map { $0.tab.id })
         archive.removeAll { ids.contains($0.id) }
         for entry in restored { entry.tab.archiveInfo = nil }
-        return (restored, batch != nil, placement?.split)
+        return (restored, batch != nil)
     }
 
     private func popRecentlyClosed(_ id: UUID) -> (tab: BrowserTab, spaceID: UUID?, index: Int?)? {

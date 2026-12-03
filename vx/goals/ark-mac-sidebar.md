@@ -182,3 +182,7 @@ Ark 1.0.341 follows Arc’s documented original-Space restoration. In an isolate
 ### Playing media and Clear Today · 1.0.342
 
 An isolated Mac window detected a muted video playing in an iframe without marking it audible. WebKit paused that video when its tab went into the background. An audio track in the same frame continued playing in the background. Auto-archive removed an ordinary tab and kept the player. Clear Today also kept the player, then removed it after playback paused. [Arc media and archive release notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) · [Mac preview](../../preview/ark/mac/features/archive-playing-media.png)
+
+### Undo a batch containing multiple splits · 1.0.343
+
+The isolated Mac check created a side-by-side split and a stacked split with different divider positions. With one pane marked as paused for background playback, Clear Today kept its entire split. After clearing both splits, Reopen Closed Tab restored the original layouts and tab order, with the foreground tab still selected. Close Other Tabs also restored both layouts on undo. Closing and reopening an individual split row focused its original pane. [Mac preview](../../preview/ark/mac/features/reopen-cleared-splits.png)
