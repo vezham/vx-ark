@@ -1119,6 +1119,69 @@ struct CallBadge: View {
     }
 }
 
+struct SplitRowMenuActions: View {
+    @Environment(Browser.self) private var browser
+    let tab: BrowserTab
+    let split: TabSplit
+    let members: [BrowserTab]
+
+    var body: some View {
+        let canAddPane = [TabSplit.Axis.sideBySide, .stacked].contains { axis in
+            split.layout.splitting(tab.id, with: tab.id, on: axis) != nil
+        }
+        let links = members.compactMap { member -> String? in
+            guard let url = member.url else { return nil }
+            return (member.loadError?.url == url ? url : browser.settings.cleanedLinkForSharing(url)).absoluteString
+        }.joined(separator: "\n")
+        if !links.isEmpty {
+            ShareLink(item: links) { Label("Share Split View…", systemImage: "square.and.arrow.up") }
+        }
+        Button("Separate All Tabs", systemImage: "rectangle.split.2x1") { browser.separateSplit(containing: tab) }
+        Button("Add Tab…", systemImage: "plus") {
+            browser.select(tab)
+            browser.addBlankSplitPane(beside: tab)
+        }
+        .disabled(!canAddPane)
+        Button("Add Existing Tab…", systemImage: "rectangle.on.rectangle") {
+            browser.select(tab)
+            browser.isSplitPickerPresented = true
+        }
+        .disabled(!canAddPane)
+        if members.count == 2 {
+            Button(split.axis == .sideBySide ? "Convert to Vertical Split View" : "Convert to Horizontal Split View") {
+                browser.select(tab)
+                browser.setSplitAxis(split.axis == .sideBySide ? .stacked : .sideBySide)
+            }
+        }
+        Menu("Tab Options") {
+            ForEach(members) { member in
+                Menu(member.displayTitle) {
+                    Button("Separate from Split View") {
+                        browser.select(member)
+                        browser.removeSplitPane(member)
+                    }
+                    if let url = member.url {
+                        ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
+                        Button("Copy Link", systemImage: "link") { browser.copyLink(url) }
+                        Button("Copy Link as Markdown", systemImage: "doc.text") {
+                            browser.copyLinkAsMarkdown(url, title: member.displayTitle, preserveURL: member.loadError?.url == url)
+                        }
+                    }
+                    Button(member.isAudioMuted ? "Unmute Tab" : "Mute Tab", systemImage: member.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
+                        if let controller = browser.library.existingController(for: member) { controller.toggleAudioMute() }
+                        else if member.isAudioMuted { member.isAudioMuted = false }
+                    }
+                    .disabled(!(browser.library.existingController(for: member)?.canMuteAudio ?? member.isAudioMuted))
+                    if !member.isPrivate && !member.isPinned && member.favoriteID == nil {
+                        Button("Archive Tab", systemImage: "archivebox") { browser.library.archiveTab(member) }
+                            .disabled(member.url == nil)
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct TabMenu: View {
     @Environment(Browser.self) private var browser
     let tab: BrowserTab
@@ -1141,59 +1204,7 @@ struct TabMenu: View {
         if groupRow, let space = browser.space(containing: tab),
            let split = browser.split(containing: tab.id, in: space),
            let members = browser.splitMembers(of: split, in: space) {
-            let canAddPane = [TabSplit.Axis.sideBySide, .stacked].contains { axis in
-                split.layout.splitting(tab.id, with: tab.id, on: axis) != nil
-            }
-            let links = members.compactMap { member -> String? in
-                guard let url = member.url else { return nil }
-                return (member.loadError?.url == url ? url : browser.settings.cleanedLinkForSharing(url)).absoluteString
-            }.joined(separator: "\n")
-            if !links.isEmpty {
-                ShareLink(item: links) { Label("Share Split View…", systemImage: "square.and.arrow.up") }
-            }
-            Button("Separate All Tabs", systemImage: "rectangle.split.2x1") { browser.separateSplit(containing: tab) }
-            Button("Add Tab…", systemImage: "plus") {
-                browser.select(tab)
-                browser.addBlankSplitPane(beside: tab)
-            }
-            .disabled(!canAddPane)
-            Button("Add Existing Tab…", systemImage: "rectangle.on.rectangle") {
-                browser.select(tab)
-                browser.isSplitPickerPresented = true
-            }
-            .disabled(!canAddPane)
-            if members.count == 2 {
-                Button(split.axis == .sideBySide ? "Convert to Vertical Split View" : "Convert to Horizontal Split View") {
-                    browser.select(tab)
-                    browser.setSplitAxis(split.axis == .sideBySide ? .stacked : .sideBySide)
-                }
-            }
-            Menu("Tab Options") {
-                ForEach(members) { member in
-                    Menu(member.displayTitle) {
-                        Button("Separate from Split View") {
-                            browser.select(member)
-                            browser.removeSplitPane(member)
-                        }
-                        if let url = member.url {
-                            ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
-                            Button("Copy Link", systemImage: "link") { browser.copyLink(url) }
-                            Button("Copy Link as Markdown", systemImage: "doc.text") {
-                                browser.copyLinkAsMarkdown(url, title: member.displayTitle, preserveURL: member.loadError?.url == url)
-                            }
-                        }
-                        Button(member.isAudioMuted ? "Unmute Tab" : "Mute Tab", systemImage: member.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
-                            if let controller = browser.library.existingController(for: member) { controller.toggleAudioMute() }
-                            else if member.isAudioMuted { member.isAudioMuted = false }
-                        }
-                        .disabled(!(browser.library.existingController(for: member)?.canMuteAudio ?? member.isAudioMuted))
-                        if !member.isPrivate && !member.isPinned && member.favoriteID == nil {
-                            Button("Archive Tab", systemImage: "archivebox") { browser.library.archiveTab(member) }
-                                .disabled(member.url == nil)
-                        }
-                    }
-                }
-            }
+            SplitRowMenuActions(tab: tab, split: split, members: members)
             Divider()
         }
         if let url = tab.url {

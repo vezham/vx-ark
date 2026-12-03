@@ -1322,10 +1322,16 @@ final class Browser {
         guard let space = space(containing: tab) else { return }
         let siblings = tab.isPinned ? space.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: space)
         let members = sidebarSplitMembers(containing: tab, in: siblings, space: space)
-        guard members.contains(where: { $0.id == tab.id }) else { close(tab); return }
+        guard !members.isEmpty, let split = split(containing: tab.id, in: space) else { close(tab); return }
+        closeSplitRow(split)
+    }
+
+    func closeSplitRow(_ displayed: TabSplit) {
+        guard var split = split(containing: displayed.first, in: currentSpace),
+              Set(split.tabs) == Set(displayed.tabs), canShowSplit(split, in: currentSpace),
+              let members = splitMembers(of: split, in: currentSpace) else { return }
         let batchID = UUID()
-        var split = split(containing: tab.id, in: space)
-        split?.isOpen = true // Reopening an explicitly closed row focuses it.
+        split.isOpen = true // Reopening an explicitly closed row focuses it.
         for member in members { close(member, batchID: batchID, sidebarSplit: split) }
     }
 

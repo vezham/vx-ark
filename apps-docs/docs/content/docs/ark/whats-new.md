@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.346 · Split actions in the top and bottom tab bars
+
+Right-click a split tab to add a pane, change its orientation, duplicate it, or save the split as a Favorite. The tab’s close button closes the group. For a split of pinned sites, it unloads the pages and keeps the pins.
+
 ## 1.0.345 · Move a pinned split between Spaces
 
 Use **Move to** on a pinned split to take its panes and divider positions to another Space. Within a profile, its Favorite follows unless the destination already has a split for that Favorite. Across profiles, the original Favorite stays in its profile, and you can save the moved split as a Favorite in the new profile.

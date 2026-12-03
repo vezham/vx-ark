@@ -194,3 +194,7 @@ An isolated WebKit fixture showed **Join** beside the Calendar event with a visi
 ### Move a pinned split row · 1.0.345
 
 Moving the row directly from a folder to a sibling Space retained its Favorite. Moving it back to a Space that already used that Favorite kept only one link there. Moving the row across profiles kept both pins, the stacked layout and its focused pane. The source profile kept its Favorite. In the destination, saving the split after resizing used the current layout and kept both panes visible. Repeating the save returned the same Favorite. A stale action after separating the panes could not recreate the group. [Mac preview](../../preview/ark/mac/features/moved-pinned-split.png)
+
+### Horizontal split-tab actions · 1.0.346
+
+In both horizontal tab placements, clicking the rendered close button archived the two Today panes. Reopen Closed Tab restored the original side-by-side layout each time. In fresh Mac test windows, opening each native context menu showed Share Split View, Separate All Tabs, Add Tab, Add Existing Tab, Convert to Vertical Split View, Tab Options, Duplicate Split View, Add Split to Favourites, the focused site’s submenu and Close Split View. The menu inventory check covered availability. Individual actions share the sidebar implementations. [Top tab bar](../../preview/ark/mac/features/top-split-tab.png) · [Bottom tab bar](../../preview/ark/mac/features/bottom-split-tab.png)

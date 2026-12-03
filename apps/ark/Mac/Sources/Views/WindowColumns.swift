@@ -325,7 +325,8 @@ private struct HorizontalBrowserTabs: View {
         // horizontal tab bar must still show them, particularly when one is the active page.
         let space = browser.currentSpace
         let tabs = browser.orderedTabs
-        let groups = browser.splits(in: space).filter { browser.canShowSplit($0, in: space) }
+        let tabIDs = Set(tabs.map(\.id))
+        let groups = browser.splits(in: space).filter { $0.tabs.allSatisfy(tabIDs.contains) && browser.canShowSplit($0, in: space) }
         let rows = browser.sidebarRows(tabs, groups: groups.compactMap { browser.splitMembers(of: $0, in: space) })
         let selectedID = browser.currentTab?.id
         let active = browser.activeSplit
@@ -357,6 +358,11 @@ private struct HorizontalBrowserTabs: View {
                         ForEach(rows) { row in
                             let split = groups.first { $0.contains(row.id) }
                             let tab = split.flatMap { group in tabs.first { $0.id == group.focused } } ?? row
+                            let members = split.flatMap { browser.splitMembers(of: $0, in: space) }
+                            let unloadsPins = members?.allSatisfy(\.isPinned) ?? tab.isPinned
+                            let closeLabel = split == nil
+                                ? (unloadsPins ? "Unload " : "Close ") + tab.displayTitle
+                                : (unloadsPins ? "Unload Split View" : "Close Split View")
                             let selected = selectedRow == row.id
                             HStack(spacing: 4) {
                                 Button { browser.select(tab) } label: {
@@ -372,14 +378,16 @@ private struct HorizontalBrowserTabs: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(selected ? .isSelected : [])
-                                Button { browser.close(tab) } label: {
-                                    Image(systemName: tab.isPinned ? "minus" : "xmark")
+                                Button {
+                                    if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
+                                } label: {
+                                    Image(systemName: unloadsPins ? "minus" : "xmark")
                                         .font(.system(size: 9, weight: .semibold))
                                 }
                                 .buttonStyle(.plain)
                                 .opacity(hoveredTab == tab.id || selected ? 1 : 0)
                                 .allowsHitTesting(hoveredTab == tab.id || selected)
-                                .accessibilityLabel(tab.isPinned ? "Unload \(tab.displayTitle)" : "Close \(tab.displayTitle)")
+                                .accessibilityLabel(closeLabel)
                             }
                             .padding(.horizontal, 10)
                             .frame(height: 30)
@@ -396,7 +404,19 @@ private struct HorizontalBrowserTabs: View {
                                 arrowEdge: above ? .bottom : .top,
                                 onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
                             ))
-                            .contextMenu { TabMenu(tab: tab) }
+                            .contextMenu {
+                                if let split, let members {
+                                    SplitRowMenuActions(tab: tab, split: split, members: members)
+                                    Button("Duplicate Split View") { browser.duplicateSidebarTabs(members) }
+                                    if !space.isPrivate {
+                                        Button("Add Split to Favourites") { browser.favoriteSplit(split) }
+                                            .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
+                                    }
+                                    Divider()
+                                    Menu(tab.displayTitle) { TabMenu(tab: tab) }
+                                    Button(closeLabel) { browser.closeSplitRow(split) }
+                                } else { TabMenu(tab: tab) }
+                            }
                             .id(row.id)
                         }
                     }
