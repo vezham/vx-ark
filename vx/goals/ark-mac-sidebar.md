@@ -63,7 +63,7 @@ The original private link-menu check produced a blank pane and a separate destin
 
 In Arc, duplicating two selected sites placed a copy beside each original. A duplicated pin remained pinned, and a duplicated split kept both sites together. In Ark 1.0.320, one Duplicate action copied a nested pin and a Today tab. The saved pins had distinct IDs and retained their folder, custom title, icon, row style and home URL. Back in the copied Chapter tab opened Atlas while the original stayed on Chapter. Both copies of the Atlas/Birch split rendered their pages. Resizing the copy to 55% left the original at 50%. The Mac build passed. [Mac preview](../../preview/ark/mac/features/sidebar-duplicate.png)
 
-One difference remains. Arc restored unsubmitted text in the copied page. In Ark the original kept its draft and the copy opened with an empty text area. This also occurred when duplicating a split after typing directly into its page.
+In 1.0.320, Arc restored unsubmitted text in the copied page. Ark opened the copy with an empty text area. This also occurred when duplicating a split. The 1.0.323 check below revisits both cases.
 
 ### Open a page link in Little Ark or a full window
 
@@ -78,3 +78,9 @@ Installed Arc opened a cross-host link from a pinned page in Peek. Its Links set
 On Ark 1.0.322, an ordinary cross-host click from a Favorite showed Notebook over Source. Escape returned to its draft. A plain same-host link stayed in the Favorite. Shift-click opened an overlay on a same-host link in regular and private browsing. With the gesture set to Off, Shift-click opened a separate regular or private window. Closing the private destination returned to the original private draft. Changing the gesture to Option-click took effect on that live page.
 
 During the check, ⌘W in Settings closed the private source in the background. After the fix, ⌘W closed Settings and returned to the same private window with its draft intact. The final Mac build passed. [Mac preview](../../preview/ark/mac/features/peek-favorite.png)
+
+### Unsubmitted text in duplicated tabs
+
+In 1.0.323, duplicating a loaded page in a named profile retained its project name and unsent note. After editing the note in the copy, switching back showed the original text. An autocomplete-off field retained its value only in the original. Duplicating a two-pane split restored a different draft to each pane. A separate private-window duplicate retained the ordinary text and omitted the autocomplete-off field. The private fixture URL and draft markers were absent from the regular saved state after quitting.
+
+The added transfer applies to visible, editable plain text fields and text areas in the main document at the same URL and in the same website data store. Browser-managed credentials, rich-text editors and embedded frames are outside this check. The Mac build passed. [Mac preview](../../preview/ark/mac/features/sidebar-duplicate-drafts.png)

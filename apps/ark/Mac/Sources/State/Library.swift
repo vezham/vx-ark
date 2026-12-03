@@ -217,6 +217,7 @@ final class Library {
     let easels: EaselStore
     let bookmarks: BookmarkStore
     /// Live pages, by tab. The least recently used are unloaded past `capacity`.
+    @ObservationIgnored let duplicatedDrafts = NSMapTable<BrowserTab, DuplicatedPageDraft>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
     @ObservationIgnored private(set) var controllers: [UUID: TabController] = [:]
     @ObservationIgnored private var lru: [UUID] = []
     /// Inner scroll positions for pages unloaded to save memory. Kept only for open tabs.

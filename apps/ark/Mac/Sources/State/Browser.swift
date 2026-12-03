@@ -450,6 +450,9 @@ final class Browser {
             let copy = BrowserTab(url: source.url, title: source.title, isPinned: source.isPinned,
                                   interactionState: state, isPrivate: source.isPrivate)
             copy.websiteSessionProfileID = live == nil ? source.websiteSessionProfileID : space.websiteProfileID
+            if let web = live?.page.view as? WKWebView, let draft = DuplicatedPageDraft(source: web, url: source.url) {
+                library.duplicatedDrafts.setObject(draft, forKey: copy)
+            }
             copy.windowKey = windowKey
             copy.customTitle = source.customTitle
             copy.customIcon = source.customIcon

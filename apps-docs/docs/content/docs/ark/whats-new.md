@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.323 · Keep working drafts when duplicating tabs
+
+On Mac, right-click a loaded tab or split and choose **Duplicate**. Ordinary text fields and text areas retain your edits on the copied page. You can then edit each copy independently. Password forms and fields marked with autocomplete hints such as **off** are excluded from draft copying. [Mac preview](../../../../../preview/ark/mac/features/sidebar-duplicate-drafts.png)
+
 ## 1.0.322 · Peek from Mac pins and Favorites
 
 Shift-click a web link to preview it while keeping your page and draft open. A plain click on a link to another host from a pin or Favorite also opens Glance by default. General settings lets you reassign the gesture or turn it off. With Peek set to Off, Shift-click opens a separate window and respects private browsing. [Mac preview](../../../../../preview/ark/mac/features/peek-favorite.png)

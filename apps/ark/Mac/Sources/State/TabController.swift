@@ -733,6 +733,10 @@ final class TabController: EnginePageDelegate {
     }
 
     func page(_ page: any EnginePage, didFinish url: URL, title: String) {
+        if let draft = library?.duplicatedDrafts.object(forKey: tab) {
+            library?.duplicatedDrafts.removeObject(forKey: tab)
+            if let web = page.view as? WKWebView { draft.restore(in: web, at: url) }
+        }
         considerSavingPassword(on: page)
         library?.scheduleSave()
         library?.tabMirroringDidChange(tab)
