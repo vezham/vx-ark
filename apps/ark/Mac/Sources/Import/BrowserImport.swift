@@ -106,6 +106,7 @@ struct ImportedData: Sendable {
             let name: String
             let parentID: String?
             let isExpanded: Bool?
+            var icon: String? = nil
         }
 
         struct Pin: Sendable {
@@ -143,6 +144,7 @@ struct ImportedData: Sendable {
                 let parent = folder.parentID.flatMap { destinations[$0] }
                 if let created = space.addPinFolder(named: folder.name, inside: parent) {
                     destinations[folder.sourceID] = created.id
+                    if let icon = folder.icon { space.setPinFolderIcon(created.id, to: icon) }
                     if folder.isExpanded == false { space.togglePinFolder(created.id) }
                 } else {
                     destinations[folder.sourceID] = parent
@@ -787,7 +789,7 @@ enum BrowserImport {
         let spaces = sidebar.spaces.filter { selectedKey == nil || ($0.profileKey ?? "") == selectedKey }.map { source in
             var space = ImportedData.Space(sourceID: source.id, name: source.name,
                                pinned: source.pins.map { .init(title: $0.title, url: $0.url, folderID: $0.folderID) },
-                               folders: source.folders.map { .init(sourceID: $0.id, name: $0.name, parentID: $0.parentID, isExpanded: $0.isExpanded) },
+                               folders: source.folders.map { .init(sourceID: $0.id, name: $0.name, parentID: $0.parentID, isExpanded: $0.isExpanded, icon: $0.icon) },
                                open: source.tabs.map { (title: $0.title, url: $0.url) })
             space.profileKey = source.profileKey
             space.symbol = source.symbol

@@ -26,6 +26,7 @@ extension BrowserState {
                 let parent = folder.parentID.flatMap { folders[$0] }
                 if let created = space.addPinFolder(named: folder.name, inside: parent) {
                     folders[folder.id] = created.id
+                    if let icon = folder.icon { space.setPinFolderIcon(created.id, to: icon) }
                     if folder.isExpanded == false { space.togglePinFolder(created.id) }
                 } else {
                     folders[folder.id] = parent

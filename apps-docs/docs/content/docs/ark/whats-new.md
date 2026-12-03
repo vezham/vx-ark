@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.362 · Keep Arc folder icons
+
+Importing Arc’s sidebar JSON keeps folder emoji and maps supported Arc icons to native symbols, including Code and Construction. Unrecognized icons use Ark’s default folder appearance.
+
 ## 1.0.361 · Arc import feedback
 
 Importing an Arc sidebar file reports how many Spaces and Favorites were added. Reopening a file with nothing new gives a separate message.

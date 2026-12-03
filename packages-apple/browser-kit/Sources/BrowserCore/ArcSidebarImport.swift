@@ -12,6 +12,7 @@ public struct ArcSidebarImport: Sendable {
         public let name: String
         public let parentID: String?
         public let isExpanded: Bool?
+        public var icon: String? = nil
     }
     public struct ImportedSpace: Sendable {
         public let id: String
@@ -77,8 +78,12 @@ public struct ArcSidebarImport: Sendable {
                 var destination = parent
                 if keepFolders, depth > 0, payload?["list"] != nil {
                     let title = (item["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let list = payload?["list"] as? [String: Any]
+                    let info = list?["customInfo"] as? [String: Any]
+                    let iconType = info?["iconType"] as? [String: Any]
                     folders.append(Folder(id: id, name: title.flatMap { $0.isEmpty ? nil : $0 } ?? "Folder",
-                                          parentID: parent, isExpanded: item["isExpanded"] as? Bool))
+                                          parentID: parent, isExpanded: item["isExpanded"] as? Bool,
+                                          icon: Self.folderIcon(iconType)))
                     destination = id
                 }
                 for case let child as String in item["childrenIds"] as? [Any] ?? [] {
@@ -186,11 +191,28 @@ public struct ArcSidebarImport: Sendable {
         favoritesByProfile = [:]
     }
 
+    private static func folderIcon(_ type: [String: Any]?) -> String? {
+        if let emoji = type?["emoji_v2"] as? String, let character = emoji.first {
+            return String(character)
+        }
+        guard let icon = type?["icon"] as? String else { return nil }
+        let symbol: String
+        switch icon.lowercased() {
+        case "construction": symbol = "hammer"
+        case "code": symbol = "chevron.left.forwardslash.chevron.right"
+        default:
+            guard let known = namedSymbols[icon.lowercased()] else { return nil }
+            symbol = known
+        }
+        return "symbol:" + symbol
+    }
+
+    private static let namedSymbols = ["construction": "chevron.left.forwardslash.chevron.right", "people": "heart",
+                                       "star": "sparkles", "bulb": "lightbulb", "leaf": "leaf", "pizza": "cup.and.saucer"]
+
     /// Search's Arc icon families, adapted to the symbols Ark uses for Spaces.
     private static func spaceSymbol(icon: String?, emoji: String?, name: String) -> String {
-        let icons = ["construction": "chevron.left.forwardslash.chevron.right", "people": "heart",
-                     "star": "sparkles", "bulb": "lightbulb", "leaf": "leaf", "pizza": "cup.and.saucer"]
-        if let icon, let result = icons[icon.lowercased()] { return result }
+        if let icon, let result = namedSymbols[icon.lowercased()] { return result }
         let groups: [(String, [String])] = [
             ("briefcase", ["💼", "👔", "📊", "📈", "🗂"]), ("building.2", ["🏢", "🏛", "🏙"]),
             ("house", ["🏠", "🏡", "🛋"]), ("desktopcomputer", ["🖥"]), ("laptopcomputer", ["💻"]),
