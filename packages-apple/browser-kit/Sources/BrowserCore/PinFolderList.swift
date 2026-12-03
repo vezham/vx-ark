@@ -455,6 +455,7 @@ public struct PinFolderList<TabRow: View>: View {
             if folderRowHeights[folder.id] != height { folderRowHeights[folder.id] = height }
         }
         .contextMenu {
+            let tabs = space.pinnedTabs(inFolder: folder.id)
             let archive = allowsCollectionSharing ? SpaceLinkArchive(space: space, folderID: folder.id) : nil
             if let archive {
                 ShareLink(item: archive, preview: SharePreview(archive.name)) {
@@ -478,21 +479,19 @@ public struct PinFolderList<TabRow: View>: View {
                     save()
                 }
             }
-            if folder.isCollapsed, folder.feed == nil, selectFolderTab != nil {
+            if folder.isCollapsed, !tabs.isEmpty, selectFolderTab != nil {
                 Button("Search Folder…", systemImage: "magnifyingglass") {
                     previewTask?.cancel()
                     previewFolderID = folder.id
                 }
             }
-            if let archive {
+            if let archive, !archive.pinned.isEmpty {
                 Button("Copy All Links", systemImage: "link") {
                     copyFolderLinks(archive, asMarkdown: false)
                 }
-                .disabled(archive.pinned.isEmpty)
                 Button("Copy All Links as Markdown", systemImage: "doc.text") {
                     copyFolderLinks(archive, asMarkdown: true)
                 }
-                .disabled(archive.pinned.isEmpty)
             }
             #endif
             Button("Change Icon…", systemImage: "face.smiling") {
@@ -537,7 +536,7 @@ public struct PinFolderList<TabRow: View>: View {
                 }
             }
             Divider()
-            if folder.feed == nil, let openAllFolderTabs {
+            if let openAllFolderTabs, tabs.contains(where: { ($0.pinnedHomeURL ?? $0.url) != nil }) {
                 Button("Open All Tabs in Folder", systemImage: "square.stack") { openAllFolderTabs(folder) }
             }
             if space.canNestPinFolder(in: folder.id) {

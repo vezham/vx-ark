@@ -370,3 +370,9 @@ In the rebuilt Mac app, Escape returned to Personal with the top tab bar visible
 In installed Arc, hiding and locking the sidebar during New Space retained the typed name. In Ark’s top layout, closing and reopening the floating sidebar previously reset the name and disabled Create.
 
 With the fix, the bottom-layout QA app retained Coastal mapping, the New Profile choice and its Field team name across closing and reopening the sidebar. Create opened Coastal mapping. A subsequent draft began empty with Create disabled and inherited Field team from the newly created Space. The Mac build passed.
+
+### Empty and nested folder menus · 1.0.383
+
+An empty folder in installed Arc offered Share Folder, New Nested Folder, icon, rename, duplicate, move and delete actions. Its menu omitted search, open-all and link-copy commands. Expanding the folder revealed no child rows.
+
+In Ark’s isolated Mac library, Empty shelf retained Share Folder and New Nested Folder and omitted Search Folder, both copy commands and Open All. Reference shelf had one pin in a collapsed child and offered all four commands. Opening Search Folder and typing part of the saved URL found the nested pin while the parent stayed collapsed. The Mac build passed. [Mac preview](../../preview/ark/mac/features/folder-menu-search.png)
