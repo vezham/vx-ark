@@ -364,3 +364,9 @@ An immediate quit exposed a two-second delay that could bring removed visits bac
 Installed Arc focused the Space name, disabled Create for an empty draft and returned to its original Space on Cancel. In Ark’s top-tab layout, Escape previously left the floating sidebar covering the page after New Space had opened it.
 
 In the rebuilt Mac app, Escape returned to Personal with the top tab bar visible. Creating Field review selected the new Space and closed the temporary sidebar. Opening the sidebar explicitly, choosing Add → New Space and clicking Cancel kept the sidebar open on Field review. The Mac build passed.
+
+### Space draft across sidebar changes · 1.0.382
+
+In installed Arc, hiding and locking the sidebar during New Space retained the typed name. In Ark’s top layout, closing and reopening the floating sidebar previously reset the name and disabled Create.
+
+With the fix, the bottom-layout QA app retained Coastal mapping, the New Profile choice and its Field team name across closing and reopening the sidebar. Create opened Coastal mapping. A subsequent draft began empty with Create disabled and inherited Field team from the newly created Space. The Mac build passed.

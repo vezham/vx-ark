@@ -99,6 +99,7 @@ final class Browser {
     @ObservationIgnored weak var commandField: NSTextField?
     var commandBar: CommandBarMode?
     var creationSheet: SpaceCreationMode?
+    var draftProfileName = ""
     private(set) var draftSpace: Space?
     var displayedThemeSpace: Space { draftSpace ?? currentSpace }
     var tabMovingToNewSpace: BrowserTab?
@@ -1708,7 +1709,10 @@ final class Browser {
         if mode == .space {
             let used = Set(library.spaces.map(\.colorIndex))
             let index = SpacePalette.colors.indices.first { !used.contains($0) } ?? library.spaces.count
-            draftSpace = Space(name: "", symbol: "circle.fill", colorIndex: index)
+            draftProfileName = ""
+            let draft = Space(name: "", symbol: "circle.fill", colorIndex: index)
+            draft.websiteProfileID = currentSpace.websiteProfileID
+            draftSpace = draft
         } else {
             draftSpace = nil
         }
@@ -1726,6 +1730,7 @@ final class Browser {
             sidebarOpenedForSpaceCreation = false
         }
         draftSpace = nil
+        draftProfileName = ""
         creationSheet = nil
         tabMovingToNewSpace = nil
         tabsMovingToNewSpace = []

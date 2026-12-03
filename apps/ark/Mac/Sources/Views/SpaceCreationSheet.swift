@@ -8,21 +8,12 @@ enum SpaceCreationMode: String, Identifiable {
 
 /// The new Space is a draft until Create is pressed, so cancelling never changes the library.
 struct SpaceCreationSidebar: View {
-    let browser: Browser
+    @Bindable var browser: Browser
     @FocusState private var nameFocused: Bool
-    @State private var name = ""
-    @State private var profileID: UUID?
-    @State private var profileName = ""
     private let newProfileID = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
-    let draft: Space
+    @Bindable var draft: Space
     @State private var showIcon = false
     @State private var showTheme = false
-
-    init(browser: Browser, draft: Space) {
-        self.browser = browser
-        self.draft = draft
-        _profileID = State(initialValue: browser.currentSpace.websiteProfileID)
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,7 +39,7 @@ struct SpaceCreationSidebar: View {
                                 showIcon = false
                             }
                         }
-                        TextField("Space name…", text: $name)
+                        TextField("Space name…", text: $draft.name)
                             .textFieldStyle(.plain)
                             .focused($nameFocused)
                             .onSubmit(create)
@@ -57,7 +48,7 @@ struct SpaceCreationSidebar: View {
                     HStack(spacing: 8) {
                         Image(systemName: "person.crop.circle").foregroundStyle(.secondary)
                         Text("Profile").fontWeight(.semibold)
-                        Picker("Profile", selection: $profileID) {
+                        Picker("Profile", selection: $draft.websiteProfileID) {
                             Text("Default").tag(UUID?.none)
                             ForEach(browser.settings.websiteProfiles) { profile in
                                 Text(profile.name).tag(Optional(profile.id))
@@ -71,8 +62,8 @@ struct SpaceCreationSidebar: View {
                             .help("Spaces sharing a profile share website data.")
                     }
                     .creationRow()
-                    if profileID == newProfileID {
-                        TextField("Profile name", text: $profileName)
+                    if draft.websiteProfileID == newProfileID {
+                        TextField("Profile name", text: $browser.draftProfileName)
                             .textFieldStyle(.plain)
                             .creationRow()
                     }
@@ -98,8 +89,8 @@ struct SpaceCreationSidebar: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                              (profileID == newProfileID && profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                    .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              (draft.websiteProfileID == newProfileID && browser.draftProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                     .keyboardShortcut(.defaultAction)
                 Button("Cancel") { browser.dismissSpaceCreation() }
                     .buttonStyle(.plain)
@@ -152,7 +143,8 @@ struct SpaceCreationSidebar: View {
     }
 
     private func create() {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profileID = draft.websiteProfileID
+        let trimmed = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let library = browser.library
         guard !trimmed.isEmpty, !browser.currentSpace.isPrivate else { return }
         if let profileID, profileID != newProfileID,
@@ -164,8 +156,8 @@ struct SpaceCreationSidebar: View {
             folderSource = (source, request.folderID)
         } else { folderSource = nil }
         let selectedProfileID: UUID?
-        if profileID == newProfileID {
-            guard let profile = WebsiteProfile(name: profileName) else { return }
+        if draft.websiteProfileID == newProfileID {
+            guard let profile = WebsiteProfile(name: browser.draftProfileName) else { return }
             library.settings.websiteProfiles.append(profile)
             selectedProfileID = profile.id
         } else { selectedProfileID = profileID }

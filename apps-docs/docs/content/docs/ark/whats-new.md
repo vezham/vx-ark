@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.382 · Keep a Space draft while adjusting the sidebar
+
+Hide and reopen the sidebar while creating a Space to continue with the same name and profile choice. A new profile’s draft name is retained too.
+
 ## 1.0.381 · Return from New Space
 
 When New Space temporarily opens the sidebar, creating or cancelling the Space returns you to your previous tab layout.
