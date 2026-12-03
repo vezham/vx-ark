@@ -250,7 +250,12 @@ struct ArchivePanel: View {
 
     private func archiveRows(_ tabs: [BrowserTab]) -> some View {
         ForEach(tabs) { tab in
-            Button { browser.restoreFromArchive(tab) } label: {
+            Button {
+                // A restored row disappears under the pointer before the second click arrives.
+                if let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type),
+                   event.clickCount > 1 { return }
+                browser.restoreFromArchive(tab)
+            } label: {
                 HStack(spacing: 10) {
                     TabIcon(tab: tab, size: 16)
                     VStack(alignment: .leading) {

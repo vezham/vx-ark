@@ -1219,17 +1219,12 @@ struct TabMenu: View {
                 Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab, movingSidebarGroup: groupRow) }
             }
         }
-        if !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil, !groupRow {
-            Button("Archive Tab", systemImage: "archivebox") { withAnimation(Motion.spring) { browser.library.archiveTab(tab) } }
-                .disabled(tab.url == nil)
-            Button("Archive Other Tabs", systemImage: "archivebox") {
-                withAnimation(Motion.spring) { browser.archiveOtherTabs(than: tab) }
-            }
-            .disabled(browser.otherTabsToArchive(than: tab).isEmpty)
-            Button("Archive Tabs Below") { withAnimation(Motion.spring) { browser.archiveTabs(relativeTo: tab, above: false) } }
-                .disabled(browser.tabsToArchive(relativeTo: tab, above: false).isEmpty)
-            Button("Archive Tabs Above") { withAnimation(Motion.spring) { browser.archiveTabs(relativeTo: tab, above: true) } }
-                .disabled(browser.tabsToArchive(relativeTo: tab, above: true).isEmpty)
+        if !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil, !groupRow || bulk {
+            let targets = bulk ? selection : [tab]
+            archiveAction(bulk ? "Archive Tabs" : "Archive Tab", tabs: targets, scope: .selected)
+            archiveAction("Archive Other Tabs", tabs: targets, scope: .others)
+            archiveAction("Archive Tabs Below", tabs: targets, scope: .below)
+            archiveAction("Archive Tabs Above", tabs: targets, scope: .above)
         }
         Divider()
         if let space = browser.space(containing: tab) {
@@ -1390,19 +1385,37 @@ struct TabMenu: View {
         }
         Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
         Divider()
-        if groupRow, !tab.isPinned, let space = browser.space(containing: tab),
+        if !bulk, groupRow, !tab.isPinned, let space = browser.space(containing: tab),
            let split = browser.split(containing: tab.id, in: space), let members = browser.splitMembers(of: split, in: space) {
             Button("Archive Split Tabs", systemImage: "archivebox") {
                 withAnimation(Motion.spring) { for member in members { browser.library.archiveTab(member) } }
             }
             .disabled(members.contains { $0.url == nil || $0.favoriteID != nil })
         }
-        if !tab.isPinned && !groupRow {
-            Button("Close Other Tabs") { withAnimation(Motion.spring) { browser.closeOtherTabs(than: tab) } }
+        if bulk {
+            if selection.allSatisfy({ !$0.isPinned && $0.favoriteID == nil }) {
+                Button("Close Tabs", systemImage: "xmark", role: .destructive) {
+                    let batch = UUID()
+                    withAnimation(Motion.snappy) {
+                        for target in selection where browser.lists(target) && browser.space(containing: target) === browser.currentSpace {
+                            browser.close(target, batchID: batch)
+                        }
+                    }
+                }
+            }
+        } else {
+            if !tab.isPinned && !groupRow {
+                Button("Close Other Tabs") { withAnimation(Motion.spring) { browser.closeOtherTabs(than: tab) } }
+            }
+            Button(groupRow ? (tab.isPinned ? "Unload Split Tabs" : "Close Split Tabs") : (tab.isPinned ? "Unload Tab" : "Close Tab"), systemImage: "xmark", role: .destructive) {
+                withAnimation(Motion.snappy) { if groupRow { browser.closeSidebarRow(tab) } else { browser.close(tab) } }
+            }
         }
-        Button(groupRow ? (tab.isPinned ? "Unload Split Tabs" : "Close Split Tabs") : (tab.isPinned ? "Unload Tab" : "Close Tab"), systemImage: "xmark", role: .destructive) {
-            withAnimation(Motion.snappy) { if groupRow { browser.closeSidebarRow(tab) } else { browser.close(tab) } }
-        }
+    }
+
+    private func archiveAction(_ title: String, tabs: [BrowserTab], scope: Browser.SidebarArchiveScope) -> some View {
+        Button(title) { withAnimation(Motion.spring) { browser.archiveSidebarTabs(tabs, scope: scope) } }
+            .disabled(browser.sidebarArchiveTargets(tabs, scope: scope).isEmpty)
     }
 
     private func mediaPermission(for host: String, tab: BrowserTab) -> SiteMediaPermission {

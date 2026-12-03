@@ -1278,22 +1278,23 @@ final class Browser {
         for t in listedToday(in: currentSpace) where t.id != keep.id { close(t, batchID: batch) }
     }
 
-    func otherTabsToArchive(than keep: BrowserTab) -> [BrowserTab] {
-        guard !keep.isPrivate, let space = space(containing: keep), space.id == currentSpace.id, !space.isPrivate else { return [] }
-        return listedToday(in: space).filter { $0.id != keep.id && !$0.isPrivate && $0.url != nil }
-    }
+    enum SidebarArchiveScope { case selected, others, above, below }
 
-    func archiveOtherTabs(than keep: BrowserTab) {
-        let tabs = otherTabsToArchive(than: keep)
-        guard !tabs.isEmpty else { return }
-        select(keep)
-        for tab in tabs { library.archiveTab(tab) }
-    }
-
-    /// Resolve direction from visible rows, then expand split and folded-group rows to their tabs.
-    func tabsToArchive(relativeTo tab: BrowserTab, above: Bool) -> [BrowserTab] {
-        guard let space = space(containing: tab), space.id == currentSpace.id else { return [] }
+    /// A menu opened on a selection uses its full extent, including discontiguous rows.
+    func sidebarArchiveTargets(_ selection: [BrowserTab], scope: SidebarArchiveScope) -> [BrowserTab] {
+        let space = currentSpace
+        guard !selection.isEmpty, !space.isPrivate else { return [] }
+        let selectedIDs = Set(selection.map(\.id))
         let tabs = listedToday(in: space)
+        guard selectedIDs.isSubset(of: Set(tabs.map(\.id))) else { return [] }
+        switch scope {
+        case .selected:
+            return selection.allSatisfy { $0.url != nil } ? selection : []
+        case .others:
+            return tabs.filter { !selectedIDs.contains($0.id) && $0.url != nil }
+        case .above, .below:
+            break
+        }
         let rows = visibleSidebarTodayTabs(in: space)
         var splitRowIDs: [UUID: UUID] = [:]
         for members in sidebarSplitGroups(in: tabs, space: space) {
@@ -1309,14 +1310,20 @@ final class Browser {
             }
             return candidate.id
         }
-        guard let target = rowID(for: tab), let index = rows.firstIndex(where: { $0.id == target }) else { return [] }
-        let selectedRows = above ? rows[..<index] : rows[(index + 1)...]
-        let selectedIDs = Set(selectedRows.map(\.id))
-        return tabs.filter { $0.url != nil && rowID(for: $0).map(selectedIDs.contains) == true }
+        let anchors = Set(selection.compactMap(rowID))
+        let indices = rows.indices.filter { anchors.contains(rows[$0].id) }
+        guard let first = indices.first, let last = indices.last else { return [] }
+        let outside = scope == .above ? rows[..<first] : rows[(last + 1)...]
+        let outsideIDs = Set(outside.map(\.id))
+        return tabs.filter { $0.url != nil && rowID(for: $0).map(outsideIDs.contains) == true }
     }
 
-    func archiveTabs(relativeTo tab: BrowserTab, above: Bool) {
-        for candidate in tabsToArchive(relativeTo: tab, above: above) { library.archiveTab(candidate) }
+    func archiveSidebarTabs(_ selection: [BrowserTab], scope: SidebarArchiveScope) {
+        let targets = sidebarArchiveTargets(selection, scope: scope)
+        guard !targets.isEmpty else { return }
+        if scope == .others, let first = selection.first,
+           !selection.contains(where: { $0 === currentTab }) { select(first) }
+        for candidate in targets { library.archiveTab(candidate) }
     }
 
     func clearableTodayTabs(in space: Space) -> [BrowserTab] {

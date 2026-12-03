@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.318 · Archive selected Today tabs on Mac
+
+Command-click the tabs you want and choose **Archive Tabs**. **Archive Other Tabs** keeps every selected site. **Archive Tabs Above** starts above the first selected row, and **Archive Tabs Below** starts below the last. In a private window, **Close Tabs** closes the selected sites without adding them to Archive. [Mac preview](../../../../../preview/ark/mac/features/sidebar-bulk-archive.png)
+
 ## 1.0.317 · Work with several sidebar tabs on Mac
 
 Command-click individual sites or Shift-click a range across pinned and Today tabs. **Copy Links** (⇧⌘C) copies one address per line in sidebar order and follows your Clean Links preference. To tile two to six selected sites together, right-click the selection and choose **Open in Split View**. [Mac preview](../../../../../preview/ark/mac/features/sidebar-selection.png)
