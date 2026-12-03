@@ -1255,14 +1255,14 @@ struct TabMenu: View {
             browser.duplicateSidebarTabs(bulk ? selection : members)
         }
         if !tab.isPrivate, let source = browser.space(containing: tab) {
+            let moving = bulk ? selection : browser.sidebarMoveTargets(tab, groupRow: groupRow)
             Menu("Move to") {
                 Picker("Space", selection: Binding(
                     get: { source.id },
                     set: { id in
                         guard id != source.id, let destination = browser.regularSpaces.first(where: { $0.id == id }) else { return }
                         withAnimation(Motion.spring) {
-                            if groupRow { browser.moveSidebarRow(tab, to: destination) }
-                            else { browser.move(tab, to: destination) }
+                            browser.moveSidebarTabs(moving, to: destination)
                         }
                     }
                 )) {
@@ -1274,7 +1274,7 @@ struct TabMenu: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
                 Divider()
-                Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab, movingSidebarGroup: groupRow) }
+                Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab, movingTabs: moving) }
             }
         }
         if !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil, !groupRow || bulk {

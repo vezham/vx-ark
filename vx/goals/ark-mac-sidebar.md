@@ -262,3 +262,7 @@ The isolated Mac app opened both formats from **File → Import Arc Sidebar File
 ### Arc folder icons · 1.0.362
 
 Two folders in the installed Arc sidebar used named icons stored under the list’s custom information. An isolated Ark Mac file-picker import of that structure saved a hammer for Construction, a code symbol for Code, and the complete 🧑🏽‍💻 emoji for a nested folder. An unknown icon kept the default folder appearance. Both platform builds passed. The interactive check covered macOS.
+
+### Move selected sidebar tabs to a Space · 1.0.363
+
+The Mac tab menu previously sent only its clicked tab to the destination. The existing-Space and new-Space actions now use the selected sidebar rows. In an isolated Mac run, two selected pins forming a split and two nonadjacent Today tabs moved together. The destination kept the split and ordering in each section. Both unselected tabs stayed in the source. Cancelling the new-Space draft discarded the pending selection and moved nothing. This run exercised the browser actions directly.

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.363 · Move selected tabs between Spaces
+
+Select multiple sidebar tabs on Mac, then choose **Move to** to send them to an existing or new Space. Pins and Today tabs keep their relative order within each section. Selecting every pane in a split moves its layout with it.
+
 ## 1.0.362 · Keep Arc folder icons
 
 Importing Arc’s sidebar JSON keeps folder emoji and maps supported Arc icons to native symbols, including Code and Construction. Unrecognized icons use Ark’s default folder appearance.

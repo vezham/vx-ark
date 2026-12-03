@@ -119,7 +119,7 @@ struct BrowserWindow: View {
         .sheet(item: Binding<SpaceCreationMode?>(get: { browser.creationSheet == .profile ? .profile : nil },
                              set: { if browser.creationSheet == .profile { browser.creationSheet = $0 } }), onDismiss: {
             browser.tabMovingToNewSpace = nil
-            browser.movingSidebarGroupToNewSpace = false
+            browser.tabsMovingToNewSpace = []
             browser.folderMovingToNewSpace = nil
             browser.profileCreationSpaceID = nil
         }) { mode in

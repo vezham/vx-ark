@@ -102,7 +102,7 @@ final class Browser {
     private(set) var draftSpace: Space?
     var displayedThemeSpace: Space { draftSpace ?? currentSpace }
     var tabMovingToNewSpace: BrowserTab?
-    var movingSidebarGroupToNewSpace = false
+    var tabsMovingToNewSpace: [BrowserTab] = []
     var folderMovingToNewSpace: (spaceID: UUID, folderID: UUID)?
     var profileCreationSpaceID: UUID?
     var editingPinnedPage: BrowserTab?
@@ -312,18 +312,29 @@ final class Browser {
     }
 
     func moveSidebarRow(_ tab: BrowserTab, to destination: Space) {
-        guard let source = space(containing: tab), canMoveSidebarRow(tab, to: destination) else { return }
+        moveSidebarTabs(sidebarMoveTargets(tab, groupRow: true), to: destination)
+    }
+
+    func sidebarMoveTargets(_ tab: BrowserTab, groupRow: Bool) -> [BrowserTab] {
+        guard groupRow, let source = space(containing: tab) else { return [tab] }
         let siblings = tab.isPinned ? source.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: source)
         let members = sidebarSplitMembers(containing: tab, in: siblings, space: source)
-        guard members.contains(where: { $0.id == tab.id }), let split = split(containing: tab.id, in: source) else {
-            library.move(tab, to: destination)
-            return
-        }
+        return members.isEmpty ? [tab] : members
+    }
+
+    func moveSidebarTabs(_ tabs: [BrowserTab], to destination: Space) {
+        guard let first = tabs.first, let source = space(containing: first),
+              tabs.allSatisfy({ !$0.isPrivate && space(containing: $0) === source }),
+              canMoveSidebarRow(first, to: destination) else { return }
+        let ids = Set(tabs.map(\.id))
+        let groups = splits(in: source).filter { $0.tabs.allSatisfy(ids.contains) }
         // Pins append to the destination. Today tabs insert at the front.
-        let moveOrder = tab.isPinned ? members : Array(members.reversed())
-        for member in moveOrder { library.move(member, to: destination) }
-        guard members.allSatisfy({ library.space(containing: $0)?.id == destination.id }) else { return }
-        storeMovedSplit(split, from: source, to: destination)
+        for tab in tabs where tab.isPinned { library.move(tab, to: destination) }
+        for tab in tabs.reversed() where !tab.isPinned { library.move(tab, to: destination) }
+        for group in groups { storeMovedSplit(group, from: source, to: destination) }
+        selectedSidebarPinIDs.subtract(ids)
+        selectedSidebarTodayIDs.subtract(ids)
+        if let anchor = sidebarSelectionAnchor, ids.contains(anchor) { sidebarSelectionAnchor = nil }
         library.scheduleSave()
     }
     func move(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, folderID: UUID? = nil) {
@@ -1465,13 +1476,13 @@ final class Browser {
 
     // MARK: Spaces
 
-    func presentCreation(_ mode: SpaceCreationMode, moving tab: BrowserTab? = nil, movingSidebarGroup: Bool = false,
+    func presentCreation(_ mode: SpaceCreationMode, moving tab: BrowserTab? = nil, movingTabs: [BrowserTab] = [],
                          movingFolder: (spaceID: UUID, folderID: UUID)? = nil,
                          assigningProfileTo spaceID: UUID? = nil) {
         guard !currentSpace.isPrivate else { return }
         commandBar = nil
         tabMovingToNewSpace = mode == .space ? tab : nil
-        movingSidebarGroupToNewSpace = mode == .space && movingSidebarGroup
+        tabsMovingToNewSpace = mode == .space ? movingTabs : []
         folderMovingToNewSpace = mode == .space ? movingFolder : nil
         profileCreationSpaceID = mode == .profile ? spaceID : nil
         if mode == .space {
@@ -1492,7 +1503,7 @@ final class Browser {
         draftSpace = nil
         creationSheet = nil
         tabMovingToNewSpace = nil
-        movingSidebarGroupToNewSpace = false
+        tabsMovingToNewSpace = []
         folderMovingToNewSpace = nil
     }
 

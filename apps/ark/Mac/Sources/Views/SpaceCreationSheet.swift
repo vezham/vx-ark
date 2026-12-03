@@ -180,8 +180,7 @@ struct SpaceCreationSidebar: View {
         library.assignWebsiteProfile(selectedProfileID, to: space)
         let movingTab = browser.tabMovingToNewSpace
         if let movingTab, library.space(containing: movingTab) != nil {
-            if browser.movingSidebarGroupToNewSpace { browser.moveSidebarRow(movingTab, to: space) }
-            else { browser.move(movingTab, to: space) }
+            browser.moveSidebarTabs(browser.tabsMovingToNewSpace, to: space)
         }
         if let (source, folderID) = folderSource { library.movePinFolder(folderID, from: source, to: space) }
         browser.selectSpace(space)
@@ -287,7 +286,7 @@ struct SpaceCreationSheet: View {
             library.assignWebsiteProfile(profileID, to: space)
             let movingTab = browser.tabMovingToNewSpace
             if let movingTab, library.space(containing: movingTab) != nil {
-                browser.move(movingTab, to: space)
+                browser.moveSidebarTabs(browser.tabsMovingToNewSpace, to: space)
             }
             if let (source, folderID) = folderSource {
                 library.movePinFolder(folderID, from: source, to: space)
