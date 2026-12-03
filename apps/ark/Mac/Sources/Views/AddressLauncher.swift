@@ -182,7 +182,7 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate, 
                   editor.string == text, !editor.hasMarkedText(),
                   editor.selectedRange() == NSRange(location: text.utf16.count, length: 0) else { return }
             self.setResults(matches.local.filter { row in
-                switch row.action { case .open, .switchToTab, .search: true; case .command: false }
+                switch row.action { case .open, .openFavorite, .switchToTab, .search: true; case .command: false }
             })
             self.resultsBrowser = window
             self.resultsSpaceID = space
@@ -250,7 +250,7 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate, 
         setResults([])
         let preview = UserDefaults.standard.bool(forKey: Self.previewKey)
         switch suggestion.action {
-        case .switchToTab:
+        case .switchToTab, .openFavorite:
             NSApp.activate()
             browser.perform(suggestion.action, mode: .newTab)
             browser.nsWindow?.makeKeyAndOrderFront(nil)

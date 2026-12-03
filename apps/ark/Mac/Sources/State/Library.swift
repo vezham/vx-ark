@@ -2166,7 +2166,7 @@ final class Library {
         let history: any HistoryIndex = inPrivate ? InMemoryHistoryIndex() : profileHistory.store(for: profileID)
         return SuggestEngine(
             history: history,
-            favorites: { [weak self] in await MainActor.run { inPrivate ? [] : self?.favorites(for: profileID).filter { $0.split == nil } ?? [] } },
+            favorites: { [weak self] in await MainActor.run { inPrivate ? [] : self?.favorites(for: profileID) ?? [] } },
             openTabs: { [weak self, weak window] in
                 await MainActor.run {
                     guard let self, let window else { return [] }

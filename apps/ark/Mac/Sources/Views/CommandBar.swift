@@ -46,7 +46,10 @@ final class CommandBarModel {
             let primary = r.primary.map { [$0] } ?? []
             if !matchingTabs.isEmpty {
                 let keys = Set(matchingTabs.compactMap { $0.url.map(Self.pageIdentity) })
-                let local = r.local.filter { row in row.url.map { !keys.contains(Self.pageIdentity($0)) } ?? true }
+                let local = r.local.filter { row in
+                    if row.dedupeKey.hasPrefix("cmd:open-split:") { return true }
+                    return row.url.map { !keys.contains(Self.pageIdentity($0)) } ?? true
+                }
                 let special = SuggestEngine.specialRow(for: typed)
                 if let special { return [special] + matchingTabs + local.filter { $0.id != special.id } + primary + r.remote }
                 return matchingTabs + local + primary + r.remote
@@ -58,10 +61,7 @@ final class CommandBarModel {
         guard let zero else { return [] }
         let rows = zero.recentTabs.map(Self.row(for:)) + zero.topSites
         // Nothing open or visited yet: offer the favourites, so the bar never opens empty.
-        return rows.isEmpty && !favouritesInRow ? zero.favorites.map {
-            Suggestion(kind: .favorite, title: $0.title.isEmpty ? $0.displayName : $0.title,
-                       subtitle: URLNormalizer.displayHost($0.url), action: .open($0.url), score: 0)
-        } : rows
+        return rows.isEmpty && !favouritesInRow ? zero.favorites.map { $0.suggestion(score: 0) } : rows
     }
 
     static func row(for t: OpenTabSnapshot) -> Suggestion {
@@ -581,7 +581,7 @@ struct CommandBar: View {
         }
         guard let action = model?.submitAction(fieldText: text) else { return false }
         switch action {
-        case .open(let url), .switchToTab(_, let url):
+        case .open(let url), .openFavorite(_, let url), .switchToTab(_, let url):
             return browser.previewLink(url, from: sourceTab(for: action))
         case .command, .search:
             return false
@@ -909,7 +909,7 @@ private struct FavouritesStrip: View {
                                 FaviconView(url: favorite.url, size: 22, chip: true, letter: favorite.customName ?? favorite.title)
                                     .frame(width: 40, height: 40)
                                     .background(.primary.opacity(0.06), in: .rect(cornerRadius: 10, style: .continuous))
-                                Text(favorite.displayName).font(.caption).lineLimit(1)
+                                Text(favorite.siteName).font(.caption).lineLimit(1)
                             }
                             .frame(width: 72)
                             .padding(.vertical, 4)
@@ -918,7 +918,7 @@ private struct FavouritesStrip: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .help(favorite.displayName)
+                        .help(favorite.siteName)
                         .id(i)
                     }
                 }

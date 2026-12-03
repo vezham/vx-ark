@@ -418,3 +418,7 @@ Installed Arc displayed the port and path of the archived loopback page. In Ark 
 ### Inline Archive filters · 1.0.391
 
 Installed Arc kept filter controls and matching results visible together. Choosing a second Space replaced the first selection. In Ark Dev, Auto-Closed narrowed four entries to two. Selecting each of two Spaces showed only that Space’s automatic closure. Done preserved the result. Reopening the controls and deselecting the Space and reason restored two and then four entries. The Mac build passed.
+
+### Open Favorites from the command bar · 1.0.392
+
+Installed Arc showed a named Favorite in command-bar results with Switch to Tab. In Ark Dev, searching for almanac returned Harbor almanac and Station almanac on the same host. Choosing Harbor selected its Favorite tile and opened its saved address. With Harbor open, searching for Coastal pair returned one saved split result. Choosing it opened Harbor and Station in two WebKit panes with a 50% divider and focused Station. The Mac build passed. The sidebar also marked Station’s individual Favorite selected alongside the split tile.

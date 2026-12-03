@@ -33,6 +33,8 @@ extension Browser {
         case .switchToTab(let id, _):
             if let tab = spaces.flatMap(\.allTabs).first(where: { $0.id == id }) { select(tab) }
             else if let tab = archive.first(where: { $0.id == id }) { restoreFromArchive(tab) }
+        case .openFavorite(let id, _):
+            if let favorite = favorites.first(where: { $0.id == id }) { open(favorite) }
         case .open(let url):
             navigate(to: url, replacing: mode == .editCurrent, source: source, rememberTypedAddress: rememberTypedAddress,
                      guessedAddress: guessedAddress)

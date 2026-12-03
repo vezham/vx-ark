@@ -1001,8 +1001,7 @@ struct FavoriteTile: View {
 
     var body: some View {
         let unread = unreadCount
-        let title = favorite.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = favorite.customName ?? (title.isEmpty ? favorite.displayName : title)
+        let name = favorite.siteName
         FavoriteIcon(url: favorite.url, name: name, customIcon: favorite.customIcon ?? (favorite.split == nil ? nil : "symbol:rectangle.split.2x1"))
             .overlay(alignment: .topTrailing) {
                 if let call {

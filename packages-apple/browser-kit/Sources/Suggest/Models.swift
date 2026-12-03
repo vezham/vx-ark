@@ -3,6 +3,7 @@ import Foundation
 /// What a suggestion row does when tapped.
 public enum SuggestionAction: Hashable, Sendable {
     case open(URL)
+    case openFavorite(id: UUID, url: URL)
     case switchToTab(id: UUID, url: URL)
     case search(String)
     /// A browser action from the command bar ("Close other tabs", "Switch to Work"...).
@@ -56,7 +57,7 @@ public struct Suggestion: Identifiable, Hashable, Sendable {
         self.action = action
         self.score = score
         switch action {
-        case .open(let url), .switchToTab(_, let url):
+        case .open(let url), .openFavorite(_, let url), .switchToTab(_, let url):
             self.dedupeKey = dedupeKey ?? URLNormalizer.key(for: url)
         case .search(let q):
             self.dedupeKey = dedupeKey ?? "search:" + q.lowercased()
@@ -67,7 +68,7 @@ public struct Suggestion: Identifiable, Hashable, Sendable {
 
     public var url: URL? {
         switch action {
-        case .open(let u), .switchToTab(_, let u): u
+        case .open(let u), .openFavorite(_, let u), .switchToTab(_, let u): u
         case .search, .command: nil
         }
     }
@@ -115,6 +116,17 @@ public struct Favorite: Identifiable, Hashable, Codable, Sendable {
         self.customName = customName
         self.customIcon = customIcon
         self.order = order
+    }
+
+    public func suggestion(score: Double) -> Suggestion {
+        Suggestion(kind: .favorite, title: siteName, subtitle: URLNormalizer.displayHost(url),
+                   action: .openFavorite(id: id, url: url), score: score,
+                   dedupeKey: split == nil ? nil : "cmd:open-split:" + id.uuidString)
+    }
+
+    public var siteName: String {
+        let savedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return customName ?? (savedTitle.isEmpty ? displayName : savedTitle)
     }
 
     public var displayName: String {

@@ -335,7 +335,7 @@ public final class BrowserState {
         switch action {
         case .switchToTab(let id, _):
             if let tab = spaces.flatMap(\.allTabs).first(where: { $0.id == id }) { select(tab) }
-        case .open(let url):
+        case .open(let url), .openFavorite(_, let url):
             navigate(to: url, reuseCurrent: reuseCurrent, source: source)
         case .search(let q):
             let url = settings.searchShortcuts.lazy.compactMap { $0.resolve(q) }.first ?? searchEngine.searchURL(for: q)

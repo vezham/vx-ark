@@ -24,9 +24,7 @@ public struct FavoritesProvider: SuggestionProvider {
         await favorites().compactMap { fav in
             let q = Matcher.quality(query: query, url: fav.url, title: fav.displayName + " " + fav.title)
             guard q != .none else { return nil }
-            return Suggestion(kind: .favorite, title: fav.displayName,
-                              subtitle: URLNormalizer.displayHost(fav.url),
-                              action: .open(fav.url), score: q.rawValue)
+            return fav.suggestion(score: q.rawValue)
         }
         .prefix(limit).map { $0 }
     }
