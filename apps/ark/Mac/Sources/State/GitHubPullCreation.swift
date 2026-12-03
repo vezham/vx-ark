@@ -9,7 +9,7 @@ struct GitHubPullCreation {
     private let repository: [String]
     private let spaceID: UUID
     private let profileRevision: UInt64
-    private let folderID: UUID?
+    private let folderIDs: [UUID]
     private let expires = ContinuousClock.now.advanced(by: .seconds(120))
 
     init?(request: NavigationRequest, in space: Space) {
@@ -19,13 +19,13 @@ struct GitHubPullCreation {
               origin[2] == "compare" || origin.dropFirst(2).starts(with: ["pull", "new"]),
               let target = Self.path(request.url), target.count >= 3,
               [["pull", "create"], ["pulls"]].contains(Array(target.dropFirst(2))) else { return nil }
-        let folder = space.pinFolders.first { $0.feed?.isGitHubPullRequests == true }
-        guard folder == nil || folder?.id == space.automaticGitHubFolderID else { return nil }
+        let activeFolders = space.automaticGitHubFolderIDs
+        guard !activeFolders.isEmpty || !space.pinFolders.contains(where: { $0.feed?.isGitHubPullRequests == true }) else { return nil }
         sourcePath = origin
         repository = Array(target.prefix(2))
         spaceID = space.id
         profileRevision = space.websiteProfileRevision
-        folderID = folder?.id
+        folderIDs = activeFolders
     }
 
     /// WebKit can report the GET after a 303 as another form submission.
@@ -43,7 +43,15 @@ struct GitHubPullCreation {
         guard let status, (200..<300).contains(status), .now < expires, !space.isPrivate,
               space.id == spaceID, space.websiteProfileRevision == profileRevision,
               let canonical = resultURL(url) else { return false }
-        return space.recordCreatedGitHubPullRequest(canonical, title: title, expectedFolderID: folderID)
+        if folderIDs.isEmpty {
+            guard !space.pinFolders.contains(where: { $0.feed?.isGitHubPullRequests == true }) else { return false }
+            return space.recordCreatedGitHubPullRequest(canonical, title: title, expectedFolderID: nil)
+        }
+        var changed = false
+        for id in folderIDs {
+            if space.recordCreatedGitHubPullRequest(canonical, title: title, expectedFolderID: id) { changed = true }
+        }
+        return changed
     }
 
     private func resultURL(_ url: URL) -> URL? {

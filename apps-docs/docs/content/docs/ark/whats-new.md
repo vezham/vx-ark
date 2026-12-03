@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.355 · Show newly created pull requests in active folders
+
+After you create a GitHub pull request in Ark for Mac, it appears in each GitHub Live Folder that was active in the Space when you submitted it. Each folder keeps its own filters.
+
 ## 1.0.354 · Refresh the selected GitHub Live Folder
 
 When a Space contains multiple GitHub Live Folders, Refresh updates the folder you chose. Each active folder refreshes in the sidebar, and paused copies wait for you to activate them.

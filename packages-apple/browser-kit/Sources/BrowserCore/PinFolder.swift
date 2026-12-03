@@ -399,7 +399,9 @@ extension Space {
     @discardableResult
     public func recordCreatedGitHubPullRequest(_ url: URL, title: String, expectedFolderID: UUID?) -> Bool {
         guard !isPrivate, let project = PinFolder.githubProject(url) else { return false }
-        let previous = pinFolders.first { $0.feed?.isGitHubPullRequests == true }
+        let previous = pinFolders.first { folder in
+            folder.feed?.isGitHubPullRequests == true && (expectedFolderID == nil || folder.id == expectedFolderID)
+        }
         guard expectedFolderID == nil || previous?.id == expectedFolderID, previous?.feedNeedsActivation != true else { return false }
         var articles = previous?.feed?.articles ?? []
         guard !articles.contains(where: { $0.url.absoluteString.lowercased() == url.absoluteString.lowercased() }) else { return false }

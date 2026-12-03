@@ -232,3 +232,7 @@ In the isolated Mac drag handler, a Today tab targeted an empty Favorite slot. C
 ### Refresh a duplicated GitHub Live Folder · 1.0.354
 
 A BrowserKit fixture activated a paused duplicate by its folder ID. Only the duplicate received the new pull request, and both active folder IDs then appeared in the sidebar polling list. Removing the duplicate before a manual refresh returned discarded the result. This check used a local feed response. Signed-in GitHub refresh remains open.
+
+### New pull requests in active GitHub folders · 1.0.355
+
+A synthetic GitHub form submission in the isolated Mac app added its successful result once to each of two active folders. A paused folder at the top of the sidebar and a copy activated after submission received nothing. Deleting a target before a subsequent result left it deleted and the remaining target received the pull request. The fixture did not contact GitHub.
