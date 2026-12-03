@@ -289,6 +289,8 @@ struct BrowsingHistoryPage: View {
             let profile = browser.currentSpace.websiteProfileID
             ProfileVisitList(store: browser.library.profileHistory.store(for: profile)) { url in
                 browser.newTab(url: url, in: browser.currentSpace, source: .link)
+            } remove: { urls in
+                await browser.library.removeHistoryVisits(urls, profileID: profile)
             }.id(profile)
         }
     }
@@ -297,6 +299,10 @@ struct BrowsingHistoryPage: View {
 private struct ProfileVisitList: View {
     let store: HistoryStore
     let open: (URL) -> Void
+    let remove: (Set<URL>) async -> Void
+    @State private var host: String?
+    @State private var selection: Set<URL> = []
+    @State private var pendingRemoval: Set<URL> = []
     @State private var search = ""
     @State private var limit = 100
     @State private var revision = 0
@@ -306,39 +312,79 @@ private struct ProfileVisitList: View {
         let search: String
         let limit: Int
         let revision: Int
+        let host: String?
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Search History…", text: $search)
-                .textFieldStyle(.roundedBorder).padding(12)
+            HStack {
+                TextField("Search History…", text: $search).textFieldStyle(.roundedBorder)
+                if let host {
+                    Button { self.host = nil } label: { Label(host, systemImage: "xmark.circle") }
+                        .help("Show all sites")
+                }
+                if !selection.isEmpty {
+                    Button("Delete Selected (\(selection.count))") { pendingRemoval = selection }
+                    Button("Deselect All") { selection.removeAll() }
+                }
+            }.padding(12)
             Divider()
             if visits.isEmpty {
                 ContentUnavailableView(search.isEmpty ? "No Browsing History" : "No Matching Pages", systemImage: "clock")
             } else {
                 List {
                     ForEach(visits.prefix(limit), id: \.url) { visit in
-                        Button { open(visit.url) } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(visit.title.isEmpty ? visit.url.absoluteString : visit.title).lineLimit(1)
-                                Text(visit.url.absoluteString).lineLimit(1).foregroundStyle(.secondary)
-                                Text(visit.lastVisit.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-                        }.buttonStyle(.plain)
+                        visitRow(visit)
                     }
                     if visits.count > limit { Button("Show More") { limit += 100 } }
                 }
             }
         }
-        .onChange(of: search) { limit = 100 }
+        .confirmationDialog("Delete selected pages from history?", isPresented: Binding(
+            get: { !pendingRemoval.isEmpty }, set: { if !$0 { pendingRemoval.removeAll() } }
+        ), titleVisibility: .visible, presenting: pendingRemoval) { urls in
+            Button("Delete from History", role: .destructive) {
+                selection.subtract(urls)
+                Task { await remove(urls) }
+            }
+        }
+        .onChange(of: search) { limit = 100; selection.removeAll() }
+        .onChange(of: host) { limit = 100; selection.removeAll() }
         .onReceive(NotificationCenter.default.publisher(for: HistoryStore.didChange)
             .receive(on: RunLoop.main)) { notification in
                 if notification.object as? HistoryStore === store { revision += 1 }
             }
-        .task(id: Query(search: search, limit: limit, revision: revision)) {
-            let result = await store.extensionHistory(matching: search, start: .distantPast, end: .distantFuture, limit: limit + 1)
-            if !Task.isCancelled { visits = result }
+        .task(id: Query(search: search, limit: limit, revision: revision, host: host)) {
+            let result = await store.extensionHistory(matching: search, start: .distantPast, end: .distantFuture, limit: limit + 1, host: host)
+            if !Task.isCancelled {
+                visits = result
+                selection.formIntersection(result.prefix(limit).map(\.url))
+            }
         }
+    }
+
+    private func visitRow(_ visit: HistoryStore.ImportedVisit) -> some View {
+        let title = visit.title.isEmpty ? visit.url.absoluteString : visit.title
+        return HStack {
+            Toggle("Select " + title, isOn: Binding(
+                get: { selection.contains(visit.url) },
+                set: { if $0 { selection.insert(visit.url) } else { selection.remove(visit.url) } }
+            )).toggleStyle(.checkbox).labelsHidden()
+            Button { open(visit.url) } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).lineLimit(1)
+                    Text(visit.url.absoluteString).lineLimit(1).foregroundStyle(.secondary)
+                    Text(visit.lastVisit.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }.buttonStyle(.plain)
+            Menu {
+                if let site = visit.url.host()?.lowercased() {
+                    Button("More from this site") { search = ""; host = site }
+                }
+                Button("Delete from history", role: .destructive) { pendingRemoval = [visit.url] }
+            } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("History actions")
+        }.accessibilityElement(children: .contain)
     }
 }

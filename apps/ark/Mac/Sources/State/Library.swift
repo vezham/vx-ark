@@ -2459,6 +2459,11 @@ extension Library: EngineExtensionHost {
         return true
     }
 
+    func removeHistoryVisits(_ urls: Set<URL>, profileID: UUID?) async {
+        let removed = await profileHistory.store(for: profileID).removeVisits(at: urls)
+        reportExtensionHistoryRemoval(removed, profileID: profileID, allHistory: false)
+    }
+
     private func reportExtensionHistoryRemoval(_ urls: [URL], profileID: UUID?, allHistory: Bool) {
         guard !urls.isEmpty, historyProfileIsActive(profileID) else { return }
         let clean = allHistory ? [] : urls.compactMap { extensionHistoryURL($0)?.absoluteString }

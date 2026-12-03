@@ -131,11 +131,11 @@ public actor HistoryStore: HistoryIndex {
     }
 
     /// Aggregated, visited URLs for extension history queries; bookmark-only records are excluded.
-    public func extensionHistory(matching text: String, start: Date, end: Date, limit: Int) -> [ImportedVisit] {
+    public func extensionHistory(matching text: String, start: Date, end: Date, limit: Int, host: String? = nil) -> [ImportedVisit] {
         guard limit > 0 else { return [] }
         let needle = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return records.values.filter { record in
-            record.visitCount > 0 && record.lastUpdate >= start && record.lastUpdate <= end
+            (host == nil || record.url.host()?.lowercased() == host) && record.visitCount > 0 && record.lastUpdate >= start && record.lastUpdate <= end
                 && (needle.isEmpty || record.url.absoluteString.localizedCaseInsensitiveContains(needle)
                     || record.title.localizedCaseInsensitiveContains(needle))
         }
@@ -152,9 +152,16 @@ public actor HistoryStore: HistoryIndex {
 
     /// This store has one aggregate per URL, so a range matches the aggregate's last visit.
     @discardableResult public func removeExtensionVisits(url: URL? = nil, start: Date = .distantPast, end: Date = .distantFuture) -> [URL] {
-        let wanted = url.map { Self.historyKey(for: $0) }
+        removeVisits(matching: url.map { [Self.historyKey(for: $0)] }, start: start, end: end)
+    }
+
+    public func removeVisits(at urls: Set<URL>) -> [URL] {
+        removeVisits(matching: Set(urls.map(Self.historyKey)), start: .distantPast, end: .distantFuture)
+    }
+
+    private func removeVisits(matching keysToRemove: Set<String>?, start: Date, end: Date) -> [URL] {
         let keys = records.compactMap { key, record -> String? in
-            guard record.visitCount > 0, (wanted == nil || wanted == key),
+            guard record.visitCount > 0, keysToRemove?.contains(key) != false,
                   record.lastUpdate >= start, record.lastUpdate <= end else { return nil }
             return key
         }
@@ -167,7 +174,10 @@ public actor HistoryStore: HistoryIndex {
                 records[key] = record
             } else { records.removeValue(forKey: key) }
         }
-        if !keys.isEmpty { scheduleSave() }
+        if !keys.isEmpty {
+            scheduleSave()
+            saveNow()
+        }
         return removed
     }
 

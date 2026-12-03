@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.380 · Manage browsing history
+
+Use a History row’s menu to show more pages from that host or delete its visits. Select multiple rows to remove them together. Bookmarks stay saved.
+
 ## 1.0.379 · Find a visited page
 
 Choose Archive → View History to search pages visited with the current profile and reopen one in the current Space. View Archive opens closed tabs. Clear Archive asks for confirmation.
