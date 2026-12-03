@@ -30,9 +30,6 @@ final class Browser {
     var foldedTodayGroupIDs: Set<UUID> = []
     /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []
-    var newPinFolderName = ""
-    @ObservationIgnored private var pendingPinFolderIDs: Set<UUID> = []
-    @ObservationIgnored private var pendingPinFolderSpaceID: UUID?
     @ObservationIgnored private var pinMoveUndo: PinMoveUndo?
     /// The tab this window shows in each space it has visited. Two windows never show the same tab.
     private var tabSelection: [UUID: UUID] = [:]
@@ -380,7 +377,18 @@ final class Browser {
         let folderID: UUID?
     }
 
+    private struct PromotedTodayTab {
+        let tab: BrowserTab
+        let index: Int
+        let group: TodayTabGroup?
+        let mirrorID: UUID?
+        let windowKey: UUID?
+        let archiveStart: Date?
+    }
+
     private struct PinMoveUndo {
+        var promoted: [PromotedTodayTab] = []
+        var afterTodayIDs: [UUID]?
         let space: Space
         let tabs: [BrowserTab]
         let folders: [PinFolder]
@@ -625,58 +633,59 @@ final class Browser {
         showToast("Moved \(tabs.count) pinned tabs · ⌘Z to undo")
     }
 
-    func beginPinFolderForSelectedPins(from tab: BrowserTab) {
-        let tabs = selectedSidebarPins(for: tab)
-        guard tabs.count > 1, tabs.allSatisfy(\.isPinned), !currentSpace.isPrivate else { return }
-        guard let window = nsWindow else { return }
-        pendingPinFolderIDs = Set(tabs.map(\.id))
-        pendingPinFolderSpaceID = currentSpace.id
-        newPinFolderName = ""
+    func canCreateFolder(with tabs: [BrowserTab], in space: Space) -> Bool {
+        tabs.count > 1 && Set(tabs.map(\.id)).count == tabs.count && !space.isPrivate && tabs.allSatisfy { tab in
+            !tab.isPrivate && lists(tab) && self.space(containing: tab) === space && (tab.isPinned ||
+                (tab.favoriteID == nil && ["http", "https"].contains(tab.url?.scheme?.lowercased() ?? "")))
+        }
+    }
 
+    func beginFolder(with tabs: [BrowserTab]) {
+        let space = currentSpace
+        guard canCreateFolder(with: tabs, in: space), let window = nsWindow else { return }
         let nameField = NSTextField(string: "")
         nameField.placeholderString = "Folder name"
         nameField.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
         let alert = NSAlert()
         alert.messageText = "New Pin Folder"
-        alert.informativeText = "Create a folder with the selected pinned tabs."
+        alert.informativeText = "Keep the selected tabs together as pins in this folder."
         alert.accessoryView = nameField
         alert.addButton(withTitle: "Create")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = nameField
         alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self else { return }
-            if response == .alertFirstButtonReturn {
-                newPinFolderName = nameField.stringValue
-                createPinFolderForSelectedPins()
-            } else {
-                pendingPinFolderIDs.removeAll()
-                pendingPinFolderSpaceID = nil
-            }
+            guard response == .alertFirstButtonReturn else { return }
+            self?.createFolder(named: nameField.stringValue, with: tabs, in: space)
         }
     }
 
-    func createPinFolderForSelectedPins() {
-        guard let spaceID = pendingPinFolderSpaceID,
-              let space = spaces.first(where: { $0.id == spaceID }), !space.isPrivate else { return }
-        let tabs = visibleSidebarPinnedTabs(in: space).filter { pendingPinFolderIDs.contains($0.id) }
-        guard tabs.count > 1 else { return }
+    func createFolder(named name: String, with tabs: [BrowserTab], in space: Space) {
+        guard currentSpace === space, canCreateFolder(with: tabs, in: space) else { return }
         let beforeTabs = space.pinned
         let beforeFolders = space.pinFolders
         let beforeAssignments = Self.pinAssignments(in: space)
-        guard let folder = space.addPinFolder(named: newPinFolderName),
-              space.movePinnedTabs(tabs.map(\.id), into: folder.id) != nil else { return }
+        guard let folder = space.addPinFolder(named: name) else { return }
+        let selected = Set(tabs.map(\.id))
+        let promoted = space.today.enumerated().compactMap { index, tab -> PromotedTodayTab? in
+            guard selected.contains(tab.id) else { return nil }
+            return PromotedTodayTab(tab: tab, index: index, group: tab.todayGroup, mirrorID: tab.mirroredTabID,
+                                    windowKey: tab.windowKey, archiveStart: tab.archiveTimerStartedAt)
+        }
+        for tab in tabs where !tab.isPinned { togglePinned(tab) }
+        _ = space.movePinnedTabs(tabs.map(\.id), into: folder.id)
+        if !promoted.isEmpty { library.tabMirroringDidChange(in: space, from: self) }
         finishPinMoveUndo(space: space, beforeTabs: beforeTabs, beforeFolders: beforeFolders,
                           beforeAssignments: beforeAssignments)
-        pendingPinFolderIDs.removeAll()
-        pendingPinFolderSpaceID = nil
-        selectedSidebarPinIDs.removeAll()
-        sidebarSelectionAnchor = nil
+        pinMoveUndo?.promoted = promoted
+        if !promoted.isEmpty { pinMoveUndo?.afterTodayIDs = space.today.map(\.id) }
+        clearSidebarPinSelection()
         library.scheduleSave()
         showToast("Created \(folder.name) with \(tabs.count) pins · ⌘Z to undo")
     }
 
     var canUndoSidebarPinMove: Bool {
         guard let undo = pinMoveUndo, undo.space.pinned.map(\.id) == undo.afterTabIDs,
+              undo.afterTodayIDs.map({ $0 == undo.space.today.map(\.id) }) ?? true,
               undo.space.pinFolders == undo.afterFolders,
               Self.pinAssignments(in: undo.space) == undo.afterAssignments else { return false }
         return true
@@ -684,6 +693,19 @@ final class Browser {
 
     func undoSidebarPinMove() {
         guard canUndoSidebarPinMove, let undo = pinMoveUndo else { pinMoveUndo = nil; return }
+        for item in undo.promoted {
+            togglePinned(item.tab)
+            item.tab.windowKey = item.windowKey
+            item.tab.todayGroup = item.group
+            item.tab.mirroredTabID = item.mirrorID
+            item.tab.archiveTimerStartedAt = item.archiveStart
+        }
+        if !undo.promoted.isEmpty {
+            let returned = Set(undo.promoted.map { $0.tab.id })
+            undo.space.today.removeAll { returned.contains($0.id) }
+            for item in undo.promoted { undo.space.today.insert(item.tab, at: min(item.index, undo.space.today.count)) }
+            library.tabMirroringDidChange(in: undo.space, from: self)
+        }
         guard undo.space.restorePinnedOrganization(undo.tabs, folders: undo.folders,
                                                    folderIDs: Self.folderMap(undo.assignments)) else {
             pinMoveUndo = nil

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.364 · Create a folder from selected tabs
+
+On Mac, select pins and ordinary Today tabs together, then choose **New Folder with … Tabs** from the sidebar menu. Today tabs become pins inside the new folder. Use ⌘Z to return them to Today.
+
 ## 1.0.363 · Move selected tabs between Spaces
 
 Select multiple sidebar tabs on Mac, then choose **Move to** to send them to an existing or new Space. Pins and Today tabs keep their relative order within each section. Selecting every pane in a split moves its layout with it.

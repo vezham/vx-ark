@@ -266,3 +266,7 @@ Two folders in the installed Arc sidebar used named icons stored under the list�
 ### Move selected sidebar tabs to a Space · 1.0.363
 
 The Mac tab menu previously sent only its clicked tab to the destination. The existing-Space and new-Space actions now use the selected sidebar rows. In an isolated Mac run, two selected pins forming a split and two nonadjacent Today tabs moved together. The destination kept the split and ordering in each section. Both unselected tabs stayed in the source. Cancelling the new-Space draft discarded the pending selection and moved nothing. This run exercised the browser actions directly.
+
+### Create a pin folder from a mixed selection · 1.0.364
+
+The Mac sidebar now accepts regular web tabs from Today alongside existing pins in the New Folder action. An isolated Mac run created a folder with one existing pin and two nonadjacent Today tabs, leaving the unselected tab in Today. Undo restored the original pin folder, Today order, group, window ownership and archive timer. A blank folder name made no changes. A Today-only selection also worked, and changing the remaining Today list invalidated the old undo action. The check used the browser actions directly.

@@ -1370,11 +1370,13 @@ struct TabMenu: View {
                     let targets = split.contains(where: { $0.id == tab.id }) ? split : [tab]
                     for target in targets { space.setPinFolder(folderID, for: target) }
                 }
-                if tab.isPinned, selectedPins.count > 1 {
+                if bulk, browser.canCreateFolder(with: selection, in: space) {
                     Divider()
-                    Button("New Folder with \(selectedPins.count) Pins…", systemImage: "folder.badge.plus") {
-                        browser.beginPinFolderForSelectedPins(from: tab)
+                    Button("New Folder with \(selection.count) Tabs…", systemImage: "folder.badge.plus") {
+                        browser.beginFolder(with: selection)
                     }
+                }
+                if tab.isPinned, selectedPins.count > 1 {
                     Menu("Move \(selectedPins.count) Pins to Folder") {
                         ForEach(space.pinFolders.filter { $0.feed == nil }) { folder in
                             Button(space.pinFolderName(folder), systemImage: "folder") {
