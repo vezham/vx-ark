@@ -376,3 +376,7 @@ With the fix, the bottom-layout QA app retained Coastal mapping, the New Profile
 An empty folder in installed Arc offered Share Folder, New Nested Folder, icon, rename, duplicate, move and delete actions. Its menu omitted search, open-all and link-copy commands. Expanding the folder revealed no child rows.
 
 In Ark’s isolated Mac library, Empty shelf retained Share Folder and New Nested Folder and omitted Search Folder, both copy commands and Open All. Reference shelf had one pin in a collapsed child and offered all four commands. Opening Search Folder and typing part of the saved URL found the nested pin while the parent stayed collapsed. The Mac build passed. [Mac preview](../../preview/ark/mac/features/folder-menu-search.png)
+
+### Pinned page after a full Mac restart · verified on 1.0.383
+
+In an isolated Ark app, Field notebook was pinned inside Reference shelf → Surveys. Opening Survey details navigated the selected pin away from its saved address. After typing an observation and quitting with ⌘Q, the saved pin retained its ID, folder ID and selection. Its URL pointed home and the interaction state for Survey details was cleared. A fresh launch rendered Field notebook at its saved address inside Surveys. [Mac preview](../../preview/ark/mac/features/pin-after-quit.png)
