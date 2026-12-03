@@ -205,7 +205,7 @@ The rendered Favorite tile supplied Duplicate Saved Split, Copy Links and Share 
 
 ### Move a single pin between Spaces · 1.0.348
 
-In an isolated Mac build, moving a folder pin to another Space placed it at the root of Pinned and removed it from the source. The saved address, current address and custom title survived both the ordinary move action and the sidebar row move back. Arc exposed Move to on the pinned site menu. Its destination placement was not confirmed in the reference session.
+In an isolated Mac build, moving a folder pin to another Space placed it at the root of Pinned and removed it from the source. The saved address, current address and custom title survived both the ordinary move action and the sidebar row move back. Installed Arc kept the disposable Example Domain pin above New Tab in the destination Space. The loaded URL matched the original test address. After unpinning, its context menu offered Archive Tab, and closing it removed the test row.
 
 ### Favorite pages across Spaces and profiles · 1.0.349
 
