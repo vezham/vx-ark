@@ -42,6 +42,9 @@ struct SpaceTabs: View {
     @State private var deletingSpace: Space?
     @State private var showingSpaceDelete = false
 
+    @State private var hoveringSpaceHeading = false
+    @FocusState private var focusedShareSpace: Bool
+
     /// A row in a section: a tab, or the gap a dragged tab would land in.
     private struct Slot: Identifiable {
         let id: String
@@ -103,6 +106,18 @@ struct SpaceTabs: View {
                                 .lineLimit(1)
                                 .accessibilityAddTraits(.isHeader)
                             Spacer()
+                            if space.id != Preferences.agentSpaceID,
+                               let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.library.websiteProfileName(for: space)) {
+                                ShareLink(item: archive, preview: SharePreview(space.name)) {
+                                    Label("Share", systemImage: "square.and.arrow.up")
+                                        .font(.caption)
+                                        .opacity(hoveringSpaceHeading || focusedShareSpace ? 1 : 0)
+                                }
+                                .buttonStyle(.plain)
+                                .focused($focusedShareSpace)
+                                .accessibilityLabel("Share Space")
+                                .help("Share this Space")
+                            }
                             Menu { spaceMenu(for: space) } label: {
                                 Image(systemName: "ellipsis")
                                     .frame(width: 24, height: 24)
@@ -117,6 +132,7 @@ struct SpaceTabs: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .contentShape(Rectangle())
+                        .onHover { hoveringSpaceHeading = $0 }
                         .dropDestination(for: String.self) { items, _ in
                             guard let value = items.first else { return false }
                             let moved = PinFolderDragItem.moveToRoot(value, in: space)

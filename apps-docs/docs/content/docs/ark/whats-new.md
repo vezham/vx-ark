@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.394 · Share from the Space heading
+
+Hover over a Space name in the Mac sidebar and click Share to open the system share picker.
+
 ## 1.0.393 · Switch between a Favorite and a saved split
 
 A saved split keeps its sidebar highlight when you focus either pane. Clicking an individual Favorite for the same site opens that Favorite independently.

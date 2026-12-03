@@ -426,3 +426,7 @@ Installed Arc showed a named Favorite in command-bar results with Switch to Tab.
 ### Saved split selection · 1.0.393
 
 Before the fix, Ark marked both Station and Coastal pair selected while the split was open. After rebuilding and relaunching the same isolated library, only Coastal pair was selected. Clicking Station showed its standalone page and selected only Station. Reopening Coastal pair restored both pages with Station focused. Focusing Harbor updated the address and pane header while the sidebar continued to select only Coastal pair. The Mac build passed.
+
+### Share from the Space heading · 1.0.394
+
+[Arc’s Mac release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe Share on hover over the Space title. Ark now shows a direct Share control on heading hover or keyboard focus. Activating the accessible control in the isolated Mac build opened the native share popover titled Favorite ordering with Copy and Edit Extensions. Cancelling dismissed the popover and returned to the original Space. The Mac build passed. Physical pointer hover was not independently verified.
