@@ -1201,6 +1201,11 @@ struct TabMenu: View {
         if bulk {
             Button("Copy Links", systemImage: "link") { browser.copySidebarLinks(selection) }
                 .disabled(!selection.contains { $0.url != nil || $0.loadError?.url != nil })
+            if browser.canExportSpaceLinks, let archive = SpaceLinkArchive(selectedTabs: selection) {
+                ShareLink(item: archive, preview: SharePreview(archive.name)) {
+                    Label("Share \(selection.count) Items…", systemImage: "square.and.arrow.up")
+                }
+            }
             Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.openSidebarSelectionInSplit(selection) }
                 .disabled(browser.splitForSidebarSelection(selection) == nil)
             Divider()
@@ -1211,10 +1216,8 @@ struct TabMenu: View {
             SplitRowMenuActions(tab: tab, split: split, members: members)
             Divider()
         }
-        if let url = tab.url {
-            if !bulk {
-                Button("Copy Link", systemImage: "link") { browser.copySidebarLinks([tab]) }
-            }
+        if !bulk, let url = tab.url {
+            Button("Copy Link", systemImage: "link") { browser.copySidebarLinks([tab]) }
             ShareLink(item: url) {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
@@ -1318,22 +1321,29 @@ struct TabMenu: View {
         }
         if !tab.isPrivate {
             let pinTargets = browser.pinTargets(for: tab)
+            let removeSelectedPins = bulk && selection.allSatisfy(\.isPinned)
             let rowTargets: [BrowserTab] = {
+                if removeSelectedPins { return selection }
                 guard groupRow, let space = browser.space(containing: tab) else { return pinTargets }
                 let siblings = tab.isPinned ? space.pinned.filter { $0.pinFolderID == tab.pinFolderID } : browser.listedToday(in: space)
                 let split = browser.sidebarSplitMembers(containing: tab, in: siblings, space: space)
                 return split.contains(where: { $0.id == tab.id }) ? split : pinTargets
             }()
-            Button(tab.isPinned ? (rowTargets.count > 1 ? "Unpin \(rowTargets.count) Tabs" : "Remove Pin") : rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs" : "Pin Tab",
+            Button(tab.isPinned ? (rowTargets.count > 1 ? "Remove Pins" : "Remove Pin") : rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs" : "Pin Tab",
                    systemImage: tab.isPinned ? "pin.slash" : "pin") {
                 withAnimation(Motion.snappy) {
-                    if groupRow && rowTargets.count > 1 {
+                    if (groupRow || removeSelectedPins) && rowTargets.count > 1 {
                         let wasPinned = tab.isPinned
+                        guard rowTargets.allSatisfy({ $0.isPinned == wasPinned && !$0.isPrivate
+                            && browser.space(containing: $0) === browser.currentSpace }),
+                              !removeSelectedPins || wasPinned else { return }
                         let ordered = wasPinned ? Array(rowTargets.reversed()) : rowTargets
                         for target in ordered {
                             browser.togglePinned(target)
                             if !wasPinned && target.isPinned { target.pinAsRow = true }
                         }
+                        browser.clearSidebarPinSelection()
+                        browser.library.tabMirroringDidChange(in: browser.currentSpace, from: browser)
                         browser.library.scheduleSave()
                     } else { browser.pinTabs(from: tab) }
                 }

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.365 · Share selected tabs or remove multiple pins
+
+On Mac, select several sites and choose **Share Items** to export them together as an Ark collection. Pins share their saved addresses. **Remove Pins** returns all selected pins to Today in sidebar order.
+
 ## 1.0.364 · Create a folder from selected tabs
 
 On Mac, select pins and ordinary Today tabs together, then choose **New Folder with … Tabs** from the sidebar menu. Today tabs become pins inside the new folder. Use ⌘Z to return them to Today.

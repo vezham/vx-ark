@@ -48,16 +48,16 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         }
 
         @MainActor
-        fileprivate init?(_ tab: BrowserTab, shareSavedPin: Bool = false) {
+        fileprivate init?(_ tab: BrowserTab, shareSavedPin: Bool = false, includeOrganization: Bool = true) {
             guard !tab.isPrivate else { return nil }
             let home = tab.isPinned ? tab.pinnedHomeURL.flatMap { Self.isSafeWebURL($0) ? $0 : nil } : nil
             let current = tab.url.flatMap { Self.isSafeWebURL($0) ? $0 : nil }
-            let useHome = shareSavedPin && tab.pinnedHomeURL != nil
+            let useHome = shareSavedPin && tab.isPinned && tab.pinnedHomeURL != nil
             guard let url = useHome ? home : (current ?? home) else { return nil }
-            todayGroup = tab.isPinned ? nil : tab.todayGroup
+            todayGroup = includeOrganization && !tab.isPinned ? tab.todayGroup : nil
             self.title = current != url ? (tab.customTitle ?? url.host() ?? url.absoluteString) : tab.displayTitle
             self.url = url
-            pinFolderID = tab.isPinned ? tab.pinFolderID : nil
+            pinFolderID = includeOrganization && tab.isPinned ? tab.pinFolderID : nil
             pinAsRow = tab.isPinned ? tab.pinAsRow : nil
             customIcon = tab.customIcon
             customTitle = tab.customTitle
@@ -106,6 +106,23 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             pinFolders = space.pinFolders.isEmpty ? nil : space.pinFolders.map(Self.portableFolder)
             self.websiteProfileName = Self.portableProfileName(websiteProfileName)
         }
+    }
+
+    @MainActor
+    public init?(selectedTabs tabs: [BrowserTab]) {
+        guard (2...Self.maximumLinks).contains(tabs.count) else { return nil }
+        var pins: [Link] = []
+        var open: [Link] = []
+        for tab in tabs {
+            guard let link = Link(tab, shareSavedPin: true, includeOrganization: false) else { return nil }
+            if tab.isPinned { pins.append(link) } else { open.append(link) }
+        }
+        version = 1
+        name = "\(tabs.count) Tabs"
+        pinned = pins
+        today = open
+        pinFolders = nil
+        websiteProfileName = nil
     }
 
     public static var transferRepresentation: some TransferRepresentation {
