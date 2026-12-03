@@ -408,3 +408,5 @@ Installed Arc labels the folder action Delete. Ark’s Remove Folder on Surveys 
 In installed Arc, New Folder with 2 Items grouped two local test pins. Collapsing the folder hid both pins. Delete prompted for confirmation and explained that the tabs would be archived. Confirming removed the folder, and View Archive contained both local entries.
 
 In Ark Dev, Cancel retained the collapsed Reference shelf folder. Confirming Delete Folder removed it and its Surveys child. The unrelated Coast pin stayed selected. Archive offered Restore Station notes and Restore Harbor notes. The saved library contained both archived tabs and only the unrelated pin. The Mac build passed.
+
+After quitting and reopening the same build, Archive still offered both sites. Restoring Station and Harbor navigated to their original URLs, including the query string. The saved library contained both original tab IDs in Today in their original Space and profile. Archive was empty, the deleted folders stayed gone, and Coast remained pinned.
