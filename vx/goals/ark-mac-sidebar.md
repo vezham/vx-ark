@@ -240,3 +240,7 @@ A synthetic GitHub form submission in the isolated Mac app added its successful 
 ### Open a large nested folder · 1.0.356
 
 With deferred background loading enabled, the Mac Open All action added 120 pins from a collapsed subfolder followed by 80 direct pins. All 200 Today tabs belonged to the invoking window, had no live page controller and retained sidebar order. The current tab stayed selected. Selecting one of the new tabs then created its page controller while the next tab remained unloaded.
+
+### Folder copy and share order · 1.0.357
+
+Installed Arc exposes Copy All Links and Copy All Links as Markdown on a collapsed folder. In Ark, both clipboard actions read the same ordered links as Share Folder. A BrowserKit check interleaved parent, sibling and nested pins in storage, collapsed the child, and navigated its pin away from home. The archive listed the nested saved address first, the parent pin second, and excluded the sibling. Importing the encoded archive retained both addresses and the two folders. The check covered the collection data; clipboard and share-sheet delivery were not exercised.

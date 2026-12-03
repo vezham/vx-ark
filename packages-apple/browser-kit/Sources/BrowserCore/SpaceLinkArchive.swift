@@ -90,7 +90,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
                 if included.insert(id).inserted { queue.append(contentsOf: (children[id] ?? []).map(\.id)) }
             }
             name = folder.name
-            pinned = space.pinned.filter { $0.pinFolderID.map(included.contains) ?? false }.compactMap(Link.init)
+            pinned = space.pinnedTabs(inFolder: folderID).compactMap(Link.init)
             today = []
             pinFolders = space.pinFolders.filter { included.contains($0.id) }.map { record in
                 var record = Self.portableFolder(record)

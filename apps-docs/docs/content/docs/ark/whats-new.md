@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.357 · Copy nested folder links in sidebar order
+
+Copy All Links, Copy All Links as Markdown, and Share Folder now list nested pins in the same order as Open All Tabs in Folder, including pins inside collapsed folders.
+
 ## 1.0.356 · Open large pin folders in the background
 
 Open All Tabs in Folder shows how many tabs it opened. With deferred background loading enabled, Ark adds the whole folder to Today in one operation and loads each page when you select it.
