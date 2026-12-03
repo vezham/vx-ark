@@ -29,6 +29,9 @@ enum MacAccountPreview: String {
             if (!url || url.username || url.password) continue;
             if (url.origin === 'https://meet.google.com' &&
                 /^[/][a-z]{3}-[a-z]{4}-[a-z]{3}[/]?$/.test(url.pathname)) return url.href;
+            const zoomHost = url.hostname === 'zoom.us' || url.hostname.endsWith('.zoom.us');
+            if (zoomHost && url.protocol === 'https:' && !url.port &&
+                /^[/]j[/][0-9]{9,11}[/]?$/.test(url.pathname)) return url.href;
             if (url.origin === 'https://teams.microsoft.com') {
                 const shortMeeting = /^[/]meet[/][0-9]+[/]?$/.test(url.pathname);
                 const invitation = /^[/]l[/]meetup-join[/]19(?::|%3a)meeting_[a-z0-9_+=%-]+(?:@|%40)thread[.](?:v2|skype)[/]0[/]?$/i.test(url.pathname);

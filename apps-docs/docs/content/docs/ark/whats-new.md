@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.399 · Join Zoom meetings from Calendar previews
+
+Google Calendar previews in the Mac sidebar now offer **Join** for standard Zoom meeting invitations and invitations on an organization’s Zoom subdomain. Opening the invitation preserves its embedded passcode.
+
 ## 1.0.398 · Join Teams meetings from Calendar previews
 
 An open Google Calendar event in the Mac sidebar preview can show **Join** for a Microsoft Teams meeting. Ark opens the meeting link shown in the event, including its passcode or invitation details.
