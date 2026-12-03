@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.400 · Space themes in the Mac tab switcher
+
+Holding Control-Tab shows the Space tint or gradient in the switcher when theme tinting is enabled. With Differentiate Without Color enabled in macOS, a checkmark identifies the highlighted tab.
+
 ## 1.0.399 · Join Zoom meetings from Calendar previews
 
 Google Calendar previews in the Mac sidebar now offer **Join** for standard Zoom meeting invitations and invitations on an organization’s Zoom subdomain. Opening the invitation preserves its embedded passcode.

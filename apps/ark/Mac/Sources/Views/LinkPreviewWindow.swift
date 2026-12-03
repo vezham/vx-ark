@@ -258,7 +258,7 @@ private struct LinkPreviewContent: View {
                 }
                 .padding(6)
         }
-        .overlay { if let cycle = cycle() { RecentTabCycleOverlay(cycle: cycle) } }
+        .overlay { if let cycle = cycle() { RecentTabCycleOverlay(cycle: cycle, space: destination()) } }
     }
 }
 

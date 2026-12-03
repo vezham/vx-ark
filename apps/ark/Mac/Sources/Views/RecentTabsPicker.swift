@@ -125,6 +125,10 @@ struct RecentTabsPicker: View {
 /// A quick Control-Tab switches silently. Holding Control reveals the pending selection.
 struct RecentTabCycleOverlay: View {
     let cycle: Browser.RecentTabCycle
+    let space: Space?
+    @AppStorage(SpacePalette.tintEnabledKey) private var tintEnabled = true
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguishSelection
     @State private var revealed = false
 
     var body: some View {
@@ -136,6 +140,9 @@ struct RecentTabCycleOverlay: View {
                     TabIcon(tab: tab, size: 18)
                     Text(tab.displayTitle).lineLimit(1)
                     Spacer()
+                    if highlighted && distinguishSelection {
+                        Image(systemName: "checkmark").accessibilityHidden(true)
+                    }
                     if cycle.previewIDs.contains(tab.id) {
                         Text("Link Preview").font(.caption).foregroundStyle(.secondary)
                     }
@@ -147,7 +154,18 @@ struct RecentTabCycleOverlay: View {
         }
         .padding(16)
         .frame(width: 320)
-        .background(.regularMaterial, in: .rect(cornerRadius: 12))
+        .background {
+            if tintEnabled, let space {
+                if let gradient = space.gradient, !space.isPrivate {
+                    gradient.surface.opacity(0.22)
+                } else {
+                    let surface = SpacePalette.surface(for: space, dark: scheme == .dark)
+                    Color(nsColor: surface.color).opacity(surface.opacity)
+                }
+            }
+        }
+        .background(.regularMaterial)
+        .clipShape(.rect(cornerRadius: 12))
         .opacity(revealed ? 1 : 0)
         .allowsHitTesting(false)
         .task {

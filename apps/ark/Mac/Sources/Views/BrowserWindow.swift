@@ -62,7 +62,7 @@ struct BrowserWindow: View {
         .overlay(BrowserIntroOverlay(browser: browser))
         .overlay {
             if let cycle = browser.recentTabCycle, cycle.originPreviewID == nil {
-                RecentTabCycleOverlay(cycle: cycle)
+                RecentTabCycleOverlay(cycle: cycle, space: browser.displayedThemeSpace)
             }
         }
     }
