@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.393 · Switch between a Favorite and a saved split
+
+A saved split keeps its sidebar highlight when you focus either pane. Clicking an individual Favorite for the same site opens that Favorite independently.
+
 ## 1.0.392 · Open Favorites from search
 
 Mac command-bar results show each Favorite’s custom name or saved page title. Selecting a Favorite returns to its site in the current Space or opens its saved split.

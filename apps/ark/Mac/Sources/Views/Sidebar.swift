@@ -972,8 +972,8 @@ struct FavoriteTile: View {
 
     /// Showing its own tab (even after the site redirected elsewhere), or a tab on the same address.
     private var isCurrent: Bool {
-        if favorite.split != nil { return browser.activeSplit?.favoriteID == favorite.id }
-        guard let tab = browser.currentTab else { return false }
+        if let selectedSplit = browser.activeSplit?.favoriteID { return selectedSplit == favorite.id }
+        guard favorite.split == nil, let tab = browser.currentTab else { return false }
         return browser.matchingTab(for: favorite, in: [tab]) != nil
     }
 

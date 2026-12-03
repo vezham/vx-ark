@@ -422,3 +422,7 @@ Installed Arc kept filter controls and matching results visible together. Choosi
 ### Open Favorites from the command bar · 1.0.392
 
 Installed Arc showed a named Favorite in command-bar results with Switch to Tab. In Ark Dev, searching for almanac returned Harbor almanac and Station almanac on the same host. Choosing Harbor selected its Favorite tile and opened its saved address. With Harbor open, searching for Coastal pair returned one saved split result. Choosing it opened Harbor and Station in two WebKit panes with a 50% divider and focused Station. The Mac build passed. The sidebar also marked Station’s individual Favorite selected alongside the split tile.
+
+### Saved split selection · 1.0.393
+
+Before the fix, Ark marked both Station and Coastal pair selected while the split was open. After rebuilding and relaunching the same isolated library, only Coastal pair was selected. Clicking Station showed its standalone page and selected only Station. Reopening Coastal pair restored both pages with Station focused. Focusing Harbor updated the address and pane header while the sidebar continued to select only Coastal pair. The Mac build passed.

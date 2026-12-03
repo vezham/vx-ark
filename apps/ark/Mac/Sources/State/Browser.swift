@@ -1546,7 +1546,10 @@ final class Browser {
     /// tab for the site, or opens a new one in this Space.
     func open(_ favorite: Favorite) {
         if let saved = favorite.split { openFavoriteSplit(favorite, saved: saved); return }
-        if let existing = matchingTab(for: favorite, in: currentSpace.allTabs.filter(lists)) {
+        // A saved split owns its panes even when a standalone Favorite has the same URL.
+        let savedPanes = Set(splits(in: currentSpace).filter { $0.favoriteID != nil }.flatMap(\.tabs))
+        let candidates = currentSpace.allTabs.filter { lists($0) && !savedPanes.contains($0.id) }
+        if let existing = matchingTab(for: favorite, in: candidates) {
             if !existing.isPinned && existing.favoriteID == nil {
                 existing.favoriteID = favorite.id
                 scheduleSave()
