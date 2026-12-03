@@ -390,3 +390,5 @@ Version 1.0.385 — In the left sidebar, ⌘1–3 selected Station, Harbor and C
 In the bottom tab bar of the same build, ⌘1–3 selected Coast, Harbor and Station in strip order with the sidebar folders collapsed. Option-clicking Harbor paired it with Coast. ⌘2 then selected Station, and ⌘1 restored the two-pane split.
 
 Version 1.0.386 — With ten local pins in the Mac bottom tab bar, ⌘9 selected Item 10 by default. Enabling the ninth-tab option in Settings → Shortcuts updated the shortcut summary immediately. After Settings closed, ⌘9 selected Item 9 and loaded its URL.
+
+Version 1.0.387 — Installed Arc exposes “Include Favorites in ordering” under Shortcuts → Go to Sidebar Item 1. In Ark Dev with two local profile Favorites and a pin, ⌘1, ⌘2 and ⌘3 opened Harbor, Station and Coast. Repeating ⌘1 returned to Harbor. Turning the option off restored Coast to ⌘1.

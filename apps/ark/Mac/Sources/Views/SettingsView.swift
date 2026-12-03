@@ -1931,6 +1931,7 @@ private struct AgentSettings: View {
 
 /// Settings › Shortcuts: a preset (Arc's keys, Chrome's or Safari's), then any key you like.
 private struct ShortcutSettings: View {
+    @AppStorage(Preferences.numberFavoritesKey) private var numberFavorites = false
     @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @Environment(Library.self) private var library
@@ -1973,6 +1974,7 @@ private struct ShortcutSettings: View {
                 }
             }
             Section {
+                Toggle("Include Favorites in numbered tab shortcuts", isOn: $numberFavorites)
                 Toggle("Use the 9 shortcut for the ninth tab", isOn: $ninthTab)
                     .onChange(of: ninthTab) { _, _ in
                         DispatchQueue.main.async { NumberedShortcuts.refreshMenus(spacesOnCommand: spacesOnCommand) }

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.387 · Number Favorites first
+
+In Mac Settings → Shortcuts, turn on **Include Favorites in numbered tab shortcuts** to count the current profile’s Favorites before its tabs. A shortcut opens the same site or saved split as clicking its Favorite.
+
 ## 1.0.386 · Choose what the 9 shortcut opens
 
 In Mac Settings → Shortcuts, choose whether the 9 shortcut opens the ninth tab or the last tab. The default is the last tab. The choice also applies when Control is assigned to tab shortcuts.

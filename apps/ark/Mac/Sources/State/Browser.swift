@@ -1271,11 +1271,37 @@ final class Browser {
         return targets
     }
 
+    enum NumberedSidebarItem {
+        case favorite(Favorite)
+        case tab(id: UUID, tab: BrowserTab)
+
+        var id: UUID {
+            switch self {
+            case .favorite(let favorite): favorite.id
+            case .tab(let id, _): id
+            }
+        }
+    }
+
+    var numberedSidebarItems: [NumberedSidebarItem] {
+        let includeFavorites = UserDefaults.standard.bool(forKey: Preferences.numberFavoritesKey)
+        let favorites = includeFavorites ? sortedFavorites : []
+        let favoriteIDs = Set(favorites.map(\.id))
+        let tabs = numberedTabTargets.compactMap { target -> NumberedSidebarItem? in
+            if let owner = target.tab.favoriteID, favoriteIDs.contains(owner) { return nil }
+            return .tab(id: target.id, tab: target.tab)
+        }
+        return favorites.map(NumberedSidebarItem.favorite) + tabs
+    }
+
     func selectTab(number n: Int) {
-        let targets = numberedTabTargets
-        guard !targets.isEmpty else { return }
-        let i = n == 9 && !UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) ? targets.count - 1 : n - 1
-        if targets.indices.contains(i) { select(targets[i].tab) }
+        let items = numberedSidebarItems
+        let i = n == 9 && !UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) ? items.count - 1 : n - 1
+        guard items.indices.contains(i) else { return }
+        switch items[i] {
+        case .favorite(let favorite): open(favorite)
+        case .tab(_, let tab): select(tab)
+        }
     }
 
     func selectAdjacentTab(_ delta: Int) {
@@ -1910,6 +1936,7 @@ enum Preferences {
     static let highContrastTabTextKey = "ark.tabs.highContrastText"
     static let showPinnedRowsKey = "ark.pins.showRows"
     static let pinPreviewsKey = "ark.pins.previewOnHover"
+    static let numberFavoritesKey = "ark.tabs.numberFavorites"
     static let ninthTabKey = "ark.tabs.selectNinth"
     static let spacesOnCommandKey = "ark.spaces.commandNumbers"
     static let clickActiveTabRenamesKey = "ark.tabs.clickActiveRenames"
