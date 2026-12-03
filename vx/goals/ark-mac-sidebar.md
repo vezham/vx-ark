@@ -58,3 +58,9 @@ Ark 1.0.318 used nine Today tabs to verify all four Archive commands against a d
 Arc’s Incognito window opened two selected sites as live panes. Ark 1.0.319 matched that interaction. Its private window kept a typed draft across a split and a divider resize to 55%. Another private window showed only its own tab. Quitting with a split open and relaunching reopened the regular Space. The saved regular split groups matched their baseline, and the private fixture addresses and draft were absent from Ark’s saved browser state.
 
 The original private link-menu check produced a blank pane and a separate destination tab. After the fix, **Open Link in Split View** rendered the destination inside the split in both private and regular windows. **Split Down** added a third private page while retaining the first page’s draft. The regular Archive had no matches for the private workspace addresses after closure. The final Mac build passed. [Mac preview](../../preview/ark/mac/features/private-split.png)
+
+### Duplicate sidebar sites on Mac
+
+In Arc, duplicating two selected sites placed a copy beside each original. A duplicated pin remained pinned, and a duplicated split kept both sites together. In Ark 1.0.320, one Duplicate action copied a nested pin and a Today tab. The saved pins had distinct IDs and retained their folder, custom title, icon, row style and home URL. Back in the copied Chapter tab opened Atlas while the original stayed on Chapter. Both copies of the Atlas/Birch split rendered their pages. Resizing the copy to 55% left the original at 50%. The Mac build passed. [Mac preview](../../preview/ark/mac/features/sidebar-duplicate.png)
+
+One difference remains. Arc restored unsubmitted text in the copied page. In Ark the original kept its draft and the copy opened with an empty text area. This also occurred when duplicating a split after typing directly into its page.

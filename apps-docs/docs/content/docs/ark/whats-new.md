@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.320 · Duplicate sidebar sites on Mac
+
+Right-click a site or a selection of sites and choose **Duplicate**. Each copy appears beside its original. A copied pin stays in its folder. Duplicating a split row creates a second group with its own panes and dividers. The copy retains the page’s Back history. Unsubmitted text can stay only in the original tab. [Mac preview](../../../../../preview/ark/mac/features/sidebar-duplicate.png)
+
 ## 1.0.319 · Split View in private windows on Mac
 
 Command-click two private sites in the sidebar and choose **Open in Split View**. The pane headers use the same split and resize controls as a regular window. The layout belongs to that private window and expires when it closes. Right-click a link and choose **Open Link in Split View** to load it alongside the current page. [Mac preview](../../../../../preview/ark/mac/features/private-split.png)

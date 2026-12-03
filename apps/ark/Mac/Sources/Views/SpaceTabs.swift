@@ -1192,9 +1192,11 @@ struct TabMenu: View {
                 }
                 .disabled(!browser.canOpenInSplit(tab))
             }
-            Button("Duplicate", systemImage: "plus.square.on.square") {
-                browser.newTab(url: url, in: browser.space(containing: tab), source: .link)
-            }
+        }
+        Button("Duplicate", systemImage: "plus.square.on.square") {
+            let group = groupRow ? browser.split(containing: tab.id, in: browser.currentSpace) : nil
+            let members = group.flatMap { browser.splitMembers(of: $0, in: browser.currentSpace) } ?? [tab]
+            browser.duplicateSidebarTabs(bulk ? selection : members)
         }
         if !tab.isPrivate, let source = browser.space(containing: tab) {
             Menu("Move to") {
