@@ -4,6 +4,24 @@ import WebKit
 import BrowserCore
 import WebKitEngine
 
+struct BrowserCopyMenuState: Equatable {
+    let selectionCount: Int
+    let canCopyLink: Bool
+    let canCopyMarkdown: Bool
+
+    @MainActor init(_ browser: Browser) {
+        let selection = browser.selectedSidebarTabs
+        selectionCount = selection.count
+        let hasPage = browser.glance != nil || browser.currentAddress != nil
+        canCopyMarkdown = hasPage
+        canCopyLink = selection.isEmpty ? hasPage : selection.contains { $0.url != nil || $0.loadError?.url != nil }
+    }
+}
+
+extension FocusedValues {
+    @Entry var browserCopyMenuState: BrowserCopyMenuState?
+}
+
 @MainActor
 private final class SpaceMenuModel: ObservableObject {
     @Published private(set) var spaces: [Space] = []
@@ -50,6 +68,7 @@ struct BrowserCommands: Commands {
     let library: Library
     let updates: Updates
     @FocusedValue(\.browser) private var focused
+    @FocusedValue(\.browserCopyMenuState) private var focusedCopyMenu
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @StateObject private var spaceMenu: SpaceMenuModel
 
@@ -118,9 +137,9 @@ struct BrowserCommands: Commands {
                 }
             }
             .keyboardShortcut(keys.shortcut(.close))
-            Button("Reopen Closed Tab") { browser?.reopenClosedTab() }
+            Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }
                 .keyboardShortcut(keys.shortcut(.reopen))
-                .disabled(browser?.recentlyClosed.isEmpty != false)
+                .disabled(browser?.reopenCommand == nil)
             Button("Move Tab to New Window") { if let tab { browser?.openInNewWindow(tab) } }
                 .disabled(tab == nil)
             Button("Translate Page…") { browser?.translationPresented = true }
@@ -156,13 +175,13 @@ struct BrowserCommands: Commands {
 
         CommandGroup(after: .pasteboard) {
             Divider()
-            let selection = browser?.selectedSidebarTabs ?? []
-            Button(selection.count > 1 ? "Copy Links" : "Copy Link") { browser?.copySidebarLinksOrCurrent() }
+            let copy = focusedCopyMenu ?? browser.map(BrowserCopyMenuState.init)
+            Button((copy?.selectionCount ?? 0) > 1 ? "Copy Links" : "Copy Link") { browser?.copySidebarLinksOrCurrent() }
                 .keyboardShortcut(keys.shortcut(.copyLink))
-                .disabled(selection.isEmpty ? !hasPage : !selection.contains { $0.url != nil || $0.loadError?.url != nil })
+                .disabled(copy?.canCopyLink != true)
             Button("Copy Link as Markdown") { browser?.copyCurrentLinkAsMarkdown() }
                 .keyboardShortcut(keys.shortcut(.copyMarkdown))
-                .disabled(!hasPage)
+                .disabled(copy?.canCopyMarkdown != true)
         }
 
         CommandGroup(after: .textEditing) {
@@ -296,8 +315,8 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.forward))
                 .disabled(browser?.glance.map { !$0.page.state.canGoForward } ?? (tab?.canGoForward != true))
             Divider()
-            Button("Reopen Closed Tab") { browser?.reopenClosedTab() }
-                .disabled(browser == nil || library.recentlyClosed.isEmpty)
+            Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }
+                .disabled(browser?.reopenCommand == nil)
             Button("Archived Tabs…") { browser?.showPanel("archive") }
                 .keyboardShortcut(keys.shortcut(.archive))
                 .disabled(browser?.isPrivateWindow != false)

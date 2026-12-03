@@ -4,6 +4,17 @@ import BrowserCore
 import BrowserEngine
 import WebKit
 
+/// A dismissal belongs to one browser window and is never saved or exposed through extension sessions.
+struct ClosedPeek {
+    let id: UUID
+    let url: URL
+    let sourceID: UUID?
+    let spaceID: UUID
+    let profile: BrowsingProfile
+    let profileRevision: UInt64
+    let closedAt: Date
+}
+
 /// Glance: a configured modified click previews a link in a card over the page, like Zen's Glance and Arc's
 /// Peek. Esc or a click outside dismisses it. The expand button, ⌘O and ⌘Return keep it as a tab.
 @MainActor @Observable
@@ -11,6 +22,7 @@ final class GlanceSession: Identifiable, EnginePageDelegate {
     let id = UUID()
     let page: any EnginePage
     let profile: BrowsingProfile
+    let requestedURL: URL
     var isPrivate: Bool { profile == .ephemeral }
     let allowsSiteStyles: Bool
     let sourceTabID: UUID?
@@ -24,6 +36,7 @@ final class GlanceSession: Identifiable, EnginePageDelegate {
 
     init(url: URL, profile: BrowsingProfile, browser: Browser, source: BrowserTab?) {
         self.profile = profile
+        requestedURL = url
         self.browser = browser
         sourceTabID = source?.id
         allowsSiteStyles = profile != .ephemeral && !(source.map { browser.library.agents.isInAgentSpace($0) } ?? false)
@@ -137,7 +150,90 @@ extension Browser {
         glance = GlanceSession(url: url, profile: profile, browser: self, source: source ?? currentTab)
     }
 
+    /// Only an explicit dismissal can be undone. Replacing, parking or promoting the preview
+    /// still tears down its old presentation without adding a second reopening step.
+    func dismissGlance() {
+        guard let glance else { return }
+        let url = glance.url ?? glance.requestedURL
+        var undoID: UUID?
+        if Self.canPreviewLink(url) {
+            let peek = ClosedPeek(id: glance.id, url: url, sourceID: glance.sourceTabID, spaceID: currentSpace.id,
+                                  profile: glance.profile, profileRevision: currentSpace.websiteProfileRevision, closedAt: .now)
+            if anchor(for: peek) != nil {
+                closedPeeks.append(peek)
+                if closedPeeks.count > 30 { closedPeeks.removeFirst() }
+                undoID = peek.id
+            }
+        }
+        // The responder belonging to the dismissed web view disappears with it.
+        if let window = nsWindow, let responder = window.firstResponder as? NSView,
+           responder === glance.page.view || responder.isDescendant(of: glance.page.view) {
+            window.makeFirstResponder(nil)
+        }
+        closeGlance()
+        immediatePeekUndoID = undoID
+    }
+
+    private enum PeekAnchor { case emptySpace, tab(BrowserTab) }
+
+    private func anchor(for peek: ClosedPeek) -> PeekAnchor? {
+        let space = currentSpace
+        guard space.id == peek.spaceID, space.id != Preferences.agentSpaceID,
+              space.isPrivate == isPrivateWindow, (peek.profile == .ephemeral) == isPrivateWindow,
+              space.websiteProfileRevision == peek.profileRevision, library.browsingProfile(in: space) == peek.profile else { return nil }
+        guard let sourceID = peek.sourceID else { return visibleTabIDs.isEmpty ? .emptySpace : nil }
+        guard let tab = space.allTabs.first(where: { $0.id == sourceID }),
+              tab.isPrivate == isPrivateWindow, lists(tab), library.browsingProfile(for: tab) == peek.profile,
+              !library.isOwnedElsewhere(tab, than: self) else { return nil }
+        if let window = library.window(showing: tab), window !== self { return nil }
+        return .tab(tab)
+    }
+
+    var nextClosedPeek: ClosedPeek? {
+        guard glance == nil, parkedGlance == nil, isPrivateWindow || currentTab?.isPrivate != true,
+              let peek = closedPeeks.last(where: { anchor(for: $0) != nil }) else { return nil }
+        if !isPrivateWindow, let tabDate = library.latestTabCloseDate, tabDate > peek.closedAt { return nil }
+        return peek
+    }
+
+    var reopenCommand: (title: String, subtitle: String)? {
+        if let peek = nextClosedPeek { return ("Reopen Closed Peek", peek.url.host() ?? "") }
+        return recentlyClosed.last.map { ("Reopen Closed Tab", $0.displayTitle) }
+    }
+
+    @discardableResult
+    func reopen(_ peek: ClosedPeek) -> Bool {
+        guard let anchor = anchor(for: peek) else { return false }
+        let source: BrowserTab?
+        switch anchor {
+        case .emptySpace: source = nil
+        case .tab(let tab):
+            if !visibleTabIDs.contains(tab.id) { select(tab) }
+            guard visibleTabIDs.contains(tab.id) else { return false }
+            source = tab
+        }
+        guard let index = closedPeeks.firstIndex(where: { $0.id == peek.id }) else { return false }
+        closedPeeks.remove(at: index)
+        openGlance(peek.url, profile: peek.profile, source: source)
+        return true
+    }
+
+    /// Undo in the page, an editor or a sheet belongs to its responder. The reopening shortcut
+    /// in File and History remains available after the user starts another interaction.
+    func undoPeekDismissal(in window: NSWindow) -> Bool {
+        guard let id = immediatePeekUndoID, let peek = nextClosedPeek, peek.id == id,
+              window === nsWindow, window.attachedSheet == nil, commandBar == nil, find == nil,
+              window.firstResponder?.undoManager?.canUndo != true, window.undoManager?.canUndo != true else { return false }
+        var responder = window.firstResponder as? NSView
+        while let view = responder {
+            if view is NSText || view is NSTextField || view is WKWebView { return false }
+            responder = view.superview
+        }
+        return reopen(peek)
+    }
+
     func closeGlance() {
+        immediatePeekUndoID = nil
         for glance in [glance, parkedGlance].compactMap({ $0 }) {
             clearGlanceReloadPreferences(glance)
             cancelPrompts(for: glance.id)
@@ -148,6 +244,7 @@ extension Browser {
     }
 
     func closeGlanceIfSource(_ tabID: UUID) {
+        closedPeeks.removeAll { $0.sourceID == tabID }
         if glance?.sourceTabID == tabID || parkedGlance?.sourceTabID == tabID { closeGlance() }
     }
 
@@ -228,7 +325,7 @@ struct GlanceOverlay: View {
         ZStack {
             Color.black.opacity(0.28)
                 .contentShape(.rect)
-                .onTapGesture { browser.closeGlance() }
+                .onTapGesture { browser.dismissGlance() }
             GeometryReader { geometry in
                 let inset = min(110, max(54, geometry.size.width * 0.09))
                 ZStack(alignment: .topTrailing) {
@@ -236,7 +333,7 @@ struct GlanceOverlay: View {
                         .padding(.horizontal, inset)
                         .padding(.vertical, 12)
                     VStack(spacing: 10) {
-                        action("Close", symbol: "xmark", shortcut: "Esc", perform: browser.closeGlance)
+                        action("Close", symbol: "xmark", shortcut: "Esc", perform: browser.dismissGlance)
                         action("Open as a Tab", symbol: "arrow.up.left.and.arrow.down.right", shortcut: "⌘O", perform: browser.expandGlance)
                         if browser.canExpandGlanceInSplit {
                             action("Open in Split View", symbol: "rectangle.split.2x1", shortcut: "⌥⌘Return", perform: browser.expandGlanceInSplit)
@@ -321,7 +418,7 @@ struct GlanceOverlay: View {
                       browser.glance != nil else { return false }
                 let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
                 if event.keyCode == 53, flags.isEmpty {
-                    browser.closeGlance()
+                    browser.dismissGlance()
                 } else if flags == .command, event.keyCode == 36 || event.charactersIgnoringModifiers?.lowercased() == "o" {
                     browser.expandGlance()
                 } else if flags == [.command, .option], event.keyCode == 36, browser.canExpandGlanceInSplit {

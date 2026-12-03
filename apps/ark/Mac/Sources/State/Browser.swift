@@ -131,6 +131,8 @@ final class Browser {
     /// A link opened for a quick look over the page using the configured click modifier, not yet a tab.
     var glance: GlanceSession?
     var parkedGlance: GlanceSession?
+    var closedPeeks: [ClosedPeek] = []
+    @ObservationIgnored var immediatePeekUndoID: UUID?
     /// Set to nil by SwiftUI when a person dismisses a prompt with Escape. The observer below
     /// completes that request so its WebKit or agent continuation never waits forever.
     var activePrompt: Prompt? {
@@ -257,7 +259,9 @@ final class Browser {
     var downloadsPopoverVisible = false
     var downloads: [EngineDownload] { library.downloads }
     var filterStatus: FilterStatus { library.filterStatus }
-    var recentlyClosed: [BrowserTab] { isPrivateWindow ? [] : library.recentlyClosed }
+    var recentlyClosed: [BrowserTab] {
+        isPrivateWindow || currentSpace.isPrivate || currentTab?.isPrivate == true ? [] : library.recentlyClosed
+    }
     var engine: any BrowserEngine { library.engine }
     var history: HistoryStore { library.history }
     var suggest: SuggestEngine { library.makeSuggestEngine(for: self) }
@@ -912,6 +916,10 @@ final class Browser {
     }
 
     private func setSelection(_ tab: BrowserTab?, in space: Space) {
+        if tab != nil, tabSelection[space.id] == nil {
+            closedPeeks.removeAll { $0.spaceID == space.id && $0.sourceID == nil }
+            if space.id == selectedSpaceID, let glance, glance.sourceTabID == nil { closeGlance() }
+        }
         if let previous = tabSelection[space.id], previous != tab?.id {
             lastUsedTabIDs[space.id] = previous
         }
@@ -1386,7 +1394,8 @@ final class Browser {
     }
 
     func reopenClosedTab() {
-        guard !isPrivateWindow else { return }
+        if let peek = nextClosedPeek, reopen(peek) { return }
+        guard !isPrivateWindow, !currentSpace.isPrivate, currentTab?.isPrivate != true else { return }
         guard let closed = library.popRecentlyClosed() else { return }
         for entry in closed.tabs {
             let tab = entry.tab

@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.328 · Copy and reopen a Mac Peek
+
+While a Peek is open, press ⇧⌘C to copy its address or ⌥⇧⌘C to copy its title and address as a Markdown link. When multiple sidebar tabs are selected, **Copy Links** copies those tabs together.
+
+Press ⇧⌘T after dismissing a Peek to open its address again in the same Space. If you closed a tab more recently, Ark restores that tab first. Pressing ⌘Z immediately after dismissal also reopens the Peek when browser controls have focus. [Reopened Peek](../../../../../preview/ark/mac/features/reopen-peek.png)
+
 ## 1.0.327 · Recent pages from Mac sidebar pins
 
 Hover over a Linear, Notion, Figma or Confluence pin or Favorite to see up to five recently visited pages from its browser profile. Choose a page to open it in a new tab. For Confluence Cloud, the list stays within the pinned Atlassian workspace’s wiki.

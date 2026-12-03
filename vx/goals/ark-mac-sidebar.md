@@ -112,3 +112,13 @@ In installed Arc, General → Previews Settings… displayed a single sheet with
 In Ark 1.0.327 on Mac, hovering over each of the four supported providers showed recent pages from the active profile. A Confluence pin showed three wiki pages and excluded Jira, another tenant and another profile. The popover stayed open when the pointer moved into it. Selecting **Weekly design review** opened the expected URL in a new Today tab in the same profile. An ordinary Today tab and a private pin showed no recent pages.
 
 Both pins and Favorites showed results on the left, top and bottom. A right-sidebar Favorite also passed. The test pointer left the right-hand pin before its hover delay elapsed, so that interaction still needs confirmation. The three settings switches updated their respective preferences, Done closed the sheet, and generic Favorites retained their own history when workspace previews were disabled. The Mac build passed. Mail and calendar previews remain open. [Recent pages](../../preview/ark/mac/features/recent-pages-preview.png) · [Preview settings](../../preview/ark/mac/features/preview-settings.png)
+
+### Copying and reopening a Peek
+
+Arc documents reopening a dismissed Peek with ⌘Z or ⇧⌘T and copying its address as Markdown. [Arc’s macOS release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes)
+
+In Ark 1.0.328, **Harbor Notebook** opened in a Peek over **Maritime Library**. The command bar copied the preview’s URL and Markdown title. After dismissal, it copied the source page. Both native Edit menu actions also worked over a blank tab. With two sidebar tabs selected, **Copy Links** returned the two selected addresses. The checks used a separate pasteboard. [Reopened Mac Peek](../../preview/ark/mac/features/reopen-peek.png)
+
+Immediate ⌘Z restored the dismissed Peek. With a native text editor or a WebKit form focused, it undid typing. A Peek opened from an empty Space reopened there without creating a tab. Changing the source profile or closing the source tab invalidated its reopen entry. A private Peek reopened only in its originating window and was absent from regular Archive and extension session history.
+
+Closing two loaded tabs together after dismissing the Peek restored those tabs as one step. The next ⇧⌘T reopened **Harbor Notebook** on its original tab without adding another tab. Both File and History offered **Reopen Closed Peek** when opened. All 53 checks in the isolated Mac run passed.

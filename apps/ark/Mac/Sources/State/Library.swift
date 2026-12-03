@@ -183,6 +183,7 @@ final class Library {
     /// Original placement for restoring a closed tab. This stays in memory with the tab.
     private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int, batchID: UUID?, split: TabSplit?)] = [:]
     private var recentlyClosedAt: [UUID: Date] = [:]
+    var latestTabCloseDate: Date? { recentlyClosed.last.flatMap { recentlyClosedAt[$0.id] } }
     private var recentlyClosedStepCount = 0
     /// The open windows, most recently active first.
     private(set) var windows: [Browser] = []
@@ -411,6 +412,7 @@ final class Library {
         // AppKit's close and SwiftUI's onDisappear both land here; the first one counts.
         guard windowsByAge.contains(where: { $0 === window }) else { return }
         window.closeGlance()
+        window.closedPeeks.removeAll()
         videoPictureInPicture.unregisterWindow(window)
         windows.removeAll { $0 === window }
         windowsByAge.removeAll { $0 === window }
@@ -944,6 +946,7 @@ final class Library {
     func assignWebsiteProfile(_ id: UUID?, to space: Space) {
         guard !space.isPrivate, space.id != Preferences.agentSpaceID, space.websiteProfileID != id,
               id.map({ id in settings.websiteProfiles.contains { $0.id == id } }) ?? true else { return }
+        for window in windows { window.closedPeeks.removeAll { $0.spaceID == space.id } }
         for tab in space.allTabs { resetBrowsingSession(of: tab) }
         for window in windows where window.selectedSpaceID == space.id {
             window.closeGlance()
@@ -1753,6 +1756,7 @@ final class Library {
     func deleteSpace(_ space: Space) {
         if space.isPrivate { closePrivateSpace(); return }
         guard regularSpaces.count > 1, let i = spaces.firstIndex(where: { $0.id == space.id }) else { return }
+        for window in windows { window.closedPeeks.removeAll { $0.spaceID == space.id } }
         space.allTabs.forEach { tab in
             for window in windows { window.closeGlanceIfSource(tab.id) }
             unload(tab.id)
@@ -1774,6 +1778,7 @@ final class Library {
     /// Closes every private tab, which removes the Private space and throws its cookies away.
     func closePrivateSpace() {
         guard let space = privateSpace else { return }
+        for window in windows where window.isPrivateWindow { window.closedPeeks.removeAll() }
         for tab in space.allTabs {
             for w in windows { w.closeGlanceIfSource(tab.id); w.cancelPrompts(for: tab.id) }
             unload(tab.id)
@@ -1928,6 +1933,7 @@ final class Library {
         recentlyClosedPositions.removeAll()
         recentlyClosedAt.removeAll()
         recentlyClosedStepCount = 0
+        for window in windows { window.closedPeeks.removeAll() }
         if let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true {
             (engine as? WebKitEngine)?.extensionHistoryEvent(kind: "removed", detail: ["allHistory": true, "urls": []])
         }

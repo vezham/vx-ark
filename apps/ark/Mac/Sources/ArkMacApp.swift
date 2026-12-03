@@ -79,6 +79,7 @@ private struct WindowRoot: View {
                 BrowserWindow()
                     .environment(browser)
                     .focusedSceneValue(\.browser, browser)
+                    .focusedSceneValue(\.browserCopyMenuState, BrowserCopyMenuState(browser))
             } else {
                 Color.clear
             }
@@ -286,6 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard event.type == .keyDown else {
                     if let window = event.window, let browser = self?.library.window(for: window) {
                         browser.clearSidebarPinMoveUndo()
+                        browser.immediatePeekUndoID = nil
                     }
                     PageHost.focusClickedPane(event)
                     return false
@@ -364,6 +366,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Sheets, the settings window and other windows keep their own keys.
         guard let window = event.window, window.attachedSheet == nil,
               let browser = library.window(for: window) else { return false }
+        let isUndo = flags == .command && key.lowercased() == "z"
+        if !isUndo { browser.immediatePeekUndoID = nil }
         let switchFlags = flags.intersection([.control, .shift, .command, .option])
         if event.keyCode == 48, switchFlags == .control || switchFlags == [.control, .shift] {
             if !event.isARepeat { browser.controlTab(switchFlags.contains(.shift) ? -1 : 1) }
@@ -388,13 +392,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             browser.reload()
             return true
         }
-        if flags == .command, key.lowercased() == "z", browser.canUndoSidebarPinMove {
+        if isUndo, browser.canUndoSidebarPinMove {
             browser.undoSidebarPinMove()
             return true
         }
+        if isUndo, browser.undoPeekDismissal(in: window) { return true }
+        browser.immediatePeekUndoID = nil
         browser.clearSidebarPinMoveUndo()
         if flags == .command, key == "=" { browser.zoom(1); return true }
         let shortcuts = Shortcuts.shared
+        // Repeated reopen commands can move from a just-restored batch to a Peek
+        // before SwiftUI has revalidated its native menu items.
+        if shortcuts.matches(.reopen, event), browser.reopenCommand != nil {
+            if !event.isARepeat { browser.reopenClosedTab() }
+            return true
+        }
         if browser.activeSplit != nil, browser.commandBar == nil {
             if shortcuts.matches(.focusPreviousSplitPane, event) { browser.focusAdjacentSplitPane(-1); return true }
             if shortcuts.matches(.focusNextSplitPane, event) { browser.focusAdjacentSplitPane(1); return true }

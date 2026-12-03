@@ -106,6 +106,13 @@ extension Browser {
             out.append(BrowserCommand(id: "copy-link", title: selected.count > 1 ? "Copy Links" : "Copy Link",
                                       subtitle: "Sidebar selection", keywords: ["urls", "addresses", "share"]))
         }
+        if let link = visibleLinkForCopy {
+            if selected.isEmpty {
+                let copied = link.preserveURL ? link.url : linkForCopy(link.url)
+                out.append(BrowserCommand(id: "copy-link", title: "Copy Link", subtitle: copied.absoluteString, keywords: ["url", "share"]))
+            }
+            out.append(BrowserCommand(id: "copy-markdown", title: "Copy Link as Markdown", keywords: ["url", "md", "share"]))
+        }
         if let tab = currentTab {
             if !tab.isPrivate {
                 out.append(BrowserCommand(id: "pin", title: tab.isPinned ? "Unpin Tab" : "Pin Tab", keywords: ["tab"]))
@@ -120,10 +127,6 @@ extension Browser {
             }
             out.append(BrowserCommand(id: "close", title: "Close Tab", keywords: ["tab"]))
             if let url = tab.url {
-                if selected.isEmpty {
-                    out.append(BrowserCommand(id: "copy-link", title: "Copy Link", subtitle: linkForCopy(url).absoluteString, keywords: ["url", "share"]))
-                }
-                out.append(BrowserCommand(id: "copy-markdown", title: "Copy Link as Markdown", keywords: ["url", "md", "share"]))
                 out.append(BrowserCommand(id: "copy-page-image", title: "Copy Full Page Image", keywords: ["capture", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "copy-page-area", title: "Copy Page Area…", keywords: ["capture", "region", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "copy-page-element", title: "Copy Page Element…", keywords: ["capture", "element", "screenshot", "png"]))
@@ -206,8 +209,8 @@ extension Browser {
         if !clearableTodayTabs(in: currentSpace).isEmpty {
             out.append(BrowserCommand(id: "clear-today", title: "Clear Today's Tabs", keywords: ["tabs", "clean", "close all"]))
         }
-        if let last = recentlyClosed.last {
-            out.append(BrowserCommand(id: "reopen", title: "Reopen Closed Tab", subtitle: last.displayTitle, keywords: ["undo", "restore"]))
+        if let reopen = reopenCommand {
+            out.append(BrowserCommand(id: "reopen", title: reopen.title, subtitle: reopen.subtitle, keywords: ["undo", "restore"]))
         }
         out.append(BrowserCommand(id: "sidebar", title: isSidebarDocked ? "Hide Sidebar" : "Show Sidebar", keywords: ["toggle"]))
         out.append(BrowserCommand(id: "new-window", title: "New Window", keywords: ["window"]))
@@ -512,10 +515,23 @@ extension Browser {
     /// Read from the tab, which is observable, so the address bar's badge follows ⌘+ and ⌘− without a redraw.
     var currentZoom: Double { currentTab?.pageZoom ?? 1 }
 
+    var visibleLinkForCopy: (url: URL, title: String, preserveURL: Bool)? {
+        if let glance {
+            let url = glance.url ?? glance.requestedURL
+            let title = glance.page.state.title
+            return (url, title.isEmpty ? URLNormalizer.displayHost(url) : title, false)
+        }
+        guard let tab = currentTab, let url = currentAddress else { return nil }
+        return (url, tab.displayTitle, tab.loadError?.url == url)
+    }
+
     func copySidebarLinksOrCurrent() {
         let selected = selectedSidebarTabs
-        if selected.isEmpty { copyCurrentLink() }
-        else { copySidebarLinks(selected) }
+        if !selected.isEmpty {
+            copySidebarLinks(selected)
+        } else if let link = visibleLinkForCopy {
+            copyPageAddress(link.url, preserveURL: link.preserveURL)
+        }
     }
 
     func copySidebarLinks(_ tabs: [BrowserTab]) {
@@ -531,7 +547,11 @@ extension Browser {
 
     func copyCurrentLink() {
         guard let url = currentAddress else { return }
-        if currentTab?.loadError?.url == url {
+        copyPageAddress(url, preserveURL: currentTab?.loadError?.url == url)
+    }
+
+    private func copyPageAddress(_ url: URL, preserveURL: Bool) {
+        if preserveURL {
             copyLinkExactly(url)
             showToast("Address copied")
             return
@@ -552,8 +572,8 @@ extension Browser {
 
     /// `[Title](url)`, like Arc's ⌥⇧⌘C.
     func copyCurrentLinkAsMarkdown() {
-        guard let tab = currentTab, let url = currentAddress else { return }
-        copyLinkAsMarkdown(url, title: tab.displayTitle, preserveURL: tab.loadError?.url == url)
+        guard let link = visibleLinkForCopy else { return }
+        copyLinkAsMarkdown(link.url, title: link.title, preserveURL: link.preserveURL)
     }
 
     func copyLinkAsMarkdown(_ url: URL, title: String, preserveURL: Bool = false) {
