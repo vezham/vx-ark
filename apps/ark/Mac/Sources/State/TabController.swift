@@ -157,7 +157,7 @@ final class TabController: EnginePageDelegate {
     }
 
     @discardableResult
-    private func setAudioMuted(_ muted: Bool) -> Bool {
+    func setAudioMuted(_ muted: Bool) -> Bool {
         guard canMuteAudio, let web = page?.view as? WKWebView else { return false }
         let readSelector = NSSelectorFromString("_mediaMutedState")
         let writeSelector = NSSelectorFromString("_setPageMuted:")
@@ -165,12 +165,8 @@ final class TabController: EnginePageDelegate {
         typealias Write = @convention(c) (AnyObject, Selector, UInt) -> Void
         let state = unsafeBitCast(web.method(for: readSelector), to: Read.self)(web, readSelector)
         unsafeBitCast(web.method(for: writeSelector), to: Write.self)(web, writeSelector, muted ? state | 1 : state & ~UInt(1))
+        tab.isAudioMuted = muted
         return true
-    }
-
-    func toggleAudioMute() {
-        let next = !tab.isAudioMuted
-        if setAudioMuted(next) { tab.isAudioMuted = next }
     }
 
     func load(_ url: URL, source: Frecency.VisitSource, rememberTypedAddress: Bool = false, guessedAddress: Bool = false) {

@@ -1076,6 +1076,20 @@ final class Library {
 
     func existingController(for tab: BrowserTab) -> TabController? { controllers[tab.id] }
 
+    func canChangeAudioMute(for tab: BrowserTab) -> Bool {
+        guard tab.isAudioMuted || tab.isPlayingAudio else { return false }
+        return existingController(for: tab)?.canMuteAudio ?? tab.isAudioMuted
+    }
+
+    func setAudioMuted(_ muted: Bool, for tab: BrowserTab) {
+        guard tab.isAudioMuted != muted, canChangeAudioMute(for: tab) else { return }
+        if let controller = existingController(for: tab) {
+            controller.setAudioMuted(muted)
+        } else {
+            tab.isAudioMuted = false
+        }
+    }
+
     func discardSleepingScrollState(for tabID: UUID) {
         sleepingScrollStates[tabID] = nil
     }

@@ -280,3 +280,7 @@ With two pins selected, installed Arc offered Share 2 Items and Remove Pins. Ark
 ### Change icons for a sidebar selection · 1.0.366
 
 Installed Arc offered **Change Icon…** with two pins selected. In Ark’s isolated Mac window, selecting one pin and one Today tab and choosing 🚀 from that menu changed both sidebar labels. **Use Website Icon** restored the original icon on both rows. The picker also offers reset when some selected tabs have custom icons and others use their website icons.
+
+### Mute a sidebar selection · 1.0.367
+
+In installed Arc, a loopback audio page showed a disabled Mute command before playback. Starting a tone enabled Mute, and muting changed the command to Unmute. With one muted and one playing tab selected, right-clicking either offered Mute. In the isolated Ark build the same quiet page disabled Mute. Choosing Mute from the already-muted row of a mixed selection gave both tabs a muted speaker. Choosing Unmute restored the playing speaker on both live WebKit pages. The Mac build passed.

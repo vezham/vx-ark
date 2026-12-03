@@ -1067,13 +1067,11 @@ struct FavoriteTile: View {
                 }
                 if favorite.split == nil {
                     if let audioTab {
-                        let controller = browser.library.existingController(for: audioTab)
                         Button(audioTab.isAudioMuted ? "Unmute" : "Mute",
                                systemImage: audioTab.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
-                            if let controller { controller.toggleAudioMute() }
-                            else if audioTab.isAudioMuted { audioTab.isAudioMuted = false }
+                            browser.library.setAudioMuted(!audioTab.isAudioMuted, for: audioTab)
                         }
-                        .disabled(!(controller?.canMuteAudio ?? audioTab.isAudioMuted))
+                        .disabled(!browser.library.canChangeAudioMute(for: audioTab))
                     } else {
                         Button("Mute", systemImage: "speaker.slash") {}.disabled(true)
                     }

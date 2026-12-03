@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.367 · Mute selected tabs
+
+On Mac, select multiple sidebar tabs and choose **Mute** to silence them together. The command applies to tabs playing audio. When all eligible tabs are muted, choose **Unmute** to restore their sound.
+
 ## 1.0.366 · Change icons for selected tabs
 
 On Mac, select several sidebar tabs and choose **Change Icon…** to give them the same emoji or symbol. **Use Website Icon** restores each tab’s own icon.

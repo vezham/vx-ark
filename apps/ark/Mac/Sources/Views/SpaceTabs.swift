@@ -1058,11 +1058,9 @@ struct TabAudioButton: View {
     let tab: BrowserTab
 
     var body: some View {
-        let controller = browser.library.existingController(for: tab)
-        let canToggle = controller?.canMuteAudio ?? tab.isAudioMuted
+        let canToggle = browser.library.canChangeAudioMute(for: tab)
         Button {
-            if let controller { controller.toggleAudioMute() }
-            else if tab.isAudioMuted { tab.isAudioMuted = false }
+            browser.library.setAudioMuted(!tab.isAudioMuted, for: tab)
         } label: {
             Image(systemName: tab.isAudioMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.system(size: 10, weight: .semibold))
@@ -1177,10 +1175,9 @@ struct SplitRowMenuActions: View {
                         }
                     }
                     Button(member.isAudioMuted ? "Unmute Tab" : "Mute Tab", systemImage: member.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
-                        if let controller = browser.library.existingController(for: member) { controller.toggleAudioMute() }
-                        else if member.isAudioMuted { member.isAudioMuted = false }
+                        browser.library.setAudioMuted(!member.isAudioMuted, for: member)
                     }
-                    .disabled(!(browser.library.existingController(for: member)?.canMuteAudio ?? member.isAudioMuted))
+                    .disabled(!browser.library.canChangeAudioMute(for: member))
                     if !member.isPrivate && !member.isPinned && member.favoriteID == nil {
                         Button("Archive Tab", systemImage: "archivebox") { browser.library.archiveTab(member) }
                             .disabled(member.url == nil)
@@ -1231,13 +1228,12 @@ struct TabMenu: View {
         if let rename {
             Button("Rename…", systemImage: "pencil", action: rename)
         }
-        let audioController = browser.library.existingController(for: tab)
-        Button(tab.isAudioMuted ? "Unmute" : "Mute",
-               systemImage: tab.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
-            if let audioController { audioController.toggleAudioMute() }
-            else if tab.isAudioMuted { tab.isAudioMuted = false }
+        let audioTargets = (bulk ? selection : [tab]).filter { browser.library.canChangeAudioMute(for: $0) }
+        let unmute = !audioTargets.isEmpty && audioTargets.allSatisfy(\.isAudioMuted)
+        Button(unmute ? "Unmute" : "Mute", systemImage: unmute ? "speaker.wave.2" : "speaker.slash") {
+            for target in audioTargets { browser.library.setAudioMuted(!unmute, for: target) }
         }
-        .disabled(!(audioController?.canMuteAudio ?? tab.isAudioMuted))
+        .disabled(audioTargets.isEmpty)
         if let url = tab.url {
             if tab.isPinned && !tab.isPrivate {
                 Menu("Edit Pinned Page", systemImage: "pin") {
