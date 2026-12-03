@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.348 · Keep pins when moving between Spaces
+
+Move a pinned site to another Space to keep its saved address. Pins from a folder appear at the top level of the destination Space.
+
 ## 1.0.347 · Duplicate and share a saved split Favorite
 
 Right-click a saved split tile and choose **Duplicate Saved Split** to open an independent copy in Today with the saved pane arrangement. **Copy Links** and **Share Split View** include every saved address in pane order and use your link-cleaning preference.

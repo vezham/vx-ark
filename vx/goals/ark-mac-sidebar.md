@@ -202,3 +202,7 @@ In both horizontal tab placements, clicking the rendered close button archived t
 ### Saved split Favorite menu · 1.0.347
 
 The rendered Favorite tile supplied Duplicate Saved Split, Copy Links and Share Split View. In an isolated Mac window, duplicating a saved three-pane layout before and after opening its Favorite produced separate Today tabs with the same 38% and 67% dividers. The tile reopened its original panes. Copying the three links preserved pane order and the functional query parameter, and removed the tracking parameter only when link cleaning was enabled. External share delivery was outside this check. [Mac preview](../../preview/ark/mac/features/duplicate-saved-split.png)
+
+### Move a single pin between Spaces · 1.0.348
+
+In an isolated Mac build, moving a folder pin to another Space placed it at the root of Pinned and removed it from the source. The saved address, current address and custom title survived both the ordinary move action and the sidebar row move back. Arc exposed Move to on the pinned site menu. Its destination placement was not confirmed in the reference session.

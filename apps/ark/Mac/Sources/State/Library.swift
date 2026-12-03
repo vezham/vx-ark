@@ -1549,12 +1549,11 @@ final class Library {
         from.setPinFolder(nil, for: tab)
         from.today.removeAll { $0.id == tab.id }
         if from.selectedTabID == tab.id { from.selectedTabID = nil }
-        if tab.isPinned { tab.windowKey = activeWindow?.windowKey }
-        let wasPinned = tab.isPinned
-        tab.isPinned = false
-        tab.pinnedHomeURL = nil
-        space.today.insert(tab, at: 0)
-        if wasPinned, let page = existingController(for: tab)?.page { engine.pagePinDidChange(page) }
+        if tab.isPinned {
+            space.pinned.append(tab)
+        } else {
+            space.today.insert(tab, at: 0)
+        }
         scheduleSave()
         tabMirroringDidChange(in: from, from: mirrorOwner)
         tabMirroringDidChange(in: space, from: owner(of: tab))

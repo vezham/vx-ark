@@ -319,17 +319,10 @@ final class Browser {
             library.move(tab, to: destination)
             return
         }
-        let wasPinned = tab.isPinned
-        let pinnedHomes = Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0.pinnedHomeURL) })
-        // Library inserts moved tabs at the front of Today; reverse the traversal to keep pane order.
-        for member in members.reversed() { library.move(member, to: destination) }
+        // Pins append to the destination. Today tabs insert at the front.
+        let moveOrder = tab.isPinned ? members : Array(members.reversed())
+        for member in moveOrder { library.move(member, to: destination) }
         guard members.allSatisfy({ library.space(containing: $0)?.id == destination.id }) else { return }
-        if wasPinned {
-            for member in members {
-                library.move(member, before: nil, pinned: true, fallback: destination)
-                member.pinnedHomeURL = pinnedHomes[member.id] ?? nil
-            }
-        }
         storeMovedSplit(split, from: source, to: destination)
         library.scheduleSave()
     }
