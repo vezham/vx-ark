@@ -3,6 +3,10 @@ import SwiftUI
 import AppKit
 import Suggest
 
+public extension EnvironmentValues {
+    @Entry var sidebarPreviewEdge: Edge = .trailing
+}
+
 public extension NSPasteboard {
     var singleWebURL: URL? {
         guard let items = pasteboardItems, items.count == 1,
@@ -80,6 +84,7 @@ public struct PinFolderList<TabRow: View>: View {
     @State private var folderRowHeights: [UUID: CGFloat] = [:]
     @State private var pinRowHeights: [UUID: CGFloat] = [:]
     #if os(macOS)
+    @Environment(\.sidebarPreviewEdge) private var previewEdge
     @AppStorage(PinFolderPreview.enabledKey) private var folderPreviewEnabled = true
     @State private var inlineRenameID: UUID?
     @State private var previewFolderID: UUID?
@@ -388,7 +393,7 @@ public struct PinFolderList<TabRow: View>: View {
         .popover(isPresented: Binding(
             get: { previewFolderID == folder.id && folder.isCollapsed },
             set: { if !$0 && previewFolderID == folder.id { closeFolderPreview() } }
-        ), arrowEdge: .trailing) {
+        ), arrowEdge: previewEdge) {
             folderPreview(folder)
         }
         .onChange(of: folder.isCollapsed) { _, collapsed in

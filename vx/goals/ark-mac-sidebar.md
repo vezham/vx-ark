@@ -130,3 +130,7 @@ Arc documents pasting a copied URL into a folder from its context menu. Ark 1.0.
 ### Open a copied address as a new tab
 
 Ark 1.0.330 exposes **Paste URL as New Tab** through Edit and the command bar. The Ark keyboard preset binds ⌥⌘V. An isolated Mac window opened a copied loopback URL in a new tab in the same Space, including its query string. Ordinary text left the selected tab and tab count intact. The check also confirmed the command was listed. With the isolated browser window active, the native Edit menu enabled the command. Invoking its menu item, posting an ⌥⌘V key event and dispatching the command-bar action each opened exactly one new tab. The loopback server received the distinct URL for each action.
+
+### Right-sidebar previews
+
+In 1.0.331 the vertical sidebar supplies its page-facing edge to recent-page, pin-thumbnail and folder popovers. The horizontal tab strip continues to supply its own edge. A right-sidebar pin displayed **Copper lighthouse** in its Confluence recent pages. A separate app-local check measured a folder preview to the left of a right sidebar and to the right of a left sidebar. Sustained pointer transfer into the recent-pages list remains unverified. The temporary QA app requested macOS event-control access during pointer simulation.

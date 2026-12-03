@@ -71,6 +71,7 @@ struct MacRecentPageSource: Equatable {
 /// Read the same profile-local history for a pinned page and its corresponding Favorite.
 struct MacRecentPagesPreview: ViewModifier {
     @Environment(Browser.self) private var browser
+    @Environment(\.sidebarPreviewEdge) private var sidebarEdge
     let source: MacRecentPageSource?
     let hovered: Bool
     let suspended: Bool
@@ -116,7 +117,7 @@ struct MacRecentPagesPreview: ViewModifier {
                 if presented != nil { onVisibilityChange?(false) }
                 clear()
             }
-            .popover(item: $presented, arrowEdge: arrowEdge ?? (source?.kind == .favorite ? .leading : .trailing)) { result in
+            .popover(item: $presented, arrowEdge: arrowEdge ?? sidebarEdge) { result in
                 if result.request == request {
                     RecentPagesList(name: result.request.source.name, pages: result.pages) { url in
                         guard isCurrent(result.request) else {

@@ -70,6 +70,7 @@ struct Sidebar: View {
         .coordinateSpace(.named(SidebarDragging.coordinateSpace))
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { dragging.originInWindow = $0 }
         .environment(dragging)
+        .environment(\.sidebarPreviewEdge, sidebarPosition == "right" ? .leading : .trailing)
         .alert("New Folder", isPresented: $creatingFolder) {
             TextField("Folder Name", text: $folderName)
             Button("Cancel", role: .cancel) { folderSpace = nil }

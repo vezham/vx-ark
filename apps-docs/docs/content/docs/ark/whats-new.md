@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.331 · Sidebar preview placement on Mac
+
+Pin, Favorite and folder previews now open toward the page when you dock the sidebar on either side of the browser.
+
 ## 1.0.330 · Open a copied address on Mac
 
 Choose **Paste URL as New Tab** from Edit or the command bar to open a copied web address in the current Space. The Ark shortcut is ⌥⌘V.

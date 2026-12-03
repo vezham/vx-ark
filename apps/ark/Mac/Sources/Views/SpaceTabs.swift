@@ -641,6 +641,7 @@ struct TabRow: View {
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
     @Environment(\.tabNumberHints) private var tabNumberHints
+    @Environment(\.sidebarPreviewEdge) private var previewEdge
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
     @AppStorage(Preferences.highContrastTabTextKey) private var highContrastTabText = false
     @AppStorage("ark.tabs.showActiveAddress") private var showActiveAddress = false
@@ -907,7 +908,7 @@ struct TabRow: View {
         .onChange(of: tab.url) { _, _ in updatePinPreview(hovered: false) }
         .onChange(of: browser.selectedSpaceID) { _, _ in updatePinPreview(hovered: false) }
         .onChange(of: browser.currentSpace.websiteProfileRevision) { _, _ in updatePinPreview(hovered: false) }
-        .popover(isPresented: $pinPreviewShown, arrowEdge: .trailing) {
+        .popover(isPresented: $pinPreviewShown, arrowEdge: previewEdge) {
             VStack(alignment: .leading, spacing: 8) {
                 if let pinPreview {
                     Image(nsImage: pinPreview).resizable().scaledToFit()
