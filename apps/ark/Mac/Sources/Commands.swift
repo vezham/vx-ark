@@ -374,7 +374,7 @@ struct BrowserCommands: Commands {
                 browser?.toggleFavoriteForCurrentTab()
             }
             .keyboardShortcut(keys.shortcut(.favourite))
-            .disabled(!hasPage)
+            .disabled(browser?.canManageFavorite(for: tab) != true)
             Button("Add Page to New Tab Sites") {
                 if let browser, let tab { browser.addPageToNewTabTiles(tab) }
             }

@@ -124,7 +124,7 @@ extension Browser {
                 if savedFavoriteSplit(group) != nil && !favorites.contains(where: { $0.id == group.favoriteID }) {
                     out.append(BrowserCommand(id: "favorite-split", title: "Add Split to Favourites", keywords: ["favorite", "star"]))
                 }
-            } else if let url = tab.url, !isFavorite(url) {
+            } else if canManageFavorite(for: tab), let url = tab.url, !isFavorite(url) {
                 out.append(BrowserCommand(id: "favourite", title: "Add to Favourites", subtitle: tab.displayTitle,
                                           keywords: ["favorite", "star", "bookmark"]))
             }
@@ -697,7 +697,7 @@ extension Browser {
     }
 
     func toggleFavoriteForCurrentTab() {
-        guard let tab = currentTab, let url = tab.url else { return }
+        guard let tab = currentTab, canManageFavorite(for: tab), let url = tab.url else { return }
         let key = URLNormalizer.key(for: url)
         if let group = activeSplit {
             if let existing = favorites.first(where: { $0.id == group.favoriteID }) {

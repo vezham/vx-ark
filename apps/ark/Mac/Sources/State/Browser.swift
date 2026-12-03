@@ -288,10 +288,20 @@ final class Browser {
             }
     }
     func controller(for tab: BrowserTab) -> TabController { library.controller(for: tab) }
-    func isFavorite(_ url: URL) -> Bool { library.isFavorite(url, profileID: currentSpace.websiteProfileID) }
-    func addFavorite(url: URL, title: String) { library.addFavorite(url: url, title: title, profileID: currentSpace.websiteProfileID) }
+    func canManageFavorite(for tab: BrowserTab?) -> Bool {
+        guard let tab else { return false }
+        return !currentSpace.isPrivate && !tab.isPrivate && tab.url != nil
+    }
+
+    func isFavorite(_ url: URL) -> Bool {
+        !currentSpace.isPrivate && library.isFavorite(url, profileID: currentSpace.websiteProfileID)
+    }
+    func addFavorite(url: URL, title: String) {
+        guard !currentSpace.isPrivate else { return }
+        library.addFavorite(url: url, title: title, profileID: currentSpace.websiteProfileID)
+    }
     func addFavorite(from tab: BrowserTab) {
-        guard let url = tab.url, !isFavorite(url) else { return }
+        guard canManageFavorite(for: tab), let url = tab.url, !isFavorite(url) else { return }
         addFavorite(url: url, title: tab.displayTitle)
         let key = URLNormalizer.key(for: url)
         guard let favorite = favorites.first(where: { $0.split == nil && URLNormalizer.key(for: $0.url) == key }) else { return }

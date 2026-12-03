@@ -294,3 +294,7 @@ In the isolated Mac build, a collapsed two-site split selected with an ordinary 
 ### Immediate command bar input · 1.0.369
 
 With a page input focused, installed Arc kept the complete address typed immediately after ⌘T in its command bar. Ark 1.0.368 could drop the first character and deliver later characters to the page. In the isolated patched Mac app, immediate typing after ⌘T, ⌘L and ⌘K stayed in the native editor. Escape preserved the page field’s original value on each attempt. Submitting a typed loopback address opened the local page, and editing its URL with ⌘L and Return navigated to the requested query.
+
+### Favorites in private windows · 1.0.370
+
+Installed Arc’s incognito site menu offered Copy Link, Duplicate and split actions and omitted Favorites. In isolated Ark 1.0.369, choosing Add to Favourites in a private window wrote the test URL into the default profile’s saved Favorites. In 1.0.370 the private tab context menu and command search omitted that action, and the Tabs menu disabled it. After using the shortcut and closing the window, the private test URL was absent from every profile’s Favorites. Adding a different URL in a regular window persisted it exactly once. The Mac build passed.

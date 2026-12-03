@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.370 · Private browsing and Favorites
+
+Private windows keep their tabs out of your profile’s Favorites. The sidebar and command bar offer the Favorites action in regular windows.
+
 ## 1.0.369 · Type immediately in the Mac command bar
 
 After pressing ⌘T or ⌘L, you can start typing an address immediately, including when a website’s text field has focus.

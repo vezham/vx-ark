@@ -1452,7 +1452,7 @@ struct TabMenu: View {
             if groupRow, let split = browser.split(containing: tab.id, in: browser.currentSpace) {
                 Button("Add Split to Favourites", systemImage: "star") { browser.favoriteSplit(split) }
                     .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
-            } else {
+            } else if browser.canManageFavorite(for: tab) {
                 Button(browser.isFavorite(url) ? "Already a Favourite" : "Add to Favourites", systemImage: "star") {
                     withAnimation(Motion.snappy) { browser.addFavorite(from: tab) }
                 }
