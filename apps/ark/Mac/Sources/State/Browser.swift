@@ -182,7 +182,7 @@ final class Browser {
         switch request {
         case .privateTab:
             privateWindowSpace = library.openPrivateSpace()
-        case .tab(let tab) where tab.isPrivate:
+        case .tab(let tab) where tab.isPrivate, .split(let tab, _, _) where tab.isPrivate:
             privateWindowSpace = library.openPrivateSpace()
         default:
             privateWindowSpace = nil
@@ -215,8 +215,20 @@ final class Browser {
         case .tab(let tab):
             if let space = library.space(containing: tab) {
                 library.window(showing: tab)?.moveOff(tab, in: space)
-                if !tab.isPinned, tab.favoriteID == nil { tab.windowKey = windowKey }
+                takeWindowOwnership(of: tab, in: space)
                 select(tab)
+            }
+        case .split(let tab, let sourceKey, let paneIDs):
+            if let source = library.windows.first(where: { $0.windowKey == sourceKey }),
+               let space = space(containing: tab), let split = source.split(containing: tab.id, in: space),
+               Set(split.tabs) == paneIDs, source.canShowSplit(split, in: space),
+               let members = source.splitMembers(of: split, in: space),
+               let focused = members.first(where: { $0.id == split.focused }) {
+                source.moveOffPinnedGroup(split, in: space)
+                source.setSplits(source.splits(in: space).filter { !$0.contains(tab.id) }, in: space)
+                for member in members { takeWindowOwnership(of: member, in: space) }
+                storeSplit(split, in: space)
+                select(focused)
             }
         case .create(let mode): presentCreation(mode)
         case .externalLink(let url, let spaceID):
@@ -1366,6 +1378,24 @@ final class Browser {
         }
     }
 
+    /// Registration may have already created a mirror for the destination. Leave that
+    /// copy in the original window so the live page can move without duplicating a row.
+    private func takeWindowOwnership(of tab: BrowserTab, in space: Space) {
+        guard !tab.isPinned, tab.favoriteID == nil else { return }
+        if let mirrorID = tab.mirroredTabID, let oldKey = tab.windowKey, oldKey != windowKey,
+           let original = space.today.firstIndex(where: { $0 === tab }),
+           let copy = space.today.firstIndex(where: { $0.windowKey == windowKey && $0.mirroredTabID == mirrorID }) {
+            space.today[copy].windowKey = oldKey
+            space.today.swapAt(original, copy)
+        }
+        tab.windowKey = windowKey
+    }
+
+    func openSplitInNewWindow(_ tab: BrowserTab, split: TabSplit) {
+        guard let space = space(containing: tab), canShowSplit(split, in: space) else { return }
+        library.openWindow(.split(tab, source: windowKey, panes: Set(split.tabs)))
+    }
+
     /// Moves a tab out into a window of its own.
     func openInNewWindow(_ tab: BrowserTab) {
         library.openWindow(.tab(tab))
@@ -1657,6 +1687,7 @@ struct FindState: Equatable {
 /// What a new window should show first.
 enum WindowRequest {
     case tab(BrowserTab)
+    case split(BrowserTab, source: UUID, panes: Set<UUID>)
     case externalLink(URL, spaceID: UUID)
     case privateTab(URL?)
     case create(SpaceCreationMode)

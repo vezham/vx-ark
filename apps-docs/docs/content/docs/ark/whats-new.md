@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.371 · Move a split to a new window
+
+On Mac, right-click a grouped split in the sidebar and choose **Open Split in New Window**. Its pages move together with their layout and focused pane. A private split opens in a private window.
+
 ## 1.0.370 · Private browsing and Favorites
 
 Private windows keep their tabs out of your profile’s Favorites. The sidebar and command bar offer the Favorites action in regular windows.

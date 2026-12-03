@@ -1160,6 +1160,10 @@ struct SplitRowMenuActions: View {
                 browser.setSplitAxis(split.axis == .sideBySide ? .stacked : .sideBySide)
             }
         }
+        Button("Open Split in New Window", systemImage: "macwindow.badge.plus") {
+            browser.openSplitInNewWindow(tab, split: split)
+        }
+        .disabled(!browser.canShowSplit(split, in: browser.currentSpace))
         Menu("Tab Options") {
             ForEach(members) { member in
                 Menu(member.displayTitle) {
@@ -1490,7 +1494,9 @@ struct TabMenu: View {
                 }
             }
         }
-        Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
+        if !groupRow {
+            Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
+        }
         Divider()
         if groupRow, !tab.isPrivate, !tab.isPinned, let space = browser.space(containing: tab),
            let split = browser.split(containing: tab.id, in: space), let members = browser.splitMembers(of: split, in: space) {
