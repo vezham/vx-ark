@@ -98,6 +98,12 @@ final class GlanceSession: Identifiable, EnginePageDelegate {
         return allowed
     }
 
+    func linkWindowHandler(for page: any EnginePage, kind: LinkWindowKind) -> ((URL) -> Void)? {
+        guard page === self.page, let browser, browser.glance === self,
+              browser.library.browsingProfile(in: browser.currentSpace) == profile else { return nil }
+        return browser.library.linkWindowHandler(kind, in: browser.currentSpace)
+    }
+
     func page(_ page: any EnginePage, openedPopup popup: any EnginePage, url: URL?) -> (any EnginePageDelegate)? {
         if let url { browser?.newTab(url: url, isPrivate: isPrivate, source: .link) }
         return nil

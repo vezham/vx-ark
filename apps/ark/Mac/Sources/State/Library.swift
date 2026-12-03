@@ -827,6 +827,17 @@ final class Library {
         return one == other
     }
 
+    func linkWindowHandler(_ kind: LinkWindowKind, in space: Space, from parent: LinkPreviewWindow? = nil) -> ((URL) -> Void)? {
+        if space.isPrivate && kind == .compact { return nil }
+        return { url in
+            guard LinkPreviewWindow.supports(url) else { return }
+            switch kind {
+            case .compact: self.showLinkPreview(url, from: parent, destination: space)
+            case .browser: self.openWindow(space.isPrivate ? .privateTab(url) : .externalLink(url, spaceID: space.id))
+            }
+        }
+    }
+
     @discardableResult
     func showLinkPreview(_ url: URL?, popup: (any EnginePage)? = nil, from parent: LinkPreviewWindow? = nil,
                          destination: Space? = nil, requestedSize: NSSize? = nil) -> LinkPreviewWindow {

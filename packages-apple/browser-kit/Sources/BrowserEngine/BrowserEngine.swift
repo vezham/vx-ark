@@ -548,6 +548,8 @@ public protocol EnginePageDelegate: AnyObject {
     /// Request a popup without Ark's injected scripts or extension integration.
     func page(_ page: any EnginePage, isolatePopup request: PopupRequest) -> Bool
     /// The page called window.close().
+    /// The containing app supplies the window actions available to a visible page.
+    func linkWindowHandler(for page: any EnginePage, kind: LinkWindowKind) -> ((URL) -> Void)?
     func pageDidRequestClose(_ page: any EnginePage)
     /// The system PiP close control is returning this page to inline playback.
     func pageWillReturnFromPictureInPicture(_ page: any EnginePage)
@@ -637,6 +639,7 @@ public extension EnginePageDelegate {
         self.page(page, openedPopup: popup, url: request.url)
     }
     func page(_ page: any EnginePage, isolatePopup request: PopupRequest) -> Bool { false }
+    func linkWindowHandler(for page: any EnginePage, kind: LinkWindowKind) -> ((URL) -> Void)? { nil }
     func pageDidRequestClose(_ page: any EnginePage) {}
     func pageWillReturnFromPictureInPicture(_ page: any EnginePage) {}
     func page(_ page: any EnginePage, show dialog: EngineDialog) async -> EngineDialogResponse { .cancel }
@@ -655,6 +658,8 @@ public extension EnginePageDelegate {
     func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL) {}
     func pagePasswordFormSettled(_ page: any EnginePage) {}
 }
+
+public enum LinkWindowKind: Sendable { case browser, compact }
 
 public struct PopupRequest: Sendable {
     public let url: URL?

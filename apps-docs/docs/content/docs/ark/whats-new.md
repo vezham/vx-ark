@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.321 · Open a link in a Mac window
+
+Right-click a web link and choose **Open Link in Little Ark** for a compact window or **Open Link in New Window** for a full browser window. A link opened in a new window from private browsing stays private. Closing Little Ark with ⌘W returns to the original page with its draft intact. [Mac preview](../../../../../preview/ark/mac/features/link-menu-little-ark.png)
+
 ## 1.0.320 · Duplicate sidebar sites on Mac
 
 Right-click a site or a selection of sites and choose **Duplicate**. Each copy appears beside its original. A copied pin stays in its folder. Duplicating a split row creates a second group with its own panes and dividers. The copy retains the page’s Back history. Unsubmitted text can stay only in the original tab. [Mac preview](../../../../../preview/ark/mac/features/sidebar-duplicate.png)

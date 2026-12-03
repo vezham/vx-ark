@@ -478,6 +478,14 @@ final class TabController: EnginePageDelegate {
         }
     }
 
+    func linkWindowHandler(for page: any EnginePage, kind: LinkWindowKind) -> ((URL) -> Void)? {
+        guard page === self.page, let library,
+              linkPreview != nil || window != nil,
+              let space = linkPreview?.destinationSpace ?? library.space(containing: tab) else { return nil }
+        if let parent = linkPreview, parent.profile != library.browsingProfile(in: space) { return nil }
+        return library.linkWindowHandler(kind, in: space, from: linkPreview)
+    }
+
     func page(_ page: any EnginePage, decide request: NavigationRequest) async -> NavigationDecision {
         guard let library else { return .allow }
         if request.wantsPrivate {

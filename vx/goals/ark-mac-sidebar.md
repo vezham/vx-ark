@@ -64,3 +64,9 @@ The original private link-menu check produced a blank pane and a separate destin
 In Arc, duplicating two selected sites placed a copy beside each original. A duplicated pin remained pinned, and a duplicated split kept both sites together. In Ark 1.0.320, one Duplicate action copied a nested pin and a Today tab. The saved pins had distinct IDs and retained their folder, custom title, icon, row style and home URL. Back in the copied Chapter tab opened Atlas while the original stayed on Chapter. Both copies of the Atlas/Birch split rendered their pages. Resizing the copy to 55% left the original at 50%. The Mac build passed. [Mac preview](../../preview/ark/mac/features/sidebar-duplicate.png)
 
 One difference remains. Arc restored unsubmitted text in the copied page. In Ark the original kept its draft and the copy opened with an empty text area. This also occurred when duplicating a split after typing directly into its page.
+
+### Open a page link in Little Ark or a full window
+
+In installed Arc, the regular page menu opened a local link in Little Arc with the source Space in its toolbar. Arc disabled the compact-window action in Incognito. On Ark 1.0.321, the compact window and the full window loaded the selected Notebook page and read a local-storage marker from the source Space’s named website profile. A private source offered a full private window, disabled Little Ark, and showed a fresh store without the regular marker in both private windows.
+
+The initial ⌘W check closed the source tab while Little Ark stayed open. After the fix, both ⌘W and File → Close Tab closed the compact window and returned to the live source draft. Closing the separate full window also preserved that draft. The background-tab command kept the source selected, and the split command displayed both pages with the draft intact. The final Mac build passed. [Mac preview](../../preview/ark/mac/features/link-menu-little-ark.png)

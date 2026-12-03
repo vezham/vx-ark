@@ -11,6 +11,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
     private weak var library: Library?
     private let destination: UUID
     let profile: BrowsingProfile
+    var destinationSpace: Space? { library?.linkPreviewDestination(destination, isPrivate: tab.isPrivate) }
     private let openedAt = ContinuousClock.now
     private weak var cycleBrowser: Browser?
     private let address: PreviewAddress
@@ -61,10 +62,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             window.center()
         }
         window.contentView = NSHostingView(rootView: LinkPreviewContent(tab: tab, page: controller.page,
-            address: address, isPopup: isPopup, destination: { [weak self, weak library] in
-                guard let self else { return nil }
-                return library?.linkPreviewDestination(destination, isPrivate: tab.isPrivate)
-            }, spaces: { [weak self, weak library] in
+            address: address, isPopup: isPopup, destination: { [weak self] in self?.destinationSpace }, spaces: { [weak self, weak library] in
                 guard let self, !isPopup, !tab.isPrivate, destination != Preferences.agentSpaceID else { return [] }
                 return library?.externalLinkChooser.eligibleSpaces ?? []
             }, navigate: { [weak self] text in self?.navigate(text) }, cycle: { [weak self, weak library] in
@@ -160,6 +158,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             return true
         }
         switch Shortcuts.shared.action(for: event) {
+        case .close: close(); return true
         case .openLocation where !isPopup:
             address.editing = true
             if let editor = window.firstResponder as? NSTextView, editor.isFieldEditor { editor.selectAll(nil) }
