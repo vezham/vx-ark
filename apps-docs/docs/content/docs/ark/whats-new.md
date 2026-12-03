@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.327 · Recent pages from Mac sidebar pins
+
+Hover over a Linear, Notion, Figma or Confluence pin or Favorite to see up to five recently visited pages from its browser profile. Choose a page to open it in a new tab. For Confluence Cloud, the list stays within the pinned Atlassian workspace’s wiki.
+
+In **Settings → General → Previews Settings…**, choose which hover previews appear for folders, pinned-tab thumbnails and recent pages. [Recent pages](../../../../../preview/ark/mac/features/recent-pages-preview.png) · [Preview settings](../../../../../preview/ark/mac/features/preview-settings.png)
+
 ## 1.0.326 · Mac sidebar and Peek
 
 Use the three buttons beside a Mac Peek to close it, keep it as a tab, or open it next to the source in Split View. Press ⌘O or ⌘Return to keep the page as a tab. [Mac preview](../../../../../preview/ark/mac/features/peek-actions.png)

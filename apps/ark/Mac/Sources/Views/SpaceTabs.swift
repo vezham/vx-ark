@@ -639,12 +639,14 @@ private struct NewTabRow: View {
 struct TabRow: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(Browser.self) private var browser
+    @Environment(SidebarDragging.self) private var dragging
     @Environment(\.tabNumberHints) private var tabNumberHints
     @AppStorage(Preferences.dimSleepingTabsKey) private var dimSleepingTabs = false
     @AppStorage(Preferences.highContrastTabTextKey) private var highContrastTabText = false
     @AppStorage("ark.tabs.showActiveAddress") private var showActiveAddress = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
+    @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
     @AppStorage(Preferences.clickActiveTabRenamesKey) private var clickActiveTabRenames = false
     @AppStorage(Preferences.clickActiveTabEditsAddressKey) private var clickActiveTabEditsAddress = false
     let tab: BrowserTab
@@ -666,13 +668,27 @@ struct TabRow: View {
     @State private var editingIcon = false
     @FocusState private var nameFocused: Bool
 
+    private var recentPageSource: MacRecentPageSource? {
+        guard paneCount == 1 else { return nil }
+        return MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages)
+    }
+
+    private var previewSuspended: Bool {
+        isLifted || draft != nil || editingIcon || browser.editingPinnedPage?.id == tab.id || dragging.lift != nil
+    }
+
+    private var offersThumbnail: Bool {
+        pinPreviews && tab.isPinned && !tab.isPrivate && !previewSuspended && !browser.currentSpace.isPrivate
+            && browser.currentSpace.id != Preferences.agentSpaceID && recentPageSource == nil
+    }
+
     var body: some View {
         let dimmed = dimSleepingTabs && !selected && !bulkSelected && !hovering && !isLifted && draft == nil
             && !tab.hasLiveMacPage && tab.url != nil && !browser.isShowing(tab.id)
         let square = tab.isPinned && (!showPinnedRows || (tab.pinFolderID == nil && tab.pinAsRow == false))
         let address = selected && draft == nil ? TabAddressAtRest.make(tab.url) : nil
         let showAddress = address.map { $0.warns || (showActiveAddress && !hovering) } ?? false
-        let row = HStack(spacing: square ? 0 : 10) {
+        HStack(spacing: square ? 0 : 10) {
             if square || paneMembers.isEmpty || draft != nil {
                 ZStack {
                     if tab.canReturnToPinnedPage {
@@ -885,19 +901,12 @@ struct TabRow: View {
             updatePinPreview(hovered: h)
         }
         .onDisappear { pinPreviewTask?.cancel(); pinPreviewShown = false; pinPreview = nil; pinPreviewSleeping = false }
-        .onChange(of: tab.isPinned) { _, pinned in
-            if !pinned { updatePinPreview(hovered: false) }
-        }
-        .onChange(of: pinPreviews) { _, enabled in
+        .onChange(of: offersThumbnail) { _, enabled in
             updatePinPreview(hovered: enabled && hovering)
         }
-        .onChange(of: tab.isPrivate) { _, isPrivate in
-            if isPrivate { updatePinPreview(hovered: false) }
-        }
         .onChange(of: tab.url) { _, _ in updatePinPreview(hovered: false) }
-        .onChange(of: isLifted) { _, lifted in
-            if lifted { updatePinPreview(hovered: false) }
-        }
+        .onChange(of: browser.selectedSpaceID) { _, _ in updatePinPreview(hovered: false) }
+        .onChange(of: browser.currentSpace.websiteProfileRevision) { _, _ in updatePinPreview(hovered: false) }
         .popover(isPresented: $pinPreviewShown, arrowEdge: .trailing) {
             VStack(alignment: .leading, spacing: 8) {
                 if let pinPreview {
@@ -915,6 +924,8 @@ struct TabRow: View {
             }
             .padding(12).frame(width: 264, alignment: .leading)
         }
+        .modifier(MacRecentPagesPreview(source: recentPageSource, hovered: hovering, suspended: previewSuspended,
+                                       fallbackHelp: square || paneMembers.count < 2 ? (tab.url?.absoluteString ?? tab.displayTitle) : nil))
         .accessibilityLabel(Text(address?.warns == true ? "\(tab.displayTitle), \(address?.text ?? "")" : tab.displayTitle), isEnabled: square)
         .popover(isPresented: Binding(get: { square && draft != nil }, set: { if !$0 { commitRename() } })) {
             TextField("Tab Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }))
@@ -932,11 +943,6 @@ struct TabRow: View {
             }
         }
         .contextMenu { TabMenu(tab: tab, rename: startRename, editIcon: { editingIcon = true }, groupRow: paneCount > 1) }
-        if square || paneMembers.count < 2 {
-            row.help(tab.url?.absoluteString ?? tab.displayTitle)
-        } else {
-            row
-        }
     }
 
     private func shortcutNumber(_ number: Int) -> some View {
@@ -969,16 +975,21 @@ struct TabRow: View {
 
     private func updatePinPreview(hovered: Bool) {
         pinPreviewTask?.cancel()
-        guard hovered, pinPreviews, tab.isPinned, !tab.isPrivate, !isLifted, draft == nil else {
+        guard hovered, offersThumbnail else {
             pinPreviewShown = false
             pinPreview = nil
             pinPreviewSleeping = false
             return
         }
+        let space = browser.currentSpace
+        let profileRevision = space.websiteProfileRevision
+        func isCurrent() -> Bool {
+            offersThumbnail && browser.currentSpace === space && space.websiteProfileRevision == profileRevision
+                && space.pinned.contains(where: { $0 === tab })
+        }
         pinPreviewTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(650))
-            guard !Task.isCancelled, hovering, pinPreviews, tab.isPinned, !tab.isPrivate, !isLifted,
-                  draft == nil, let url = tab.url else { return }
+            guard !Task.isCancelled, hovering, isCurrent(), let url = tab.url else { return }
             guard let controller = browser.library.existingController(for: tab) else {
                 pinPreview = nil
                 pinPreviewSleeping = true
@@ -989,8 +1000,7 @@ struct TabRow: View {
             let config = WKSnapshotConfiguration()
             config.snapshotWidth = 240
             let image = try? await web.takeSnapshot(configuration: config)
-            guard !Task.isCancelled, hovering, pinPreviews, tab.isPinned, !tab.isPrivate, !isLifted,
-                  draft == nil, tab.url == url, browser.library.existingController(for: tab)?.page.view === web,
+            guard !Task.isCancelled, hovering, isCurrent(), tab.url == url, browser.library.existingController(for: tab)?.page.view === web,
                   let image else { return }
             pinPreview = image
             pinPreviewSleeping = false

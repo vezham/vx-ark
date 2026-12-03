@@ -961,10 +961,7 @@ struct FavoriteTile: View {
     /// Being dragged to a new spot: drawn as the empty slot it will drop back into.
     var isLifted = false
     @State private var hovering = false
-    @State private var previewPages: [HistoryEntry] = []
-    @State private var isAppPreviewPresented = false
-    @State private var previewTask: Task<Void, Never>?
-    @State private var isPreviewHovered = false
+    @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
     @State private var renaming = false
     @State private var editingAddress = false
     @State private var editingIcon = false
@@ -988,55 +985,6 @@ struct FavoriteTile: View {
         return browser.library.allTabs.first {
             $0.favoriteID == favorite.id && ($0.isPlayingAudio || $0.isAudioMuted)
                 && browser.library.space(containing: $0)?.websiteProfileID == browser.currentSpace.websiteProfileID
-        }
-    }
-
-    /// The app name and its stable history host. Every ordinary web favourite
-    /// can offer a local recent-page preview. Known workspace apps use their
-    /// root host, so a redirect or `www` favourite also includes workspace
-    /// subdomains.
-    private var appPreview: (name: String, host: String, includingSubdomains: Bool)? {
-        guard favorite.split == nil, !browser.currentSpace.isPrivate, browser.currentSpace.id != Preferences.agentSpaceID,
-              let host = favorite.url.host()?.lowercased(),
-              favorite.url.scheme == "http" || favorite.url.scheme == "https" else { return nil }
-        if host == "notion.so" || host.hasSuffix(".notion.so") { return ("Notion", "notion.so", true) }
-        if host == "figma.com" || host.hasSuffix(".figma.com") { return ("Figma", "figma.com", true) }
-        if host == "linear.app" || host.hasSuffix(".linear.app") { return ("Linear", "linear.app", true) }
-        return (URLNormalizer.displayHost(favorite.url), host, false)
-    }
-
-    private func updateAppPreview(hovered: Bool) {
-        previewTask?.cancel()
-        guard dragging.lift == nil, let appPreview else {
-            previewTask = nil
-            isAppPreviewPresented = false
-            previewPages = []
-            return
-        }
-        if hovered {
-            previewTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(350))
-                guard !Task.isCancelled else { return }
-                let spaceID = browser.selectedSpaceID
-                let profileID = browser.currentSpace.websiteProfileID
-                let profileRevision = browser.currentSpace.websiteProfileRevision
-                let history = browser.library.profileHistory.store(for: profileID)
-                let pages = await history.recentVisits(forHost: appPreview.host, limit: 5, includingSubdomains: appPreview.includingSubdomains)
-                guard !Task.isCancelled else { return }
-                guard browser.selectedSpaceID == spaceID, browser.currentSpace.websiteProfileID == profileID,
-                      browser.currentSpace.websiteProfileRevision == profileRevision,
-                      let currentPreview = self.appPreview,
-                      currentPreview.host == appPreview.host,
-                      currentPreview.includingSubdomains == appPreview.includingSubdomains else { return }
-                previewPages = pages
-                isAppPreviewPresented = !previewPages.isEmpty
-            }
-        } else {
-            previewTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(250))
-                guard !Task.isCancelled else { return }
-                if !isPreviewHovered { isAppPreviewPresented = false }
-            }
         }
     }
 
@@ -1065,58 +1013,11 @@ struct FavoriteTile: View {
             .accessibilityLabel(call == nil ? favorite.displayName : "\(favorite.displayName), in a call")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { browser.open(favorite) }
-            .onHover { hovering = $0; updateAppPreview(hovered: $0) }
-            .onChange(of: dragging.lift?.tabID) { _, id in
-                if id != nil {
-                    previewTask?.cancel()
-                    isAppPreviewPresented = false
-                }
-            }
-            .onChange(of: favorite.url) { _, _ in
-                previewTask?.cancel()
-                previewTask = nil
-                isAppPreviewPresented = false
-                isPreviewHovered = false
-                previewPages = []
-                if hovering { updateAppPreview(hovered: true) }
-            }
-            .onChange(of: browser.selectedSpaceID) { _, _ in
-                previewTask?.cancel()
-                previewTask = nil
-                isAppPreviewPresented = false
-                isPreviewHovered = false
-                previewPages = []
-            }
-            .onChange(of: browser.currentSpace.websiteProfileRevision) { _, _ in
-                previewTask?.cancel()
-                previewTask = nil
-                isAppPreviewPresented = false
-                isPreviewHovered = false
-                previewPages = []
-            }
-            .onDisappear {
-                previewTask?.cancel()
-                previewTask = nil
-                isAppPreviewPresented = false
-                isPreviewHovered = false
-            }
-            .onChange(of: isAppPreviewPresented) { _, presented in
-                if !presented { isPreviewHovered = false }
-            }
-            .popover(isPresented: $isAppPreviewPresented, arrowEdge: .leading) {
-                if let appPreview {
-                    FavoriteAppPreview(name: appPreview.name, pages: previewPages) { url in
-                        browser.newTab(url: url, in: browser.currentSpace, source: .bookmark)
-                        isAppPreviewPresented = false
-                    }
-                    .onHover { inside in
-                        isPreviewHovered = inside
-                        if !inside && !hovering { updateAppPreview(hovered: false) }
-                    }
-                    .frame(width: 300)
-                }
-            }
-            .help(favorite.displayName)
+            .onHover { hovering = $0 }
+            .modifier(MacRecentPagesPreview(source: favorite.split == nil ? MacRecentPageSource(
+                id: favorite.id, url: favorite.url, kind: .favorite, recentPagesEnabled: recentPages
+            ) : nil, hovered: hovering, suspended: renaming || editingAddress || editingIcon || isLifted || held || dragging.lift != nil,
+               fallbackHelp: favorite.displayName))
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
                 .updating($held) { _, held, _ in held = true }
                 .onChanged { dragging.changed(favorite, from: $0.startLocation, to: $0.location, in: browser.currentSpace, browser: browser) }
@@ -1303,40 +1204,6 @@ private struct FavoriteRenameSheet: View {
     private func save() {
         browser.library.renameFavorite(favorite.id, to: name, profileID: profileID)
         dismiss()
-    }
-}
-
-/// Recent local pages for a small set of app-like favourites. This deliberately uses only Ark's
-/// profile history; service-specific actions or remote account data are outside this preview.
-private struct FavoriteAppPreview: View {
-    let name: String
-    let pages: [HistoryEntry]
-    let open: (URL) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(name).font(.headline)
-            Text("Recent pages").font(.caption).foregroundStyle(.secondary)
-            ForEach(Array(pages.enumerated()), id: \.offset) { _, page in
-                Button {
-                    open(page.url)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(page.title.isEmpty ? (page.url.host() ?? page.url.absoluteString) : page.title)
-                            .lineLimit(1)
-                        Text(page.url.host() ?? page.url.absoluteString)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(14)
-        .accessibilityElement(children: .contain)
     }
 }
 

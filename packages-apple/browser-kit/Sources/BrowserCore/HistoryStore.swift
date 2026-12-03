@@ -233,12 +233,18 @@ public actor HistoryStore: HistoryIndex {
 
     /// Recently visited pages on a host, for local app previews. Private stores remain in-memory
     /// and callers should avoid requesting these previews while in a private Space.
-    public func recentVisits(forHost host: String, limit: Int = 5, includingSubdomains: Bool = true) -> [HistoryEntry] {
+    /// An optional path prefix selects that path and its descendants before applying the limit.
+    public func recentVisits(forHost host: String, limit: Int = 5, includingSubdomains: Bool = true,
+                             pathPrefix: String? = nil) -> [HistoryEntry] {
         let normalizedHost = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         guard !normalizedHost.isEmpty, limit > 0 else { return [] }
+        let descendantPrefix = pathPrefix.map { $0.hasSuffix("/") ? $0 : $0 + "/" }
         func matches(_ record: Record) -> Bool {
-            guard record.visitCount > 0, let recordHost = record.url.host()?.lowercased() else { return false }
-            return recordHost == normalizedHost || (includingSubdomains && recordHost.hasSuffix(".\(normalizedHost)"))
+            guard record.visitCount > 0, let recordHost = record.url.host()?.lowercased(),
+                  recordHost == normalizedHost || (includingSubdomains && recordHost.hasSuffix(".\(normalizedHost)")) else { return false }
+            guard let pathPrefix, let descendantPrefix else { return true }
+            let path = record.url.path(percentEncoded: true)
+            return path == pathPrefix || path.hasPrefix(descendantPrefix)
         }
         func newer(_ left: Record, than right: Record) -> Bool {
             if left.lastUpdate != right.lastUpdate { return left.lastUpdate > right.lastUpdate }

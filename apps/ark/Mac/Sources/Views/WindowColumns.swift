@@ -240,6 +240,7 @@ private struct PageColumn: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage(SpacePalette.sidebarGlassKey) private var glass = true
     @State private var revealingTabs = false
+    @State private var previewHoldingBar: UUID?
     private var horizontal: Bool { sidebarPosition == "top" || sidebarPosition == "bottom" }
 
     var body: some View {
@@ -289,8 +290,11 @@ private struct PageColumn: View {
         .overlay(alignment: sidebarPosition == "top" ? .top : .bottom) {
             if horizontal && !browser.isSidebarDocked {
                 VStack(spacing: 0) {
-                    if revealingTabs {
-                        HorizontalBrowserTabs(above: sidebarPosition == "top")
+                    if revealingTabs || previewHoldingBar != nil {
+                        HorizontalBrowserTabs(above: sidebarPosition == "top") { id, visible in
+                            if visible { previewHoldingBar = id }
+                            else if previewHoldingBar == id { previewHoldingBar = nil }
+                        }
                             .background {
                                 if glass && !reduceTransparency { Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 10)) }
                                 else { Color(nsColor: .windowBackgroundColor) }
@@ -302,15 +306,18 @@ private struct PageColumn: View {
                 .onHover { revealingTabs = $0 }
             }
         }
-        .onChange(of: sidebarPosition) { revealingTabs = false }
+        .onChange(of: sidebarPosition) { revealingTabs = false; previewHoldingBar = nil }
+        .onChange(of: browser.isSidebarDocked) { previewHoldingBar = nil }
     }
 }
 
 /// Tabs remain window-owned and use the same selection and context actions as the sidebar.
 private struct HorizontalBrowserTabs: View {
     let above: Bool
+    var onPreviewVisibility: ((UUID, Bool) -> Void)?
     @State private var hoveredTab: UUID?
     @Environment(Browser.self) private var browser
+    @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
 
     var body: some View {
         // The sidebar omits favourite-backed Today tabs because they have their own tiles. A
@@ -379,6 +386,12 @@ private struct HorizontalBrowserTabs: View {
                                 } else if hoveredTab == tab.id { Capsule().fill(.primary.opacity(0.06)) }
                             }
                             .onHover { if $0 { hoveredTab = tab.id } else if hoveredTab == tab.id { hoveredTab = nil } }
+                            .modifier(MacRecentPagesPreview(
+                                source: split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, includesFavorites: true) : nil,
+                                hovered: hoveredTab == tab.id, suspended: browser.editingPinnedPage?.id == tab.id || browser.commandBar != nil,
+                                arrowEdge: above ? .bottom : .top,
+                                onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
+                            ))
                             .contextMenu { TabMenu(tab: tab) }
                             .id(row.id)
                         }

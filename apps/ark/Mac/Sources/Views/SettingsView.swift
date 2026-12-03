@@ -26,7 +26,7 @@ struct SettingsView: View {
 
         var searchTerms: String {
             switch id {
-            case "general": "browser default search downloads tabs archive media updates import appearance"
+            case "general": "browser default search downloads tabs archive media updates import appearance sidebar previews settings hover folders pinned thumbnails favorites recent pages linear notion figma confluence"
             case "interface": "appearance color colour scheme auto light dark classic glass theme pages sidebar tab bar layout position top bottom left right split panes headers compact comfortable"
             case "spaces": "spaces profiles color colour theme"
             case "routing": "links rules sites external apps spaces"
@@ -592,6 +592,7 @@ private struct SyncSettings: View {
 
 private struct GeneralSettings: View {
     @State private var showingReleaseNotes = false
+    @State private var showingPreviewSettings = false
     @State private var homeImportStatus = ""
     @AppStorage("ark.releaseNotes.showAfterUpdates") private var showNotesAfterUpdates = true
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
@@ -623,7 +624,6 @@ private struct GeneralSettings: View {
     @AppStorage(FullscreenEscape.preferenceKey) private var fullscreenEscapeTwice = false
     @AppStorage("ark.fullscreen.keepBrowserWindow") private var keepBrowserWindowInFullscreen = false
     @AppStorage(Preferences.pinnedLinkActionKey) private var pinnedLinkAction = Preferences.pinnedLinkAction.rawValue
-    @AppStorage(PinFolderPreview.enabledKey) private var folderPreviewEnabled = true
     @AppStorage(Preferences.closeTabGoesBackKey) private var closeTabGoesBack = false
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
     @AppStorage(Preferences.keepWindowAfterLastKey) private var keepWindowAfterLast = false
@@ -674,7 +674,6 @@ private struct GeneralSettings: View {
     @AppStorage("ark.autoscroll") private var autoScroll = false
     @AppStorage("ark.video.waitForClick") private var videosWaitForClick = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
-    @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
     @AppStorage(Preferences.askExternalLinkSpaceKey) private var askExternalLinkSpace = false
     @AppStorage(Preferences.clickActiveTabRenamesKey) private var clickActiveTabRenames = false
     @AppStorage(Preferences.clickActiveTabEditsAddressKey) private var clickActiveTabEditsAddress = false
@@ -729,7 +728,10 @@ private struct GeneralSettings: View {
                 }
                 Text("Preview in Glance opens links to other sites from pins and Favorites. Same-page and sign-in links stay in the page.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Preview folded pin folders on hover", isOn: $folderPreviewEnabled)
+                LabeledContent("Sidebar previews") {
+                    Button("Previews Settings…") { showingPreviewSettings = true }
+                        .sheet(isPresented: $showingPreviewSettings) { SidebarPreviewSettings() }
+                }
                 Toggle("Start with a fresh window", isOn: $startsFresh)
                 Text("On launch, keep pins, favourites, groups and named tabs. Other Today tabs close.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -1061,7 +1063,6 @@ private struct GeneralSettings: View {
                 Text("Unsecured and potentially deceptive addresses are marked even when this is off.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows)
-                Toggle("Preview pinned tabs on hover", isOn: $pinPreviews)
                 Toggle("Click the active tab to rename it", isOn: $clickActiveTabRenames)
                 Toggle("Click the active tab to edit its address", isOn: $clickActiveTabEditsAddress)
                     .disabled(clickActiveTabRenames)
@@ -1140,6 +1141,41 @@ private struct GeneralSettings: View {
             try? await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "http")
             refreshDefault()
         }
+    }
+}
+
+private struct SidebarPreviewSettings: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(PinFolderPreview.enabledKey) private var folders = true
+    @AppStorage(Preferences.pinPreviewsKey) private var pinThumbnails = true
+    @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Show Ark Previews").font(.title2.bold())
+                Text("Choose what appears when you hover over a folder, pinned tab, or Favorite in the sidebar.")
+                    .foregroundStyle(.secondary)
+            }
+            GroupBox {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle("Folders", isOn: $folders)
+                        .help("Show pins in a folded folder when you hover over it.")
+                    Toggle("Pinned tab thumbnails", isOn: $pinThumbnails)
+                    Toggle("Recent pages on Linear, Notion, Figma, and Confluence", isOn: $recentPages)
+                }
+                .toggleStyle(.checkbox)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 448)
+        .onExitCommand { dismiss() }
     }
 }
 

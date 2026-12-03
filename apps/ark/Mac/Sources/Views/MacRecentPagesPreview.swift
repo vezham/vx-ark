@@ -1,0 +1,238 @@
+import BrowserCore
+import Suggest
+import SwiftUI
+
+enum MacTabPreviewSettings {
+    static let recentPagesKey = "ark.previews.recentPages"
+}
+
+struct MacRecentPageSource: Equatable {
+    enum Kind { case favorite, pin }
+
+    let id: UUID
+    let url: URL
+    let kind: Kind
+    var backingTabID: UUID?
+    let name: String
+    let host: String
+    let includingSubdomains: Bool
+    let pathPrefix: String?
+
+    init?(id: UUID, url: URL?, kind: Kind, recentPagesEnabled: Bool) {
+        guard let url, let host = url.host()?.lowercased(), !host.isEmpty,
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return nil }
+        self.id = id
+        self.url = url
+        self.kind = kind
+        if let provider = Self.providers.first(where: { host == $0.host || host.hasSuffix("." + $0.host) }) {
+            guard recentPagesEnabled else { return nil }
+            name = provider.name
+            self.host = provider.host
+            includingSubdomains = true
+            pathPrefix = nil
+        } else if host.hasSuffix(".atlassian.net"),
+                  url.path(percentEncoded: true) == "/wiki" || url.path(percentEncoded: true).hasPrefix("/wiki/") {
+            guard recentPagesEnabled else { return nil }
+            name = "Confluence"
+            self.host = host
+            includingSubdomains = false
+            pathPrefix = "/wiki"
+        } else {
+            guard kind == .favorite else { return nil }
+            name = URLNormalizer.displayHost(url)
+            self.host = host
+            includingSubdomains = false
+            pathPrefix = nil
+        }
+    }
+
+    private static let providers = [(name: "Notion", host: "notion.so"),
+                                    (name: "Figma", host: "figma.com"),
+                                    (name: "Linear", host: "linear.app")]
+
+    @MainActor
+    static func tab(_ tab: BrowserTab, in browser: Browser, recentPagesEnabled: Bool, includesFavorites: Bool = false) -> Self? {
+        let space = browser.currentSpace
+        guard !tab.isPrivate, !space.isPrivate, space.id != Preferences.agentSpaceID else { return nil }
+        var source: Self?
+        if let favoriteID = tab.favoriteID {
+            guard includesFavorites, let favorite = browser.favorites.first(where: { $0.id == favoriteID }), favorite.split == nil else { return nil }
+            source = Self(id: favorite.id, url: favorite.url, kind: .favorite, recentPagesEnabled: recentPagesEnabled)
+            source?.backingTabID = tab.id
+        } else {
+            guard tab.isPinned, recentPagesEnabled else { return nil }
+            source = Self(id: tab.id, url: tab.pinnedHomeURL ?? tab.url, kind: .pin, recentPagesEnabled: recentPagesEnabled)
+        }
+        guard let source, browser.split(containing: tab.id, in: space) == nil else { return nil }
+        return source
+    }
+}
+
+/// Read the same profile-local history for a pinned page and its corresponding Favorite.
+struct MacRecentPagesPreview: ViewModifier {
+    @Environment(Browser.self) private var browser
+    let source: MacRecentPageSource?
+    let hovered: Bool
+    let suspended: Bool
+    var arrowEdge: Edge?
+    var fallbackHelp: String?
+    var onVisibilityChange: ((Bool) -> Void)?
+    @State private var task: Task<Void, Never>?
+    @State private var presented: Result?
+    @State private var insidePopover = false
+
+    private struct Request: Equatable {
+        let source: MacRecentPageSource
+        let spaceID: UUID
+        let profileID: UUID?
+        let profileRevision: UInt64
+    }
+
+    private struct Result: Identifiable {
+        let request: Request
+        let pages: [HistoryEntry]
+        var id: UUID { request.source.id }
+    }
+
+    private var request: Request? {
+        guard let source, !suspended, browser.draftSpace == nil else { return nil }
+        let space = browser.currentSpace
+        guard !space.isPrivate, space.id != Preferences.agentSpaceID, space.id == browser.selectedSpaceID else { return nil }
+        return Request(source: source, spaceID: space.id, profileID: space.websiteProfileID,
+                       profileRevision: space.websiteProfileRevision)
+    }
+
+    func body(content: Content) -> some View {
+        anchor(content)
+            .onChange(of: hovered) { _, hovered in
+                if hovered { load() } else { dismissAfterExit() }
+            }
+            .onChange(of: request) { _, _ in
+                clear()
+                if hovered { load() }
+            }
+            .onChange(of: presented != nil) { _, visible in onVisibilityChange?(visible) }
+            .onDisappear {
+                if presented != nil { onVisibilityChange?(false) }
+                clear()
+            }
+            .popover(item: $presented, arrowEdge: arrowEdge ?? (source?.kind == .favorite ? .leading : .trailing)) { result in
+                if result.request == request {
+                    RecentPagesList(name: result.request.source.name, pages: result.pages) { url in
+                        guard isCurrent(result.request) else {
+                            clear()
+                            return
+                        }
+                        clear()
+                        browser.newTab(url: url, in: browser.currentSpace, source: .bookmark)
+                    }
+                    .frame(width: 300)
+                    .onHover { inside in
+                        insidePopover = inside
+                        if inside { task?.cancel() } else if !hovered { dismissAfterExit() }
+                    }
+                    .onDisappear { insidePopover = false }
+                }
+            }
+    }
+
+    @ViewBuilder
+    private func anchor(_ content: Content) -> some View {
+        if let fallbackHelp, source == nil || browser.currentSpace.isPrivate || browser.currentSpace.id == Preferences.agentSpaceID {
+            content.help(fallbackHelp)
+        } else {
+            content
+        }
+    }
+
+    private func isCurrent(_ candidate: Request) -> Bool {
+        guard candidate == request else { return false }
+        let source = candidate.source
+        switch source.kind {
+        case .favorite:
+            if let tabID = source.backingTabID {
+                guard let tab = browser.currentSpace.allTabs.first(where: { $0.id == tabID }), !tab.isPrivate,
+                      tab.favoriteID == source.id, browser.lists(tab),
+                      browser.split(containing: tabID, in: browser.currentSpace) == nil else { return false }
+            }
+            return browser.favorites.contains { $0.id == source.id && $0.url == source.url && $0.split == nil }
+        case .pin:
+            guard let tab = browser.currentSpace.pinned.first(where: { $0.id == source.id }) else { return false }
+            return tab.isPinned && !tab.isPrivate && tab.favoriteID == nil && (tab.pinnedHomeURL ?? tab.url) == source.url
+                && browser.split(containing: tab.id, in: browser.currentSpace) == nil
+        }
+    }
+
+    private func load() {
+        task?.cancel()
+        guard let candidate = request, presented?.request != candidate else { return }
+        task = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, isCurrent(candidate) else { return }
+            let source = candidate.source
+            let store = browser.library.profileHistory.store(for: candidate.profileID)
+            let pages = await store.recentVisits(forHost: source.host, limit: 5,
+                                                includingSubdomains: source.includingSubdomains, pathPrefix: source.pathPrefix)
+            guard !Task.isCancelled, isCurrent(candidate), !pages.isEmpty else { return }
+            presented = Result(request: candidate, pages: pages)
+        }
+    }
+
+    private func dismissAfterExit() {
+        task?.cancel()
+        guard presented != nil else { return }
+        task = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            if !Task.isCancelled, !insidePopover { clear() }
+        }
+    }
+
+    private func clear() {
+        task?.cancel()
+        task = nil
+        presented = nil
+        insidePopover = false
+    }
+}
+
+private struct RecentPagesList: View {
+    let name: String
+    let pages: [HistoryEntry]
+    let open: (URL) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(name).font(.headline)
+            Text("Recent pages").font(.caption).foregroundStyle(.secondary)
+            ViewThatFits(in: .vertical) {
+                rows.fixedSize(horizontal: false, vertical: true)
+                ScrollView { rows }.scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(maxHeight: 240)
+        }
+        .padding(14)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(pages, id: \.url) { page in
+                Button {
+                    open(page.url)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(page.title.isEmpty ? (page.url.host() ?? page.url.absoluteString) : page.title)
+                            .lineLimit(1)
+                        Text(page.url.host() ?? page.url.absoluteString)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
