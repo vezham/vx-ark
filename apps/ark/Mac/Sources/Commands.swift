@@ -312,19 +312,25 @@ struct BrowserCommands: Commands {
             Divider()
         }
 
-        CommandMenu("History") {
-            Button("Back") { browser?.goBack() }
+        CommandMenu("Archive") {
+            Button("Go Back") { browser?.goBack() }
                 .keyboardShortcut(keys.shortcut(.back))
                 .disabled(browser?.glance.map { !$0.page.state.canGoBack } ?? (tab?.canGoBack != true && browser?.isReaderShowing != true))
-            Button("Forward") { browser?.goForward() }
+            Button("Go Forward") { browser?.goForward() }
                 .keyboardShortcut(keys.shortcut(.forward))
                 .disabled(browser?.glance.map { !$0.page.state.canGoForward } ?? (tab?.canGoForward != true))
             Divider()
             Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }
                 .disabled(browser?.reopenCommand == nil)
-            Button("Archived Tabs…") { browser?.showPanel("archive") }
+            Button("View History") { browser?.openHistoryTab() }
+                .disabled(browser?.isPrivateWindow != false)
+            Button("View Archive…") { browser?.showPanel("archive") }
                 .keyboardShortcut(keys.shortcut(.archive))
                 .disabled(browser?.isPrivateWindow != false)
+            Button("Clear Archive…") {
+                browser?.showPanel("archive")
+                browser?.confirmingArchiveClear = true
+            }.disabled(browser?.archive.isEmpty != false)
         }
 
         CommandMenu("Tabs") {

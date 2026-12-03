@@ -275,7 +275,10 @@ public actor HistoryStore: HistoryIndex {
 
     // MARK: Persistence
 
+    public nonisolated static let didChange = Notification.Name("ArkHistoryStoreDidChange")
+
     private func scheduleSave() {
+        NotificationCenter.default.post(name: Self.didChange, object: self)
         guard fileURL != nil else { return }
         needsSave = true
         saveTask?.cancel()

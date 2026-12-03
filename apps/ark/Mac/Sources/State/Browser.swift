@@ -155,6 +155,7 @@ final class Browser {
     /// When and which way the space last changed, so tab lists cascade in from that side.
     private(set) var lastSpaceSwitch: SpaceSwitch?
     /// The right-hand panel each space last showed. It pushes the page over, never covers it.
+    var confirmingArchiveClear = false
     private var panels: [UUID: String] = [:]
     var panelWidth: CGFloat { didSet { Preferences.panelWidth = panelWidth } }
     /// The first-launch intro's current phase, while it plays.
@@ -2080,12 +2081,21 @@ extension Browser {
     func openDownloadsTab() {
         downloadsPopoverVisible = false
         if panel == "downloads" { panel = nil }
+        openNativeTab(url: DownloadsPresentation.tabURL, title: "Downloads")
+    }
+
+    func openHistoryTab() {
+        guard !isPrivateWindow, !currentSpace.isPrivate else { return }
+        openNativeTab(url: BrowsingHistoryPage.url, title: "History")
+    }
+
+    private func openNativeTab(url: URL, title: String) {
         let space = currentSpace
-        if let tab = space.allTabs.first(where: { lists($0) && $0.url == DownloadsPresentation.tabURL }) {
+        if let tab = space.allTabs.first(where: { lists($0) && $0.url == url }) {
             select(tab)
         } else {
-            let tab = library.insertTab(url: DownloadsPresentation.tabURL, in: space, for: self, deferLoad: true)
-            tab.title = "Downloads"
+            let tab = library.insertTab(url: url, in: space, for: self, deferLoad: true)
+            tab.title = title
             select(tab)
         }
     }

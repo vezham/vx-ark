@@ -346,3 +346,9 @@ Arc documents choosing the pane order by dropping on either side of a target sid
 Arc documents Option-click on a grouped sidebar tab to separate its sites. In installed Arc the private window offered Open in Split View for the selected sites, though the automated reference interaction did not verify separation. [Arc release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes)
 
 In Ark’s top tab bar, Option-clicking the background Harbor and Keyboard Probe split restored two individual tabs. Station remained selected with its form field focused and its draft intact. Option-clicking two individual sites then formed an active three-pane split. One Option-click on the grouped row restored all three individual tabs, removed both dividers and preserved Station’s draft. The Mac build passed.
+
+### Browsing history and Archive menu · 1.0.379
+
+Installed Arc opened a History tab at `arc://history/` from Archive → View History. Ark’s Archive menu now opens `ark://history` in a reusable tab and opens archived tabs in the side panel. Each history row represents the most recent visit to a URL in the current profile.
+
+In the isolated Mac build, a URL search found one local page and clicking it opened the exact address, including the query string. Updating another page’s title after loading made it searchable by the new title. Searching for its URL in a Space with the default profile returned no matches. Switching back to the original profile restored the match. Clear Archive showed a confirmation, and Cancel kept the archived Coast tab available to restore. In a private window, View History, View Archive and Clear Archive were disabled. The Mac build passed. [Mac preview](../../preview/ark/mac/features/browsing-history.png)

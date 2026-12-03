@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.379 · Find a visited page
+
+Choose Archive → View History to search pages visited with the current profile and reopen one in the current Space. View Archive opens closed tabs. Clear Archive asks for confirmation.
+
 ## 1.0.378 · Option-click to separate split tabs
 
 Option-click a grouped split in the sidebar or horizontal tab bar to separate all its pages. You can separate a background group while keeping the current site in view.

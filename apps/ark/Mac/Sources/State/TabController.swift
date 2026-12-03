@@ -133,10 +133,21 @@ final class TabController: EnginePageDelegate {
         sync()
     }
 
+    private var finishedHistoryURL: URL?
+
     private func sync() {
         guard let s = page?.state else { return }
         if let url = s.url, tab.url != url { tab.url = url }
-        if !s.title.isEmpty, tab.title != s.title { tab.title = s.title }
+        if !s.title.isEmpty, tab.title != s.title {
+            tab.title = s.title
+            if let url = s.url, url == finishedHistoryURL, !tab.isPrivate, let library,
+               library.space(containing: tab)?.isPrivate == false {
+                let profile = (page.view as? WKWebView)?.configuration.websiteDataStore.identifier
+                let history = library.profileHistory.store(for: profile)
+                let title = s.title
+                Task { await history.updateTitle(url: url, title: title) }
+            }
+        }
         // Only real changes, so views watching the tab don't redraw for nothing.
         if tab.estimatedProgress != s.progress { tab.estimatedProgress = s.progress }
         if tab.isLoading != s.isLoading { tab.isLoading = s.isLoading }
@@ -720,6 +731,7 @@ final class TabController: EnginePageDelegate {
     }
 
     func page(_ page: any EnginePage, didCommit url: URL?) {
+        finishedHistoryURL = nil
         clearDNSRetry()
         guessedAddressHost = nil
         tab.loadError = nil
@@ -756,11 +768,13 @@ final class TabController: EnginePageDelegate {
         guard !tab.isPrivate, let library, library.space(containing: tab)?.isPrivate != true else { pendingSource = nil; return }
         let profileID = (page.view as? WKWebView)?.configuration.websiteDataStore.identifier
         let history = library.profileHistory.store(for: profileID)
+        finishedHistoryURL = url
+        let visitTitle = title.isEmpty && page.state.url == url ? page.state.title : title
         let source = pendingSource ?? .link
         let mayRecordTyped = !library.agents.isInAgentSpace(tab)
         pendingSource = nil
         Task {
-            await history.recordVisit(url: url, title: title, source: source)
+            await history.recordVisit(url: url, title: visitTitle, source: source)
             if mayRecordTyped { await library.reportExtensionHistoryVisit(url, profileID: profileID) }
             if mayRecordTyped, let typed, Date().timeIntervalSince(typed.at) < 30,
                typed.url.host()?.lowercased() != url.host()?.lowercased() {

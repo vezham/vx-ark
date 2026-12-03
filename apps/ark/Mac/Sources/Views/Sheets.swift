@@ -156,7 +156,6 @@ struct ArchivePanel: View {
     @State private var search = ""
     @State private var automatic: Bool?
     @State private var location = Location.all
-    @State private var confirmingClear = false
 
     private enum Location: Hashable {
         case all, littleArk, space(UUID)
@@ -202,12 +201,13 @@ struct ArchivePanel: View {
     }
 
     var body: some View {
+        @Bindable var browser = browser
         VStack(spacing: 0) {
             HStack {
                 TextField("Search Archive…", text: $search)
                     .textFieldStyle(.roundedBorder)
                 filterMenu
-                Button("Clear All") { confirmingClear = true }
+                Button("Clear All") { browser.confirmingArchiveClear = true }
                     .disabled(browser.archive.isEmpty)
             }
             .padding(12)
@@ -237,7 +237,7 @@ struct ArchivePanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .confirmationDialog("Clear all archived tabs?", isPresented: $confirmingClear) {
+        .confirmationDialog("Clear all archived tabs?", isPresented: $browser.confirmingArchiveClear, titleVisibility: .visible) {
             Button("Clear Archive", role: .destructive) { browser.library.clearArchive() }
         }
     }
@@ -272,6 +272,73 @@ struct ArchivePanel: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Restore \(tab.displayTitle)")
+        }
+    }
+}
+
+struct BrowsingHistoryPage: View {
+    static let url = URL(string: "ark://history")!
+    static func matches(_ url: URL?) -> Bool { url?.scheme == "ark" && url?.host() == "history" }
+
+    @Environment(Browser.self) private var browser
+
+    var body: some View {
+        if browser.isPrivateWindow || browser.currentSpace.isPrivate {
+            ContentUnavailableView("History Is Private", systemImage: "eye.slash")
+        } else {
+            let profile = browser.currentSpace.websiteProfileID
+            ProfileVisitList(store: browser.library.profileHistory.store(for: profile)) { url in
+                browser.newTab(url: url, in: browser.currentSpace, source: .link)
+            }.id(profile)
+        }
+    }
+}
+
+private struct ProfileVisitList: View {
+    let store: HistoryStore
+    let open: (URL) -> Void
+    @State private var search = ""
+    @State private var limit = 100
+    @State private var revision = 0
+    @State private var visits: [HistoryStore.ImportedVisit] = []
+
+    private struct Query: Equatable {
+        let search: String
+        let limit: Int
+        let revision: Int
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TextField("Search History…", text: $search)
+                .textFieldStyle(.roundedBorder).padding(12)
+            Divider()
+            if visits.isEmpty {
+                ContentUnavailableView(search.isEmpty ? "No Browsing History" : "No Matching Pages", systemImage: "clock")
+            } else {
+                List {
+                    ForEach(visits.prefix(limit), id: \.url) { visit in
+                        Button { open(visit.url) } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(visit.title.isEmpty ? visit.url.absoluteString : visit.title).lineLimit(1)
+                                Text(visit.url.absoluteString).lineLimit(1).foregroundStyle(.secondary)
+                                Text(visit.lastVisit.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                        }.buttonStyle(.plain)
+                    }
+                    if visits.count > limit { Button("Show More") { limit += 100 } }
+                }
+            }
+        }
+        .onChange(of: search) { limit = 100 }
+        .onReceive(NotificationCenter.default.publisher(for: HistoryStore.didChange)
+            .receive(on: RunLoop.main)) { notification in
+                if notification.object as? HistoryStore === store { revision += 1 }
+            }
+        .task(id: Query(search: search, limit: limit, revision: revision)) {
+            let result = await store.extensionHistory(matching: search, start: .distantPast, end: .distantFuture, limit: limit + 1)
+            if !Task.isCancelled { visits = result }
         }
     }
 }

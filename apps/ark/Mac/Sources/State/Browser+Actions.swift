@@ -69,6 +69,7 @@ extension Browser {
     @discardableResult
     func navigate(to url: URL, replacing: Bool, source: Frecency.VisitSource, rememberTypedAddress: Bool = false,
                   guessedAddress: Bool = false) -> BrowserTab? {
+        if BrowsingHistoryPage.matches(url) { openHistoryTab(); return nil }
         if url == DownloadsPresentation.tabURL { openDownloadsTab(); return nil }
         if LibraryPage.isLibrary(url) { openLibrary(LibraryPage.target(url)); return nil }
         if replacing, let tab = currentTab {
@@ -244,6 +245,7 @@ extension Browser {
             out.append(BrowserCommand(id: "downloads", title: "Show Downloads", subtitle: "\(downloads.count) files", keywords: ["files"]))
         }
         if !isPrivateWindow {
+            out.append(BrowserCommand(id: "view-history", title: "View History", keywords: ["visited", "browsing history"]))
             out.append(BrowserCommand(id: "archive", title: "Show Archive", subtitle: "\(archive.count) archived tabs", keywords: ["history", "closed"]))
         }
         out.append(BrowserCommand(id: "library", title: "Library", keywords: ["extensions", "plugins", "add-ons", "packs", "manage extensions"]))
@@ -374,6 +376,7 @@ extension Browser {
         case "new-space": presentCreation(.space)
         case "new-profile": presentCreation(.profile)
         case "downloads": openDownloads()
+        case "view-history": openHistoryTab()
         case "archive": showPanel("archive")
         case "library": openLibrary()
         case "settings": library.openSettings()

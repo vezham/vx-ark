@@ -1054,7 +1054,7 @@ final class Library {
         _ = pageSwaps
         touch(tab.id)
         if let c = controllers[tab.id] { return c }
-        let native = Welcome.isWelcome(tab.url) || LibraryPage.isLibrary(tab.url) || tab.url == DownloadsPresentation.tabURL
+        let native = BrowsingHistoryPage.matches(tab.url) || Welcome.isWelcome(tab.url) || LibraryPage.isLibrary(tab.url) || tab.url == DownloadsPresentation.tabURL
         let pageEngine = native ? engine : engine(for: tab, url: tab.url)
         if tab.websiteSessionProfileID != space(containing: tab)?.websiteProfileID {
             tab.interactionState = nil
