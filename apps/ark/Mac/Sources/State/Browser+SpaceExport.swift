@@ -130,7 +130,14 @@ extension Browser {
                     options.history = false
                     let source = ImportSource(id: "arc", name: "Arc", kind: .chromium(dataDir: url.deletingLastPathComponent()), profiles: [])
                     let result = await library.land(data, from: source, options: options)
-                    showToast("Imported \(result.spaces) Spaces and \(result.favourites) Favorites")
+                    var imported: [String] = []
+                    if result.spaces > 0 {
+                        imported.append(result.spaces == 1 ? "1 Space" : "\(result.spaces) Spaces")
+                    }
+                    if result.favourites > 0 {
+                        imported.append(result.favourites == 1 ? "1 Favorite" : "\(result.favourites) Favorites")
+                    }
+                    showToast(imported.isEmpty ? "No new Spaces or Favorites to import" : "Imported " + imported.joined(separator: " and "))
                 } catch { showToast("Couldn’t import the Arc sidebar file") }
             }
         }
