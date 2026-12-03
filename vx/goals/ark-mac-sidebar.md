@@ -436,3 +436,9 @@ Before the fix, Ark marked both Station and Coastal pair selected while the spli
 One combined Mac build passed. With Station loaded and Harbor saved as the pin’s home, the return arrow exposed Harbor in both its accessibility value and help. Activating the arrow loaded Harbor, including its query string.
 
 The Space heading now tracks continuous pointer movement and declares a keyboard activation focus stop. With macOS Keyboard Navigation enabled, Tab advanced from Extensions to Share Space in the sidebar. Space opened the native picker and focused Copy. Escape dismissed it. The original system Keyboard Navigation preference was restored. With keyboard focus off Share, moving the pointer into the Share area revealed its icon and label. Moving it away hid both again. The before, hover and after captures used the same build with no clicks during the sequence. [Mac hover preview](../../preview/ark/mac/features/space-share-hover.png)
+
+### Recent-tab cycle · installed Arc baseline
+
+In an isolated Arc window with six local addresses visited in ascending order, pressing and releasing Control-Tab switched from page 6 to page 5. Repeating returned to page 6. Reverse Control-Tab from there selected page 2, the fifth-most-recent site. Ark 1.0.395 renders five switcher rows at a time but computes the cycle over all eligible tabs. Its separate Recent Tabs picker has an eight-item limit.
+
+Ark 1.0.396 matched the installed Arc sequence. With six tabs in an isolated Mac profile, the native key-event check found five candidates and selected pages 5, 6 and 2 in order. The same run verified selection on Control release, Escape cancellation in Little Ark, and focus and selection when switching between the two windows. The macOS Nx build passed.

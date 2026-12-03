@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.396 · Cycle through five recent tabs
+
+Hold Control and press Tab or Shift-Tab to move through up to five recent tabs. Release Control to switch, or press Escape to cancel.
+
 ## 1.0.395 · Pinned destinations and Space sharing
 
 The return arrow on a pinned tab identifies its saved destination. The Space heading reveals Share on pointer hover and supports keyboard focus.

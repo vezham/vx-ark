@@ -1339,12 +1339,20 @@ final class Browser {
             let previews = library.linkWindows.values.filter { $0.profile == (preview?.profile ?? profile) }
                 .map(\.tab).sorted { $0.lastActive > $1.lastActive }
             let mainTabs = preview == nil || preview?.profile == profile ? switcherTabs(prioritizePrevious: false) : []
-            let tabs: [BrowserTab]
-            if let preview {
-                tabs = [preview.tab] + previews.filter { $0 !== preview.tab } + mainTabs
-            } else {
-                tabs = mainTabs + previews
+            // Keep browser and Little Ark ordering within their groups. When the cycle
+            // is full, discard the older tail, keeping the originating tab eligible.
+            var main = mainTabs[...]
+            var small = previews.filter { $0 !== preview?.tab }[...]
+            let limit = preview == nil ? 5 : 4
+            while main.count + small.count > limit {
+                if let oldestPreview = small.last,
+                   main.last.map({ $0 === currentTab || oldestPreview.lastActive <= $0.lastActive }) ?? true {
+                    small.removeLast()
+                } else {
+                    main.removeLast()
+                }
             }
+            let tabs = preview.map { [$0.tab] + small + main } ?? Array(main + small)
             let origin = preview?.tab.id ?? currentTab?.id
             guard !tabs.isEmpty, tabs.count > 1 || tabs.first?.id != origin else { return }
             let index = tabs.firstIndex { $0.id == origin } ?? (delta > 0 ? -1 : 0)

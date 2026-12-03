@@ -685,6 +685,19 @@ struct SnapshotTour {
             await pause(0.2)
             note("Control-Tab from preview to main and reverse to preview preserves the main selection: \(returned && previewHighlighted && small.isKeyWindow && browser.currentTab === secondTab)")
             preview.close()
+            var pages: [BrowserTab] = []
+            for index in 1...6 {
+                pages.append(browser.newTab(url: base.appending(path: "cycle-\(index).html")))
+                await pause(0.05)
+            }
+            for (flags, expected) in [(NSEvent.ModifierFlags.control, 4), (.control, 5), ([.control, .shift], 1)] {
+                post(.keyDown, 48, flags, flags.contains(.shift) ? "\u{19}" : "\t", in: window)
+                await pause(0.15)
+                let five = browser.recentTabCycle?.tabs.count == 5
+                post(.flagsChanged, 59, [], "", in: window)
+                await pause(0.15)
+                note("Six-tab cycle selects page \(expected + 1) from five candidates: \(five && browser.currentTab === pages[expected])")
+            }
             return
         }
         if ProcessInfo.processInfo.environment["ARK_PRIVATE_SHAPE_CHECK_ONLY"] == "1" {

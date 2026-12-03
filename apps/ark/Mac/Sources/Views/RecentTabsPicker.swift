@@ -130,8 +130,7 @@ struct RecentTabCycleOverlay: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Recent Tabs").font(.headline)
-            let start = max(0, min(cycle.index - 2, cycle.tabs.count - 5))
-            ForEach(cycle.tabs[start..<min(start + 5, cycle.tabs.count)]) { tab in
+            ForEach(cycle.tabs) { tab in
                 let highlighted = tab.id == cycle.tabs[cycle.index].id
                 HStack {
                     TabIcon(tab: tab, size: 18)
