@@ -157,6 +157,7 @@ struct SpaceTabs: View {
                             if try await space.refreshGitHubPullRequests(cookies: cookies) != nil { browser.library.scheduleSave() }
                         },
                         folderSplitGroups: { browser.sidebarSplitGroups(in: $0, space: space) },
+                        didCopyFolderPins: { browser.duplicateSplitGroups(for: $0, in: space) },
                         moveFolderDestinations: browser.regularSpaces.map { (id: $0.id, name: $0.name) },
                         moveFolderToSpace: { folderID, destinationID in
                             guard let destination = browser.regularSpaces.first(where: { $0.id == destinationID }) else { return }

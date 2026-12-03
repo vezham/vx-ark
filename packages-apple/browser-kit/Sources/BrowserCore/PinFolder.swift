@@ -198,7 +198,7 @@ extension Space {
 
     /// Copies a folder, its descendants, and their pins without sharing page sessions.
     @discardableResult
-    public func duplicatePinFolder(_ id: UUID) -> PinFolder? {
+    public func duplicatePinFolder(_ id: UUID, didCopyPins: (([UUID: UUID]) -> Void)? = nil) -> PinFolder? {
         guard !isPrivate, let root = pinFolders.first(where: { $0.id == id }) else { return nil }
         let children = Dictionary(grouping: pinFolders, by: \.parentID)
         var ordered: [PinFolder] = []
@@ -224,17 +224,20 @@ extension Space {
             return copy
         }
         pinFolders.append(contentsOf: copies)
+        var copiedIDs: [UUID: UUID] = [:]
         let pins = pinned.filter { $0.pinFolderID.map(visited.contains) ?? false }.map { original in
             let home = original.pinnedHomeURL ?? original.url
             let copy = BrowserTab(url: home, title: original.title, isPinned: true)
             copy.customTitle = original.customTitle
             copy.customIcon = original.customIcon
             copy.pinnedHomeURL = home
+            copiedIDs[original.id] = copy.id
             copy.pinAsRow = original.pinAsRow
             copy.pinFolderID = original.pinFolderID.flatMap { ids[$0] }
             return copy
         }
         pinned.append(contentsOf: pins)
+        didCopyPins?(copiedIDs)
         return copies.first
     }
 

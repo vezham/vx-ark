@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.339 · Duplicate a folder with split sites
+
+On Mac, choose **Duplicate** on a folder to copy its nested folders, pins and complete split layouts. Opening a copied split restores its pane arrangement, divider sizes and focused site. If a pane belongs outside the folder, the copied site stays a separate pin.
+
 ## 1.0.338 · Folder icons in previews
 
 The icon you choose for a folder now appears beside its name when you drag it or search its pinned tabs. [Mac preview](../../../../../preview/ark/mac/features/folder-custom-icon.png)

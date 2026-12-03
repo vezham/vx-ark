@@ -75,6 +75,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let selectFolderTab: ((BrowserTab) -> Void)?
     private let refreshGitHub: ((UUID) async throws -> Void)?
     private let moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)?
+    private let didCopyFolderPins: (([UUID: UUID]) -> Void)?
     private let folderSplitGroups: (([BrowserTab]) -> [[BrowserTab]])?
     private let folderSplitMembers: (([BrowserTab]) -> [BrowserTab])?
     private let moveFolderDestinations: [(id: UUID, name: String)]
@@ -120,6 +121,7 @@ public struct PinFolderList<TabRow: View>: View {
         moveTodayTab: ((UUID, UUID?, UUID?, Bool) -> Bool)? = nil,
         folderSplitMembers: (([BrowserTab]) -> [BrowserTab])? = nil,
         folderSplitGroups: (([BrowserTab]) -> [[BrowserTab]])? = nil,
+        didCopyFolderPins: (([UUID: UUID]) -> Void)? = nil,
         moveFolderDestinations: [(id: UUID, name: String)] = [],
         moveFolderToSpace: ((UUID, UUID) -> Void)? = nil,
         moveFolderToNewSpace: ((UUID) -> Void)? = nil,
@@ -138,6 +140,7 @@ public struct PinFolderList<TabRow: View>: View {
         self.selectFolderTab = selectFolderTab
         self.refreshGitHub = refreshGitHub
         self.moveTodayTab = moveTodayTab
+        self.didCopyFolderPins = didCopyFolderPins
         self.folderSplitGroups = folderSplitGroups
         self.folderSplitMembers = folderSplitMembers
         self.moveFolderDestinations = moveFolderDestinations
@@ -499,7 +502,7 @@ public struct PinFolderList<TabRow: View>: View {
             }
             Button("Rename…", systemImage: "pencil") { edit(folder) }
             Button("Duplicate", systemImage: "plus.square.on.square") {
-                if space.duplicatePinFolder(folder.id) != nil { save() }
+                if space.duplicatePinFolder(folder.id, didCopyPins: didCopyFolderPins) != nil { save() }
             }
             Menu("Move to Folder", systemImage: "folder") {
                 Button("Top Level") {

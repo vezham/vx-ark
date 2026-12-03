@@ -37,6 +37,18 @@ extension Browser {
         setSplits(groups, in: space)
     }
 
+    func duplicateSplitGroups(for copiedIDs: [UUID: UUID], in space: Space) {
+        for var group in splits(in: space) where group.tabs.allSatisfy({ copiedIDs[$0] != nil }) {
+            for id in group.tabs {
+                if let copy = copiedIDs[id], let layout = group.layout.replacing(id, with: .pane(copy)) { group.layout = layout }
+            }
+            group.focused = copiedIDs[group.focused] ?? group.first
+            group.favoriteID = nil
+            group.isOpen = false
+            storeSplit(group, in: space)
+        }
+    }
+
     /// Adds an empty Today tab beside the current page and starts editing its address.
     func addBlankSplitPane(on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil) {
         guard let target = target ?? currentTab, let axis = axis ?? availableAxis(for: target),

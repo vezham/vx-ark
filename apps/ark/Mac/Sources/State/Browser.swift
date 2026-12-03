@@ -451,7 +451,6 @@ final class Browser {
         let space = currentSpace
         guard let first = sources.first,
               sources.allSatisfy({ lists($0) && $0.isPrivate == space.isPrivate && self.space(containing: $0) === space }) else { return }
-        let groups = splits(in: space)
         var copies: [UUID: BrowserTab] = [:]
         for source in sources {
             let live = library.existingController(for: source)
@@ -478,15 +477,7 @@ final class Browser {
         for source in sources {
             if let folder = source.pinFolderID, let copy = copies[source.id] { space.setPinFolder(folder, for: copy) }
         }
-        for var group in groups where group.tabs.allSatisfy({ copies[$0] != nil }) {
-            for id in group.tabs {
-                if let copy = copies[id], let layout = group.layout.replacing(id, with: .pane(copy.id)) { group.layout = layout }
-            }
-            group.focused = copies[group.focused]?.id ?? group.first
-            group.favoriteID = nil
-            group.isOpen = false
-            storeSplit(group, in: space)
-        }
+        duplicateSplitGroups(for: copies.mapValues(\.id), in: space)
         let focused = currentTab.flatMap { copies[$0.id] } ?? copies[first.id]
         if let focused { select(focused) }
         library.tabMirroringDidChange(in: space, from: self)

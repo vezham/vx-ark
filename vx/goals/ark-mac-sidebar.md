@@ -166,3 +166,7 @@ In 1.0.337 an isolated Mac window recognized an open Gmail fixture with account 
 ### Folder icons in previews
 
 Installed Arc offered Change Icon, Rename, Duplicate and New Nested Folder on a collapsed folder. In Ark 1.0.338 the sidebar, drag label and folder-search heading use the same icon. An isolated Mac check duplicated a folder with a custom SF Symbol and a renamed child with a multi-scalar emoji. Both icons survived encoding and reloading the Space. Resetting the copied child’s icon left the original intact. [Folder search preview](../../preview/ark/mac/features/folder-custom-icon.png)
+
+### Split layouts in duplicated folders
+
+The sidebar folder Duplicate action in 1.0.339 maps each copied pin to a new tab ID and rebuilds complete Mac split layouts. An isolated run copied a nested three-pane layout with stacked and side-by-side dividers at 65% and 35%. Its focused site mapped to the corresponding copy. The saved Favorite still belonged to the original split. A second split spanning the folder and Today was excluded, and the original groups retained their layouts and open state. Opening the copy selected the three new panes. [Mac layout preview](../../preview/ark/mac/features/duplicated-folder-split.png)
