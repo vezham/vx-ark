@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.366 · Change icons for selected tabs
+
+On Mac, select several sidebar tabs and choose **Change Icon…** to give them the same emoji or symbol. **Use Website Icon** restores each tab’s own icon.
+
 ## 1.0.365 · Share selected tabs or remove multiple pins
 
 On Mac, select several sites and choose **Share Items** to export them together as an Ark collection. Pins share their saved addresses. **Remove Pins** returns all selected pins to Today in sidebar order.

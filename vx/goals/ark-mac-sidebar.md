@@ -276,3 +276,7 @@ In the 1.0.364 Mac app, selecting a pin and a Today tab exposed **New Folder wit
 ### Share and unpin a selection · 1.0.365
 
 With two pins selected, installed Arc offered Share 2 Items and Remove Pins. Ark’s matching context menu shared the selection as a portable Ark collection. A BrowserKit round trip restored the selected pin at its saved address and the selected Today tab at its current address. The file omitted the visited page and local folder and group information. Private and local-file selections were ineligible. In the isolated Mac app, two pins selected across different folders exposed both commands. Invoking Remove Pins moved both to Today in their sidebar order, confirmed in the saved library. Choosing Share 2 Items on a mixed selection opened the macOS share picker with a collection titled 2 Tabs. Delivery to an external destination remains unverified.
+
+### Change icons for a sidebar selection · 1.0.366
+
+Installed Arc offered **Change Icon…** with two pins selected. In Ark’s isolated Mac window, selecting one pin and one Today tab and choosing 🚀 from that menu changed both sidebar labels. **Use Website Icon** restored the original icon on both rows. The picker also offers reset when some selected tabs have custom icons and others use their website icons.

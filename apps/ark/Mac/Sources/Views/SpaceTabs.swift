@@ -689,7 +689,7 @@ struct TabRow: View {
     /// Renaming in place: double-click the tab, or Rename Tab… in its menu.
     @State private var draft: String?
     @State private var renameOriginal = ""
-    @State private var editingIcon = false
+    @State private var iconTargets: [BrowserTab] = []
     @FocusState private var nameFocused: Bool
 
     private var recentPageSource: MacRecentPageSource? {
@@ -698,7 +698,7 @@ struct TabRow: View {
     }
 
     private var previewSuspended: Bool {
-        isLifted || draft != nil || editingIcon || browser.editingPinnedPage?.id == tab.id || dragging.lift != nil
+        isLifted || draft != nil || !iconTargets.isEmpty || browser.editingPinnedPage?.id == tab.id || dragging.lift != nil
     }
 
     private var offersThumbnail: Bool {
@@ -948,15 +948,20 @@ struct TabRow: View {
                 .onExitCommand { draft = nil }
                 .padding(8).frame(width: 200)
         }
-        .popover(isPresented: $editingIcon) {
-            SidebarIconPicker(current: tab.customIcon, resetLabel: "Use Website Icon") { icon in
-                tab.customIcon = icon
+        .popover(isPresented: Binding(get: { !iconTargets.isEmpty }, set: { if !$0 { iconTargets = [] } })) {
+            let current = iconTargets.first?.customIcon
+            SidebarIconPicker(current: iconTargets.allSatisfy { $0.customIcon == current } ? current : nil,
+                              resetLabel: "Use Website Icon", canReset: iconTargets.contains { $0.customIcon != nil }) { icon in
+                let space = browser.currentSpace
+                let targets = iconTargets.filter { browser.space(containing: $0) === space && $0.customIcon != icon }
+                iconTargets = []
+                guard !targets.isEmpty else { return }
+                for target in targets { target.customIcon = icon }
                 browser.library.scheduleSave()
-                browser.library.tabMirroringDidChange(tab)
-                editingIcon = false
+                browser.library.tabMirroringDidChange(in: space, from: browser)
             }
         }
-        .contextMenu { TabMenu(tab: tab, rename: startRename, editIcon: { editingIcon = true }, groupRow: paneCount > 1) }
+        .contextMenu { TabMenu(tab: tab, rename: startRename, editIcon: { iconTargets = $0 }, groupRow: paneCount > 1) }
     }
 
     private func shortcutNumber(_ number: Int) -> some View {
@@ -1191,7 +1196,7 @@ struct TabMenu: View {
     let tab: BrowserTab
     /// Starts renaming the tab in place, where the menu's row can.
     var rename: (() -> Void)? = nil
-    var editIcon: (() -> Void)? = nil
+    var editIcon: (([BrowserTab]) -> Void)? = nil
     /// The collapsed sidebar row represents the whole split, unlike a pane's own menu.
     var groupRow = false
 
@@ -1222,7 +1227,7 @@ struct TabMenu: View {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
         }
-        if let editIcon { Button("Change Icon…", systemImage: "face.smiling", action: editIcon) }
+        if let editIcon { Button("Change Icon…", systemImage: "face.smiling") { editIcon(bulk ? selection : [tab]) } }
         if let rename {
             Button("Rename…", systemImage: "pencil", action: rename)
         }

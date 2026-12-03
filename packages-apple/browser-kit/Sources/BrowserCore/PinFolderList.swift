@@ -872,10 +872,12 @@ public struct MovePinMenu: View {
 
 public struct SidebarIconPicker: View {
     let current: String?
+    let canReset: Bool
     let resetLabel: String
     let select: (String?) -> Void
 
-    public init(current: String?, resetLabel: String, select: @escaping (String?) -> Void) {
+    public init(current: String?, resetLabel: String, canReset: Bool? = nil, select: @escaping (String?) -> Void) {
+        self.canReset = canReset ?? (current != nil)
         self.current = current
         self.resetLabel = resetLabel
         self.select = select
@@ -915,7 +917,7 @@ public struct SidebarIconPicker: View {
                     }
                 }
             }
-            if current != nil { Button(resetLabel) { select(nil) } }
+            if canReset { Button(resetLabel) { select(nil) } }
         }
         .padding(16).frame(width: 280)
         .onAppear {
