@@ -146,3 +146,7 @@ In 1.0.333 an open Favorite in the current Space can show the unread count from 
 ### Open a named folder
 
 Ark 1.0.334 lets the Mac command bar open a searchable view of a regular folder’s pins. An isolated window returned separate commands for two **Field Notes** folders under different parents. Dispatching the Home result opened that folder, focused its search field, and selected a nested pin when Return was pressed. Running the same command after folder deletion did nothing. [Arc’s June 30 folder command](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes)
+
+### Fold pinned tabs
+
+Ark 1.0.335 remembers the Pinned Tabs disclosure for each Space on this device. The Mac check covered folding with a pin selected, keyboard navigation past hidden pins, restoring the section and loading older Space records. [Mac preview](../../preview/ark/mac/features/folded-pins.png)

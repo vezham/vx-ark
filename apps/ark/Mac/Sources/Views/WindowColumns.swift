@@ -337,6 +337,9 @@ private struct HorizontalBrowserTabs: View {
                 }
                 Divider()
                 if !browser.currentSpace.isPrivate {
+                    if space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty {
+                        Button(space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs") { browser.togglePinnedSection() }
+                    }
                     Button("New Space…") { browser.presentCreation(.space) }
                     Button("New Profile…") { browser.presentCreation(.profile) }
                 }

@@ -77,6 +77,7 @@ struct Sidebar: View {
             Button("Create") {
                 if let folderSpace, browser.library.spaces.contains(where: { $0 === folderSpace }),
                    folderSpace.addPinFolder(named: folderName) != nil {
+                    folderSpace.pinsCollapsed = false
                     browser.library.scheduleSave()
                 }
                 folderSpace = nil

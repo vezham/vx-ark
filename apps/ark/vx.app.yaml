@@ -3,7 +3,7 @@ core:
   id: vezham-ark
   name: Vezham Ark
   shortName: Ark
-  version: 1.0.334
+  version: 1.0.335
   description: A browser for iPhone, iPad, and Mac
   publisher:
     name: Vezham Technologies Private Limited

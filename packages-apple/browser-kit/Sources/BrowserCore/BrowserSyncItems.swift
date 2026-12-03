@@ -292,7 +292,7 @@ public enum BrowserSyncItems {
                                isSidebarOpen: local?.isSidebarOpen ?? true, themeHue: metadata.themeHue,
                                themeShade: metadata.themeShade, gradient: metadata.gradient, appearance: metadata.appearance,
                                pinFolders: folders.isEmpty ? nil : folders, splitPair: local?.splitPair,
-                               websiteProfileID: metadata.websiteProfileID)
+                               websiteProfileID: metadata.websiteProfileID, pinsCollapsed: local?.pinsCollapsed ?? false)
         }
         let sharedSpaceIDs = Set(syncedSpaces.keys)
         let localOnlySpaces = snapshot.spaces.filter { space in

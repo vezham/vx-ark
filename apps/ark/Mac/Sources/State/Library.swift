@@ -2283,6 +2283,7 @@ final class Library {
             space.today = record.today.map { tab($0, profileID: record.websiteProfileID) }
             space.selectedTabID = record.selectedTabID
             space.isSidebarOpen = record.isSidebarOpen
+            space.pinsCollapsed = record.pinsCollapsed
             space.websiteProfileID = record.websiteProfileID
             space.isSyncLocalOnly = record.isSyncLocalOnly
             space.restorePinFolders(record.pinFolders ?? [])

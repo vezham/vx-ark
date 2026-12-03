@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.335 · Fold pinned tabs on Mac
+
+Click **Pinned Tabs** in the sidebar to fold or expand the section for that Space. With tabs above or below the page, use the Space menu. Folding keeps your page open and skips hidden pins when you cycle or select tabs by number. [Mac preview](../../../../../preview/ark/mac/features/folded-pins.png)
+
 ## 1.0.334 · Open a folder from the Mac command bar
 
 Press ⌘K and type **Open** followed by a folder name. Each result shows its path in the current Space. Choose a folder to search its pins, including pins in nested folders, then press Return to open the first match. [Mac folder search](../../../../../preview/ark/mac/features/open-folder-command.png)

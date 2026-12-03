@@ -75,15 +75,15 @@ struct SpaceTabs: View {
     var body: some View {
         let space = browser.currentSpace
         // Dragging with nothing else pinned: a zone to drop on stands in for the Pinned section.
-        let allRootPins = showPinnedRows ? space.rootPins : space.pinned
+        let allRootPins = space.pinsCollapsed ? [] : (showPinnedRows ? space.rootPins : space.pinned)
         let pinnedSplit = showPinnedRows ? browser.sidebarSplitGroups(in: allRootPins, space: space) : []
         let rootPins = browser.sidebarRows(allRootPins, groups: pinnedSplit)
         let listedToday = browser.listedToday(in: space)
         let todaySplit = browser.sidebarSplitGroups(in: listedToday, space: space)
         let todayTabs = browser.visibleSidebarTodayTabs(in: space)
         let groupHeaders = firstGroupMembers(in: todayTabs)
-        let pinZone = dragging.lift != nil && !space.isPrivate && !rootPins.contains { !dragging.isLifted($0.id) }
-        let pinned = slots(rootPins, pinned: true, gapAllowed: !pinZone)
+        let pinZone = !space.pinsCollapsed && dragging.lift != nil && !space.isPrivate && !rootPins.contains { !dragging.isLifted($0.id) }
+        let pinned = slots(rootPins, pinned: true, gapAllowed: !space.pinsCollapsed && !pinZone)
         let today = slots(todayTabs, pinned: false)
         let hints = shortcutHints
         // The whole list is the unit that slides: its id is the space, and a transition on the list
@@ -124,7 +124,23 @@ struct SpaceTabs: View {
                         }
                     }
 
-                    if showPinnedRows && !space.isPrivate { PinFolderList(
+                    if !space.isPrivate && (space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty) {
+                        Button { browser.togglePinnedSection() } label: {
+                            HStack {
+                                Text("Pinned Tabs")
+                                Spacer()
+                                Image(systemName: space.pinsCollapsed ? "chevron.right" : "chevron.down")
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(space.pinsCollapsed ? "Collapsed" : "Expanded")
+                    }
+                    if showPinnedRows && !space.isPrivate && !space.pinsCollapsed { PinFolderList(
                         space: space, save: browser.library.scheduleSave,
                         dropTarget: dragging.target?.folderID,
                         coordinateSpace: SidebarDragging.coordinateSpace,
@@ -364,6 +380,7 @@ struct SpaceTabs: View {
         Menu("Live Folders") {
             Button("Add Feed…") {
                 showPinnedRows = true
+                space.pinsCollapsed = false
                 addingRootFeed = true
             }
             Button("GitHub") {

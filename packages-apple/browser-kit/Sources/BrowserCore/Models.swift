@@ -188,6 +188,7 @@ public final class Space: Identifiable {
     public var isSyncLocalOnly = false
     public internal(set) var splitPair: TabSplitPair?
     public var isSidebarOpen: Bool
+    public var pinsCollapsed = false
     /// The Private space: shows in the spaces list only while it has tabs, and is never saved.
     public let isPrivate: Bool
 
@@ -787,6 +788,7 @@ public struct TabRecord: Codable, Sendable {
 public struct SpaceRecord: Codable, Sendable {
     public var id: UUID, name: String, symbol: String, colorIndex: Int
     public var pinned: [TabRecord], today: [TabRecord], selectedTabID: UUID?, isSidebarOpen: Bool
+    public var pinsCollapsed = false
     /// Missing in state saved before Mac space themes (see `Space`).
     public var gradient: SpaceGradient?
     public var themeHue: Double? = nil
@@ -798,7 +800,7 @@ public struct SpaceRecord: Codable, Sendable {
     public var isSyncLocalOnly = false
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, symbol, colorIndex, pinned, today, selectedTabID, isSidebarOpen
+        case id, name, symbol, colorIndex, pinned, today, selectedTabID, isSidebarOpen, pinsCollapsed
         case gradient, themeHue, themeShade, appearance, pinFolders, splitPair, websiteProfileID, isSyncLocalOnly
     }
 
@@ -806,7 +808,7 @@ public struct SpaceRecord: Codable, Sendable {
                 pinned: [TabRecord], today: [TabRecord], selectedTabID: UUID?, isSidebarOpen: Bool,
                 themeHue: Double? = nil, themeShade: Double? = nil, gradient: SpaceGradient? = nil, appearance: String? = nil,
                 pinFolders: [PinFolder]? = nil, splitPair: TabSplitPair? = nil,
-                websiteProfileID: UUID? = nil, isSyncLocalOnly: Bool = false) {
+                websiteProfileID: UUID? = nil, isSyncLocalOnly: Bool = false, pinsCollapsed: Bool = false) {
         self.id = id
         self.name = name
         self.symbol = symbol
@@ -820,6 +822,7 @@ public struct SpaceRecord: Codable, Sendable {
         self.themeShade = themeShade
         self.appearance = appearance
         self.pinFolders = pinFolders
+        self.pinsCollapsed = pinsCollapsed
         self.splitPair = splitPair
         self.websiteProfileID = websiteProfileID
         self.isSyncLocalOnly = isSyncLocalOnly
@@ -834,6 +837,7 @@ public struct SpaceRecord: Codable, Sendable {
         pinned = try values.decodeIfPresent([TabRecord].self, forKey: .pinned) ?? []
         today = try values.decodeIfPresent([TabRecord].self, forKey: .today) ?? []
         selectedTabID = try values.decodeIfPresent(UUID.self, forKey: .selectedTabID)
+        pinsCollapsed = try values.decodeIfPresent(Bool.self, forKey: .pinsCollapsed) ?? false
         isSidebarOpen = try values.decodeIfPresent(Bool.self, forKey: .isSidebarOpen) ?? true
         gradient = try? values.decodeIfPresent(SpaceGradient.self, forKey: .gradient)
         themeHue = try values.decodeIfPresent(Double.self, forKey: .themeHue)
@@ -957,7 +961,7 @@ extension Space {
                     appearance: appearance,
                     pinFolders: pinFolders.isEmpty ? nil : pinFolders,
                     splitPair: splitPair, websiteProfileID: isPrivate ? nil : websiteProfileID,
-                    isSyncLocalOnly: isSyncLocalOnly)
+                    isSyncLocalOnly: isSyncLocalOnly, pinsCollapsed: pinsCollapsed)
     }
     public convenience init(_ r: SpaceRecord) {
         self.init(id: r.id, name: r.name, symbol: r.symbol, colorIndex: r.colorIndex,
@@ -969,6 +973,7 @@ extension Space {
         themeShade = r.themeShade
         appearance = r.appearance
         websiteProfileID = r.websiteProfileID
+        pinsCollapsed = r.pinsCollapsed
         restorePinFolders(r.pinFolders ?? [])
         if var pair = r.splitPair, splitTabs(for: pair) != nil {
             pair.setShares(pair.shares)

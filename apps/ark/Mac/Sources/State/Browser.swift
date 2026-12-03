@@ -583,7 +583,19 @@ final class Browser {
         }
     }
 
+    func togglePinnedSection() {
+        let space = currentSpace
+        guard !space.isPrivate else { return }
+        space.pinsCollapsed.toggle()
+        if space.pinsCollapsed {
+            if let anchor = sidebarSelectionAnchor, selectedSidebarPinIDs.contains(anchor) { sidebarSelectionAnchor = nil }
+            selectedSidebarPinIDs.removeAll()
+        }
+        scheduleSave()
+    }
+
     private func visibleSidebarPinnedTabs(in space: Space) -> [BrowserTab] {
+        guard !space.pinsCollapsed else { return [] }
         if UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) != nil,
            !UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey) {
             return space.pinned
@@ -1023,7 +1035,7 @@ final class Browser {
     }
 
     /// Pinned then today: the order the sidebar shows and Cmd-1…9 count.
-    var orderedTabs: [BrowserTab] { currentSpace.pinned + today(in: currentSpace) }
+    var orderedTabs: [BrowserTab] { (currentSpace.pinsCollapsed ? [] : currentSpace.pinned) + today(in: currentSpace) }
 
     /// Search-style numbered targets: a folded Today group is one place and a split is one row.
     /// The default remains Ark's existing tab order unless this is explicitly enabled.
@@ -1032,7 +1044,7 @@ final class Browser {
             return orderedTabs.map { ($0.id, $0) }
         }
         let space = currentSpace
-        let pins = sidebarRows(space.pinned, groups: sidebarSplitGroups(in: space.pinned, space: space))
+        let pins = space.pinsCollapsed ? [] : sidebarRows(space.pinned, groups: sidebarSplitGroups(in: space.pinned, space: space))
         let todayTabs = today(in: space).filter { $0.favoriteID == nil }
         let rows = sidebarRows(todayTabs, groups: sidebarSplitGroups(in: todayTabs, space: space))
         let selectedID = currentTab?.id
@@ -1068,8 +1080,14 @@ final class Browser {
 
     func selectAdjacentTab(_ delta: Int) {
         let tabs = orderedTabs
+        guard let first = tabs.first else { return }
+        guard let cur = currentTab, let i = tabs.firstIndex(where: { $0.id == cur.id }) else {
+            let hiddenPin = currentSpace.pinsCollapsed && currentTab?.isPinned == true
+            guard tabs.count > 1 || hiddenPin else { return }
+            select(hiddenPin && delta < 0 ? tabs.last ?? first : first)
+            return
+        }
         guard tabs.count > 1 else { return }
-        guard let cur = currentTab, let i = tabs.firstIndex(where: { $0.id == cur.id }) else { select(tabs[0]); return }
         select(tabs[(i + delta + tabs.count) % tabs.count])
     }
 
