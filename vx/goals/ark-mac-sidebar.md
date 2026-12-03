@@ -330,3 +330,7 @@ In Ark’s top bar, dragging a two-pane split past Station kept both sites toget
 In the bottom bar, dragging the split before Station and immediately pressing ⌘Z restored the previous order. A second move and Undo preserved the exact value of a focused form field. A pin dragged into Today stayed pinned. Quitting and relaunching Ark restored the saved row order, both panes and the selected pane. The Mac build passed. [Mac preview](../../preview/ark/mac/features/horizontal-tab-reorder.png)
 
 Installed Arc’s private sidebar did not visibly reorder during the automated drag. Arc documents immediate ⌘Z after moving a sidebar tab. [Arc release notes](https://resources.arc.net/hc/en-us/articles/20498463803799-Arc-for-macOS-2021-Release-Notes)
+
+### New Space emoji categories · 1.0.376
+
+Installed Arc opened an eight-column emoji grid with eight category shortcuts under the search field. In Ark’s isolated Mac build, Flags showed country flags. Searching from that category for “woman technologist: medium skin tone” and pressing Return selected 👩🏽‍💻. Searching for “flag: India” then selected 🇮🇳. Cancelling dismissed the draft. The Mac build passed.

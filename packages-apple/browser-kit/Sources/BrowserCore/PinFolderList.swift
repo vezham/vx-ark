@@ -892,18 +892,22 @@ public struct SidebarIconPicker: View {
     }
 
     private static let defaultSymbols = ["star.fill", "bookmark.fill", "heart.fill", "flag.fill", "bolt.fill", "bell.fill", "lightbulb.fill", "square.grid.2x2.fill", "folder.fill", "calendar", "envelope.fill", "book.fill", "person.2.fill", "terminal.fill", "moon.fill", "sun.max.fill", "leaf.fill", "cloud.fill", "pawprint.fill", "gift.fill", "airplane", "music.note", "paintpalette.fill", "chevron.left.forwardslash.chevron.right"]
-    private static let suggestedEmoji = ["😀", "😃", "😊", "😍", "🥳", "😎", "🤔", "😂", "❤️", "⭐️", "🔥", "✨", "🌈", "🌍", "🌱", "🐘", "🐱", "☕️", "🍎", "🎉", "🎨", "🎵", "🚀", "💡"]
-    private static let emojiCatalog: [(glyph: String, name: String)] = {
-        var glyphs = suggestedEmoji
-        var seen = Set(glyphs.compactMap { $0.unicodeScalars.first })
-        for range in [0x2300...0x27FF, 0x1F300...0x1FAFF] {
-            for code in range {
-                guard let scalar = Unicode.Scalar(code), scalar.properties.isEmoji,
-                      !scalar.properties.isEmojiModifier, seen.insert(scalar).inserted else { continue }
-                glyphs.append(String(scalar) + (scalar.properties.isEmojiPresentation ? "" : "\u{FE0F}"))
-            }
+    @State private var category = 0
+    private static let categories = [
+        ("Smileys & Emotion", "face.smiling"), ("Animals & Nature", "sun.max"),
+        ("Food & Drink", "cup.and.saucer"), ("Activities", "medal"),
+        ("Travel & Places", "car"), ("Objects", "gift"),
+        ("Symbols", "heart"), ("Flags", "flag")
+    ]
+    private static let emojiCatalog: [(group: String, glyph: String, name: String)] = {
+        guard let url = Bundle.module.url(forResource: "emoji", withExtension: "tsv"),
+              let data = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return data.split(separator: "\n").compactMap { line in
+            let fields = line.split(separator: "\t")
+            guard fields.count == 3 else { return nil }
+            let group = fields[0] == "People & Body" ? "Smileys & Emotion" : String(fields[0])
+            return (group, String(fields[1]), String(fields[2]))
         }
-        return glyphs.map { ($0, $0.unicodeScalars.first?.properties.name?.capitalized ?? $0) }
     }()
 
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -921,7 +925,7 @@ public struct SidebarIconPicker: View {
             return [("emoji:" + term, Self.emojiCatalog.first(where: { $0.glyph == term })?.name ?? term)]
         }
         return Self.emojiCatalog.compactMap { item in
-            guard term.isEmpty || item.name.localizedCaseInsensitiveContains(term) else { return nil }
+            guard term.isEmpty ? item.group == Self.categories[category].0 : item.name.localizedCaseInsensitiveContains(term) else { return nil }
             return ("emoji:" + item.glyph, item.name)
         }
     }
@@ -941,7 +945,7 @@ public struct SidebarIconPicker: View {
                 if results.isEmpty {
                     Text("No matches").foregroundStyle(.secondary).padding()
                 } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 6) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: showSymbols ? 8 : 0), count: showSymbols ? 6 : 8), spacing: 6) {
                         ForEach(results, id: \.value) { item in
                             Button { select(item.value) } label: {
                                 Group {
@@ -961,7 +965,25 @@ public struct SidebarIconPicker: View {
                 }
             }
             .frame(height: 158)
-            .id(showSymbols.description + query)
+            .id(showSymbols.description + query + String(category))
+            if !showSymbols {
+                HStack(spacing: 0) {
+                    ForEach(Self.categories.indices, id: \.self) { index in
+                        let (name, symbol) = Self.categories[index]
+                        Button {
+                            query = ""
+                            category = index
+                        } label: {
+                            Image(systemName: symbol).frame(maxWidth: .infinity)
+                                .foregroundStyle(category == index && term.isEmpty ? Color.accentColor : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help(name)
+                        .accessibilityLabel(name)
+                        .accessibilityAddTraits(category == index && term.isEmpty ? .isSelected : [])
+                    }
+                }
+            }
             if canReset { Button(resetLabel) { select(nil) } }
         }
         .padding(16).frame(width: 280)

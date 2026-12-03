@@ -27,6 +27,8 @@ let package = Package(
             ],
             resources: [
                 .copy("Resources/blocklist.json"),
+                .copy("Resources/emoji.tsv"),
+                .copy("Resources/emoji-LICENSE.txt"),
                 .copy("Resources/css-overview.js"),
                 .copy("Resources/autoconsent.js"),
                 .copy("Resources/autoconsent-frames.js"),

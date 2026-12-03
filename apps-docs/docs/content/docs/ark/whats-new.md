@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.376 · Browse sidebar emoji by category
+
+Choose among eight emoji categories when setting a Space, folder or site icon. Search across categories by name, including country flags and skin-tone variants.
+
 ## 1.0.375 · Drag tabs along the top or bottom bar
 
 Drag a tab before or after another tab in the same section. A split moves as one row, and dragging a selection keeps its tabs in order. Pins stay pinned, and tabs keep their folders. Press ⌘Z immediately after a move to restore the previous order.
