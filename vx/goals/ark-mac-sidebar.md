@@ -129,4 +129,4 @@ Arc documents pasting a copied URL into a folder from its context menu. Ark 1.0.
 
 ### Open a copied address as a new tab
 
-Ark 1.0.330 exposes **Paste URL as New Tab** through Edit and the command bar. The Ark keyboard preset binds ⌥⌘V. An isolated Mac window opened a copied loopback URL in a new tab in the same Space, including its query string. Ordinary text left the selected tab and tab count intact. The check also confirmed the command was listed. Physical shortcut and menu selection remain unchecked.
+Ark 1.0.330 exposes **Paste URL as New Tab** through Edit and the command bar. The Ark keyboard preset binds ⌥⌘V. An isolated Mac window opened a copied loopback URL in a new tab in the same Space, including its query string. Ordinary text left the selected tab and tab count intact. The check also confirmed the command was listed. With the isolated browser window active, the native Edit menu enabled the command. Invoking its menu item, posting an ⌥⌘V key event and dispatching the command-bar action each opened exactly one new tab. The loopback server received the distinct URL for each action.
