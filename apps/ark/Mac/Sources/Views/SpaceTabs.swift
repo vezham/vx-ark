@@ -664,6 +664,7 @@ struct TabRow: View {
     @AppStorage("ark.tabs.showActiveAddress") private var showActiveAddress = false
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinPreviews = true
+    @AppStorage(MacTabPreviewSettings.accountsKey) private var accountPreviews = true
     @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
     @AppStorage(Preferences.clickActiveTabRenamesKey) private var clickActiveTabRenames = false
     @AppStorage(Preferences.clickActiveTabEditsAddressKey) private var clickActiveTabEditsAddress = false
@@ -688,7 +689,7 @@ struct TabRow: View {
 
     private var recentPageSource: MacRecentPageSource? {
         guard paneCount == 1 else { return nil }
-        return MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages)
+        return MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, accountsEnabled: accountPreviews)
     }
 
     private var previewSuspended: Bool {

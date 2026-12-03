@@ -317,6 +317,7 @@ private struct HorizontalBrowserTabs: View {
     var onPreviewVisibility: ((UUID, Bool) -> Void)?
     @State private var hoveredTab: UUID?
     @Environment(Browser.self) private var browser
+    @AppStorage(MacTabPreviewSettings.accountsKey) private var accountPreviews = true
     @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
 
     var body: some View {
@@ -390,7 +391,7 @@ private struct HorizontalBrowserTabs: View {
                             }
                             .onHover { if $0 { hoveredTab = tab.id } else if hoveredTab == tab.id { hoveredTab = nil } }
                             .modifier(MacRecentPagesPreview(
-                                source: split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, includesFavorites: true) : nil,
+                                source: split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, accountsEnabled: accountPreviews, includesFavorites: true) : nil,
                                 hovered: hoveredTab == tab.id, suspended: browser.editingPinnedPage?.id == tab.id || browser.commandBar != nil,
                                 arrowEdge: above ? .bottom : .top,
                                 onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }

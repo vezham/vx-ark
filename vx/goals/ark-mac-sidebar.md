@@ -158,3 +158,7 @@ Ark 1.0.335 remembers the Pinned Tabs disclosure for each Space on this device. 
 In 1.0.336 an isolated Ark window presented unread Gmail rows from a pin and Google Calendar events from a Favorite. Turning the preview preference off dismissed each popover. Ten local WebKit checks covered rendering, activation in the original document, duplicate events, stale selections and origin checks. The Mac app also ran the existing pin unread, nested folder, private site customization, GitHub Live Folder and Paste and Go checks.
 
 These previews depend on the rows rendered by the open provider page. Upcoming meeting alerts, a countdown and joining a call directly from the sidebar are separate from opening an event. Live signed-in provider behavior remains unverified. [Gmail preview](../../preview/ark/mac/features/gmail-tab-preview.png) · [Calendar preview](../../preview/ark/mac/features/calendar-tab-preview.png) · [Arc Live Calendars reference](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes)
+
+### Account preview preferences
+
+In 1.0.337 an isolated Mac window recognized an open Gmail fixture with account previews enabled. With that setting off and pin thumbnails enabled, a local hover displayed the normal pin popover. Redirecting the loaded page to the sign-in host also made the pin eligible for its standard preview. [Mac preview](../../preview/ark/mac/features/account-pin-fallback.png)

@@ -58,12 +58,28 @@ struct MacRecentPageSource: Equatable {
         }
     }
 
+    var accountProvider: MacAccountPreview? { url.scheme?.lowercased() == "https" ? MacAccountPreview(rawValue: host) : nil }
+
     private static let providers = [(name: "Notion", host: "notion.so"),
                                     (name: "Figma", host: "figma.com"),
                                     (name: "Linear", host: "linear.app")]
 
     @MainActor
-    static func tab(_ tab: BrowserTab, in browser: Browser, recentPagesEnabled: Bool, includesFavorites: Bool = false) -> Self? {
+    func accountTab(in browser: Browser) -> (BrowserTab, WKWebView)? {
+        let tabs = browser.currentSpace.allTabs.filter { !$0.isPrivate && browser.lists($0) }
+        let tab: BrowserTab?
+        if kind == .pin || backingTabID != nil {
+            tab = tabs.first { $0.id == (backingTabID ?? id) }
+        } else if let favorite = browser.favorites.first(where: { $0.id == id }) {
+            tab = browser.matchingTab(for: favorite, in: tabs)
+        } else { return nil }
+        guard let tab, tab.hasLiveMacPage, let view = browser.library.existingController(for: tab)?.page.view as? WKWebView,
+              view.url?.scheme == "https", view.url?.host()?.lowercased() == host else { return nil }
+        return (tab, view)
+    }
+
+    @MainActor
+    static func tab(_ tab: BrowserTab, in browser: Browser, recentPagesEnabled: Bool, accountsEnabled: Bool, includesFavorites: Bool = false) -> Self? {
         let space = browser.currentSpace
         guard !tab.isPrivate, !space.isPrivate, space.id != Preferences.agentSpaceID else { return nil }
         var source: Self?
@@ -76,6 +92,7 @@ struct MacRecentPageSource: Equatable {
             source = Self(id: tab.id, url: tab.pinnedHomeURL ?? tab.url, kind: .pin, recentPagesEnabled: recentPagesEnabled)
         }
         guard let source, browser.split(containing: tab.id, in: space) == nil else { return nil }
+        if source.accountProvider != nil, !accountsEnabled || source.accountTab(in: browser) == nil { return nil }
         return source
     }
 }
@@ -114,13 +131,13 @@ struct MacRecentPagesPreview: ViewModifier {
 
     private var request: Request? {
         guard let source, !suspended, browser.draftSpace == nil else { return nil }
-        if MacAccountPreview(rawValue: source.host) != nil && !accountsEnabled { return nil }
+        if source.accountProvider != nil && !accountsEnabled { return nil }
         let space = browser.currentSpace
         guard !space.isPrivate, space.id != Preferences.agentSpaceID, space.id == browser.selectedSpaceID else { return nil }
         var result = Request(source: source, spaceID: space.id, profileID: space.websiteProfileID,
                              profileRevision: space.websiteProfileRevision)
-        if MacAccountPreview(rawValue: source.host) != nil {
-            guard let (tab, _) = accountTab(source), tab.hasLiveMacPage else { return nil }
+        if source.accountProvider != nil {
+            guard let (tab, _) = source.accountTab(in: browser) else { return nil }
             result.openTabID = tab.id
             result.openTabURL = tab.url
         }
@@ -144,9 +161,9 @@ struct MacRecentPagesPreview: ViewModifier {
             .popover(item: $presented, arrowEdge: arrowEdge ?? sidebarEdge) { result in
                 if result.request == request {
                     Group {
-                        if let provider = MacAccountPreview(rawValue: result.request.source.host), let tabID = result.accountTabID {
+                        if let provider = result.request.source.accountProvider, let tabID = result.accountTabID {
                             MacAccountPreviewList(provider: provider, items: result.accountItems) { item in
-                                guard isCurrent(result.request), let (tab, view) = accountTab(result.request.source), tab.id == tabID else {
+                                guard isCurrent(result.request), let (tab, view) = result.request.source.accountTab(in: browser), tab.id == tabID else {
                                     clear()
                                     return
                                 }
@@ -174,7 +191,7 @@ struct MacRecentPagesPreview: ViewModifier {
 
     @ViewBuilder
     private func anchor(_ content: Content) -> some View {
-        if let fallbackHelp, source == nil || browser.currentSpace.isPrivate || browser.currentSpace.id == Preferences.agentSpaceID {
+        if let fallbackHelp, request == nil {
             content.help(fallbackHelp)
         } else {
             content
@@ -199,19 +216,6 @@ struct MacRecentPagesPreview: ViewModifier {
         }
     }
 
-    private func accountTab(_ source: MacRecentPageSource) -> (BrowserTab, WKWebView)? {
-        let tabs = browser.currentSpace.allTabs.filter { !$0.isPrivate && browser.lists($0) }
-        let tab: BrowserTab?
-        if source.kind == .pin || source.backingTabID != nil {
-            tab = tabs.first { $0.id == (source.backingTabID ?? source.id) }
-        } else if let favorite = browser.favorites.first(where: { $0.id == source.id }) {
-            tab = browser.matchingTab(for: favorite, in: tabs)
-        } else { return nil }
-        guard let tab, let view = browser.library.existingController(for: tab)?.page.view as? WKWebView,
-              view.url?.scheme == "https", view.url?.host()?.lowercased() == source.host else { return nil }
-        return (tab, view)
-    }
-
     private func load() {
         task?.cancel()
         guard let candidate = request, presented?.request != candidate else { return }
@@ -219,10 +223,10 @@ struct MacRecentPagesPreview: ViewModifier {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, isCurrent(candidate) else { return }
             let source = candidate.source
-            if let provider = MacAccountPreview(rawValue: source.host) {
-                guard let (tab, view) = accountTab(source), let url = view.url else { return }
+            if let provider = source.accountProvider {
+                guard let (tab, view) = source.accountTab(in: browser), let url = view.url else { return }
                 let items = await provider.items(in: view)
-                guard !Task.isCancelled, isCurrent(candidate), view.url == url, accountTab(source)?.1 === view else { return }
+                guard !Task.isCancelled, isCurrent(candidate), view.url == url, source.accountTab(in: browser)?.1 === view else { return }
                 presented = Result(request: candidate, pages: [], accountItems: items, accountTabID: tab.id)
                 return
             }

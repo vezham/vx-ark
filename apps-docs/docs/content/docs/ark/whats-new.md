@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.337 · Standard previews for account pins
+
+Gmail and Google Calendar pins use the standard pin preview when account previews are turned off, the tab is sleeping, or it has redirected to another host. The pinned tab thumbnails preference still controls this fallback. Favorites show their usual tooltip when an account preview is unavailable.
+
 ## 1.0.336 · Mail and calendar previews on Mac
 
 Hover over a pinned or favorite Gmail or Google Calendar tab that is already open in the current Space. Choose an unread message or calendar event to open it in that tab. The preview lists up to five items from the loaded page. You can turn it off in sidebar preview settings. [Gmail preview](../../../../../preview/ark/mac/features/gmail-tab-preview.png) · [Calendar preview](../../../../../preview/ark/mac/features/calendar-tab-preview.png)
