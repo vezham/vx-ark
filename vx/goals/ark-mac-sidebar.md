@@ -380,3 +380,7 @@ In Ark’s isolated Mac library, Empty shelf retained Share Folder and New Neste
 ### Pinned page after a full Mac restart · verified on 1.0.383
 
 In an isolated Ark app, Field notebook was pinned inside Reference shelf → Surveys. Opening Survey details navigated the selected pin away from its saved address. After typing an observation and quitting with ⌘Q, the saved pin retained its ID, folder ID and selection. Its URL pointed home and the interaction state for Survey details was cleared. A fresh launch rendered Field notebook at its saved address inside Surveys. [Mac preview](../../preview/ark/mac/features/pin-after-quit.png)
+
+### Numbered shortcut hints · 1.0.384
+
+With three local sites in each of two Spaces, ⌘2 selected the second tab, ⌃2 selected the second Space, and ⌘9 selected its last tab. After swapping modifiers in Settings, ⌘2 switched Spaces and ⌃1 selected the first tab. An app restart kept the chosen mapping. The rebuilt sidebar and Shortcuts settings showed the swapped modifiers and updated when the default was restored. After restoring it, ⌃2 then ⌘9 reached the last site in the second Space. The Mac build passed.

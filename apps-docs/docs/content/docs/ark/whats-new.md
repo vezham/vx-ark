@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.384 · Numbered shortcut hints
+
+Space buttons and Shortcuts settings show the current Command and Control assignments. The shortcut summary also identifies 9 as the shortcut for the last tab.
+
 ## 1.0.383 · Folder menus reflect their contents
 
 Empty folders keep their sharing and organization actions. Search, open-all and copy-links actions appear when the folder or its subfolders contain eligible tabs.

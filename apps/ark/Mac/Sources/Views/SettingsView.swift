@@ -1931,6 +1931,7 @@ private struct AgentSettings: View {
 
 /// Settings › Shortcuts: a preset (Arc's keys, Chrome's or Safari's), then any key you like.
 private struct ShortcutSettings: View {
+    @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @Environment(Library.self) private var library
     private var shortcuts: Shortcuts { Shortcuts.shared }
     private var hasMultipleAssignedProfiles: Bool { Set(library.regularSpaces.map(\.websiteProfileID)).count > 1 }
@@ -1972,7 +1973,9 @@ private struct ShortcutSettings: View {
             }
             Section {
                 LabeledContent("Always") {
-                    Text("⌘1–9 tabs · ⌃1–9 spaces · ⌃⇥ next tab · ⌘+ ⌘− ⌘0 zoom")
+                    let tabKey = spacesOnCommand ? "⌃" : "⌘"
+                    let spaceKey = spacesOnCommand ? "⌘" : "⌃"
+                    Text("\(tabKey)1–8 tabs · \(tabKey)9 last tab · \(spaceKey)1–9 spaces · ⌃⇥ next tab · ⌘+ ⌘− ⌘0 zoom")
                         .foregroundStyle(.secondary)
                 }
             } footer: {

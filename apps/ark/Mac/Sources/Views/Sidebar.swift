@@ -1227,6 +1227,7 @@ private struct FavoriteRenameSheet: View {
 // MARK: - Space switcher
 
 struct SpaceSwitcher: View {
+    @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
     /// The space whose theme popover is open, from its right-click menu.
@@ -1263,7 +1264,7 @@ struct SpaceSwitcher: View {
                     dragging.spaceFrames[s.id] = $0
                 }
                 .onDisappear { dragging.spaceFrames[s.id] = nil }
-                .help(i < 9 ? "\(s.name) (⌃\(i + 1))" : s.name)
+                .help(i < 9 ? "\(s.name) (\(spacesOnCommand ? "⌘" : "⌃")\(i + 1))" : s.name)
                 .popover(isPresented: Binding(get: { theming == s.id }, set: { if !$0 { theming = nil } }), arrowEdge: .bottom) {
                     SpaceThemeEditor(space: s) { browser.scheduleSave() }
                 }
