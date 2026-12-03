@@ -216,3 +216,7 @@ Moving a nested folder between two Spaces in the same profile retained its pin�
 ### Export a split Favorite to bookmarks HTML · 1.0.350
 
 An isolated Mac window exported a split Favorite containing two web addresses and one local file, alongside a single-site Favorite. Importing the HTML restored the web addresses in pane order inside a folder with the split’s custom name (including an ampersand). The single-site Favorite remained beside that folder, and the local file path was absent from the HTML. HTML represents the collection as bookmarks and carries no divider geometry.
+
+### Restore split Favorites from JSON · 1.0.351
+
+The all-Spaces backup round trip reconstructed a stacked split at 64%, its custom name and icon, and a single-site Favorite sharing its first address. Importing twice kept one copy of each tile in the default profile. Opening the restored split loaded its second pane as the selected tab. A legacy URL-only entry imported, and a split containing a local-file pane was excluded from the export.

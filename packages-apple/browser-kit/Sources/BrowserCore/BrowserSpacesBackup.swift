@@ -51,10 +51,28 @@ private struct SpacesBackup: Codable {
     struct FavoriteLink: Codable {
         let title: String
         let url: URL
+        let customName: String?
+        let customIcon: String?
+        let split: FavoriteSplit?
+
         var safe: Bool {
-            guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-                  let host = url.host(), !host.isEmpty else { return false }
-            return url.user == nil && url.password == nil
+            guard SpaceLinkArchive.Link.isSafeWebURL(url) else { return false }
+            guard let split else { return true }
+            func dimensions(_ node: FavoriteSplit.Layout) -> (columns: Int, rows: Int)? {
+                switch node {
+                case .page: return (1, 1)
+                case let .divided(stacked, fraction, first, second):
+                    guard fraction > 0, fraction < 1,
+                          let a = dimensions(first), let b = dimensions(second) else { return nil }
+                    let columns = stacked ? max(a.columns, b.columns) : a.columns + b.columns
+                    let rows = stacked ? a.rows + b.rows : max(a.rows, b.rows)
+                    return columns <= 3 && rows <= 2 ? (columns, rows) : nil
+                }
+            }
+            guard dimensions(split.layout) != nil else { return false }
+            let panes = split.layout.urls
+            return panes.count >= 2 && panes.first == url && panes.indices.contains(split.focusedIndex)
+                && panes.allSatisfy(SpaceLinkArchive.Link.isSafeWebURL)
         }
     }
     struct Profile: Codable {
@@ -229,7 +247,7 @@ public struct BrowserSpacesBackup: Sendable {
             let spaces = exportSpaces.enumerated().compactMap { index, space in
                 space.websiteProfileID == id ? SpacesBackup.SpaceEntry(space, profileName: name, order: index) : nil
             }
-            let favorites = (favoritesByProfile[FavoriteProfileKey.key(for: id)] ?? []).sorted { $0.order < $1.order }.map { SpacesBackup.FavoriteLink(title: $0.customName ?? $0.title, url: $0.url) }
+            let favorites = (favoritesByProfile[FavoriteProfileKey.key(for: id)] ?? []).sorted { $0.order < $1.order }.map { SpacesBackup.FavoriteLink(title: $0.title, url: $0.url, customName: $0.customName, customIcon: $0.customIcon, split: $0.split) }
                 .filter(\.safe)
             return spaces.isEmpty && favorites.isEmpty ? nil : SpacesBackup.Profile(name: name, favorites: favorites, spaces: spaces)
         })
@@ -273,9 +291,32 @@ public struct BrowserSpacesBackup: Sendable {
         cachedArticles = articles
     }
 
+    /// Append a restored tile, keeping existing tiles and their order on repeated imports.
+    @discardableResult
+    public static func appendFavorite(_ favorite: Favorite, to items: inout [Favorite]) -> Bool {
+        let duplicate = items.contains { existing in
+            if let split = favorite.split {
+                return existing.split == split && existing.displayName == favorite.displayName && existing.customIcon == favorite.customIcon
+            }
+            return existing.split == nil && URLNormalizer.key(for: existing.url) == URLNormalizer.key(for: favorite.url)
+        }
+        guard !duplicate else { return false }
+        var appended = favorite
+        appended.order = (items.map(\.order).max() ?? -1) + 1
+        items.append(appended)
+        return true
+    }
+
     @MainActor public func restore(existingProfiles: [WebsiteProfile], spaceCount: Int,
-                                          windowKey: UUID? = nil) throws -> (profiles: [WebsiteProfile],
+                                   windowKey: UUID? = nil) throws -> (profiles: [WebsiteProfile],
         favorites: [(url: URL, title: String, profileID: UUID?)], spaces: [Space]) {
+        let result = try restoreWithFavoriteDetails(existingProfiles: existingProfiles, spaceCount: spaceCount, windowKey: windowKey)
+        return (result.profiles, result.favorites.map { ($0.favorite.url, $0.favorite.customName ?? $0.favorite.title, $0.profileID) }, result.spaces)
+    }
+
+    @MainActor public func restoreWithFavoriteDetails(existingProfiles: [WebsiteProfile], spaceCount: Int,
+                                          windowKey: UUID? = nil) throws -> (profiles: [WebsiteProfile],
+        favorites: [(favorite: Favorite, profileID: UUID?)], spaces: [Space]) {
         var profiles = existingProfiles
         var plans: [(SpacesBackup.Profile, UUID?)] = []
         for profile in backup.profiles {
@@ -296,10 +337,14 @@ public struct BrowserSpacesBackup: Sendable {
             } else { profileID = nil }
             plans.append((profile, profileID))
         }
-        var favorites: [(url: URL, title: String, profileID: UUID?)] = []
+        var favorites: [(favorite: Favorite, profileID: UUID?)] = []
         var restoredSpaces: [(order: Int?, sequence: Int, space: Space)] = []
         for (profile, profileID) in plans {
-            for favorite in profile.favorites { favorites.append((favorite.url, favorite.title, profileID)) }
+            for (order, link) in profile.favorites.enumerated() {
+                var favorite = Favorite(url: link.url, title: link.title, customName: link.customName, customIcon: link.customIcon, order: order)
+                favorite.split = link.split
+                favorites.append((favorite, profileID))
+            }
             for entry in profile.spaces {
                 let space = entry.links.makeSpace(colorIndex: entry.colorIndex ?? spaceCount, websiteProfileID: profileID, windowKey: windowKey, cachedArticles: cachedArticles)
                 if let symbol = entry.symbol, !symbol.isEmpty, symbol.count <= 100 { space.symbol = symbol }

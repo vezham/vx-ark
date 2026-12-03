@@ -29,11 +29,14 @@ public final class BrowserState {
     }
 
     public func restoreAllSpacesBackup(_ backup: BrowserSpacesBackup) throws {
-        let restored = try backup.restore(existingProfiles: settings.websiteProfiles,
+        let restored = try backup.restoreWithFavoriteDetails(existingProfiles: settings.websiteProfiles,
                                                       spaceCount: regularSpaces.count)
         settings.websiteProfiles = restored.profiles
-        for favorite in restored.favorites {
-            addFavorite(url: favorite.url, title: favorite.title, profileID: favorite.profileID)
+        for (favorite, profileID) in restored.favorites {
+            let key = FavoriteProfileKey.key(for: profileID)
+            if BrowserSpacesBackup.appendFavorite(favorite, to: &profileFavorites[key, default: []]), favorite.split == nil {
+                Task { await profileHistory.store(for: profileID).setBookmarked(favorite.url, true) }
+            }
         }
         spaces.insert(contentsOf: restored.spaces, at: regularSpaces.count)
         scheduleSave()

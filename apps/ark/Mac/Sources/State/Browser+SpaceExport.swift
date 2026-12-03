@@ -44,11 +44,14 @@ extension Browser {
     }
 
     private func restoreAllSpacesBackup(_ backup: BrowserSpacesBackup) throws {
-        let restored = try backup.restore(existingProfiles: library.settings.websiteProfiles,
+        let restored = try backup.restoreWithFavoriteDetails(existingProfiles: library.settings.websiteProfiles,
                                           spaceCount: library.regularSpaces.count, windowKey: windowKey)
         library.settings.websiteProfiles = restored.profiles
-        for favorite in restored.favorites {
-            library.addFavorite(url: favorite.url, title: favorite.title, profileID: favorite.profileID)
+        for (favorite, profileID) in restored.favorites {
+            let key = FavoriteProfileKey.key(for: profileID)
+            if BrowserSpacesBackup.appendFavorite(favorite, to: &library.favoritesByProfile[key, default: []]), favorite.split == nil {
+                Task { await library.profileHistory.store(for: profileID).setBookmarked(favorite.url, true) }
+            }
         }
         library.spaces.insert(contentsOf: restored.spaces, at: library.regularSpaces.count)
         library.scheduleSave()

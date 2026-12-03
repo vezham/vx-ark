@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.351 · Restore split Favorites from an Ark backup
+
+An all-Spaces JSON backup now keeps a split Favorite’s panes, divider positions, focused pane, name and icon.
+
 ## 1.0.350 · Export every site in a split Favorite
 
 Export bookmarks as HTML to take a saved split Favorite to another browser. Its web links appear together in a folder named after the Favorite, in pane order.

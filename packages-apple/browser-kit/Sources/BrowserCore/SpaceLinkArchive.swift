@@ -30,7 +30,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             Self.isSafeWebURL(url)
         }
 
-        fileprivate static func isSafeWebURL(_ url: URL) -> Bool {
+        static func isSafeWebURL(_ url: URL) -> Bool {
             guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
                   let host = url.host(), !host.isEmpty else { return false }
             return url.user == nil && url.password == nil
