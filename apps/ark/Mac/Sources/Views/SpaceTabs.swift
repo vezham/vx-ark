@@ -729,20 +729,10 @@ struct TabRow: View {
                 .frame(width: 16, height: 16)
                 .opacity(dimmed ? 0.55 : 1)
                 .overlay(alignment: .topTrailing) {
-                    if square, tab.hasLiveMacPage, tab.title.trimmingCharacters(in: .whitespaces).hasPrefix("("),
+                    if square, tab.hasLiveMacPage,
                        let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
-                        Text(unread)
-                            .font(.system(size: 7, weight: .bold).monospacedDigit())
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, 2)
-                            .frame(minWidth: 11, minHeight: 11)
-                            .background(Color.red, in: Capsule())
-                            .fixedSize()
+                        TabUnreadBadge(count: unread)
                             .offset(x: 6, y: -5)
-                            .allowsHitTesting(false)
-                            .accessibilityLabel("\(unread) unread")
                     }
                 }
             }
@@ -1055,6 +1045,22 @@ struct TabAudioButton: View {
         .disabled(!canToggle)
         .accessibilityLabel(tab.isAudioMuted ? "Unmute Tab" : "Mute Tab")
         .help(canToggle ? (tab.isAudioMuted ? "Unmute Tab" : "Mute Tab") : "Tab is playing audio")
+    }
+}
+
+struct TabUnreadBadge: View {
+    let count: String
+
+    var body: some View {
+        Text(count)
+            .font(.system(size: 8, weight: .bold).monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 3)
+            .frame(minWidth: 12, minHeight: 12)
+            .background(Color.red, in: Capsule())
+            .fixedSize()
+            .allowsHitTesting(false)
+            .accessibilityLabel("\(count) unread")
     }
 }
 

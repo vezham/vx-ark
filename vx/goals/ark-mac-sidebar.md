@@ -138,3 +138,7 @@ In 1.0.331 the vertical sidebar supplies its page-facing edge to recent-page, pi
 ### Empty workspace previews
 
 In 1.0.332, a supported workspace pin or Favorite shows an empty state when the active profile has no matching visits. An isolated Mac run rendered the Confluence title and the empty-state message for a right-sidebar pin with no history for its tenant. [Arc’s June 2 preview change](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) · [Mac preview](../../preview/ark/mac/features/empty-workspace-preview.png)
+
+### Favorite unread badges
+
+In 1.0.333 an open Favorite in the current Space can show the unread count from its live page title. A call badge takes precedence. An isolated Mac render with a synthetic Gmail title containing 132 displayed **99+**. The zero-count, sleeping-tab and different-host renders were identical and omitted the badge. A signed-in Gmail account and message previews remain unverified. [Arc’s March 17 Favorite badging notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) · [Favorite tile](../../preview/ark/mac/features/favorite-unread-badge.png)

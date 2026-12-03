@@ -989,13 +989,25 @@ struct FavoriteTile: View {
         }
     }
 
+    private var unreadCount: String? {
+        let space = browser.currentSpace
+        guard !space.isPrivate, space.id != Preferences.agentSpaceID, favorite.split == nil,
+              let tab = browser.matchingTab(for: favorite, in: space.allTabs.filter(browser.lists)),
+              tab.hasLiveMacPage, !tab.isPrivate,
+              let host = tab.url?.host()?.lowercased(), host == favorite.url.host()?.lowercased() else { return nil }
+        return TabRow.unreadCount(title: tab.title, host: host)
+    }
+
     var body: some View {
+        let unread = unreadCount
         FavoriteIcon(url: favorite.url, name: favorite.customName ?? favorite.title, customIcon: favorite.customIcon ?? (favorite.split == nil ? nil : "symbol:rectangle.split.2x1"))
             .overlay(alignment: .topTrailing) {
                 if let call {
                     CallBadge(call: call, compact: true)
                         .offset(x: 6, y: -6)
                         .transition(.scale.combined(with: .opacity))
+                } else if let unread {
+                    TabUnreadBadge(count: unread).offset(x: 6, y: -5)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -1012,6 +1024,7 @@ struct FavoriteTile: View {
             // A tap gesture alone gives VoiceOver nothing to press.
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(call == nil ? favorite.displayName : "\(favorite.displayName), in a call")
+            .accessibilityValue(Text(call == nil ? unread.map { "\($0) unread" } ?? "" : ""))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { browser.open(favorite) }
             .onHover { hovering = $0 }

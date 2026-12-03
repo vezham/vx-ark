@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.333 · Unread counts on Mac Favorites
+
+A Favorite can now show the unread count from its open tab’s title in the current Space. Gmail-style inbox counts also appear on square pins. Counts above 99 display as **99+**. [Favorite tile](../../../../../preview/ark/mac/features/favorite-unread-badge.png)
+
 ## 1.0.332 · Empty workspace previews on Mac
 
 Hover over a Linear, Notion, Figma or Confluence pin or Favorite in a fresh profile. The preview now tells you when that profile has no recent pages for the site. [Mac preview](../../../../../preview/ark/mac/features/empty-workspace-preview.png)
