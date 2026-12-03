@@ -367,9 +367,80 @@ private struct HorizontalTabMenu: ViewModifier {
     }
 }
 
+@MainActor @Observable private final class HorizontalTabDrag {
+    static let coordinateSpace = "horizontalTabStrip"
+    @ObservationIgnored var frames: [UUID: CGRect] = [:]
+    @ObservationIgnored var viewport: CGRect = .zero
+    @ObservationIgnored var rows: Set<UUID> = []
+    var source: UUID?
+    var target: UUID?
+    var after = false
+
+    @ObservationIgnored private var hoveredRow: UUID?
+
+    func update(at location: CGPoint, browser: Browser) {
+        guard viewport.contains(location),
+              let entry = frames.first(where: { $0.value.insetBy(dx: -2, dy: 0).contains(location) }),
+              !rows.contains(entry.key) else { hoveredRow = nil; target = nil; return }
+        let trailing = location.x >= entry.value.midX
+        guard entry.key != hoveredRow || trailing != after else { return }
+        hoveredRow = entry.key
+        after = trailing
+        target = browser.horizontalTabPlacement(in: browser.horizontalTabRows, moving: rows, relativeTo: entry.key,
+                                                after: trailing) == nil ? nil : entry.key
+    }
+
+    func clear() {
+        source = nil
+        hoveredRow = nil
+        target = nil
+        rows = []
+    }
+}
+
+private struct HorizontalTabReordering: ViewModifier {
+    @Environment(Browser.self) private var browser
+    let drag: HorizontalTabDrag
+    let rowID: UUID
+    let draggedRows: Set<UUID>
+    let scroll: (CGFloat) -> Void
+    @GestureState private var held = false
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(.rect)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HorizontalTabDrag.coordinateSpace)) } action: {
+                drag.frames[rowID] = $0
+            }
+            .onDisappear { drag.frames[rowID] = nil; if drag.source == rowID { drag.clear() } }
+            .simultaneousGesture(DragGesture(minimumDistance: 5, coordinateSpace: .named(HorizontalTabDrag.coordinateSpace))
+                .updating($held) { _, held, _ in held = true }
+                .onChanged { value in
+                    if drag.source == nil { drag.source = rowID; drag.rows = draggedRows }
+                    drag.update(at: value.location, browser: browser)
+                    if drag.viewport.contains(value.location) { scroll(value.location.x) }
+                }
+                .onEnded { value in
+                    defer { drag.clear() }
+                    guard drag.source == rowID else { return }
+                    drag.update(at: value.location, browser: browser)
+                    if let target = drag.target {
+                        browser.reorderHorizontalTabs(drag.rows, relativeTo: target, after: drag.after)
+                    }
+                })
+            .onChange(of: held) { if !held, drag.source == rowID { drag.clear() } }
+            .overlay(alignment: drag.after ? .trailing : .leading) {
+                if drag.target == rowID {
+                    Capsule().fill(Color.accentColor).frame(width: 2).padding(.vertical, 3).allowsHitTesting(false)
+                }
+            }
+    }
+}
+
 private struct HorizontalBrowserTabs: View {
     let above: Bool
     var onPreviewVisibility: ((UUID, Bool) -> Void)?
+    @State private var drag = HorizontalTabDrag()
     @State private var hoveredTab: UUID?
     @Environment(Browser.self) private var browser
     @AppStorage(MacTabPreviewSettings.accountsKey) private var accountPreviews = true
@@ -380,7 +451,8 @@ private struct HorizontalBrowserTabs: View {
         // horizontal tab bar must still show them, particularly when one is the active page.
         let space = browser.currentSpace
         let rows = browser.horizontalTabRows
-        let hasBulkSelection = !browser.selectedSidebarPinIDs.isEmpty || !browser.selectedSidebarTodayIDs.isEmpty
+        let selectedIDs = browser.selectedSidebarPinIDs.union(browser.selectedSidebarTodayIDs)
+        let hasBulkSelection = !selectedIDs.isEmpty
         let selectedRow = browser.currentTab.flatMap { current in rows.first { $0.contains(current.id) }?.id }
         HStack(spacing: 6) {
             if above { Color.clear.frame(width: WindowButtons.width + 8) }
@@ -410,7 +482,7 @@ private struct HorizontalBrowserTabs: View {
                             let split = row.split
                             let tab = row.tab
                             let members = row.members
-                            let bulkSelected = browser.selectedSidebarPinIDs.contains(row.id) || browser.selectedSidebarTodayIDs.contains(row.id)
+                            let bulkSelected = selectedIDs.contains(row.id)
                             let unloadsPins = members?.allSatisfy(\.isPinned) ?? tab.isPinned
                             let closeLabel = split == nil
                                 ? (unloadsPins ? "Unload " : "Close ") + tab.displayTitle
@@ -463,11 +535,22 @@ private struct HorizontalBrowserTabs: View {
                                 onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
                             ))
                             .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: closeLabel))
+                            .modifier(HorizontalTabReordering(drag: drag, rowID: row.id, draggedRows: bulkSelected ? selectedIDs : [row.id]) { x in
+                                let leading = x < drag.viewport.minX + 16
+                                guard leading || x > drag.viewport.maxX - 16 else { return }
+                                let next = leading
+                                    ? rows.last { (drag.frames[$0.id]?.minX ?? 0) < drag.viewport.minX - 1 }
+                                    : rows.first { (drag.frames[$0.id]?.maxX ?? 0) > drag.viewport.maxX + 1 }
+                                if let next { proxy.scrollTo(next.id, anchor: leading ? .leading : .trailing) }
+                            })
                             .id(tab.id)
                             .id(row.id)
                         }
                     }
                 }
+                .coordinateSpace(name: HorizontalTabDrag.coordinateSpace)
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { drag.viewport = CGRect(origin: .zero, size: $0) }
+                .onChange(of: space.id) { drag.clear() }
                 .onChange(of: selectedRow, initial: true) { _, id in
                     if let id { proxy.scrollTo(id, anchor: .center) }
                 }

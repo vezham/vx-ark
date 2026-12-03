@@ -286,7 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if event.type == .keyUp { return FullscreenEscape.shared.keyUp(event) }
                 guard event.type == .keyDown else {
                     if let window = event.window, let browser = self?.library.window(for: window) {
-                        browser.clearSidebarPinMoveUndo()
+                        browser.clearSidebarMoveUndo()
                         browser.immediatePeekUndoID = nil
                     }
                     PageHost.focusClickedPane(event)
@@ -397,13 +397,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             browser.reload()
             return true
         }
+        if isUndo, browser.undoHorizontalTabMove() { return true }
         if isUndo, browser.canUndoSidebarPinMove {
             browser.undoSidebarPinMove()
             return true
         }
         if isUndo, browser.undoPeekDismissal(in: window) { return true }
         browser.immediatePeekUndoID = nil
-        browser.clearSidebarPinMoveUndo()
+        browser.clearSidebarMoveUndo()
         if flags == .command, key == "=" { browser.zoom(1); return true }
         let shortcuts = Shortcuts.shared
         // Mount the native editor before WebKit can receive the next keystroke.

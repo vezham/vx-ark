@@ -322,3 +322,11 @@ In the isolated Mac build, a background pin’s top-bar menu offered Change Icon
 In installed Arc, Command-clicking Harbor while Coast was active selected both nonadjacent rows. The menu offered Copy Links, Share 2 Items and Open in Split View. In Ark’s top bar, Command-clicking a pin beside an active two-pane split selected three sites. Copy Links produced the pin’s address followed by the two pane addresses. Shift-clicking across an intervening pin increased the menu count to four.
 
 With Ark’s bottom bar, toggling the active split out of the range left only two pins highlighted. Their menu offered Share 2 Items and copied only their addresses. In a private window, Open in Split View displayed Coast and Harbor together while Station remained a separate tab. The test addresses were absent from the regular library after quitting. The Mac build passed. [Mac preview](../../preview/ark/mac/features/horizontal-tab-selection.png)
+
+### Drag to reorder horizontal tabs · 1.0.375
+
+In Ark’s top bar, dragging a two-pane split past Station kept both sites together and preserved a form draft. Dragging the split and Station as a selection moved them together in order. Two reordered pins retained their original folders. Dropping over the web page left the tab order intact.
+
+In the bottom bar, dragging the split before Station and immediately pressing ⌘Z restored the previous order. A second move and Undo preserved the exact value of a focused form field. A pin dragged into Today stayed pinned. Quitting and relaunching Ark restored the saved row order, both panes and the selected pane. The Mac build passed. [Mac preview](../../preview/ark/mac/features/horizontal-tab-reorder.png)
+
+Installed Arc’s private sidebar did not visibly reorder during the automated drag. Arc documents immediate ⌘Z after moving a sidebar tab. [Arc release notes](https://resources.arc.net/hc/en-us/articles/20498463803799-Arc-for-macOS-2021-Release-Notes)

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.375 · Drag tabs along the top or bottom bar
+
+Drag a tab before or after another tab in the same section. A split moves as one row, and dragging a selection keeps its tabs in order. Pins stay pinned, and tabs keep their folders. Press ⌘Z immediately after a move to restore the previous order.
+
 ## 1.0.374 · Select tabs across the Mac tab bar
 
 In the top and bottom tab bars, Command-click individual pins and Today tabs or Shift-click a range. Right-click the selection to copy its links, change its icons or open its sites in Split View. A grouped split contributes all its panes. If you’ve set Command-click to open a pin in a new tab, that preference still applies.

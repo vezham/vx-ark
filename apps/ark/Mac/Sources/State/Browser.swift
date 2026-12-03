@@ -32,6 +32,7 @@ final class Browser {
     /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []
     @ObservationIgnored private var pinMoveUndo: PinMoveUndo?
+    @ObservationIgnored private var horizontalMoveUndo: (space: UUID, pins: TabOrderChange, today: TabOrderChange)?
     /// The tab this window shows in each space it has visited. Two windows never show the same tab.
     private var tabSelection: [UUID: UUID] = [:]
     private var lastUsedTabIDs: [UUID: UUID] = [:]
@@ -767,7 +768,10 @@ final class Browser {
         showToast("Pin move undone")
     }
 
-    func clearSidebarPinMoveUndo() { pinMoveUndo = nil }
+    func clearSidebarMoveUndo() {
+        pinMoveUndo = nil
+        horizontalMoveUndo = nil
+    }
 
     func clearSidebarPinSelection() {
         selectionUsesHorizontalRows = false
@@ -1140,6 +1144,87 @@ final class Browser {
             let focused = members.first { $0.id == split.focused } ?? tab
             return HorizontalTabRow(first: tab, tab: focused, split: split, members: members)
         }
+    }
+
+    /// Both the insertion marker and the eventual drop use the same ordering rules.
+    func horizontalTabPlacement(in rows: [HorizontalTabRow], moving rowIDs: Set<UUID>, relativeTo targetID: UUID,
+                                after: Bool) -> (moving: [HorizontalTabRow], following: ArraySlice<HorizontalTabRow>)? {
+        let moving = rows.filter { rowIDs.contains($0.id) }
+        var remaining = rows.filter { !rowIDs.contains($0.id) }
+        guard !moving.isEmpty, moving.count == rowIDs.count,
+              let target = remaining.firstIndex(where: { $0.id == targetID }) else { return nil }
+        let insertion = target + (after ? 1 : 0)
+        let following = remaining[insertion...]
+        remaining.insert(contentsOf: moving, at: insertion)
+        guard remaining.map(\.id) != rows.map(\.id) else { return nil }
+        // Pins precede Today. Repinning is an explicit action.
+        if let firstToday = remaining.firstIndex(where: { !$0.first.isPinned }),
+           remaining[firstToday...].contains(where: { $0.first.isPinned }) { return nil }
+        return (moving, following)
+    }
+
+    private struct TabOrderChange {
+        let before: [UUID]
+        let after: [UUID]
+
+        @MainActor func restored(in stored: [BrowserTab]) -> [BrowserTab]? {
+            guard before != after else { return stored }
+            let ids = Set(after)
+            let visible = stored.filter { ids.contains($0.id) }
+            guard visible.map(\.id) == after else { return nil }
+            let byID = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
+            var order = before.compactMap { byID[$0] }.makeIterator()
+            return stored.map { ids.contains($0.id) ? order.next() ?? $0 : $0 }
+        }
+    }
+
+    func undoHorizontalTabMove() -> Bool {
+        guard let undo = horizontalMoveUndo else { return false }
+        horizontalMoveUndo = nil
+        let space = currentSpace
+        guard undo.space == space.id, let pins = undo.pins.restored(in: space.pinned),
+              let today = undo.today.restored(in: space.today) else { return false }
+        if undo.pins.before != undo.pins.after { space.pinned = pins }
+        if undo.today.before != undo.today.after {
+            space.today = today
+            library.tabMirroringDidChange(in: space, from: self)
+        }
+        scheduleSave()
+        return true
+    }
+
+    /// Reorder the visible slots without changing pin status, folder ownership or another window's tabs.
+    func reorderHorizontalTabs(_ rowIDs: Set<UUID>, relativeTo targetID: UUID, after: Bool) {
+        let rows = horizontalTabRows
+        guard let placement = horizontalTabPlacement(in: rows, moving: rowIDs, relativeTo: targetID, after: after) else { return }
+        var rowForTab: [UUID: UUID] = [:]
+        for row in rows {
+            for tab in row.members ?? [row.tab] { rowForTab[tab.id] = row.id }
+        }
+        func reordered(_ stored: [BrowserTab]) -> [BrowserTab] {
+            let visible = stored.filter { rowForTab[$0.id] != nil }
+            let groups = Dictionary(grouping: visible) { rowForTab[$0.id] }
+            let lifted = placement.moving.flatMap { groups[$0.id] ?? [] }
+            guard !lifted.isEmpty else { return stored }
+            var ordered = visible.filter { tab in rowForTab[tab.id].map(rowIDs.contains) != true }
+            let next = placement.following.lazy.compactMap { groups[$0.id]?.first }.first
+            let index = next.flatMap { tab in ordered.firstIndex { $0.id == tab.id } } ?? ordered.endIndex
+            ordered.insert(contentsOf: lifted, at: index)
+            var iterator = ordered.makeIterator()
+            return stored.map { tab in rowForTab[tab.id] != nil ? iterator.next() ?? tab : tab }
+        }
+        let space = currentSpace
+        let pins = reordered(space.pinned)
+        let today = reordered(space.today)
+        func visibleIDs(_ tabs: [BrowserTab]) -> [UUID] { tabs.compactMap { rowForTab[$0.id] != nil ? $0.id : nil } }
+        horizontalMoveUndo = (space.id, TabOrderChange(before: visibleIDs(space.pinned), after: visibleIDs(pins)),
+                              TabOrderChange(before: visibleIDs(space.today), after: visibleIDs(today)))
+        if pins.map(\.id) != space.pinned.map(\.id) { space.pinned = pins }
+        if today.map(\.id) != space.today.map(\.id) {
+            space.today = today
+            library.tabMirroringDidChange(in: space, from: self)
+        }
+        scheduleSave()
     }
 
     /// Search-style numbered targets: a folded Today group is one place and a split is one row.
