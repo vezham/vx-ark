@@ -111,6 +111,7 @@ final class Browser {
     /// Sidebar docked beside the page. Off, it slides over the page when the pointer reaches the edge.
     var isSidebarDocked: Bool { didSet { Preferences.sidebarDocked = isSidebarDocked } }
     /// The undocked sidebar is showing over the page.
+    private var sidebarOpenedForSpaceCreation = false
     var isSidebarPeeking = false
     var commandFolderID: UUID?
     var commandFolder: PinFolder? {
@@ -1698,6 +1699,7 @@ final class Browser {
                          movingFolder: (spaceID: UUID, folderID: UUID)? = nil,
                          assigningProfileTo spaceID: UUID? = nil) {
         guard !currentSpace.isPrivate else { return }
+        if mode != .space, draftSpace != nil { dismissSpaceCreation() }
         commandBar = nil
         tabMovingToNewSpace = mode == .space ? tab : nil
         tabsMovingToNewSpace = mode == .space ? movingTabs : []
@@ -1712,12 +1714,17 @@ final class Browser {
         }
         creationSheet = mode
         let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
-        if mode == .space && (!isSidebarDocked || position == "top" || position == "bottom") {
+        if mode == .space && !isSidebarPeeking && (!isSidebarDocked || position == "top" || position == "bottom") {
+            sidebarOpenedForSpaceCreation = true
             isSidebarPeeking = true
         }
     }
 
     func dismissSpaceCreation() {
+        if sidebarOpenedForSpaceCreation {
+            isSidebarPeeking = false
+            sidebarOpenedForSpaceCreation = false
+        }
         draftSpace = nil
         creationSheet = nil
         tabMovingToNewSpace = nil

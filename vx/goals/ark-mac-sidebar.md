@@ -358,3 +358,9 @@ In the isolated Mac build, a URL search found one local page and clicking it ope
 Installed Arc offers a checkbox on each History row and an Actions menu with More from this site and Delete from history. Ark now supports exact-host filtering and confirmed deletion of one or more selected URLs in the current profile. Cancel kept the selected QA visit visible. Confirming removed it from the active search.
 
 An immediate quit exposed a two-second delay that could bring removed visits back. After the fix, quitting directly after confirming a two-row deletion left exactly those two QA URLs absent on disk. A fresh BrowserKit store loaded from disk preserved the deleted page’s bookmark and the unrelated visit. A separate host-filter check excluded a newer URL that contained the hostname only in its path. The Mac build passed. [Mac preview](../../preview/ark/mac/features/history-row-actions.png)
+
+### New Space and sidebar visibility · 1.0.381
+
+Installed Arc focused the Space name, disabled Create for an empty draft and returned to its original Space on Cancel. In Ark’s top-tab layout, Escape previously left the floating sidebar covering the page after New Space had opened it.
+
+In the rebuilt Mac app, Escape returned to Personal with the top tab bar visible. Creating Field review selected the new Space and closed the temporary sidebar. Opening the sidebar explicitly, choosing Add → New Space and clicking Cancel kept the sidebar open on Field review. The Mac build passed.

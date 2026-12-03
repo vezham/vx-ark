@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.381 · Return from New Space
+
+When New Space temporarily opens the sidebar, creating or cancelling the Space returns you to your previous tab layout.
+
 ## 1.0.380 · Manage browsing history
 
 Use a History row’s menu to show more pages from that host or delete its visits. Select multiple rows to remove them together. Bookmarks stay saved.
