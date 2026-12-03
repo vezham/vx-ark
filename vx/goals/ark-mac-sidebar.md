@@ -190,3 +190,7 @@ The isolated Mac check created a side-by-side split and a stacked split with dif
 ### Join from a Calendar preview · 1.0.344
 
 An isolated WebKit fixture showed **Join** beside the Calendar event with a visible Google Meet link. An event without a link had only its title. The action rechecked the event and call address before opening. Changing the call address invalidated the earlier selection, and a lookalike host produced no Join action. Live signed-in Google Calendar and a real call remain unverified. [Mac preview](../../preview/ark/mac/features/calendar-join.png)
+
+### Move a pinned split row · 1.0.345
+
+Moving the row directly from a folder to a sibling Space retained its Favorite. Moving it back to a Space that already used that Favorite kept only one link there. Moving the row across profiles kept both pins, the stacked layout and its focused pane. The source profile kept its Favorite. In the destination, saving the split after resizing used the current layout and kept both panes visible. Repeating the save returned the same Favorite. A stale action after separating the panes could not recreate the group. [Mac preview](../../preview/ark/mac/features/moved-pinned-split.png)

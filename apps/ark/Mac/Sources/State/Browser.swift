@@ -315,7 +315,7 @@ final class Browser {
         guard let source = space(containing: tab), canMoveSidebarRow(tab, to: destination) else { return }
         let siblings = tab.isPinned ? source.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: source)
         let members = sidebarSplitMembers(containing: tab, in: siblings, space: source)
-        guard members.contains(where: { $0.id == tab.id }), var split = split(containing: tab.id, in: source) else {
+        guard members.contains(where: { $0.id == tab.id }), let split = split(containing: tab.id, in: source) else {
             library.move(tab, to: destination)
             return
         }
@@ -330,8 +330,7 @@ final class Browser {
                 member.pinnedHomeURL = pinnedHomes[member.id] ?? nil
             }
         }
-        split.isOpen = false
-        storeSplit(split, in: destination)
+        storeMovedSplit(split, from: source, to: destination)
         library.scheduleSave()
     }
     func move(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, folderID: UUID? = nil) {

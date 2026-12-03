@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.345 · Move a pinned split between Spaces
+
+Use **Move to** on a pinned split to take its panes and divider positions to another Space. Within a profile, its Favorite follows unless the destination already has a split for that Favorite. Across profiles, the original Favorite stays in its profile, and you can save the moved split as a Favorite in the new profile.
+
 ## 1.0.344 · Join a Google Meet from the sidebar
 
 Hover over an open Google Calendar pin or Favorite. When a visible event includes a Google Meet call link, choose **Join** to open the call in a new tab in the same Space. Selecting the event title still opens the event in Calendar.

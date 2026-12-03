@@ -1450,13 +1450,8 @@ final class Library {
         for (tab, folderID) in pins { move(tab, before: nil, pinned: true, fallback: destination, folderID: folderID) }
         let destinationIDs = Set(destination.pinned.map(\.id))
         for (window, groups) in movedGroups {
-            for var split in groups where split.tabs.allSatisfy(destinationIDs.contains) {
-                if let favoriteID = split.favoriteID,
-                   changesProfile || window.splits(in: destination).contains(where: { $0.favoriteID == favoriteID }) {
-                    split.favoriteID = nil
-                }
-                split.isOpen = false
-                window.storeSplit(split, in: destination)
+            for split in groups where split.tabs.allSatisfy(destinationIDs.contains) {
+                window.storeMovedSplit(split, from: source, to: destination)
             }
         }
         scheduleSave()

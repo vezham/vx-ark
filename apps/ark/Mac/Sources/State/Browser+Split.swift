@@ -37,6 +37,17 @@ extension Browser {
         setSplits(groups, in: space)
     }
 
+    func storeMovedSplit(_ original: TabSplit, from source: Space, to destination: Space) {
+        var split = original
+        if let favoriteID = split.favoriteID,
+           library.browsingProfile(in: source) != library.browsingProfile(in: destination)
+            || splits(in: destination).contains(where: { $0.favoriteID == favoriteID }) {
+            split.favoriteID = nil
+        }
+        split.isOpen = false
+        storeSplit(split, in: destination)
+    }
+
     func duplicateSplitGroups(for copiedIDs: [UUID: UUID], in space: Space) {
         for var group in splits(in: space) where group.tabs.allSatisfy({ copiedIDs[$0] != nil }) {
             for id in group.tabs {
@@ -82,7 +93,9 @@ extension Browser {
     }
 
     @discardableResult
-    func favoriteSplit(_ split: TabSplit) -> Favorite? {
+    func favoriteSplit(_ requested: TabSplit) -> Favorite? {
+        guard let split = split(containing: requested.first, in: currentSpace),
+              Set(split.tabs) == Set(requested.tabs) else { return nil }
         if let existing = favorites.first(where: { $0.id == split.favoriteID }) { return existing }
         guard let saved = savedFavoriteSplit(split), let first = saved.layout.urls.first,
               let members = splitMembers(of: split, in: currentSpace) else { return nil }
