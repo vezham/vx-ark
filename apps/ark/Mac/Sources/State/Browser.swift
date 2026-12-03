@@ -659,16 +659,17 @@ final class Browser {
             return space.pinned
         }
         let folders = Dictionary(grouping: space.pinFolders, by: \.parentID)
+        let pins = Dictionary(grouping: space.pinned, by: \.pinFolderID)
         var visible: [BrowserTab] = []
         func appendFolders(inside parentID: UUID?) {
             for folder in folders[parentID] ?? [] where !folder.isCollapsed {
                 appendFolders(inside: folder.id)
-                let folderPins = space.pinned.filter { $0.pinFolderID == folder.id }
+                let folderPins = pins[folder.id] ?? []
                 visible.append(contentsOf: sidebarRows(folderPins, groups: sidebarSplitGroups(in: folderPins, space: space)))
             }
         }
         appendFolders(inside: nil)
-        let rootPins = space.rootPins
+        let rootPins = pins[nil] ?? []
         visible.append(contentsOf: sidebarRows(rootPins, groups: sidebarSplitGroups(in: rootPins, space: space)))
         return visible
     }
@@ -1239,7 +1240,11 @@ final class Browser {
             return orderedTabs.map { ($0.id, $0) }
         }
         let space = currentSpace
-        let pins = space.pinsCollapsed ? [] : sidebarRows(space.pinned, groups: sidebarSplitGroups(in: space.pinned, space: space))
+        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
+        if position == "top" || position == "bottom" {
+            return horizontalTabRows.map { ($0.id, $0.tab) }
+        }
+        let pins = visibleSidebarPinnedTabs(in: space)
         let todayTabs = today(in: space).filter { $0.favoriteID == nil }
         let rows = sidebarRows(todayTabs, groups: sidebarSplitGroups(in: todayTabs, space: space))
         let selectedID = currentTab?.id

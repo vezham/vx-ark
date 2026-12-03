@@ -17,7 +17,7 @@ The six sidebar areas below have been compared on Mac. Version 1.0.336 completed
 
 The 1.0.311 Mac build passed. The QA app opened the certificate for the loaded HTTPS host, retained its blocked camera and microphone choice across relaunch, and restored Ask from the More menu. A blank Space offered extension management without showing the previous site’s certificate.
 
-For Mac UI checks, reuse the workspace Debug app at `dist/ark/Build/Products/Debug/Ark.app` with its configured bundle ID `app.vezham.ark.dev`. Keep that path and ID stable across milestones. Use an isolated Ark library for destructive or state-changing checks. Record user-facing milestones in [What’s New](../../apps-docs/docs/content/docs/ark/whats-new.md).
+For Mac UI checks, reuse the workspace Debug app at `dist/ark/Build/Products/Debug/Ark.app` with its configured bundle ID `app.vezham.ark.dev`. Keep that path and ID stable across milestones. Launch that same executable with a temporary QA home via `CFFIXED_USER_HOME` for state-changing checks. Its library lives under `Library/Application Support/app.vezham.ark.dev/Browser/` in that home. Record user-facing milestones in [What’s New](../../apps-docs/docs/content/docs/ark/whats-new.md).
 
 ### Mac sidebar comparison · 1.0.326
 
@@ -384,3 +384,5 @@ In an isolated Ark app, Field notebook was pinned inside Reference shelf → Sur
 ### Numbered shortcut hints · 1.0.384
 
 With three local sites in each of two Spaces, ⌘2 selected the second tab, ⌃2 selected the second Space, and ⌘9 selected its last tab. After swapping modifiers in Settings, ⌘2 switched Spaces and ⌃1 selected the first tab. An app restart kept the chosen mapping. The rebuilt sidebar and Shortcuts settings showed the swapped modifiers and updated when the default was restored. After restoring it, ⌃2 then ⌘9 reached the last site in the second Space. The Mac build passed.
+
+Version 1.0.385 — In the left sidebar, ⌘1–3 selected Station, Harbor and Coast in visible order. Collapsing the child folder moved Harbor to ⌘1 and Coast to ⌘2. Collapsing the parent moved Coast to ⌘1. Verified in the workspace Debug app with an isolated library.

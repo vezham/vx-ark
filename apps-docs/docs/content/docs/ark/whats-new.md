@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.385 · Number tabs in their displayed order
+
+With grouped tab numbering enabled, vertical sidebars count pins in expanded folders before root pins and skip collapsed folder contents. Top and bottom tab bars count their displayed rows, including each split as one entry.
+
 ## 1.0.384 · Numbered shortcut hints
 
 Space buttons and Shortcuts settings show the current Command and Control assignments. The shortcut summary also identifies 9 as the shortcut for the last tab.
