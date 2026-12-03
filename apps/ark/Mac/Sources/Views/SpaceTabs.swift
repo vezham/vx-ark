@@ -59,7 +59,7 @@ struct SpaceTabs: View {
     /// away at its old place.
     private func slots(_ tabs: [BrowserTab], pinned: Bool, gapAllowed: Bool = true) -> [Slot] {
         var slots = tabs.filter { !dragging.isLifted($0.id) }.map { Slot.tab($0) }
-        if gapAllowed, let target = dragging.target, pinned ? target.isPinned : target.isToday {
+        if gapAllowed, let target = dragging.rowGapTarget, pinned ? target.isPinned : target.isToday {
             slots.insert(.gap, at: min(target.index, slots.count))
         }
         if let i = tabs.firstIndex(where: { dragging.isLifted($0.id) }) {
@@ -501,6 +501,16 @@ private struct DraggableTabRow: View {
     var flatPin = false
     @GestureState private var held = false
 
+    @ViewBuilder private var splitDropIndicator: some View {
+        if case .split(let id, let before) = dragging.target, id == tab.id {
+            GeometryReader { geometry in
+                RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.28))
+                    .frame(width: geometry.size.width / 2)
+                    .frame(maxWidth: .infinity, alignment: before ? .leading : .trailing)
+            }.allowsHitTesting(false)
+        }
+    }
+
     private var insertionEdge: VerticalEdge? {
         guard !collapsed, case .folderSlot(let folderID, let index) = dragging.target,
               tab.pinFolderID == folderID else { return nil }
@@ -521,6 +531,7 @@ private struct DraggableTabRow: View {
         TabRow(tab: tab, selected: selection == tab.id || members.contains { $0.id == selection },
                bulkSelected: browser.selectedSidebarPinIDs.contains(tab.id) || browser.selectedSidebarTodayIDs.contains(tab.id),
                paneMembers: members, isLifted: collapsed)
+            .overlay { splitDropIndicator }
             .overlay(alignment: insertionEdge == .bottom ? .bottom : .top) {
                 if insertionEdge != nil {
                     Capsule().fill(Color.accentColor).frame(height: 2).allowsHitTesting(false)
@@ -542,7 +553,7 @@ private struct DraggableTabRow: View {
                 })
             // A drag the system cancels (no onEnded) still puts the tab down.
             .onChange(of: held) { _, now in
-                if !now, dragging.isLifted(tab.id) { dragging.ended(tab, in: space, browser: browser) }
+                if !now, dragging.isLifted(tab.id) { dragging.cancelSplitOrEnd(tab, in: space, browser: browser) }
             }
             .frame(height: collapsed ? 0 : nil, alignment: .top)
             .opacity(collapsed ? 0 : 1)

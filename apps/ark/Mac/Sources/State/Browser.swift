@@ -647,7 +647,7 @@ final class Browser {
         scheduleSave()
     }
 
-    private func visibleSidebarPinnedTabs(in space: Space) -> [BrowserTab] {
+    func visibleSidebarPinnedTabs(in space: Space) -> [BrowserTab] {
         guard !space.pinsCollapsed else { return [] }
         if UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) != nil,
            !UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey) {

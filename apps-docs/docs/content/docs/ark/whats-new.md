@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.377 · Drag sidebar tabs into Split View
+
+With the sidebar on the left or right, drag a tab onto the left or right end of another site row to place the two pages side by side. The highlighted half shows where the dragged page will appear. Drop above or below a row to reorder it.
+
 ## 1.0.376 · Browse sidebar emoji by category
 
 Choose among eight emoji categories when setting a Space, folder or site icon. Search across categories by name, including country flags and skin-tone variants.

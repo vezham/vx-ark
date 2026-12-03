@@ -334,3 +334,9 @@ Installed Arc’s private sidebar did not visibly reorder during the automated d
 ### New Space emoji categories · 1.0.376
 
 Installed Arc opened an eight-column emoji grid with eight category shortcuts under the search field. In Ark’s isolated Mac build, Flags showed country flags. Searching from that category for “woman technologist: medium skin tone” and pressing Return selected 👩🏽‍💻. Searching for “flag: India” then selected 🇮🇳. Cancelling dismissed the draft. The Mac build passed.
+
+### Sidebar drag to split · 1.0.377
+
+With Ark’s left sidebar in a private window, dragging Harbor onto the right end of Station opened Station on the left and Harbor on the right. After separating the pair, dropping Harbor onto the left end placed Harbor first. Station’s edited form value and focus survived both drops. The Mac build passed. [Mac preview](../../preview/ark/mac/features/sidebar-drag-to-split.png)
+
+Arc documents choosing the pane order by dropping on either side of a target sidebar tab. In installed Arc’s private window, the automated drag selected Harbor but did not reproduce the split. The Ark checks used two individual Today tabs. [Arc release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes)
