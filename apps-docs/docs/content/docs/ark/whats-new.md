@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.354 · Refresh the selected GitHub Live Folder
+
+When a Space contains multiple GitHub Live Folders, Refresh updates the folder you chose. Each active folder refreshes in the sidebar, and paused copies wait for you to activate them.
+
 ## 1.0.353 · Cancel stale sidebar tab drops
 
 Closing a tab or moving it to another Space while dragging cancels its pending drop. Changing the Space’s profile also cancels an in-progress tab or Favorite drop.

@@ -389,11 +389,11 @@ extension Space {
         return true
     }
 
-    public var automaticGitHubFolderID: UUID? {
-        pinFolders.first {
-            $0.feed?.isGitHubPullRequests == true && $0.feedNeedsActivation != true
-        }?.id
+    public var automaticGitHubFolderIDs: [UUID] {
+        pinFolders.compactMap { $0.feed?.isGitHubPullRequests == true && $0.feedNeedsActivation != true ? $0.id : nil }
     }
+
+    public var automaticGitHubFolderID: UUID? { automaticGitHubFolderIDs.first }
 
     /// Seed a completed creation locally. The usual sidebar refresh supplies the rest of the account's feed.
     @discardableResult
@@ -419,20 +419,25 @@ extension Space {
 
     /// An explicit request can create or resume a folder. A scheduled request can only update its original folder.
     @discardableResult
-    public func refreshGitHubPullRequests(cookies: [HTTPCookie], existingFolderID: UUID? = nil) async throws -> PinFolder? {
-        try await refreshGitHubPullRequests(existingFolderID: existingFolderID) {
+    public func refreshGitHubPullRequests(cookies: [HTTPCookie], existingFolderID: UUID? = nil, userInitiated: Bool = false) async throws -> PinFolder? {
+        try await refreshGitHubPullRequests(existingFolderID: existingFolderID, userInitiated: userInitiated) {
             try await LiveFolderFeed.loadGitHubPullRequests(cookies: cookies)
         }
     }
 
     @discardableResult
-    func refreshGitHubPullRequests(existingFolderID: UUID? = nil, load: () async throws -> LiveFolderFeed) async throws -> PinFolder? {
+    func refreshGitHubPullRequests(existingFolderID: UUID? = nil, userInitiated: Bool = false, load: () async throws -> LiveFolderFeed) async throws -> PinFolder? {
         guard !isPrivate else { return nil }
-        let original = pinFolders.first { $0.feed?.isGitHubPullRequests == true }
+        let original = pinFolders.first { folder in
+            folder.feed?.isGitHubPullRequests == true && (existingFolderID == nil || folder.id == existingFolderID)
+        }
         let refreshID = original?.id ?? id
         if let existingFolderID {
-            guard automaticGitHubFolderID == existingFolderID,
-                  Date.now.timeIntervalSince(liveFolderRefreshTimes[existingFolderID] ?? .distantPast) >= 900 else { return nil }
+            guard let original else { return nil }
+            if !userInitiated {
+                guard original.feedNeedsActivation != true,
+                      Date.now.timeIntervalSince(liveFolderRefreshTimes[existingFolderID] ?? .distantPast) >= 900 else { return nil }
+            }
         }
         guard refreshingLiveFolderIDs.insert(refreshID).inserted else { return nil }
         defer { refreshingLiveFolderIDs.remove(refreshID) }
@@ -442,21 +447,19 @@ extension Space {
         let feed = try await load()
         try Task.checkCancellation()
         guard websiteProfileID == profileID, websiteProfileRevision == profileRevision else { return nil }
-        if let index = pinFolders.firstIndex(where: { $0.feed?.isGitHubPullRequests == true }) {
+        if let original {
+            guard let index = pinFolders.firstIndex(where: { $0.id == original.id && $0.feed == original.feed }) else { return nil }
             let folder = pinFolders[index]
-            guard folder.id == original?.id, folder.feed == original?.feed else { return nil }
-            if let existingFolderID {
-                guard folder.id == existingFolderID, folder.feedNeedsActivation != true else { return nil }
-            }
+            if existingFolderID != nil && !userInitiated && folder.feedNeedsActivation == true { return nil }
             liveFolderRefreshTimes[folder.id] = .now
             let owners = Array(Set(folder.githubOwners + feed.articles.compactMap { PinFolder.githubProject($0.url)?.owner })).sorted()
-            if existingFolderID != nil, folder.feed == feed, owners == (folder.knownGitHubOwners ?? []) { return nil }
+            if existingFolderID != nil, !userInitiated, folder.feed == feed, owners == (folder.knownGitHubOwners ?? []) { return nil }
             pinFolders[index].feed = feed
             pinFolders[index].knownGitHubOwners = owners.isEmpty ? nil : owners
             pinFolders[index].feedNeedsActivation = nil
             return pinFolders[index]
         }
-        guard existingFolderID == nil, original == nil else { return nil }
+        guard existingFolderID == nil, !pinFolders.contains(where: { $0.feed?.isGitHubPullRequests == true }) else { return nil }
         guard let folder = addPinFolder(named: feed.title), let index = pinFolders.firstIndex(where: { $0.id == folder.id }) else { return nil }
         pinFolders[index].feed = feed
         pinFolders[index].knownGitHubOwners = pinFolders[index].githubOwners

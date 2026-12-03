@@ -238,7 +238,7 @@ struct TabGridOverlay: View {
                         let cookies = await browser.cookies(for: space)
                         guard space.websiteProfileID == profileID, space.websiteProfileRevision == profileRevision,
                               space.pinFolders.contains(where: { $0.id == folderID && $0.feed?.isGitHubPullRequests == true }) else { return }
-                        if try await space.refreshGitHubPullRequests(cookies: cookies) != nil { browser.scheduleSave() }
+                        if try await space.refreshGitHubPullRequests(cookies: cookies, existingFolderID: folderID, userInitiated: true) != nil { browser.scheduleSave() }
                     }, moveTodayTab: { browser.moveTodayTabToPinned($0, in: space, into: $1, relativeTo: $2, after: $3) }) { tab, paneCount in
                         pinnedChip(tab, paneCount: paneCount)
                     }

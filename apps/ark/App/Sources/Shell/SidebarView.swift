@@ -27,11 +27,15 @@ struct SidebarView: View {
                 .padding(.horizontal, 12)
         }
         .padding(.vertical, 12)
-        .task(id: space.automaticGitHubFolderID) {
-            guard let folderID = space.automaticGitHubFolderID else { return }
+        .task(id: space.automaticGitHubFolderIDs) {
+            let folderIDs = space.automaticGitHubFolderIDs
+            guard !folderIDs.isEmpty else { return }
             let refreshInterval: TimeInterval = 900
             while !Task.isCancelled {
-                await refreshGitHubPullRequests(in: space, folderID: folderID)
+                for folderID in folderIDs {
+                    guard !Task.isCancelled else { return }
+                    await refreshGitHubPullRequests(in: space, folderID: folderID)
+                }
                 try? await Task.sleep(for: .seconds(refreshInterval))
             }
         }
@@ -63,7 +67,7 @@ struct SidebarView: View {
                               let cookies = await browser.cookies(for: space)
                               guard space.websiteProfileID == profileID, space.websiteProfileRevision == profileRevision,
                                     space.pinFolders.contains(where: { $0.id == folderID && $0.feed?.isGitHubPullRequests == true }) else { return }
-                              if try await space.refreshGitHubPullRequests(cookies: cookies) != nil { browser.scheduleSave() }
+                              if try await space.refreshGitHubPullRequests(cookies: cookies, existingFolderID: folderID, userInitiated: true) != nil { browser.scheduleSave() }
                           },
                           moveTodayTab: { browser.moveTodayTabToPinned($0, in: space, into: $1, relativeTo: $2, after: $3) }) { tab, paneCount in
                 TabRow(tab: tab, selected: tab.id == space.selectedTabID, paneCount: paneCount)

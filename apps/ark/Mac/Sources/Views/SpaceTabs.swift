@@ -154,7 +154,7 @@ struct SpaceTabs: View {
                             let cookies = await browser.engine.cookies(for: browser.library.browsingProfile(in: space), url: URL(string: "https://github.com/pulls")!)
                             guard space.websiteProfileID == profileID, space.websiteProfileRevision == profileRevision,
                                   space.pinFolders.contains(where: { $0.id == folderID && $0.feed?.isGitHubPullRequests == true }) else { return }
-                            if try await space.refreshGitHubPullRequests(cookies: cookies) != nil { browser.library.scheduleSave() }
+                            if try await space.refreshGitHubPullRequests(cookies: cookies, existingFolderID: folderID, userInitiated: true) != nil { browser.library.scheduleSave() }
                         },
                         folderSplitGroups: { browser.sidebarSplitGroups(in: $0, space: space) },
                         didCopyFolderPins: { browser.duplicateSplitGroups(for: $0, in: space) },
@@ -265,11 +265,15 @@ struct SpaceTabs: View {
             } action: { _, v in offset = v[0]; maxOffset = v[1] }
             .id(space.id)
             .transition(.spaceListChange)
-            .task(id: space.automaticGitHubFolderID) {
-                guard let folderID = space.automaticGitHubFolderID else { return }
+            .task(id: space.automaticGitHubFolderIDs) {
+                let folderIDs = space.automaticGitHubFolderIDs
+                guard !folderIDs.isEmpty else { return }
                 let refreshInterval: TimeInterval = 900
                 while !Task.isCancelled {
-                    await browser.refreshGitHubPullRequests(in: space, existingFolderID: folderID)
+                    for folderID in folderIDs {
+                        guard !Task.isCancelled else { return }
+                        await browser.refreshGitHubPullRequests(in: space, existingFolderID: folderID)
+                    }
                     try? await Task.sleep(for: .seconds(refreshInterval))
                 }
             }

@@ -228,3 +228,7 @@ The Mac drag handler moved a saved split tile past a neighboring Favorite and re
 ### Cancel stale tab drops · 1.0.353
 
 In the isolated Mac drag handler, a Today tab targeted an empty Favorite slot. Closing the tab before release left Favorites empty. Moving it to another Space during the drag left it in the destination and created no Favorite. Changing the source Space’s profile also cancelled the drop. A fresh gesture on a live tab then created the expected tile in the new profile.
+
+### Refresh a duplicated GitHub Live Folder · 1.0.354
+
+A BrowserKit fixture activated a paused duplicate by its folder ID. Only the duplicate received the new pull request, and both active folder IDs then appeared in the sidebar polling list. Removing the duplicate before a manual refresh returned discarded the result. This check used a local feed response. Signed-in GitHub refresh remains open.
