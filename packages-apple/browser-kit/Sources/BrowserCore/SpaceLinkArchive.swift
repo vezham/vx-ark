@@ -111,7 +111,19 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         DataRepresentation(exportedContentType: .json) { archive in
             try archive.encoded()
         }
-        .suggestedFileName("Ark Collection.json")
+        .suggestedFileName { $0.collectionFileName }
+    }
+
+    var collectionFileName: String {
+        let separators = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/:"))
+        let words = name.components(separatedBy: separators).filter { !$0.isEmpty }
+        let cleaned = words.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        var label = ""
+        for character in cleaned {
+            guard label.utf8.count + character.utf8.count <= 240 else { break }
+            label.append(character)
+        }
+        return label.isEmpty ? "Ark Collection.json" : "Ark - \(label).json"
     }
 
     public static func readSelectedFile(_ url: URL) async throws -> Self {

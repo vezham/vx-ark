@@ -244,3 +244,7 @@ With deferred background loading enabled, the Mac Open All action added 120 pins
 ### Folder copy and share order · 1.0.357
 
 Installed Arc exposes Copy All Links and Copy All Links as Markdown on a collapsed folder. In Ark, both clipboard actions read the same ordered links as Share Folder. A BrowserKit check interleaved parent, sibling and nested pins in storage, collapsed the child, and navigated its pin away from home. The archive listed the nested saved address first, the parent pin second, and excluded the sibling. Importing the encoded archive retained both addresses and the two folders. A separate run invoked both commands on the rendered folder heading’s native menu and read the system clipboard after each. Plain text contained the nested pin’s saved URL followed by the parent pin. Markdown preserved the same order, escaped a bracketed title and encoded parentheses in the link destination. The fixture restored the previous clipboard contents. Share-sheet delivery remains unverified.
+
+### Sharing a named collection · 1.0.358
+
+Ark suggests a JSON filename based on the folder or Space name. A local macOS item provider supplied the folder as a JSON file to a receiver, which reopened it with its original folder name and pinned address. Filename checks covered separators, an empty label and a long Unicode name. Delivery through an external share extension remains unverified.

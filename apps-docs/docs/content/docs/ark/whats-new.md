@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.358 · Identify shared collections by name
+
+Share Folder and Share Space suggest a JSON filename that includes the collection name, such as `Ark - Reading.json`.
+
 ## 1.0.357 · Copy nested folder links in sidebar order
 
 Copy All Links, Copy All Links as Markdown, and Share Folder now list nested pins in the same order as Open All Tabs in Folder, including pins inside collapsed folders.
