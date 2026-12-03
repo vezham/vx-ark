@@ -224,3 +224,7 @@ The all-Spaces backup round trip reconstructed a stacked split at 64%, its custo
 ### Reorder a Favorite during sidebar changes · 1.0.352
 
 The Mac drag handler moved a saved split tile past a neighboring Favorite and retained a rename made after pickup. Switching to another Space between pickup and release cancelled the reorder. Removing the tile during a drag kept it removed after release and after replaying the stale reorder. The isolated check drove the drag callbacks with local coordinates.
+
+### Cancel stale tab drops · 1.0.353
+
+In the isolated Mac drag handler, a Today tab targeted an empty Favorite slot. Closing the tab before release left Favorites empty. Moving it to another Space during the drag left it in the destination and created no Favorite. Changing the source Space’s profile also cancelled the drop. A fresh gesture on a live tab then created the expected tile in the new profile.

@@ -65,12 +65,17 @@ final class SidebarDragging {
         /// A tab's id, or a favourite's when `isFavourite`.
         let tabID: UUID
         let spaceID: UUID
+        let profileRevision: UInt64
         var isFavourite = false
         /// Where it came from, for a drag that ends nowhere useful.
         let origin: Target
         /// From the row's top-left corner to the pointer, so the row doesn't jump to the pointer.
         let grab: CGSize
         let size: CGSize
+
+        @MainActor func belongs(to space: Space) -> Bool {
+            space.id == spaceID && space.websiteProfileRevision == profileRevision
+        }
     }
 
     nonisolated static let coordinateSpace = "sidebar"
@@ -173,7 +178,7 @@ final class SidebarDragging {
             let origin = slot(of: tab, in: space)
             location = point
             withAnimation(Motion.snappy) {
-                lift = Lift(tabID: tab.id, spaceID: space.id, origin: origin,
+                lift = Lift(tabID: tab.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, origin: origin,
                             grab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY),
                             size: frame.size)
                 target = origin
@@ -222,7 +227,7 @@ final class SidebarDragging {
             // As a row it lines up with the list, held where the pointer is across it.
             let rowWidth = newTabFrame.width > 0 ? newTabFrame.width : 240
             withAnimation(Motion.snappy) {
-                lift = Lift(tabID: fav.id, spaceID: space.id, isFavourite: true, origin: origin,
+                lift = Lift(tabID: fav.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, isFavourite: true, origin: origin,
                             grab: CGSize(width: min(max(start.x - newTabFrame.minX, 20), rowWidth - 20), height: 17),
                             size: CGSize(width: rowWidth, height: 34))
                 target = origin
@@ -239,9 +244,9 @@ final class SidebarDragging {
     }
 
     func ended(_ fav: Favorite, in space: Space, browser: Browser, droppedOnPage: Bool = false) {
-        guard let lift, lift.isFavourite, !settling else { return }
+        guard let lift, lift.isFavourite, lift.tabID == fav.id, !settling else { return }
         let point = CGPoint(x: location.x + originInWindow.x, y: location.y + originInWindow.y)
-        if droppedOnPage, lift.spaceID == browser.currentSpace.id, let current = browser.favorites.first(where: { $0.id == fav.id }),
+        if droppedOnPage, lift.belongs(to: browser.currentSpace), let current = browser.favorites.first(where: { $0.id == fav.id }),
            target == nil, !(0...max(0, browser.sidebarWidth)).contains(location.x),
            browser.pageCardFrame()?.contains(point) == true, browser.canSplit(favorite: current) {
             self.lift = nil
@@ -271,9 +276,9 @@ final class SidebarDragging {
         defer {
             var quiet = Transaction()
             quiet.disablesAnimations = true
-            withTransaction(quiet) { lift = nil; target = nil; settling = false }
+            withTransaction(quiet) { lift = nil; target = nil; retarget = nil; settling = false }
         }
-        guard let lift, lift.spaceID == space.id, browser.currentSpace.id == space.id,
+        guard let lift, lift.belongs(to: space), browser.currentSpace === space,
               let fav = browser.favorites.first(where: { $0.id == dragged.id }),
               let target, target != lift.origin else { return }
         if let folderID = target.folderID,
@@ -385,7 +390,7 @@ final class SidebarDragging {
     // MARK: Ending a tab's drag
 
     func ended(_ tab: BrowserTab, in space: Space, browser: Browser) {
-        guard let lift, !lift.isFavourite, !settling else { return }
+        guard let lift, !lift.isFavourite, lift.tabID == tab.id, !settling else { return }
         // Nowhere useful: it goes home.
         if target == nil { withAnimation(Motion.snappy) { target = lift.origin } }
         settling = true
@@ -429,9 +434,11 @@ final class SidebarDragging {
         defer {
             var quiet = Transaction()
             quiet.disablesAnimations = true
-            withTransaction(quiet) { lift = nil; target = nil; settling = false }
+            withTransaction(quiet) { lift = nil; target = nil; retarget = nil; settling = false }
         }
-        guard let lift, let target, target != lift.origin else { return }
+        guard let lift, lift.belongs(to: space), browser.currentSpace === space,
+              space.allTabs.contains(where: { $0 === tab }), browser.lists(tab),
+              let target, target != lift.origin else { return }
         var quiet = Transaction()
         quiet.disablesAnimations = true
         if case .space(let id) = target {
@@ -439,6 +446,7 @@ final class SidebarDragging {
             return
         }
         if case .favourite(let i) = target {
+            guard canFavourite(tab, browser: browser) else { return }
             withTransaction(quiet) { makeFavourite(tab, at: i, browser: browser) }
             return
         }

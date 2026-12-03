@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.353 · Cancel stale sidebar tab drops
+
+Closing a tab or moving it to another Space while dragging cancels its pending drop. Changing the Space’s profile also cancels an in-progress tab or Favorite drop.
+
 ## 1.0.352 · Keep Favorite edits during a drag
 
 Reordering a Favorite preserves edits made while dragging. Switching Spaces or removing the destination folder during a drop cancels the move.
