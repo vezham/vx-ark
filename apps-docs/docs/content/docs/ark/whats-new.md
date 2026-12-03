@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.389 · Delete a sidebar folder
+
+On Mac, deleting a folder removes its nested folders. When it contains pinned tabs, Ark asks for confirmation and moves those tabs to Archive.
+
 ## 1.0.388 · Identify sidebar Favorites by name
 
 VoiceOver uses each Favorite’s custom name or saved page title and identifies the selected Favorite. Pages from the same site can now be distinguished by their titles.

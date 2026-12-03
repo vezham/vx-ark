@@ -82,6 +82,8 @@ public struct PinFolderList<TabRow: View>: View {
     private let moveFolderToSpace: ((UUID, UUID) -> Void)?
     private let moveFolderToNewSpace: ((UUID) -> Void)?
     private let turnFolderIntoSpace: ((PinFolder) -> Void)?
+    private let deleteFolder: ((UUID) -> Void)?
+    @State private var folderToDelete: PinFolder?
     private let rootFeedRequest: Binding<Bool>?
     private let allowsCollectionSharing: Bool
     private let tabRow: (BrowserTab, Int) -> TabRow
@@ -126,10 +128,12 @@ public struct PinFolderList<TabRow: View>: View {
         moveFolderToSpace: ((UUID, UUID) -> Void)? = nil,
         moveFolderToNewSpace: ((UUID) -> Void)? = nil,
         turnFolderIntoSpace: ((PinFolder) -> Void)? = nil,
+        deleteFolder: ((UUID) -> Void)? = nil,
         allowsCollectionSharing: Bool = true,
         rootFeedRequest: Binding<Bool>? = nil,
         @ViewBuilder tabRow: @escaping (BrowserTab, Int) -> TabRow
     ) {
+        self.deleteFolder = deleteFolder
         self.space = space
         self.save = save
         self.dropTarget = dropTarget
@@ -224,6 +228,14 @@ public struct PinFolderList<TabRow: View>: View {
                 guard requested == true else { return }
                 rootFeedRequest?.wrappedValue = false
                 if !loadingFeed { editFeed() }
+            }
+            .alert("Delete “\(folderToDelete?.name ?? "")” folder?", isPresented: Binding(
+                get: { folderToDelete != nil }, set: { if !$0 { folderToDelete = nil } }
+            ), presenting: folderToDelete) { folder in
+                Button("Cancel", role: .cancel) {}
+                Button("Delete Folder", role: .destructive) { deleteFolder?(folder.id) }
+            } message: { _ in
+                Text("Deleting this folder will archive the tabs inside it and remove its nested folders.")
             }
             .alert(renameID == nil ? "New Pin Folder" : "Rename Pin Folder", isPresented: $editing) {
                 TextField("Folder Name", text: $folderName)
@@ -580,9 +592,16 @@ public struct PinFolderList<TabRow: View>: View {
                 }
                 .disabled(folder.feed?.isGitHubPullRequests == true && refreshGitHub == nil)
             }
-            Button("Remove Folder", systemImage: "folder.badge.minus") {
-                space.removePinFolder(folder.id)
-                save()
+            if let deleteFolder {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    if tabs.isEmpty { deleteFolder(folder.id) }
+                    else { folderToDelete = folder }
+                }
+            } else {
+                Button("Remove Folder", systemImage: "folder.badge.minus") {
+                    space.removePinFolder(folder.id)
+                    save()
+                }
             }
         }
     }

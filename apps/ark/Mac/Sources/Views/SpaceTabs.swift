@@ -185,6 +185,7 @@ struct SpaceTabs: View {
                             browser.library.scheduleSave()
                             browser.selectSpace(destination)
                         },
+                        deleteFolder: { browser.library.deletePinFolder($0, in: space) },
                         allowsCollectionSharing: space.id != Preferences.agentSpaceID,
                         rootFeedRequest: $addingRootFeed
                     ) { tab, paneCount in

@@ -401,4 +401,10 @@ From the context menu of a collapsed Reference shelf folder, Turn into Space ope
 
 ### Remove a populated folder · verified on 1.0.388
 
-Installed Arc labels the folder action Delete. Ark’s Remove Folder on Surveys promoted its child folder Survey indexes and its Station pin to the Space root. The unrelated Harbor pin remained. The saved library confirmed both pins, the child folder and an empty Archive. In installed Arc, creating a disposable parent and a nested child, then choosing Delete on the parent, removed both rows. The adjacent New Tab row remained visible. This establishes a difference in child-folder handling. Whether Arc archives or promotes pinned sites inside a deleted folder still needs a populated-pin check before implementing its Delete action.
+Installed Arc labels the folder action Delete. Ark’s Remove Folder on Surveys promoted its child folder Survey indexes and its Station pin to the Space root. The unrelated Harbor pin remained. The saved library confirmed both pins, the child folder and an empty Archive. In installed Arc, creating a disposable parent and a nested child, then choosing Delete on the parent, removed both rows. The adjacent New Tab row remained visible. This establishes a difference in child-folder handling. The populated-pin check below resolves this difference.
+
+### Delete a populated folder · 1.0.389
+
+In installed Arc, New Folder with 2 Items grouped two local test pins. Collapsing the folder hid both pins. Delete prompted for confirmation and explained that the tabs would be archived. Confirming removed the folder, and View Archive contained both local entries.
+
+In Ark Dev, Cancel retained the collapsed Reference shelf folder. Confirming Delete Folder removed it and its Surveys child. The unrelated Coast pin stayed selected. Archive offered Restore Station notes and Restore Harbor notes. The saved library contained both archived tabs and only the unrelated pin. The Mac build passed.

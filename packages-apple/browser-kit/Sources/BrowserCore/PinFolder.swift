@@ -56,12 +56,8 @@ public struct PinFolder: Codable, Equatable, Identifiable, Sendable {
 }
 
 extension Space {
-    /// Move a folder tree to the root of another Space, retaining folder identifiers and metadata.
-    /// The caller is responsible for moving the pins returned by `pinned` into the new Space.
-    @discardableResult
-    public func transferPinFolder(_ id: UUID, to destination: Space, resetGitHubFeeds: Bool = false) -> Bool {
-        guard self !== destination, !isPrivate, !destination.isPrivate,
-              pinFolders.contains(where: { $0.id == id }) else { return false }
+    public func pinFolderTreeIDs(_ id: UUID) -> Set<UUID> {
+        guard pinFolders.contains(where: { $0.id == id }) else { return [] }
         var ids: Set<UUID> = [id]
         var changed = true
         while changed {
@@ -69,6 +65,23 @@ extension Space {
             for folder in pinFolders where folder.parentID.map(ids.contains) == true { ids.insert(folder.id) }
             changed = ids.count != count
         }
+        return ids
+    }
+
+    public func removeEmptyPinFolderTree(_ id: UUID) {
+        let ids = pinFolderTreeIDs(id)
+        guard !pinned.contains(where: { $0.pinFolderID.map(ids.contains) == true }) else { return }
+        for folderID in ids { liveFolderRefreshTimes[folderID] = nil }
+        pinFolders.removeAll { ids.contains($0.id) }
+    }
+
+    /// Move a folder tree to the root of another Space, retaining folder identifiers and metadata.
+    /// The caller is responsible for moving the pins returned by `pinned` into the new Space.
+    @discardableResult
+    public func transferPinFolder(_ id: UUID, to destination: Space, resetGitHubFeeds: Bool = false) -> Bool {
+        guard self !== destination, !isPrivate, !destination.isPrivate,
+              pinFolders.contains(where: { $0.id == id }) else { return false }
+        let ids = pinFolderTreeIDs(id)
         guard !destination.pinFolders.contains(where: { ids.contains($0.id) }) else { return false }
         var moved = pinFolders.filter { ids.contains($0.id) }
         for index in moved.indices {

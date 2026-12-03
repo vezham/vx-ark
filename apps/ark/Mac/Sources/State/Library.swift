@@ -1344,6 +1344,24 @@ final class Library {
 
     func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil, archiveOnClose: Bool = false) {
         if let closeGuard, !closeGuard(tab) { return }
+        closeAfterApproval(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: archiveOnClose)
+    }
+
+    func deletePinFolder(_ id: UUID, in space: Space) {
+        guard !space.isPrivate, spaces.contains(where: { $0 === space }) else { return }
+        let ids = space.pinFolderTreeIDs(id)
+        let tabs = space.pinned.filter { $0.pinFolderID.map(ids.contains) == true }
+        if let closeGuard, !tabs.allSatisfy(closeGuard) { return }
+        let batchID = UUID()
+        for tab in tabs {
+            togglePinned(tab)
+            closeAfterApproval(tab, batchID: batchID, sidebarSplit: nil, archiveOnClose: true)
+        }
+        space.removeEmptyPinFolderTree(id)
+        scheduleSave()
+    }
+
+    private func closeAfterApproval(_ tab: BrowserTab, batchID: UUID?, sidebarSplit: TabSplit?, archiveOnClose: Bool) {
         guard let space = space(containing: tab) else { return }
         let mirrorOwner = owner(of: tab)
         for w in windows { w.closeGlanceIfSource(tab.id) }
