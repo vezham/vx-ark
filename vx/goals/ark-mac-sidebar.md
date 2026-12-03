@@ -398,3 +398,7 @@ Version 1.0.388 — Installed Arc exposed five distinctly named Favorites to acc
 ### Convert a folder to a Space · verified on 1.0.388
 
 From the context menu of a collapsed Reference shelf folder, Turn into Space opened a new Space named Reference shelf with its compass icon. Harbor became a root pin. The collapsed Surveys child folder retained Station, which appeared when the folder expanded. Switching to the original Space showed only its unrelated Coast pin. The saved library confirmed both Spaces shared the original profile and the converted parent folder was gone.
+
+### Remove a populated folder · verified on 1.0.388
+
+Installed Arc labels the folder action Delete. Ark’s Remove Folder on Surveys promoted its child folder Survey indexes and its Station pin to the Space root. The unrelated Harbor pin remained. The saved library confirmed both pins, the child folder and an empty Archive. In installed Arc, creating a disposable parent and a nested child, then choosing Delete on the parent, removed both rows. The adjacent New Tab row remained visible. This establishes a difference in child-folder handling. Whether Arc archives or promotes pinned sites inside a deleted folder still needs a populated-pin check before implementing its Delete action.
