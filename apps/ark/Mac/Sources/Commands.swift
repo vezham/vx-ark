@@ -175,6 +175,9 @@ struct BrowserCommands: Commands {
 
         CommandGroup(after: .pasteboard) {
             Divider()
+            Button(ShortcutAction.pasteURLAsNewTab.title) { browser?.pasteURLAsNewTab() }
+                .keyboardShortcut(keys.shortcut(.pasteURLAsNewTab))
+                .disabled(browser == nil)
             let copy = focusedCopyMenu ?? browser.map(BrowserCopyMenuState.init)
             Button((copy?.selectionCount ?? 0) > 1 ? "Copy Links" : "Copy Link") { browser?.copySidebarLinksOrCurrent() }
                 .keyboardShortcut(keys.shortcut(.copyLink))

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.330 · Open a copied address on Mac
+
+Choose **Paste URL as New Tab** from Edit or the command bar to open a copied web address in the current Space. The Ark shortcut is ⌥⌘V.
+
 ## 1.0.329 · Paste a link into a Mac folder
 
 Copy a web address, right-click a regular sidebar folder and choose **Paste URL as New Tab**. Ark adds the link as a pin and expands the folder. Your current page stays open.

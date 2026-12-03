@@ -100,7 +100,8 @@ extension Browser {
 
     /// Commands that make sense right now, matched by what you type in the command bar.
     func availableCommands() -> [BrowserCommand] {
-        var out: [BrowserCommand] = []
+        let paste = ShortcutAction.pasteURLAsNewTab
+        var out = [BrowserCommand(id: paste.rawValue, title: paste.title, keywords: ["clipboard", "link", "address"])]
         let selected = selectedSidebarTabs
         if !selected.isEmpty {
             out.append(BrowserCommand(id: "copy-link", title: selected.count > 1 ? "Copy Links" : "Copy Link",
@@ -307,6 +308,7 @@ extension Browser {
         case "pin": if let t = currentTab { pinTabs(from: t) }
         case "favourite": if let t = currentTab { addFavorite(from: t) }
         case "close": if let t = currentTab { close(t) }
+        case ShortcutAction.pasteURLAsNewTab.rawValue: pasteURLAsNewTab()
         case "copy-link": copySidebarLinksOrCurrent()
         case "copy-markdown": copyCurrentLinkAsMarkdown()
         case "copy-page-image": copyFullPageImage()
@@ -560,6 +562,14 @@ extension Browser {
         showToast("Link copied")
     }
 
+    func pasteURLAsNewTab(from pasteboard: NSPasteboard = .general) {
+        guard let url = pasteboard.singleWebURL else {
+            showToast("Copy a web address first")
+            return
+        }
+        _ = newTab(url: url, in: currentSpace, isPrivate: currentSpace.isPrivate || currentTab?.isPrivate == true)
+    }
+
     private func copyLinkExactly(_ url: URL, to pasteboard: NSPasteboard = .general) {
         pasteboard.clearContents()
         pasteboard.setString(url.absoluteString, forType: .string)
@@ -650,6 +660,7 @@ extension Browser {
         case .find: showFind()
         case .findNext: findNext()
         case .findPrevious: findNext(backwards: true)
+        case .pasteURLAsNewTab: pasteURLAsNewTab()
         case .copyLink: copySidebarLinksOrCurrent()
         case .copyMarkdown: copyCurrentLinkAsMarkdown()
         case .reader: toggleReader()
