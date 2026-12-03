@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.350 · Export every site in a split Favorite
+
+Export bookmarks as HTML to take a saved split Favorite to another browser. Its web links appear together in a folder named after the Favorite, in pane order.
+
 ## 1.0.349 · Keep Favorite pages visible across profiles
 
 When a Space changes profile, its open Favorite pages become ordinary tabs in Today. Moving a Favorite page to another Space also keeps it visible if the destination uses a different profile or already has that Favorite open.

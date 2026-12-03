@@ -177,17 +177,27 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         }
         let profiles: [(UUID?, String)] = [(nil, "Default")] + websiteProfiles.map { ($0.id, $0.name) }
         for (profileID, profile) in profiles {
-            let favorites = (favoritesByProfile[FavoriteProfileKey.key(for: profileID)] ?? []).sorted { $0.order < $1.order }.filter { favorite in
-                guard let scheme = favorite.url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-                      let host = favorite.url.host(), !host.isEmpty else { return false }
-                return favorite.url.user == nil && favorite.url.password == nil
-            }
+            let favorites = (favoritesByProfile[FavoriteProfileKey.key(for: profileID)] ?? [])
+                .sorted { $0.order < $1.order }
+                .compactMap { favorite -> (Favorite, [URL])? in
+                    let urls = (favorite.split?.layout.urls ?? [favorite.url]).filter(Link.isSafeWebURL)
+                    return urls.isEmpty ? nil : (favorite, urls)
+                }
             guard !favorites.isEmpty else { continue }
             line(1, "<DT><H3>\(escape("Favorites (\(profile))"))</H3>")
             line(1, "<DL><p>")
-            for favorite in favorites {
-                let title = favorite.customName ?? (favorite.title.isEmpty ? favorite.url.absoluteString : favorite.title)
-                line(2, "<DT><A HREF=\"\(escape(favorite.url.absoluteString))\">\(escape(title))</A>")
+            for (favorite, urls) in favorites {
+                let title = favorite.customName ?? (favorite.title.isEmpty ? urls[0].absoluteString : favorite.title)
+                if favorite.split != nil {
+                    line(2, "<DT><H3>\(escape(title))</H3>")
+                    line(2, "<DL><p>")
+                    for url in urls {
+                        line(3, "<DT><A HREF=\"\(escape(url.absoluteString))\">\(escape(url.absoluteString))</A>")
+                    }
+                    line(2, "</DL><p>")
+                } else {
+                    line(2, "<DT><A HREF=\"\(escape(favorite.url.absoluteString))\">\(escape(title))</A>")
+                }
             }
             line(1, "</DL><p>")
         }

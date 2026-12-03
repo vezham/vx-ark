@@ -212,3 +212,7 @@ In an isolated Mac build, moving a folder pin to another Space placed it at the 
 An isolated Mac run verified that moving a Favorite within one profile kept its live page. Moving a second page for the same Favorite left the destination tile attached to its original page and showed the arriving page in Today. After assigning the Space a named profile, the former Favorite page appeared in Today and used the named WebKit data store. Moving another Favorite page across profiles also exposed it in Today. A regular pin moved across profiles kept its home address and received a new page backed by the destination store.
 
 Moving a nested folder between two Spaces in the same profile retained its pin’s live WebKit page and a fixture cookie. Moving the whole folder again to a named profile preserved the parent-child relationship, pin membership and saved address. The pin received a fresh page in the named profile’s data store, where the source cookie was absent.
+
+### Export a split Favorite to bookmarks HTML · 1.0.350
+
+An isolated Mac window exported a split Favorite containing two web addresses and one local file, alongside a single-site Favorite. Importing the HTML restored the web addresses in pane order inside a folder with the split’s custom name (including an ampersand). The single-site Favorite remained beside that folder, and the local file path was absent from the HTML. HTML represents the collection as bookmarks and carries no divider geometry.
