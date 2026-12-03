@@ -75,7 +75,9 @@ final class Browser {
 
     private(set) var recentTabCycle: RecentTabCycle?
     @ObservationIgnored private var recentTabCycleMonitor: Any?
+    /// Only regular Spaces participate in scene and first-window restoration.
     var splitBySpace: [UUID: SpaceSplitGroups]
+    var privateSplitGroups: [TabSplit] = []
     var isSplitPickerPresented = false
     var isRecentTabsPresented = false
     var isSiteStyleEditorPresented = false

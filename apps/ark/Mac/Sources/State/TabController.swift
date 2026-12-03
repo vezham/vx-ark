@@ -492,13 +492,7 @@ final class TabController: EnginePageDelegate {
             return .cancel
         }
         if request.wantsSplit {
-            guard linkPreview == nil, !tab.isPrivate, let window, window.isShowing(tab.id),
-                  window.canAddSplitPane else { return .allow }
-            if window.currentTab?.id != tab.id { window.focusSplitPane(tab) }
-            let wasSplit = window.activeSplit != nil
-            let opened = window.newTab(url: request.url, in: window.currentSpace, source: .link, select: false)
-            if wasSplit { window.addToSplit(opened) } else { window.splitWith(opened) }
-            return .cancel
+            return openLinkInSplit(request.url) ? .cancel : .allow
         }
         if request.wantsNewTab {
             if let linkPreview, LinkPreviewWindow.supports(request.url) {
@@ -563,6 +557,16 @@ final class TabController: EnginePageDelegate {
             return .redirect(clean)
         }
         return .allow
+    }
+
+    private func openLinkInSplit(_ url: URL) -> Bool {
+        guard linkPreview == nil, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              let window, window.isShowing(tab.id),
+              window.canSplitPane(tab, on: .sideBySide) || window.canSplitPane(tab, on: .stacked) else { return false }
+        window.focusSplitPane(tab)
+        let opened = window.newTab(url: url, in: window.currentSpace, source: .link, select: false)
+        if window.activeSplit == nil { window.splitWith(opened) } else { window.addToSplit(opened) }
+        return true
     }
 
     /// Search-inspired pin-link behavior. Only plain main-frame HTTP(S) clicks qualify; redirects,
@@ -916,14 +920,9 @@ final class TabController: EnginePageDelegate {
             if request.wantsBackground, linkPreview == nil, let library, window != nil {
                 return library.openPopup(from: tab, page: popup, url: request.url, select: false)
             }
-            if request.wantsSplit, linkPreview == nil, !tab.isPrivate, let library, let window,
-               window.isShowing(tab.id), window.canAddSplitPane {
-                if window.currentTab?.id != tab.id { window.focusSplitPane(tab) }
-                let wasSplit = window.activeSplit != nil
-                let opened = library.openPopup(from: tab, page: popup, url: request.url, select: false)
-                if wasSplit { window.addToSplit(opened.tab) } else { window.splitWith(opened.tab) }
-                return opened
-            }
+            // The menu requests an ordinary GET. Ark creates its pane directly so WebKit
+            // cannot handle the same link again as a new tab on the initial popup navigation.
+            if request.wantsSplit, let url = request.url, openLinkInSplit(url) { return nil }
             if UserDefaults.standard.bool(forKey: "ark.popups.sizedWindows"),
                request.width != nil || request.height != nil, let library {
                 let width = request.width.flatMap { $0.isFinite ? $0 : nil } ?? 480

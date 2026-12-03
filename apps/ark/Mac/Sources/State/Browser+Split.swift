@@ -3,13 +3,20 @@ import BrowserCore
 import Suggest
 
 extension Browser {
-    func splits(in space: Space) -> [TabSplit] { splitBySpace[space.id]?.groups ?? [] }
+    func splits(in space: Space) -> [TabSplit] {
+        if space.isPrivate { return isPrivateWindow ? privateSplitGroups : [] }
+        return splitBySpace[space.id]?.groups ?? []
+    }
 
     func split(containing tabID: UUID, in space: Space) -> TabSplit? {
         splits(in: space).first { $0.contains(tabID) }
     }
 
     func setSplits(_ groups: [TabSplit], in space: Space) {
+        if space.isPrivate {
+            if isPrivateWindow, privateSplitGroups != groups { privateSplitGroups = groups }
+            return
+        }
         let value = groups.isEmpty ? nil : SpaceSplitGroups(groups)
         if splitBySpace[space.id] != value { splitBySpace[space.id] = value }
     }
@@ -181,7 +188,7 @@ extension Browser {
 
     /// Constructs the complete group before changing selection or any existing split.
     func splitForSidebarSelection(_ tabs: [BrowserTab]) -> TabSplit? {
-        guard (2...TabSplit.maxPanes).contains(tabs.count), !currentSpace.isPrivate,
+        guard (2...TabSplit.maxPanes).contains(tabs.count),
               tabs.allSatisfy({ tab in canSplit(tab) && space(containing: tab)?.id == currentSpace.id
                   && split(containing: tab.id, in: currentSpace) == nil
                   && !library.windows.contains(where: { window in window !== self && window.isShowing(tab.id) }) }) else { return nil }
@@ -287,7 +294,7 @@ extension Browser {
 
     func splitMembers(of pair: TabSplit, in space: Space) -> [BrowserTab]? {
         let ids = pair.tabs
-        guard !space.isPrivate, ids.count <= TabSplit.maxPanes, Set(ids).count == ids.count else { return nil }
+        guard space.isPrivate == isPrivateWindow, ids.count <= TabSplit.maxPanes, Set(ids).count == ids.count else { return nil }
         let members = ids.compactMap { splitMember($0, in: space) }
         return members.count == ids.count ? members : nil
     }
@@ -436,7 +443,7 @@ extension Browser {
     }
 
     private func canSplit(_ tab: BrowserTab) -> Bool {
-        guard !tab.isPrivate, lists(tab) else { return false }
+        guard tab.isPrivate == isPrivateWindow, lists(tab) else { return false }
         guard let url = tab.url else { return !tab.isPinned }
         guard let scheme = url.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https"

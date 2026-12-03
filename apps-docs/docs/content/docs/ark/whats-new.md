@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.319 · Split View in private windows on Mac
+
+Command-click two private sites in the sidebar and choose **Open in Split View**. The pane headers use the same split and resize controls as a regular window. The layout belongs to that private window and expires when it closes. Right-click a link and choose **Open Link in Split View** to load it alongside the current page. [Mac preview](../../../../../preview/ark/mac/features/private-split.png)
+
 ## 1.0.318 · Archive selected Today tabs on Mac
 
 Command-click the tabs you want and choose **Archive Tabs**. **Archive Other Tabs** keeps every selected site. **Archive Tabs Above** starts above the first selected row, and **Archive Tabs Below** starts below the last. In a private window, **Close Tabs** closes the selected sites without adding them to Archive. [Mac preview](../../../../../preview/ark/mac/features/sidebar-bulk-archive.png)

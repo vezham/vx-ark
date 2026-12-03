@@ -1012,7 +1012,9 @@ extension WebKitPage: WKUIDelegate {
         let request = PopupRequest(url: navigationAction.request.url, sourceIsMainFrame: frame.isMainFrame,
                                    width: windowFeatures.width?.doubleValue, height: windowFeatures.height?.doubleValue,
                                    sourceOrigin: origin, hasRecentMainFrameInteraction: trusted,
-                                   wantsSplit: (webView as? ArkWebView)?.takeSplitMenuAction() == true,
+                                   wantsSplit: (webView as? ArkWebView)?.takeSplitMenuAction() == true
+                                       && (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET"
+                                       && navigationAction.request.httpBody == nil && navigationAction.request.httpBodyStream == nil,
                                    wantsBackground: (webView as? ArkWebView)?.takeBackgroundMenuAction() == true)
         let isolated = delegate.page(self, isolatePopup: request)
         let popup = engine.makePopup(configuration: configuration, opener: self, isolated: isolated)

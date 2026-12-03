@@ -117,7 +117,7 @@ private struct WindowRoot: View {
             if let browser, library.windows.first === browser { firstWindowFoldedGroups = savedFoldedGroups }
         }
         .onChange(of: browser?.selectedSpaceID) { _, id in
-            splitSpace = id?.uuidString ?? ""
+            splitSpace = browser?.currentSpace.isPrivate == false ? id?.uuidString ?? "" : ""
             saveFirstSplitSession()
         }
         .onDisappear {
@@ -126,7 +126,7 @@ private struct WindowRoot: View {
     }
 
     private func saveFirstSplitSession() {
-        guard library.persistsSession, let browser, library.windowsByAge.first === browser else { return }
+        guard library.persistsSession, let browser, !browser.currentSpace.isPrivate, library.windowsByAge.first === browser else { return }
         firstSplitSession = browser.splitBySpace.isEmpty ? Data()
             : (try? JSONEncoder().encode(SplitSession(splits: browser.splitBySpace, space: browser.selectedSpaceID))) ?? Data()
     }

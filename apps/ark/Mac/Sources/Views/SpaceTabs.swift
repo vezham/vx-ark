@@ -1146,7 +1146,7 @@ struct TabMenu: View {
                             else if member.isAudioMuted { member.isAudioMuted = false }
                         }
                         .disabled(!(browser.library.existingController(for: member)?.canMuteAudio ?? member.isAudioMuted))
-                        if !member.isPinned && member.favoriteID == nil {
+                        if !member.isPrivate && !member.isPinned && member.favoriteID == nil {
                             Button("Archive Tab", systemImage: "archivebox") { browser.library.archiveTab(member) }
                                 .disabled(member.url == nil)
                         }
@@ -1186,7 +1186,7 @@ struct TabMenu: View {
                     Button("Edit…") { browser.editingPinnedPage = tab }
                 }
             }
-            if !bulk, !tab.isPrivate, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            if !bulk, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                 Button("Open in Split View", systemImage: "rectangle.split.2x1") {
                     browser.openInSplit(tab)
                 }
@@ -1385,7 +1385,7 @@ struct TabMenu: View {
         }
         Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
         Divider()
-        if !bulk, groupRow, !tab.isPinned, let space = browser.space(containing: tab),
+        if !bulk, groupRow, !tab.isPrivate, !tab.isPinned, let space = browser.space(containing: tab),
            let split = browser.split(containing: tab.id, in: space), let members = browser.splitMembers(of: split, in: space) {
             Button("Archive Split Tabs", systemImage: "archivebox") {
                 withAnimation(Motion.spring) { for member in members { browser.library.archiveTab(member) } }
