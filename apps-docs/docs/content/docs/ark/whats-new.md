@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.340 · Move split folders between Spaces
+
+A split moved with its folder keeps its panes and divider positions. Within one profile, its Favorite follows the move unless the destination already has a split linked to that Favorite. When moving across profiles, you can save the moved split as a separate Favorite.
+
 ## 1.0.339 · Duplicate a folder with split sites
 
 On Mac, choose **Duplicate** on a folder to copy its nested folders, pins and complete split layouts. Opening a copied split restores its pane arrangement, divider sizes and focused site. If a pane belongs outside the folder, the copied site stays a separate pin.

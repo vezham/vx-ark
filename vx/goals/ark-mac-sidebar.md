@@ -170,3 +170,7 @@ Installed Arc offered Change Icon, Rename, Duplicate and New Nested Folder on a 
 ### Split layouts in duplicated folders
 
 The sidebar folder Duplicate action in 1.0.339 maps each copied pin to a new tab ID and rebuilds complete Mac split layouts. An isolated run copied a nested three-pane layout with stacked and side-by-side dividers at 65% and 35%. Its focused site mapped to the corresponding copy. The saved Favorite still belonged to the original split. A second split spanning the folder and Today was excluded, and the original groups retained their layouts and open state. Opening the copy selected the three new panes. [Mac layout preview](../../preview/ark/mac/features/duplicated-folder-split.png)
+
+### Moving a split folder between profiles
+
+In 1.0.340 a nested two-pane split retained its stacking, 65% divider and focus when moved to another Space. Within one profile, moving a second folder linked to the same saved split left just one group associated with the Favorite in the destination. Moving the first folder to a named profile detached its source Favorite. Promoting its child to the Space root kept the pins together. The open split could then be saved independently in the named profile. [Mac preview](../../preview/ark/mac/features/moved-folder-split.png)

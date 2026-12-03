@@ -1441,8 +1441,8 @@ final class Library {
             guard let folderID = tab.pinFolderID, folderIDs.contains(folderID) else { return nil }
             return (tab, folderID)
         }
-        guard source.transferPinFolder(id, to: destination,
-                                       resetGitHubFeeds: browsingProfile(in: source) != browsingProfile(in: destination)) else { return false }
+        let changesProfile = browsingProfile(in: source) != browsingProfile(in: destination)
+        guard source.transferPinFolder(id, to: destination, resetGitHubFeeds: changesProfile) else { return false }
         let pinIDs = Set(pins.map { $0.0.id })
         let movedGroups = windows.map { window in
             (window, window.splits(in: source).filter { $0.tabs.allSatisfy(pinIDs.contains) })
@@ -1451,6 +1451,10 @@ final class Library {
         let destinationIDs = Set(destination.pinned.map(\.id))
         for (window, groups) in movedGroups {
             for var split in groups where split.tabs.allSatisfy(destinationIDs.contains) {
+                if let favoriteID = split.favoriteID,
+                   changesProfile || window.splits(in: destination).contains(where: { $0.favoriteID == favoriteID }) {
+                    split.favoriteID = nil
+                }
                 split.isOpen = false
                 window.storeSplit(split, in: destination)
             }
