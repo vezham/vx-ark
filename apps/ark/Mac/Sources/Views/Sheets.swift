@@ -155,6 +155,7 @@ struct ArchivePanel: View {
     @Environment(Browser.self) private var browser
     @State private var search = ""
     @State private var automatic: Bool?
+    @State private var showingFilters = false
     @State private var location = Location.all
 
     private enum Location: Hashable {
@@ -175,42 +176,71 @@ struct ArchivePanel: View {
         }
     }
 
-    private var filterMenu: some View {
-        Menu {
-            Picker("How was the tab closed?", selection: $automatic) {
-                Text("All closures").tag(nil as Bool?)
-                Text("Auto-Closed").tag(true as Bool?)
-                Text("Manually Closed").tag(false as Bool?)
+    private func filterChoice(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 28)
+                .background(selected ? Color.accentColor : Color.secondary.opacity(0.12), in: .capsule)
+                .foregroundStyle(selected ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var filterControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Filter Archived Tabs").font(.headline)
+                Spacer()
+                Button("Done") { showingFilters = false }
             }
-            Divider()
-            Picker("Where was the tab?", selection: $location) {
-                Text("All locations").tag(Location.all)
-                Text("Little Ark").tag(Location.littleArk)
+            Text("How was the tab closed?").font(.subheadline)
+            HStack {
+                filterChoice("Auto-Closed", selected: automatic == true) { automatic = automatic == true ? nil : true }
+                filterChoice("Manually Closed", selected: automatic == false) { automatic = automatic == false ? nil : false }
+            }
+            Text("Where was the tab?").font(.subheadline)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], alignment: .leading) {
+                filterChoice("Little Ark", selected: location == .littleArk) {
+                    location = location == .littleArk ? .all : .littleArk
+                }
                 ForEach(browser.regularSpaces) { space in
-                    Text(space.name).tag(Location.space(space.id))
+                    let choice = Location.space(space.id)
+                    filterChoice(space.name, selected: location == choice) {
+                        location = location == choice ? .all : choice
+                    }
                 }
             }
-        } label: {
-            Image(systemName: automatic == nil && location == .all
-                  ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .accessibilityLabel("Filter Archived Tabs")
-        .help("Filter Archived Tabs")
+        .padding(12)
     }
 
     var body: some View {
         @Bindable var browser = browser
         VStack(spacing: 0) {
-            HStack {
-                TextField("Search Archive…", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                filterMenu
-                Button("Clear All") { browser.confirmingArchiveClear = true }
-                    .disabled(browser.archive.isEmpty)
+            if showingFilters {
+                ScrollView { filterControls }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: 210)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack {
+                    TextField("Search Archive…", text: $search)
+                        .textFieldStyle(.roundedBorder)
+                    Button { showingFilters = true } label: {
+                        Image(systemName: automatic == nil && location == .all
+                              ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Filter Archived Tabs")
+                    .help("Filter Archived Tabs")
+                    Button("Clear All") { browser.confirmingArchiveClear = true }
+                        .disabled(browser.archive.isEmpty)
+                }
+                .padding(12)
             }
-            .padding(12)
             Divider()
             let matches = filtered
             if browser.archive.isEmpty {

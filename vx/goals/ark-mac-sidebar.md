@@ -414,3 +414,7 @@ After quitting and reopening the same build, Archive still offered both sites. R
 ### Archive row addresses · 1.0.390
 
 Installed Arc displayed the port and path of the archived loopback page. In Ark Dev, two rows titled Survey notes showed distinct harbor.html and station.html addresses, also exposed as accessibility values. Restoring station.html navigated to its original URL including the query and left harbor.html in Archive. The Mac build passed.
+
+### Inline Archive filters · 1.0.391
+
+Installed Arc kept filter controls and matching results visible together. Choosing a second Space replaced the first selection. In Ark Dev, Auto-Closed narrowed four entries to two. Selecting each of two Spaces showed only that Space’s automatic closure. Done preserved the result. Reopening the controls and deselecting the Space and reason restored two and then four entries. The Mac build passed.

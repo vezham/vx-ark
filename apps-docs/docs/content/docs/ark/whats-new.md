@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.391 · Filter Archive in place
+
+The Mac Archive panel keeps results visible while you filter by closure reason and Space. Click a selected filter again to clear it. Done returns to search with the filters applied.
+
 ## 1.0.390 · See page paths in Archive
 
 Mac Archive rows show the host, port and page path beneath the title. This helps distinguish pages with the same title before restoring one.
