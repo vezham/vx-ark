@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.356 · Open large pin folders in the background
+
+Open All Tabs in Folder shows how many tabs it opened. With deferred background loading enabled, Ark adds the whole folder to Today in one operation and loads each page when you select it.
+
 ## 1.0.355 · Show newly created pull requests in active folders
 
 After you create a GitHub pull request in Ark for Mac, it appears in each GitHub Live Folder that was active in the Space when you submitted it. Each folder keeps its own filters.

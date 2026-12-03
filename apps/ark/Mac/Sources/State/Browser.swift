@@ -1257,10 +1257,23 @@ final class Browser {
 
     /// Opens the pinned pages in a folder and its nested folders behind the current tab, in sidebar order.
     func openAllPinnedTabs(in folder: PinFolder, space: Space) {
-        let deferLoad = UserDefaults.standard.bool(forKey: Preferences.lazyBackgroundLinksKey)
-        for url in space.pinnedAddresses(inFolder: folder.id).reversed() {
-            _ = library.insertTab(url: url, in: space, source: .bookmark, for: self, deferLoad: deferLoad)
+        let urls = space.pinnedAddresses(inFolder: folder.id)
+        guard !urls.isEmpty else { return }
+        if UserDefaults.standard.bool(forKey: Preferences.lazyBackgroundLinksKey) {
+            let tabs = urls.map { url in
+                let tab = BrowserTab(url: url)
+                tab.windowKey = windowKey
+                return tab
+            }
+            space.today.insert(contentsOf: tabs, at: 0)
+            library.scheduleSave()
+            library.tabMirroringDidChange(in: space, from: self)
+        } else {
+            for url in urls.reversed() {
+                _ = library.insertTab(url: url, in: space, source: .bookmark, for: self)
+            }
         }
+        showToast(urls.count == 1 ? "Opened 1 tab in background" : "Opened \(urls.count) tabs in background")
     }
 
     /// Says where a routed tab went. The first time a site moves, with a way to keep it where you were.

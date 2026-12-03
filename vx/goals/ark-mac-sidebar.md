@@ -236,3 +236,7 @@ A BrowserKit fixture activated a paused duplicate by its folder ID. Only the dup
 ### New pull requests in active GitHub folders · 1.0.355
 
 A synthetic GitHub form submission in the isolated Mac app added its successful result once to each of two active folders. A paused folder at the top of the sidebar and a copy activated after submission received nothing. Deleting a target before a subsequent result left it deleted and the remaining target received the pull request. The fixture did not contact GitHub.
+
+### Open a large nested folder · 1.0.356
+
+With deferred background loading enabled, the Mac Open All action added 120 pins from a collapsed subfolder followed by 80 direct pins. All 200 Today tabs belonged to the invoking window, had no live page controller and retained sidebar order. The current tab stayed selected. Selecting one of the new tabs then created its page controller while the next tab remained unloaded.
