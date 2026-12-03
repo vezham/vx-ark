@@ -1001,7 +1001,9 @@ struct FavoriteTile: View {
 
     var body: some View {
         let unread = unreadCount
-        FavoriteIcon(url: favorite.url, name: favorite.customName ?? favorite.title, customIcon: favorite.customIcon ?? (favorite.split == nil ? nil : "symbol:rectangle.split.2x1"))
+        let title = favorite.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = favorite.customName ?? (title.isEmpty ? favorite.displayName : title)
+        FavoriteIcon(url: favorite.url, name: name, customIcon: favorite.customIcon ?? (favorite.split == nil ? nil : "symbol:rectangle.split.2x1"))
             .overlay(alignment: .topTrailing) {
                 if let call {
                     CallBadge(call: call, compact: true)
@@ -1024,15 +1026,15 @@ struct FavoriteTile: View {
             .onTapGesture { browser.clickSidebarFavorite(favorite, modifiers: NSApp.currentEvent?.modifierFlags ?? []) }
             // A tap gesture alone gives VoiceOver nothing to press.
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(call == nil ? favorite.displayName : "\(favorite.displayName), in a call")
+            .accessibilityLabel(call == nil ? name : "\(name), in a call")
             .accessibilityValue(Text(call == nil ? unread.map { "\($0) unread" } ?? "" : ""))
-            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { browser.open(favorite) }
             .onHover { hovering = $0 }
             .modifier(MacRecentPagesPreview(source: favorite.split == nil ? MacRecentPageSource(
                 id: favorite.id, url: favorite.url, kind: .favorite, recentPagesEnabled: recentPages
             ) : nil, hovered: hovering, suspended: renaming || editingAddress || editingIcon || isLifted || held || dragging.lift != nil,
-               fallbackHelp: favorite.displayName))
+               fallbackHelp: name))
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
                 .updating($held) { _, held, _ in held = true }
                 .onChanged { dragging.changed(favorite, from: $0.startLocation, to: $0.location, in: browser.currentSpace, browser: browser) }

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.388 · Identify sidebar Favorites by name
+
+VoiceOver uses each Favorite’s custom name or saved page title and identifies the selected Favorite. Pages from the same site can now be distinguished by their titles.
+
 ## 1.0.387 · Number Favorites first
 
 In Mac Settings → Shortcuts, turn on **Include Favorites in numbered tab shortcuts** to count the current profile’s Favorites before its tabs. A shortcut opens the same site or saved split as clicking its Favorite.
