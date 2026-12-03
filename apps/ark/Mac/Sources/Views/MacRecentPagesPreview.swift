@@ -17,6 +17,7 @@ struct MacRecentPageSource: Equatable {
     let host: String
     let includingSubdomains: Bool
     let pathPrefix: String?
+    let showsEmptyPreview: Bool
 
     init?(id: UUID, url: URL?, kind: Kind, recentPagesEnabled: Bool) {
         guard let url, let host = url.host()?.lowercased(), !host.isEmpty,
@@ -26,6 +27,7 @@ struct MacRecentPageSource: Equatable {
         self.kind = kind
         if let provider = Self.providers.first(where: { host == $0.host || host.hasSuffix("." + $0.host) }) {
             guard recentPagesEnabled else { return nil }
+            showsEmptyPreview = true
             name = provider.name
             self.host = provider.host
             includingSubdomains = true
@@ -33,12 +35,14 @@ struct MacRecentPageSource: Equatable {
         } else if host.hasSuffix(".atlassian.net"),
                   url.path(percentEncoded: true) == "/wiki" || url.path(percentEncoded: true).hasPrefix("/wiki/") {
             guard recentPagesEnabled else { return nil }
+            showsEmptyPreview = true
             name = "Confluence"
             self.host = host
             includingSubdomains = false
             pathPrefix = "/wiki"
         } else {
             guard kind == .favorite else { return nil }
+            showsEmptyPreview = false
             name = URLNormalizer.displayHost(url)
             self.host = host
             includingSubdomains = false
@@ -174,7 +178,7 @@ struct MacRecentPagesPreview: ViewModifier {
             let store = browser.library.profileHistory.store(for: candidate.profileID)
             let pages = await store.recentVisits(forHost: source.host, limit: 5,
                                                 includingSubdomains: source.includingSubdomains, pathPrefix: source.pathPrefix)
-            guard !Task.isCancelled, isCurrent(candidate), !pages.isEmpty else { return }
+            guard !Task.isCancelled, isCurrent(candidate), source.showsEmptyPreview || !pages.isEmpty else { return }
             presented = Result(request: candidate, pages: pages)
         }
     }
@@ -204,12 +208,18 @@ private struct RecentPagesList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(name).font(.headline)
-            Text("Recent pages").font(.caption).foregroundStyle(.secondary)
-            ViewThatFits(in: .vertical) {
-                rows.fixedSize(horizontal: false, vertical: true)
-                ScrollView { rows }.scrollBounceBehavior(.basedOnSize)
+            if pages.isEmpty {
+                Text("No recent pages in this profile")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Recent pages").font(.caption).foregroundStyle(.secondary)
+                ViewThatFits(in: .vertical) {
+                    rows.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { rows }.scrollBounceBehavior(.basedOnSize)
+                }
+                .frame(maxHeight: 240)
             }
-            .frame(maxHeight: 240)
         }
         .padding(14)
         .accessibilityElement(children: .contain)

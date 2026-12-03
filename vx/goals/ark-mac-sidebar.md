@@ -134,3 +134,7 @@ Ark 1.0.330 exposes **Paste URL as New Tab** through Edit and the command bar. T
 ### Right-sidebar previews
 
 In 1.0.331 the vertical sidebar supplies its page-facing edge to recent-page, pin-thumbnail and folder popovers. The horizontal tab strip continues to supply its own edge. A right-sidebar pin displayed **Copper lighthouse** in its Confluence recent pages. A separate app-local check measured a folder preview to the left of a right sidebar and to the right of a left sidebar. A follow-up check presented the actual Confluence preview with a fixture-controlled pin hover. It aligned the rendered **Copper lighthouse** result under the stationary pointer, ended the pin hover and delivered window-local mouse events for 800 ms. The popover stayed open and clicking the result added exactly one Today tab in the same Space. The check exercised the handoff and selection without moving the system cursor. A continuous physical cursor path across the gap was not measured.
+
+### Empty workspace previews
+
+In 1.0.332, a supported workspace pin or Favorite shows an empty state when the active profile has no matching visits. An isolated Mac run rendered the Confluence title and the empty-state message for a right-sidebar pin with no history for its tenant. [Arc’s June 2 preview change](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) · [Mac preview](../../preview/ark/mac/features/empty-workspace-preview.png)
