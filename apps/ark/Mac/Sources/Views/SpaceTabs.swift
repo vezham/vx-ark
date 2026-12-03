@@ -1199,41 +1199,138 @@ struct TabMenu: View {
 
     var body: some View {
         let selection = browser.selectedSidebarTabs
-        let bulk = selection.count > 1 && selection.contains { $0 === tab }
-        if bulk {
-            Button("Copy Links", systemImage: "link") { browser.copySidebarLinks(selection) }
-                .disabled(!selection.contains { $0.url != nil || $0.loadError?.url != nil })
-            if browser.canExportSpaceLinks, let archive = SpaceLinkArchive(selectedTabs: selection) {
-                ShareLink(item: archive, preview: SharePreview(archive.name)) {
-                    Label("Share \(selection.count) Items…", systemImage: "square.and.arrow.up")
+        if selection.count > 1, selection.contains(where: { $0 === tab }) {
+            selectionMenu(selection)
+        } else {
+            singleRowMenu
+        }
+    }
+
+    @ViewBuilder private func selectionMenu(_ selection: [BrowserTab]) -> some View {
+        Button("Copy Links", systemImage: "link") { browser.copySidebarLinks(selection) }
+            .disabled(!selection.contains { $0.url != nil || $0.loadError?.url != nil })
+        if browser.canExportSpaceLinks, let archive = SpaceLinkArchive(selectedTabs: selection) {
+            ShareLink(item: archive, preview: SharePreview(archive.name)) {
+                Label("Share \(selection.count) Items…", systemImage: "square.and.arrow.up")
+            }
+        }
+        Divider()
+        iconAction(selection)
+        muteAction(selection)
+        Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.openSidebarSelectionInSplit(selection) }
+            .disabled(browser.splitForSidebarSelection(selection) == nil)
+        Button("Duplicate", systemImage: "plus.square.on.square") { browser.duplicateSidebarTabs(selection) }
+        let space = browser.currentSpace
+        let allToday = selection.allSatisfy { !$0.isPinned && $0.favoriteID == nil }
+        if !space.isPrivate {
+            moveMenu(selection, from: space)
+            if browser.canCreateFolder(with: selection, in: space) {
+                Button("New Folder with \(selection.count) Tabs…", systemImage: "folder.badge.plus") {
+                    browser.beginFolder(with: selection)
                 }
             }
-            Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.openSidebarSelectionInSplit(selection) }
-                .disabled(browser.splitForSidebarSelection(selection) == nil)
-            Divider()
+            if selection.allSatisfy(\.isPinned) {
+                if space.pinFolders.contains(where: { $0.feed == nil }) { movePinsMenu(selection, in: space) }
+                Button("Remove Pins", systemImage: "pin.slash") {
+                    withAnimation(Motion.snappy) { browser.setSidebarPins(selection, pinned: false) }
+                }
+            } else if allToday, browser.canCreateFolder(with: selection, in: space) {
+                Button("Pin \(selection.count) Tabs", systemImage: "pin") {
+                    withAnimation(Motion.snappy) { browser.setSidebarPins(selection, pinned: true) }
+                }
+                Button("Pin \(selection.count) Tabs as Rows", systemImage: "list.bullet") {
+                    withAnimation(Motion.snappy) { browser.setSidebarPins(selection, pinned: true, asRows: true) }
+                }
+            }
+            if allToday { archiveActions(selection) }
         }
+        if allToday {
+            Divider()
+            Button("Close Tabs", systemImage: "xmark", role: .destructive) {
+                withAnimation(Motion.snappy) { browser.closeTodayBatch(selection) }
+            }
+        }
+    }
+
+    @ViewBuilder private func iconAction(_ tabs: [BrowserTab]) -> some View {
+        if let editIcon { Button("Change Icon…", systemImage: "face.smiling") { editIcon(tabs) } }
+    }
+
+    private func muteAction(_ tabs: [BrowserTab]) -> some View {
+        let audioTargets = tabs.filter { browser.library.canChangeAudioMute(for: $0) }
+        let unmute = !audioTargets.isEmpty && audioTargets.allSatisfy(\.isAudioMuted)
+        return Button(unmute ? "Unmute" : "Mute", systemImage: unmute ? "speaker.wave.2" : "speaker.slash") {
+            for target in audioTargets { browser.library.setAudioMuted(!unmute, for: target) }
+        }
+        .disabled(audioTargets.isEmpty)
+    }
+
+    private func moveMenu(_ moving: [BrowserTab], from source: Space) -> some View {
+        Menu("Move to") {
+            Picker("Space", selection: Binding(
+                get: { source.id },
+                set: { id in
+                    guard id != source.id, let destination = browser.regularSpaces.first(where: { $0.id == id }) else { return }
+                    withAnimation(Motion.spring) {
+                        browser.moveSidebarTabs(moving, to: destination)
+                    }
+                }
+            )) {
+                ForEach(browser.regularSpaces) { destination in
+                    Text(destination.name).tag(destination.id)
+                        .disabled(destination.id != source.id && groupRow && !browser.canMoveSidebarRow(tab, to: destination))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Divider()
+            Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab, movingTabs: moving) }
+        }
+    }
+
+    private func movePinsMenu(_ selectedPins: [BrowserTab], in space: Space) -> some View {
+        Menu("Move \(selectedPins.count) Pins to Folder") {
+            ForEach(space.pinFolders.filter { $0.feed == nil }) { folder in
+                Button(space.pinFolderName(folder), systemImage: "folder") {
+                    browser.moveSelectedPins(selectedPins, into: folder.id)
+                }
+                .disabled(selectedPins.allSatisfy { $0.pinFolderID == folder.id })
+            }
+            if selectedPins.contains(where: { $0.pinFolderID != nil }) {
+                Divider()
+                Button("Remove from Folder", systemImage: "folder") {
+                    browser.moveSelectedPins(selectedPins, into: nil)
+                }
+                .disabled(selectedPins.allSatisfy { $0.pinFolderID == nil })
+            }
+        }
+    }
+
+    @ViewBuilder private func archiveActions(_ tabs: [BrowserTab]) -> some View {
+        archiveAction(tabs.count > 1 ? "Archive Tabs" : "Archive Tab", tabs: tabs, scope: .selected)
+        archiveAction("Archive Other Tabs", tabs: tabs, scope: .others)
+        archiveAction("Archive Tabs Below", tabs: tabs, scope: .below)
+        archiveAction("Archive Tabs Above", tabs: tabs, scope: .above)
+    }
+
+    @ViewBuilder private var singleRowMenu: some View {
         if groupRow, let space = browser.space(containing: tab),
            let split = browser.split(containing: tab.id, in: space),
            let members = browser.splitMembers(of: split, in: space) {
             SplitRowMenuActions(tab: tab, split: split, members: members)
             Divider()
         }
-        if !bulk, let url = tab.url {
+        if let url = tab.url {
             Button("Copy Link", systemImage: "link") { browser.copySidebarLinks([tab]) }
             ShareLink(item: url) {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
         }
-        if let editIcon { Button("Change Icon…", systemImage: "face.smiling") { editIcon(bulk ? selection : [tab]) } }
+        iconAction([tab])
         if let rename {
             Button("Rename…", systemImage: "pencil", action: rename)
         }
-        let audioTargets = (bulk ? selection : [tab]).filter { browser.library.canChangeAudioMute(for: $0) }
-        let unmute = !audioTargets.isEmpty && audioTargets.allSatisfy(\.isAudioMuted)
-        Button(unmute ? "Unmute" : "Mute", systemImage: unmute ? "speaker.wave.2" : "speaker.slash") {
-            for target in audioTargets { browser.library.setAudioMuted(!unmute, for: target) }
-        }
-        .disabled(audioTargets.isEmpty)
+        muteAction([tab])
         if let url = tab.url {
             if tab.isPinned && !tab.isPrivate {
                 Menu("Edit Pinned Page", systemImage: "pin") {
@@ -1246,7 +1343,7 @@ struct TabMenu: View {
                     Button("Edit…") { browser.editingPinnedPage = tab }
                 }
             }
-            if !bulk, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                 Button("Open in Split View", systemImage: "rectangle.split.2x1") {
                     browser.openInSplit(tab)
                 }
@@ -1256,37 +1353,13 @@ struct TabMenu: View {
         Button("Duplicate", systemImage: "plus.square.on.square") {
             let group = groupRow ? browser.split(containing: tab.id, in: browser.currentSpace) : nil
             let members = group.flatMap { browser.splitMembers(of: $0, in: browser.currentSpace) } ?? [tab]
-            browser.duplicateSidebarTabs(bulk ? selection : members)
+            browser.duplicateSidebarTabs(members)
         }
         if !tab.isPrivate, let source = browser.space(containing: tab) {
-            let moving = bulk ? selection : browser.sidebarMoveTargets(tab, groupRow: groupRow)
-            Menu("Move to") {
-                Picker("Space", selection: Binding(
-                    get: { source.id },
-                    set: { id in
-                        guard id != source.id, let destination = browser.regularSpaces.first(where: { $0.id == id }) else { return }
-                        withAnimation(Motion.spring) {
-                            browser.moveSidebarTabs(moving, to: destination)
-                        }
-                    }
-                )) {
-                    ForEach(browser.regularSpaces) { destination in
-                        Text(destination.name).tag(destination.id)
-                            .disabled(destination.id != source.id && groupRow && !browser.canMoveSidebarRow(tab, to: destination))
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-                Divider()
-                Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab, movingTabs: moving) }
-            }
+            moveMenu(browser.sidebarMoveTargets(tab, groupRow: groupRow), from: source)
         }
-        if !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil, !groupRow || bulk {
-            let targets = bulk ? selection : [tab]
-            archiveAction(bulk ? "Archive Tabs" : "Archive Tab", tabs: targets, scope: .selected)
-            archiveAction("Archive Other Tabs", tabs: targets, scope: .others)
-            archiveAction("Archive Tabs Below", tabs: targets, scope: .below)
-            archiveAction("Archive Tabs Above", tabs: targets, scope: .above)
+        if !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil, !groupRow {
+            archiveActions([tab])
         }
         Divider()
         if let space = browser.space(containing: tab) {
@@ -1304,7 +1377,6 @@ struct TabMenu: View {
                 browser.scheduleSave()
             }
         }
-        let selectedPins = browser.selectedSidebarPins(for: tab)
         if tab.isPinned, tab.pinFolderID == nil,
            (tab.pinAsRow == false || browser.space(containing: tab).map({ browser.split(containing: tab.id, in: $0) == nil }) == true) {
             Button(tab.pinAsRow == false ? "Show Pin as Row" : "Show Pin as Tile",
@@ -1322,9 +1394,7 @@ struct TabMenu: View {
         }
         if !tab.isPrivate {
             let pinTargets = browser.pinTargets(for: tab)
-            let removeSelectedPins = bulk && selection.allSatisfy(\.isPinned)
             let rowTargets: [BrowserTab] = {
-                if removeSelectedPins { return selection }
                 guard groupRow, let space = browser.space(containing: tab) else { return pinTargets }
                 let siblings = tab.isPinned ? space.pinned.filter { $0.pinFolderID == tab.pinFolderID } : browser.listedToday(in: space)
                 let split = browser.sidebarSplitMembers(containing: tab, in: siblings, space: space)
@@ -1333,19 +1403,8 @@ struct TabMenu: View {
             Button(tab.isPinned ? (rowTargets.count > 1 ? "Remove Pins" : "Remove Pin") : rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs" : "Pin Tab",
                    systemImage: tab.isPinned ? "pin.slash" : "pin") {
                 withAnimation(Motion.snappy) {
-                    if (groupRow || removeSelectedPins) && rowTargets.count > 1 {
-                        let wasPinned = tab.isPinned
-                        guard rowTargets.allSatisfy({ $0.isPinned == wasPinned && !$0.isPrivate
-                            && browser.space(containing: $0) === browser.currentSpace }),
-                              !removeSelectedPins || wasPinned else { return }
-                        let ordered = wasPinned ? Array(rowTargets.reversed()) : rowTargets
-                        for target in ordered {
-                            browser.togglePinned(target)
-                            if !wasPinned && target.isPinned { target.pinAsRow = true }
-                        }
-                        browser.clearSidebarPinSelection()
-                        browser.library.tabMirroringDidChange(in: browser.currentSpace, from: browser)
-                        browser.library.scheduleSave()
+                    if groupRow && rowTargets.count > 1 {
+                        browser.setSidebarPins(rowTargets, pinned: !tab.isPinned, asRows: true)
                     } else { browser.pinTabs(from: tab) }
                 }
             }
@@ -1380,29 +1439,6 @@ struct TabMenu: View {
                     let split = browser.sidebarSplitMembers(containing: tab, in: siblings, space: space)
                     let targets = split.contains(where: { $0.id == tab.id }) ? split : [tab]
                     for target in targets { space.setPinFolder(folderID, for: target) }
-                }
-                if bulk, browser.canCreateFolder(with: selection, in: space) {
-                    Divider()
-                    Button("New Folder with \(selection.count) Tabs…", systemImage: "folder.badge.plus") {
-                        browser.beginFolder(with: selection)
-                    }
-                }
-                if tab.isPinned, selectedPins.count > 1 {
-                    Menu("Move \(selectedPins.count) Pins to Folder") {
-                        ForEach(space.pinFolders.filter { $0.feed == nil }) { folder in
-                            Button(space.pinFolderName(folder), systemImage: "folder") {
-                                browser.moveSelectedPins(into: folder.id)
-                            }
-                            .disabled(selectedPins.allSatisfy { $0.pinFolderID == folder.id })
-                        }
-                        if selectedPins.contains(where: { $0.pinFolderID != nil }) {
-                            Divider()
-                            Button("Remove from Folder", systemImage: "folder") {
-                                browser.moveSelectedPins(into: nil)
-                            }
-                            .disabled(selectedPins.allSatisfy { $0.pinFolderID == nil })
-                        }
-                    }
                 }
             }
         }
@@ -1456,31 +1492,18 @@ struct TabMenu: View {
         }
         Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
         Divider()
-        if !bulk, groupRow, !tab.isPrivate, !tab.isPinned, let space = browser.space(containing: tab),
+        if groupRow, !tab.isPrivate, !tab.isPinned, let space = browser.space(containing: tab),
            let split = browser.split(containing: tab.id, in: space), let members = browser.splitMembers(of: split, in: space) {
             Button("Archive Split Tabs", systemImage: "archivebox") {
                 withAnimation(Motion.spring) { for member in members { browser.library.archiveTab(member) } }
             }
             .disabled(members.contains { $0.url == nil || $0.favoriteID != nil })
         }
-        if bulk {
-            if selection.allSatisfy({ !$0.isPinned && $0.favoriteID == nil }) {
-                Button("Close Tabs", systemImage: "xmark", role: .destructive) {
-                    let batch = UUID()
-                    withAnimation(Motion.snappy) {
-                        for target in selection where browser.lists(target) && browser.space(containing: target) === browser.currentSpace {
-                            browser.close(target, batchID: batch)
-                        }
-                    }
-                }
-            }
-        } else {
-            if !tab.isPinned && !groupRow {
-                Button("Close Other Tabs") { withAnimation(Motion.spring) { browser.closeOtherTabs(than: tab) } }
-            }
-            Button(groupRow ? (tab.isPinned ? "Unload Split Tabs" : "Close Split Tabs") : (tab.isPinned ? "Unload Tab" : "Close Tab"), systemImage: "xmark", role: .destructive) {
-                withAnimation(Motion.snappy) { if groupRow { browser.closeSidebarRow(tab) } else { browser.close(tab) } }
-            }
+        if !tab.isPinned && !groupRow {
+            Button("Close Other Tabs") { withAnimation(Motion.spring) { browser.closeOtherTabs(than: tab) } }
+        }
+        Button(groupRow ? (tab.isPinned ? "Unload Split Tabs" : "Close Split Tabs") : (tab.isPinned ? "Unload Tab" : "Close Tab"), systemImage: "xmark", role: .destructive) {
+            withAnimation(Motion.snappy) { if groupRow { browser.closeSidebarRow(tab) } else { browser.close(tab) } }
         }
     }
 

@@ -284,3 +284,9 @@ Installed Arc offered **Change Icon…** with two pins selected. In Ark’s isol
 ### Mute a sidebar selection · 1.0.367
 
 In installed Arc, a loopback audio page showed a disabled Mute command before playback. Starting a tone enabled Mute, and muting changed the command to Unmute. With one muted and one playing tab selected, right-clicking either offered Mute. In the isolated Ark build the same quiet page disabled Mute. Choosing Mute from the already-muted row of a mixed selection gave both tabs a muted speaker. Choosing Unmute restored the playing speaker on both live WebKit pages. The Mac build passed.
+
+### Context menus for a selection · 1.0.368
+
+Installed Arc offered selection actions for two pins and for two Today tabs. Neither menu included Rename or site settings. In Ark, right-clicking either member of a mixed selection showed the same two-item menu. Right-clicking a single pin restored Rename and Site Information.
+
+In the isolated Mac build, a collapsed two-site split selected with an ordinary Today tab offered **Pin 3 Tabs as Rows**. All three became pins. **Move 3 Pins to Folder** moved all three into the nested References folder. The saved library confirmed the assignments and preserved the unselected pins. Undo restored the split row and the separate pin. **Tabs → Unpin 3 Tabs** returned all three to Today in order, with the two-pane split still visible.

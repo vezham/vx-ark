@@ -531,30 +531,37 @@ final class Browser {
         library.scheduleSave()
     }
 
-    /// A bulk pin action applies only when every selected Today tab is an ordinary web page.
     func pinTargets(for tab: BrowserTab) -> [BrowserTab] {
-        guard !tab.isPinned, selectedSidebarTodayIDs.contains(tab.id), !currentSpace.isPrivate else { return [tab] }
-        let selected = visibleSidebarTodayTabs(in: currentSpace)
-            .filter { selectedSidebarTodayIDs.contains($0.id) }
-        guard selected.count > 1, selected.allSatisfy({ candidate in
-            !candidate.isPrivate && !candidate.isPinned && candidate.favoriteID == nil
-                && ["http", "https"].contains(candidate.url?.scheme?.lowercased() ?? "")
-                && currentSpace.splitPair?.contains(candidate.id) != true
-                && split(containing: candidate.id, in: currentSpace) == nil
-        }) else { return [tab] }
-        return selected
+        guard !tab.isPrivate else { return [] }
+        let selection = selectedSidebarTabs
+        guard selection.count > 1, selection.contains(where: { $0 === tab }) else { return [tab] }
+        return selection.allSatisfy { $0.isPinned == tab.isPinned } && canCreateFolder(with: selection, in: currentSpace)
+            ? selection : []
     }
 
     func pinTabs(from tab: BrowserTab) {
         let targets = pinTargets(for: tab)
-        for target in targets { togglePinned(target) }
-        clearSidebarPinSelection()
+        if targets.count > 1 {
+            setSidebarPins(targets, pinned: !tab.isPinned)
+        } else if let target = targets.first {
+            togglePinned(target)
+            clearSidebarPinSelection()
+        }
     }
 
-    func selectedSidebarPins(for tab: BrowserTab) -> [BrowserTab] {
-        guard tab.isPinned, selectedSidebarPinIDs.contains(tab.id),
-              space(containing: tab)?.id == currentSpace.id else { return [tab] }
-        return visibleSidebarPinnedTabs(in: currentSpace).filter { selectedSidebarPinIDs.contains($0.id) }
+    func setSidebarPins(_ tabs: [BrowserTab], pinned: Bool, asRows: Bool = false) {
+        let space = currentSpace
+        guard !space.isPrivate, !tabs.isEmpty, tabs.allSatisfy({
+            !$0.isPrivate && $0.isPinned != pinned && lists($0) && self.space(containing: $0) === space
+        }) else { return }
+        // Today inserts at the front, so unpin in reverse display order.
+        for tab in pinned ? tabs : Array(tabs.reversed()) {
+            togglePinned(tab)
+            if pinned && (asRows || split(containing: tab.id, in: space) != nil) { tab.pinAsRow = true }
+        }
+        clearSidebarPinSelection()
+        library.tabMirroringDidChange(in: space, from: self)
+        scheduleSave()
     }
 
     func sidebarSplitGroups(in tabs: [BrowserTab], space: Space) -> [[BrowserTab]] {
@@ -617,10 +624,9 @@ final class Browser {
         return visible
     }
 
-    func moveSelectedPins(into folderID: UUID?) {
+    func moveSelectedPins(_ tabs: [BrowserTab], into folderID: UUID?) {
         let space = currentSpace
-        let tabs = visibleSidebarPinnedTabs(in: space).filter { selectedSidebarPinIDs.contains($0.id) }
-        guard tabs.count > 1, !space.isPrivate else { return }
+        guard tabs.count > 1, !space.isPrivate, tabs.allSatisfy({ $0.isPinned && self.space(containing: $0) === space }) else { return }
         let beforeTabs = space.pinned
         let beforeFolders = space.pinFolders
         let beforeAssignments = Self.pinAssignments(in: space)
@@ -1454,7 +1460,8 @@ final class Browser {
         closeTodayBatch(clearableTodayTabs(in: currentSpace))
     }
 
-    private func closeTodayBatch(_ tabs: [BrowserTab]) {
+    func closeTodayBatch(_ tabs: [BrowserTab]) {
+        guard !tabs.isEmpty, tabs.allSatisfy({ !$0.isPinned && $0.favoriteID == nil && lists($0) && space(containing: $0) === currentSpace }) else { return }
         let batch = UUID()
         let ids = Set(tabs.map(\.id))
         var layouts: [UUID: TabSplit] = [:]

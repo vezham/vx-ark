@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.368 · Sidebar menus for selected tabs
+
+Right-click multiple Mac sidebar tabs to see actions for the selection. Two or more Today tabs can be pinned together, and selected pins can move to a folder together, including the panes of a collapsed split. Right-click a single tab to rename it or change its site settings.
+
 ## 1.0.367 · Mute selected tabs
 
 On Mac, select multiple sidebar tabs and choose **Mute** to silence them together. The command applies to tabs playing audio. When all eligible tabs are muted, choose **Unmute** to restore their sound.

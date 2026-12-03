@@ -2111,7 +2111,7 @@ struct SnapshotTour {
             let firstClick = await clickSidebarPin(second, modifiers: .command, browser: browser, window: window)
             let secondClick = await clickSidebarPin(tab, modifiers: .command, browser: browser, window: window)
             let selected = browser.selectedSidebarPinIDs == Set([second.id, tab.id])
-            browser.moveSelectedPins(into: bulkFolder.id)
+            browser.moveSelectedPins(browser.selectedSidebarTabs, into: bulkFolder.id)
             let moved = selected && space.pinned.filter { $0.pinFolderID == bulkFolder.id }.map(\.id) == expectedOrder
                 && browser.canUndoSidebarPinMove
             let movedOrder = space.pinned.filter { $0.pinFolderID == bulkFolder.id }.map(\.id)

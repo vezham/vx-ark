@@ -364,11 +364,12 @@ struct BrowserCommands: Commands {
                 .disabled((browser?.orderedTabs.count ?? 0) < 2)
             Divider()
             let pinTargets = if let browser, let tab { browser.pinTargets(for: tab) } else { [BrowserTab]() }
-            Button(tab?.isPinned == true ? "Unpin Tab" : pinTargets.count > 1 ? "Pin \(pinTargets.count) Tabs" : "Pin Tab") {
+            let pinAction = tab?.isPinned == true ? "Unpin" : "Pin"
+            Button(pinTargets.count > 1 ? "\(pinAction) \(pinTargets.count) Tabs" : "\(pinAction) Tab") {
                 if let browser, let tab { withAnimation(Motion.snappy) { browser.pinTabs(from: tab) } }
             }
             .keyboardShortcut(keys.shortcut(.pin))
-            .disabled(tab == nil || tab?.isPrivate == true)
+            .disabled(pinTargets.isEmpty)
             Button(tab?.url.map { browser?.isFavorite($0) == true } == true ? "Remove from Favourites" : "Add to Favourites") {
                 browser?.toggleFavoriteForCurrentTab()
             }
