@@ -947,7 +947,10 @@ final class Library {
         guard !space.isPrivate, space.id != Preferences.agentSpaceID, space.websiteProfileID != id,
               id.map({ id in settings.websiteProfiles.contains { $0.id == id } }) ?? true else { return }
         for window in windows { window.closedPeeks.removeAll { $0.spaceID == space.id } }
-        for tab in space.allTabs { resetBrowsingSession(of: tab) }
+        for tab in space.allTabs {
+            detachFavoritePage(tab)
+            resetBrowsingSession(of: tab)
+        }
         for window in windows where window.selectedSpaceID == space.id {
             window.closeGlance()
             window.reader = nil
@@ -1011,6 +1014,20 @@ final class Library {
         await engine.deleteWebsiteDataStore(for: .named(id))
         await profileHistory.deleteProfile(id)
         scheduleSave()
+    }
+
+    private func detachFavoritePage(_ tab: BrowserTab) {
+        guard tab.favoriteID != nil else { return }
+        tab.windowKey = (window(showing: tab) ?? owner(of: tab) ?? activeWindow)?.windowKey ?? tab.windowKey
+        tab.favoriteID = nil
+    }
+
+    private func prepareFavoriteMove(_ tab: BrowserTab, from source: Space, to destination: Space) {
+        guard source.id != destination.id, let favoriteID = tab.favoriteID else { return }
+        if source.websiteProfileID != destination.websiteProfileID ||
+            destination.allTabs.contains(where: { $0.favoriteID == favoriteID }) {
+            detachFavoritePage(tab)
+        }
     }
 
     private func resetBrowsingSession(of tab: BrowserTab) {
@@ -1508,6 +1525,7 @@ final class Library {
             guard pinned, !to.isPrivate, to.pinFolders.contains(where: { $0.id == folderID && $0.feed == nil }) else { return }
         }
         let showingPinnedWindow = tab.isPinned && from.id == to.id ? window(showing: tab) : nil
+        prepareFavoriteMove(tab, from: from, to: to)
         if browsingProfile(in: from) != browsingProfile(in: to) {
             resetBrowsingSession(of: tab)
             pageSwaps += 1
@@ -1540,6 +1558,7 @@ final class Library {
     func move(_ tab: BrowserTab, to space: Space) {
         guard let from = self.space(containing: tab), from.id != space.id, !space.isPrivate, !tab.isPrivate else { return }
         let mirrorOwner = owner(of: tab)
+        prepareFavoriteMove(tab, from: from, to: space)
         for w in windows { w.moveOff(tab, in: from) }
         if browsingProfile(in: from) != browsingProfile(in: space) {
             resetBrowsingSession(of: tab)

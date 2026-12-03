@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.349 · Keep Favorite pages visible across profiles
+
+When a Space changes profile, its open Favorite pages become ordinary tabs in Today. Moving a Favorite page to another Space also keeps it visible if the destination uses a different profile or already has that Favorite open.
+
 ## 1.0.348 · Keep pins when moving between Spaces
 
 Move a pinned site to another Space to keep its saved address. Pins from a folder appear at the top level of the destination Space.
