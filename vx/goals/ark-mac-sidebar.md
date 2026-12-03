@@ -17,7 +17,7 @@ The six sidebar areas below have been compared on Mac. Version 1.0.336 completed
 
 The 1.0.311 Mac build passed. The QA app opened the certificate for the loaded HTTPS host, retained its blocked camera and microphone choice across relaunch, and restored Ask from the More menu. A blank Space offered extension management without showing the previous site’s certificate.
 
-Use an isolated Ark library for destructive or state-changing checks. Record user-facing milestones in [What’s New](../../apps-docs/docs/content/docs/ark/whats-new.md).
+For Mac UI checks, reuse the workspace Debug app at `dist/ark/Build/Products/Debug/Ark.app` with its configured bundle ID `app.vezham.ark.dev`. Keep that path and ID stable across milestones. Use an isolated Ark library for destructive or state-changing checks. Record user-facing milestones in [What’s New](../../apps-docs/docs/content/docs/ark/whats-new.md).
 
 ### Mac sidebar comparison · 1.0.326
 
