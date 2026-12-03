@@ -401,6 +401,7 @@ struct CommandBar: View {
                     placeholder: placeholder,
                     inline: model?.inline,
                     focusRequest: fieldFocusRequest,
+                    onMount: { browser.commandField = $0 },
                     onChange: { text, inserted in
                         browser.extensionNewTabFocusWatch = nil
                         if mode != .commands, text == ">" { browser.commandBar = .commands; return }
@@ -939,6 +940,7 @@ struct CommandField: NSViewRepresentable {
     let placeholder: String
     let inline: InlineCompletion?
     var focusRequest = 0
+    var onMount: ((NSTextField) -> Void)?
     let onChange: (String, Bool) -> Void
     /// True when moving released an automatically selected completion.
     let onMove: (Int) -> Bool
@@ -963,6 +965,7 @@ struct CommandField: NSViewRepresentable {
         field.stringValue = initialText
         field.lineBreakMode = .byTruncatingTail
         field.cell?.usesSingleLineMode = true
+        field.onMount = onMount
         field.delegate = context.coordinator
         field.pasteAndGo = onPasteAndGo
         context.coordinator.parent = self
@@ -988,6 +991,7 @@ struct CommandField: NSViewRepresentable {
             get { AddressFieldCell.self }
             set {}
         }
+        var onMount: ((NSTextField) -> Void)?
         var pasteAndGo: ((URL) -> Void)?
         var pasteboard: NSPasteboard = .general
         fileprivate lazy var addressEditor: AddressEditor = {
@@ -1005,6 +1009,7 @@ struct CommandField: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
+            onMount?(self)
             window.makeFirstResponder(self)
             // Editing the current address starts with it all selected, like Safari.
             currentEditor()?.selectAll(nil)

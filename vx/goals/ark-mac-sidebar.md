@@ -290,3 +290,7 @@ In installed Arc, a loopback audio page showed a disabled Mute command before pl
 Installed Arc offered selection actions for two pins and for two Today tabs. Neither menu included Rename or site settings. In Ark, right-clicking either member of a mixed selection showed the same two-item menu. Right-clicking a single pin restored Rename and Site Information.
 
 In the isolated Mac build, a collapsed two-site split selected with an ordinary Today tab offered **Pin 3 Tabs as Rows**. All three became pins. **Move 3 Pins to Folder** moved all three into the nested References folder. The saved library confirmed the assignments and preserved the unselected pins. Undo restored the split row and the separate pin. **Tabs → Unpin 3 Tabs** returned all three to Today in order, with the two-pane split still visible.
+
+### Immediate command bar input · 1.0.369
+
+With a page input focused, installed Arc kept the complete address typed immediately after ⌘T in its command bar. Ark 1.0.368 could drop the first character and deliver later characters to the page. In the isolated patched Mac app, immediate typing after ⌘T, ⌘L and ⌘K stayed in the native editor. Escape preserved the page field’s original value on each attempt. Submitting a typed loopback address opened the local page, and editing its URL with ⌘L and Return navigated to the requested query.

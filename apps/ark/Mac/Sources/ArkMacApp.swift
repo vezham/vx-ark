@@ -377,6 +377,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // menu shortcuts and the retry control do not wait for a dead WebKit process.
         var responder = window.firstResponder as? NSView
         while let view = responder, !(view is WKWebView) { responder = view.superview }
+        if responder is WKWebView, browser.commandBar != nil,
+           let field = browser.commandField, field.window === window {
+            window.makeFirstResponder(field)
+            return false
+        }
         if let webView = responder as? WKWebView, library.allTabs.contains(where: { tab in
             guard tab.loadError != nil, let pageView = library.existingController(for: tab)?.page?.view else { return false }
             return webView === pageView || webView.isDescendant(of: pageView)
@@ -401,6 +406,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         browser.clearSidebarPinMoveUndo()
         if flags == .command, key == "=" { browser.zoom(1); return true }
         let shortcuts = Shortcuts.shared
+        // Mount the native editor before WebKit can receive the next keystroke.
+        if shortcuts.matches(.newTab, event) { browser.perform(.newTab); return true }
+        if shortcuts.matches(.openLocation, event) { browser.perform(.openLocation); return true }
+        if shortcuts.matches(.commands, event) { browser.perform(.commands); return true }
         // Repeated reopen commands can move from a just-restored batch to a Peek
         // before SwiftUI has revalidated its native menu items.
         if shortcuts.matches(.reopen, event), browser.reopenCommand != nil {

@@ -94,6 +94,7 @@ final class Browser {
     /// The floating command bar, when it's open.
     var groupEdit: TodayGroupEdit?
     var translationPresented = false
+    @ObservationIgnored weak var commandField: NSTextField?
     var commandBar: CommandBarMode?
     var creationSheet: SpaceCreationMode?
     private(set) var draftSpace: Space?

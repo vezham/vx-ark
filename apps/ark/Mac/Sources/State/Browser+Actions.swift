@@ -8,6 +8,8 @@ extension Browser {
     // MARK: Command bar
 
     func showCommandBar(_ mode: CommandBarMode) {
+        // Install the native field before returning to AppKit's key event loop.
+        defer { nsWindow?.contentView?.layoutSubtreeIfNeeded() }
         extensionNewTabFocusWatch = nil
         if mode == .newTab, !currentSpace.isPrivate {
             let selected = UserDefaults.standard.string(forKey: "ark.newTabExtension") ?? ""
