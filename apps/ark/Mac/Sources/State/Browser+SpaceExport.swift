@@ -103,6 +103,39 @@ extension Browser {
         }
     }
 
+    func importArcSidebarFile() {
+        guard canExportSpaceLinks, let window = nsWindow, window.attachedSheet == nil else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json, UTType(filenameExtension: "md") ?? .plainText]
+        panel.message = "Choose Arc Data Export.md or StorableSidebar.json. The JSON file also preserves Favorites and profiles."
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url, let self else { return }
+            Task { @MainActor in
+                do {
+                    let sidebar = try await Task.detached(priority: .userInitiated) {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        let file = try FileHandle(forReadingFrom: url)
+                        defer { try? file.close() }
+                        let bytes = try file.read(upToCount: ArcSidebarImport.maximumBytes + 1) ?? Data()
+                        return try url.pathExtension.lowercased() == "md"
+                            ? ArcSidebarImport(markdown: bytes) : ArcSidebarImport(data: bytes)
+                    }.value
+                    let collection = BrowserImport.arcSidebar(sidebar, profile: nil)
+                    var data = ImportedData()
+                    data.spaces = collection.spaces
+                    data.arcFavoritesByProfile = collection.favoritesByProfile
+                    var options = ImportOptions()
+                    options.importBookmarks = false
+                    options.history = false
+                    let source = ImportSource(id: "arc", name: "Arc", kind: .chromium(dataDir: url.deletingLastPathComponent()), profiles: [])
+                    let result = await library.land(data, from: source, options: options)
+                    showToast("Imported \(result.spaces) Spaces and \(result.favourites) Favorites")
+                } catch { showToast("Couldn’t import the Arc sidebar file") }
+            }
+        }
+    }
+
     func importSpaceLinks() {
         guard let window = nsWindow, window.attachedSheet == nil else { return }
         let panel = NSOpenPanel()

@@ -782,7 +782,7 @@ enum BrowserImport {
         return arcSidebar(sidebar, profile: profile)
     }
 
-    private static func arcSidebar(_ sidebar: ArcSidebarImport, profile: String?) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
+    static func arcSidebar(_ sidebar: ArcSidebarImport, profile: String?) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
         let selectedKey = profile.map { $0 == "Default" || $0 == "." ? "" : $0 }
         let spaces = sidebar.spaces.filter { selectedKey == nil || ($0.profileKey ?? "") == selectedKey }.map { source in
             var space = ImportedData.Space(sourceID: source.id, name: source.name,

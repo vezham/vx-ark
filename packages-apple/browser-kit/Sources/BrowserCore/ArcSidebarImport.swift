@@ -129,6 +129,63 @@ public struct ArcSidebarImport: Sendable {
         favoritesByProfile = grouped
     }
 
+    /// Arc's Markdown file records heading hierarchy and bare URLs, without tab roles or profile IDs.
+    public init(markdown data: Data) throws {
+        guard data.count <= Self.maximumBytes else { throw ImportError.tooLarge }
+        guard let document = String(data: data, encoding: .utf8) else { throw ImportError.invalidFile }
+        var result: [ImportedSpace] = []
+        var name: String?
+        var occurrences: [String: Int] = [:]
+        var folders: [Folder] = []
+        var path: [(level: Int, id: String)] = []
+        var pins: [Link] = []
+        var count = 0
+        func finishSpace() {
+            guard let name else { return }
+            let occurrence = occurrences[name, default: 0] + 1
+            occurrences[name] = occurrence
+            let id = "markdown-\(occurrence)-\(name)"
+            result.append(ImportedSpace(id: id, name: name, symbol: Self.spaceSymbol(icon: nil, emoji: nil, name: name),
+                                        profileKey: nil, pins: pins, folders: folders, tabs: []))
+        }
+        for raw in document.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
+            count += 1
+            guard count <= 5_000 else { throw ImportError.tooLarge }
+            let level = line.prefix(while: { $0 == "#" }).count
+            if level > 0 {
+                let rest = line.dropFirst(level)
+                guard rest.first == " ", level <= 64 else { throw ImportError.invalidFile }
+                let heading = rest.trimmingCharacters(in: .whitespaces)
+                if level == 1 {
+                    finishSpace()
+                    name = heading.isEmpty ? "Space" : heading
+                    folders = []
+                    pins = []
+                    path = []
+                } else {
+                    guard name != nil else { throw ImportError.invalidFile }
+                    while let last = path.last, last.level >= level { path.removeLast() }
+                    let id = String(folders.count)
+                    folders.append(Folder(id: id, name: heading.isEmpty ? "Folder" : heading,
+                                          parentID: path.last?.id, isExpanded: nil))
+                    path.append((level, id))
+                }
+            } else {
+                guard name != nil, line.hasPrefix("- ") else { throw ImportError.invalidFile }
+                let address = String(line.dropFirst(2))
+                guard let url = URL(string: address), SpaceLinkArchive.Link.isSafeWebURL(url) else { continue }
+                pins.append(Link(title: url.host() ?? address, url: url, folderID: path.last?.id))
+            }
+        }
+        finishSpace()
+        guard !result.isEmpty else { throw ImportError.invalidFile }
+        spaces = result
+        favorites = []
+        favoritesByProfile = [:]
+    }
+
     /// Search's Arc icon families, adapted to the symbols Ark uses for Spaces.
     private static func spaceSymbol(icon: String?, emoji: String?, name: String) -> String {
         let icons = ["construction": "chevron.left.forwardslash.chevron.right", "people": "heart",

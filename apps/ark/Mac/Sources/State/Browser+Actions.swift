@@ -194,6 +194,7 @@ extension Browser {
             }
             out.append(BrowserCommand(id: "github-pull-requests", title: "GitHub Pull Requests Live Folder", subtitle: "Sidebar", keywords: ["github", "pull", "review", "live folder"]))
         }
+        if canExportSpaceLinks { out.append(BrowserCommand(id: "import-arc-sidebar-file", title: "Import Arc Sidebar File…", keywords: ["migration", "markdown", "json", "Arc Data Export"])) }
         out.append(BrowserCommand(id: "import-space-links", title: "Import Space Links or Bookmarks…", keywords: ["restore", "tabs", "bookmarks", "json"]))
         if let host = editableSiteStyleHost {
             out.append(BrowserCommand(id: "edit-site-style", title: "Edit Boosts…", subtitle: host, keywords: ["css", "site style", "customize"]))
@@ -335,6 +336,7 @@ extension Browser {
         case ShortcutAction.recentTabs.rawValue: showRecentTabs()
         case "export-space-links": exportSpaceLinks()
         case "export-all-spaces": exportAllSpacesBookmarks()
+        case "import-arc-sidebar-file": importArcSidebarFile()
         case "import-space-links": importSpaceLinks()
         case "github-pull-requests": refreshGitHubPullRequests()
         case "edit-site-style": editSiteStyle()

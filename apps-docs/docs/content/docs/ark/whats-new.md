@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.360 · Bring an Arc sidebar file to Mac
+
+Choose **Import Arc Sidebar File…** from the menu or command bar. Choose `StorableSidebar.json` to bring over Favorites, profile assignments, pins and open tabs. With `Arc Data Export.md`, Ark creates a Space for each top-level heading and saves web links as pins under their exported folders, including the heading named Favorites. Markdown omits individual tab roles and profile IDs.
+
 ## 1.0.359 · Share saved pins
 
 When you share a folder, each pin opens at its saved address. Visiting another page inside the pin keeps that page’s address and title out of the shared file.

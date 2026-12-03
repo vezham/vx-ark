@@ -169,6 +169,8 @@ struct BrowserCommands: Commands {
                 .disabled(browser == nil)
             Button("Import Spaces Backup…") { browser?.importAllSpacesBackup() }
                 .disabled(browser == nil)
+            Button("Import Arc Sidebar File…") { browser?.importArcSidebarFile() }
+                .disabled(browser?.canExportSpaceLinks != true)
             Button("Import Space Links or Bookmarks…") { browser?.importSpaceLinks() }
                 .disabled(browser == nil)
         }

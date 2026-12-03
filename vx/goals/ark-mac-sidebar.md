@@ -252,3 +252,7 @@ Ark suggests a JSON filename based on the folder or Space name. A local macOS it
 ### Saved addresses in shared folders · 1.0.359
 
 A nested pin navigated away from its saved address before export. Its folder file contained the saved URL and custom pin name and omitted the visited URL and page title. A separate empty folder survived export and import by name. The existing whole-Space round trip retained both the current and saved URLs.
+
+### Arc sidebar file migration · 1.0.360
+
+Installed Arc’s Advanced settings exported a Markdown document with 11 Space headings and 310 URL entries. Comparing its Favorites sections with the source sidebar showed that those sections also contained ordinary links. Ark preserves the Markdown headings and their web links as folders and pins. The JSON route uses the existing structured Arc importer to recover tab roles and profile assignments. BrowserKit parsed the actual temporary export and matched the counts of Spaces and eligible web links. A synthetic check covered nested folders, duplicate Space names and a local URL. The personal export stayed outside the repository and was removed after the check.
