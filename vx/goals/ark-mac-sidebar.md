@@ -6,16 +6,24 @@ Use installed Arc as the reference for browser interactions. Ark keeps its Rex-d
 
 | Area | Verification | Mac checks |
 | --- | --- | --- |
-| Pins and splits | Exercised in Ark | Pin a split as a group, unload and reopen it, move it through a nested folder, and restore independent split layouts after relaunch. |
-| Favorites | Exercised in Ark | Compare tile spacing, drag to reorder, rename a favorite and move it between profiles. Check the footer’s Add and Downloads controls with enough Spaces to require scrolling. |
-| Folders | Exercised in Ark | Create a nested folder, change its icon, convert it into a Space and move a folder between Spaces. After dragging a nested folder onto the Space heading, collapse its former parent and confirm the moved folder stays visible. |
-| Context menus | Exercised in Ark | Compare right-clicking an empty Space, a pinned site, a Today tab and a folder. Export an empty Space into another Space and inspect the new folder. |
-| Site controls | Exercised in Ark | Open the center on a loaded site. Check per-site settings, zoom, Boosts, the extension library and the certificate for the current connection. |
+| Pins and splits | Compared in Arc and Ark | Arc groups split sites in the sidebar and duplicates a split together. Ark restored independent split layouts after relaunch, kept copies in their folders and preserved ordinary form drafts. See the duplicate and split checks below. |
+| Favorites | Compared in Arc and Ark | Arc displayed three tiles per row at the observed sidebar width, with 47-point-high tiles and 8-point gaps. Ark uses those dimensions in an adaptive grid. Both offer rename, icon, mute, split, duplicate, move to another profile and remove. Ark’s Mac checks also cover reorder and saved split Favorites. |
+| Folders | Compared in Arc and Ark | Arc’s folder menu offers nested folders, icons, rename, duplicate, moving and conversion to a Space. Ark has matching actions. In Ark, a nested folder dragged onto the Space heading stayed visible after its former parent collapsed. |
+| Context menus | Compared in Arc and Ark | Checked the empty sidebar, pinned site, Today tab and folder menus. Arc’s empty sidebar offers Space icon, name, theme, profile, new folders, sharing and Space management. Ark exposes these from its Space heading and empty sidebar. Its pin and Today menus distinguish removing a pin from archiving a tab. |
+| Site controls | Compared on HTTPS in both apps | Arc’s Site Control Center showed Share, Boost, region and full-page capture, installed extensions, Developer Mode, automatic PiP and the site certificate. Ark has corresponding actions. The certificate opened for the current HTTPS host in both apps. |
 | New Space | Compared in both apps | Both forms focus the name and disable Create until it has a value. In Ark, cancel a named draft, then choose a profile and theme and create a Space. Confirm the new Space opens. |
 
 The 1.0.311 Mac build passed. The QA app opened the certificate for the loaded HTTPS host, retained its blocked camera and microphone choice across relaunch, and restored Ask from the More menu. A blank Space offered extension management without showing the previous site’s certificate.
 
 Use an isolated Ark library for destructive or state-changing checks. Record user-facing milestones in [What’s New](../../apps-docs/docs/content/docs/ark/whats-new.md).
+
+### Mac sidebar comparison · 1.0.326
+
+Installed Arc placed Close, Expand and Split beside a Peek. In the isolated Ark app, ⌘O and the split button kept the preview’s WebKit page and typed draft. Escape, the Close button and a click outside each dismissed it. Command-clicking a pin’s return arrow restored its saved address and kept the live draft in Today. An ordinary click restored the pin without adding a Today tab. [Mac Peek preview](../../preview/ark/mac/features/peek-actions.png)
+
+In the isolated Mac sidebar, Return and clicking outside saved an inline folder rename. Escape cancelled it. Searching a folded folder ignored a sibling and opened a nested pin by URL with Return. The rendered Live Folder drop handler moved a sibling above and below it at 15% and 85% of row height using synthetic drop positions. Reloading the saved Space restored the name, order and nested pin. [Mac folder preview](../../preview/ark/mac/features/folder-search-nested.png)
+
+The sidebar and Settings now export the same named profile label when sharing a Space. The export and import check created a fresh profile for a named Space, kept Default for an unnamed profile and retained the destination profile when importing into a folder. Private tabs and saved WebKit interaction state were absent from the archive. The native share sheet was outside this check.
 
 ## Phase 2 · Little Ark Space handoff
 

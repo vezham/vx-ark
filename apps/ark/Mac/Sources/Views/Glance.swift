@@ -5,7 +5,7 @@ import BrowserEngine
 import WebKit
 
 /// Glance: a configured modified click previews a link in a card over the page, like Zen's Glance and Arc's
-/// Peek. Esc (or a click outside) puts it away; ⌘Return or the expand button makes it a tab.
+/// Peek. Esc or a click outside dismisses it. The expand button, ⌘O and ⌘Return keep it as a tab.
 @MainActor @Observable
 final class GlanceSession: Identifiable, EnginePageDelegate {
     let id = UUID()
@@ -229,23 +229,23 @@ struct GlanceOverlay: View {
             Color.black.opacity(0.28)
                 .contentShape(.rect)
                 .onTapGesture { browser.closeGlance() }
-            VStack(spacing: 0) {
-                header
-                PageHost(view: glance.page.view, focusesPage: true, shouldHost: { browser.glance === glance })
-                    .overlay(alignment: .top) {
-                        // The same hairline as a tab's, under the header.
-                        ProgressLine(isLoading: glance.page.state.isLoading, progress: glance.page.state.progress)
+            GeometryReader { geometry in
+                let inset = min(110, max(54, geometry.size.width * 0.09))
+                ZStack(alignment: .topTrailing) {
+                    card
+                        .padding(.horizontal, inset)
+                        .padding(.vertical, 12)
+                    VStack(spacing: 10) {
+                        action("Close", symbol: "xmark", shortcut: "Esc", perform: browser.closeGlance)
+                        action("Open as a Tab", symbol: "arrow.up.left.and.arrow.down.right", shortcut: "⌘O", perform: browser.expandGlance)
+                        if browser.canExpandGlanceInSplit {
+                            action("Open in Split View", symbol: "rectangle.split.2x1", shortcut: "⌥⌘Return", perform: browser.expandGlanceInSplit)
+                        }
                     }
+                    .padding(.top, 19)
+                    .padding(.trailing, inset - 46)
+                }
             }
-            .clipShape(.rect(cornerRadius: 14, style: .continuous))
-            .background {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(nsColor: .textBackgroundColor))
-                    .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
-            }
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(0.08)))
-            .padding(.horizontal, 44)
-            .padding(.vertical, 28)
         }
         // The dimming stays inside the page card's rounded corners.
         .clipShape(.rect(cornerRadius: PageCard.radius, style: .continuous))
@@ -254,6 +254,38 @@ struct GlanceOverlay: View {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
         }
+    }
+
+    private var card: some View {
+        VStack(spacing: 0) {
+            header
+            PageHost(view: glance.page.view, focusesPage: true, shouldHost: { browser.glance === glance })
+                .overlay(alignment: .top) {
+                    // The same hairline as a tab's, under the header.
+                    ProgressLine(isLoading: glance.page.state.isLoading, progress: glance.page.state.progress)
+                }
+        }
+        .clipShape(.rect(cornerRadius: 14, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(nsColor: .textBackgroundColor))
+                .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
+        }
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(0.08)))
+    }
+
+    private func action(_ title: String, symbol: String, shortcut: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(Color(white: 0.10), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .help("\(title) (\(shortcut))")
     }
 
     private var header: some View {
@@ -273,19 +305,6 @@ struct GlanceOverlay: View {
                 }
             }
             Spacer()
-            if browser.canExpandGlanceInSplit {
-                Button { browser.expandGlanceInSplit() } label: {
-                    Image(systemName: "rectangle.split.2x1")
-                }
-                .accessibilityLabel("Open in Split View")
-                .help("Open in Split View (⌥⌘Return)")
-            }
-            Button { browser.expandGlance() } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-            }
-            .help("Open as a Tab (⌘Return)")
-            Button { browser.closeGlance() } label: { Image(systemName: "xmark") }
-                .help("Close (Esc)")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 12)
@@ -294,28 +313,25 @@ struct GlanceOverlay: View {
         .overlay(alignment: .bottom) { Divider().opacity(0.5) }
     }
 
-    /// Esc closes, ⌘Return keeps it as a tab, while this window is key.
+    /// Only the preview in the event's own window handles these shortcuts.
     private func watchKeys() {
-        let window = browser.nsWindow
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.window === window else { return event }
-            if event.keyCode == 53 {
-                MainActor.assumeIsolated { browser.closeGlance() }
-                return nil
-            }
-            if event.keyCode == 36, event.modifierFlags.contains(.command) {
-                if event.modifierFlags.contains(.option) {
-                    let handled = MainActor.assumeIsolated {
-                        guard browser.canExpandGlanceInSplit else { return false }
-                        browser.expandGlanceInSplit()
-                        return true
-                    }
-                    return handled ? nil : event
+            let handled = MainActor.assumeIsolated {
+                guard let window = browser.nsWindow, event.window === window, window.attachedSheet == nil,
+                      browser.glance != nil else { return false }
+                let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+                if event.keyCode == 53, flags.isEmpty {
+                    browser.closeGlance()
+                } else if flags == .command, event.keyCode == 36 || event.charactersIgnoringModifiers?.lowercased() == "o" {
+                    browser.expandGlance()
+                } else if flags == [.command, .option], event.keyCode == 36, browser.canExpandGlanceInSplit {
+                    browser.expandGlanceInSplit()
+                } else {
+                    return false
                 }
-                MainActor.assumeIsolated { browser.expandGlance() }
-                return nil
+                return true
             }
-            return event
+            return handled ? nil : event
         }
     }
 }

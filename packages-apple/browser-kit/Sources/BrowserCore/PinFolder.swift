@@ -89,20 +89,22 @@ extension Space {
 
     /// Saved addresses in sidebar order, including pins in collapsed descendants.
     public func pinnedAddresses(inFolder id: UUID) -> [URL] {
+        pinnedTabs(inFolder: id).compactMap { $0.pinnedHomeURL ?? $0.url }
+    }
+
+    func pinnedTabs(inFolder id: UUID) -> [BrowserTab] {
         guard !isPrivate, pinFolders.contains(where: { $0.id == id && $0.feed == nil }) else { return [] }
         let children = Dictionary(grouping: pinFolders, by: \.parentID)
         let pins = Dictionary(grouping: pinned, by: \.pinFolderID)
-        var addresses: [URL] = []
+        var tabs: [BrowserTab] = []
         var visited = Set<UUID>()
         func collect(_ folder: UUID) {
             guard visited.insert(folder).inserted else { return }
             for child in children[folder] ?? [] { collect(child.id) }
-            for pin in pins[folder] ?? [] where !pin.isPrivate {
-                if let address = pin.pinnedHomeURL ?? pin.url { addresses.append(address) }
-            }
+            tabs.append(contentsOf: (pins[folder] ?? []).filter { !$0.isPrivate })
         }
         collect(id)
-        return addresses
+        return tabs
     }
 
     /// GitHub feed content and owner choices belong to the profile that fetched them.
@@ -325,10 +327,12 @@ extension Space {
     @discardableResult
     public func movePinFolder(_ id: UUID, relativeTo targetID: UUID, verticalFraction: Double) -> Bool {
         guard let target = pinFolders.first(where: { $0.id == targetID }), targetID != id else { return false }
-        if target.feed != nil || verticalFraction < 0.30 {
+        // A live folder cannot contain children, so its two halves only reorder siblings.
+        let beforeThreshold = target.feed == nil ? 0.30 : 0.50
+        if verticalFraction < beforeThreshold {
             return movePinFolder(id, into: target.parentID, before: target.id)
         }
-        if verticalFraction <= 0.70 {
+        if target.feed == nil, verticalFraction <= 0.70 {
             return movePinFolder(id, into: target.id)
         }
         let siblings = pinFolders.filter { $0.parentID == target.parentID }

@@ -3,6 +3,16 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.326 · Mac sidebar and Peek
+
+Use the three buttons beside a Mac Peek to close it, keep it as a tab, or open it next to the source in Split View. Press ⌘O or ⌘Return to keep the page as a tab. [Mac preview](../../../../../preview/ark/mac/features/peek-actions.png)
+
+When a pin has navigated away from its saved address, Command-click its return arrow to go home. A standalone pin keeps its live page in Today. A pin in a split keeps its pane and opens the previous address in a new Today tab.
+
+Right-click a collapsed folder and choose **Search Folder…** to find a pin by title or URL, including pins in nested folders. Press Return to open the first match. [Mac folder preview](../../../../../preview/ark/mac/features/folder-search-nested.png)
+
+Rename a folder directly in the sidebar, or drag it above or below a Live Folder to reorder it. Sharing a Space from the sidebar now includes its profile name when it uses a named profile.
+
 ## 1.0.325 · Start a Pull Requests folder from GitHub
 
 On Mac, submitting GitHub’s pull-request creation form and landing on the new pull request adds it to a **Pull Requests** Live Folder in the source Space. Opening an existing PR leaves your sidebar alone. Private browsing and paused subscriptions are excluded. [Mac preview](../../../../../preview/ark/mac/features/github-created-pull.png)

@@ -67,6 +67,7 @@ public struct PinFolderList<TabRow: View>: View {
     @State private var pinRowHeights: [UUID: CGFloat] = [:]
     #if os(macOS)
     @AppStorage(PinFolderPreview.enabledKey) private var folderPreviewEnabled = true
+    @State private var inlineRenameID: UUID?
     @State private var previewFolderID: UUID?
     @State private var hoveredFolderID: UUID?
     @State private var hoveringPreview = false
@@ -292,7 +293,54 @@ public struct PinFolderList<TabRow: View>: View {
         }
     }
 
-    private func folderRow(_ folder: PinFolder) -> some View {
+    @ViewBuilder private func folderRow(_ folder: PinFolder) -> some View {
+        #if os(macOS)
+        if inlineRenameID == folder.id {
+            folderLabel(folder) {
+                FolderNameField(name: folder.name) { newName in
+                    guard inlineRenameID == folder.id else { return }
+                    inlineRenameID = nil
+                    if let newName, !newName.isEmpty, newName != folder.name {
+                        space.renamePinFolder(folder.id, to: newName)
+                        save()
+                    }
+                }
+            }
+        } else {
+            folderButton(folder)
+        }
+        #else
+        folderButton(folder)
+        #endif
+    }
+
+    private func folderLabel<Title: View>(_ folder: PinFolder, @ViewBuilder title: () -> Title) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: folder.isCollapsed ? "chevron.right" : "chevron.down")
+                .font(.caption2)
+                .frame(width: 10)
+            if let icon = folder.icon, icon.hasPrefix("symbol:") {
+                Image(systemName: String(icon.dropFirst(7))).frame(width: 16)
+            } else if let icon = folder.icon, !icon.isEmpty {
+                Text(String(icon.prefix(1))).frame(width: 16)
+            } else {
+                Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
+                    .frame(width: 16)
+            }
+            title()
+        }
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .background {
+            if dropTarget == folder.id || folderDropTarget == folder.id {
+                RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.23))
+            }
+        }
+    }
+
+    private func folderButton(_ folder: PinFolder) -> some View {
         Button {
             #if os(macOS)
             let flags = NSApp.currentEvent?.modifierFlags.intersection([.command, .option, .control, .shift]) ?? []
@@ -304,29 +352,9 @@ public struct PinFolderList<TabRow: View>: View {
             space.togglePinFolder(folder.id)
             save()
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: folder.isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(.caption2)
-                    .frame(width: 10)
-                if let icon = folder.icon, icon.hasPrefix("symbol:") {
-                    Image(systemName: String(icon.dropFirst(7))).frame(width: 16)
-                } else if let icon = folder.icon, !icon.isEmpty {
-                    Text(String(icon.prefix(1))).frame(width: 16)
-                } else {
-                    Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
-                        .frame(width: 16)
-                }
+            folderLabel(folder) {
                 Text(folder.name).lineLimit(1)
                 Spacer()
-            }
-            .font(.callout)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-            .background {
-                if dropTarget == folder.id || folderDropTarget == folder.id {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.23))
-                }
             }
         }
         .buttonStyle(.plain)
@@ -409,6 +437,12 @@ public struct PinFolderList<TabRow: View>: View {
                 Button("Turn “\(folder.name)” into Space", systemImage: "rectangle.stack") { turnFolderIntoSpace(folder) }
             }
             #if os(macOS)
+            if folder.isCollapsed, folder.feed == nil, selectFolderTab != nil {
+                Button("Search Folder…", systemImage: "magnifyingglass") {
+                    previewTask?.cancel()
+                    previewFolderID = folder.id
+                }
+            }
             if let archive {
                 Button("Copy All Links", systemImage: "link") {
                     copyFolderLinks(archive, asMarkdown: false)
@@ -539,13 +573,13 @@ public struct PinFolderList<TabRow: View>: View {
             if let previewFolderID, previewFolderID != folder.id { closeFolderPreview() }
             hoveredFolderID = folder.id
             guard folderPreviewEnabled, selectFolderTab != nil, folder.isCollapsed, folder.feed == nil,
-                  space.pinned.contains(where: { $0.pinFolderID == folder.id }),
                   NSEvent.pressedMouseButtons == 0 else { return }
             previewTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(500))
                 guard !Task.isCancelled, folderPreviewEnabled, hoveredFolderID == folder.id,
                       NSEvent.pressedMouseButtons == 0,
-                      space.pinFolders.contains(where: { $0.id == folder.id && $0.isCollapsed && $0.feed == nil }) else { return }
+                      space.pinFolders.contains(where: { $0.id == folder.id && $0.isCollapsed }),
+                      !space.pinnedTabs(inFolder: folder.id).isEmpty else { return }
                 previewFolderID = folder.id
             }
         } else {
@@ -573,24 +607,10 @@ public struct PinFolderList<TabRow: View>: View {
     }
 
     private func folderPreview(_ folder: PinFolder) -> some View {
-        let tabs = space.pinned.filter { $0.pinFolderID == folder.id }.sorted { $0.lastActive > $1.lastActive }
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(folder.name).font(.headline).padding(.horizontal, 8).padding(.bottom, 4)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(tabs) { tab in
-                        Button {
-                            closeFolderPreview()
-                            selectFolderTab?(tab)
-                        } label: {
-                            Label(tab.displayTitle, systemImage: "globe")
-                                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(6)
-                        }.buttonStyle(.plain)
-                    }
-                }
-            }.frame(maxHeight: 320)
+        FolderPreviewContent(space: space, folder: folder) { tab in
+            closeFolderPreview()
+            selectFolderTab?(tab)
         }
-        .padding(10).frame(width: 260)
         .onHover { hovering in
             hoveringPreview = hovering
             if hovering { previewTask?.cancel() }
@@ -635,6 +655,13 @@ public struct PinFolderList<TabRow: View>: View {
     }
 
     private func edit(_ folder: PinFolder? = nil, inside parent: UUID? = nil) {
+        #if os(macOS)
+        if let folder {
+            closeFolderPreview()
+            inlineRenameID = folder.id
+            return
+        }
+        #endif
         renameID = folder?.id
         parentID = parent
         folderName = folder?.name ?? ""
@@ -661,6 +688,106 @@ public struct PinFolderList<TabRow: View>: View {
         }
     }
 }
+
+#if os(macOS)
+private struct FolderPreviewContent: View {
+    let space: Space
+    let folder: PinFolder
+    let select: (BrowserTab) -> Void
+
+    @State private var searchText = ""
+
+    private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var matchingTabs: [BrowserTab] {
+        let search = query
+        return space.pinnedTabs(inFolder: folder.id).filter { tab in
+            search.isEmpty || tab.displayTitle.localizedStandardContains(search)
+                || tab.pinnedHomeURL?.absoluteString.localizedStandardContains(search) == true
+                || tab.url?.absoluteString.localizedStandardContains(search) == true
+        }.sorted { $0.lastActive > $1.lastActive }
+    }
+
+    var body: some View {
+        let tabs = matchingTabs
+        VStack(alignment: .leading, spacing: 4) {
+            Text(folder.name).font(.headline).padding(.horizontal, 8).padding(.bottom, 4)
+            TextField("Search tabs in folder", text: $searchText)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("folder-preview-search")
+                .onSubmit {
+                    if let tab = matchingTabs.first { select(tab) }
+                }
+            if tabs.isEmpty {
+                Text(query.isEmpty ? "No pinned tabs" : "No matching tabs")
+                    .foregroundStyle(.secondary).padding(6)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(tabs) { tab in
+                        Button { select(tab) } label: {
+                            Label(tab.displayTitle, systemImage: "globe")
+                                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }.frame(maxHeight: 320)
+        }
+        .padding(10).frame(width: 260)
+    }
+}
+
+private struct FolderNameField: View {
+    @State private var draft: String
+    @FocusState private var focused: Bool
+    @State private var mouseMonitor: Any?
+    let finish: (String?) -> Void
+
+    init(name: String, finish: @escaping (String?) -> Void) {
+        _draft = State(initialValue: name)
+        self.finish = finish
+    }
+
+    var body: some View {
+        TextField("Folder Name", text: $draft)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onSubmit(commit)
+            .onExitCommand { finish(nil) }
+            .onChange(of: focused) { _, hasFocus in
+                if !hasFocus { commit() }
+            }
+            .onAppear {
+                focused = true
+                DispatchQueue.main.async {
+                    guard focused, let editor = NSApp.keyWindow?.firstResponder as? NSTextView,
+                          editor.isFieldEditor else { return }
+                    editor.selectAll(nil)
+                }
+                // Empty sidebar space and plain SwiftUI buttons can leave the field editor focused.
+                mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+                    MainActor.assumeIsolated {
+                        guard focused, let window = event.window,
+                              let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else { return }
+                        let field: NSView = (editor.delegate as? NSTextField) ?? editor
+                        if !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) { commit() }
+                    }
+                    return event
+                }
+            }
+            .onDisappear {
+                if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+                mouseMonitor = nil
+                commit()
+            }
+    }
+
+    private func commit() {
+        finish(draft.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+#endif
 
 public struct MovePinMenu: View {
     let tab: BrowserTab

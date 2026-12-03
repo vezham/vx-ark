@@ -371,7 +371,8 @@ struct SpaceTabs: View {
             }
         }
         Divider()
-        if let archive = SpaceLinkArchive(space: space) {
+        if space.id != Preferences.agentSpaceID,
+           let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.library.websiteProfileName(for: space)) {
             ShareLink(item: archive, preview: SharePreview(space.name)) {
                 Label("Share Space…", systemImage: "square.and.arrow.up")
             }
@@ -675,7 +676,10 @@ struct TabRow: View {
             if square || paneMembers.isEmpty || draft != nil {
                 ZStack {
                     if tab.canReturnToPinnedPage {
-                        Button { browser.returnToPinnedPage(tab) } label: {
+                        Button {
+                            let flags = NSApp.currentEvent?.modifierFlags.intersection([.command, .option, .control, .shift])
+                            browser.returnToPinnedPage(tab, keepingCurrentPage: flags == .command)
+                        } label: {
                             ZStack {
                                 TabIcon(tab: tab, size: 16).opacity(iconHovering ? 0 : 1)
                                 Image(systemName: "arrow.uturn.backward")
@@ -688,7 +692,8 @@ struct TabRow: View {
                         }
                         .buttonStyle(.plain)
                         .onHover { iconHovering = $0 }
-                        .help("Back to Pinned Page")
+                        .accessibilityLabel("Back to Pinned Page")
+                        .help("Back to Pinned Page. Command-click to open the current address in Today.")
                     } else {
                         TabIcon(tab: tab, size: 16)
                     }

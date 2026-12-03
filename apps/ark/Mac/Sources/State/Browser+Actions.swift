@@ -81,9 +81,20 @@ extension Browser {
     }
 
     /// Return a pinned tab to the URL it had when first pinned.
-    func returnToPinnedPage(_ tab: BrowserTab) {
-        guard tab.canReturnToPinnedPage, let home = tab.pinnedHomeURL else { return }
+    func returnToPinnedPage(_ tab: BrowserTab, keepingCurrentPage: Bool = false) {
+        guard tab.canReturnToPinnedPage, let home = tab.pinnedHomeURL, let space = space(containing: tab) else { return }
         select(tab)
+        if keepingCurrentPage, let current = tab.url {
+            let inSplit = space.splitPair?.contains(tab.id) == true ||
+                library.windows.contains { $0.split(containing: tab.id, in: space) != nil }
+            if !inSplit, !tab.isPrivate, tab.favoriteID == nil {
+                let owner = library.window(showing: tab) ?? self
+                owner.commandClickPin(tab)
+                return
+            }
+            // A split keeps its pin's identity so returning home preserves its pane and layout.
+            library.openInNewTab(current, from: tab, foreground: false)
+        }
         library.controller(for: tab).load(home, source: .typed)
     }
 
