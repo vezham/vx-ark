@@ -248,3 +248,7 @@ Installed Arc exposes Copy All Links and Copy All Links as Markdown on a collaps
 ### Sharing a named collection · 1.0.358
 
 Ark suggests a JSON filename based on the folder or Space name. A local macOS item provider supplied the folder as a JSON file to a receiver, which reopened it with its original folder name and pinned address. Filename checks covered separators, an empty label and a long Unicode name. Delivery through an external share extension remains unverified.
+
+### Saved addresses in shared folders · 1.0.359
+
+A nested pin navigated away from its saved address before export. Its folder file contained the saved URL and custom pin name and omitted the visited URL and page title. A separate empty folder survived export and import by name. The existing whole-Space round trip retained both the current and saved URLs.

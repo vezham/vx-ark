@@ -48,13 +48,14 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         }
 
         @MainActor
-        fileprivate init?(_ tab: BrowserTab) {
+        fileprivate init?(_ tab: BrowserTab, shareSavedPin: Bool = false) {
             guard !tab.isPrivate else { return nil }
             let home = tab.isPinned ? tab.pinnedHomeURL.flatMap { Self.isSafeWebURL($0) ? $0 : nil } : nil
             let current = tab.url.flatMap { Self.isSafeWebURL($0) ? $0 : nil }
-            guard let url = current ?? home else { return nil }
+            let useHome = shareSavedPin && tab.pinnedHomeURL != nil
+            guard let url = useHome ? home : (current ?? home) else { return nil }
             todayGroup = tab.isPinned ? nil : tab.todayGroup
-            self.title = current == nil ? (tab.customTitle ?? url.host() ?? url.absoluteString) : tab.displayTitle
+            self.title = current != url ? (tab.customTitle ?? url.host() ?? url.absoluteString) : tab.displayTitle
             self.url = url
             pinFolderID = tab.isPinned ? tab.pinFolderID : nil
             pinAsRow = tab.isPinned ? tab.pinAsRow : nil
@@ -90,7 +91,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
                 if included.insert(id).inserted { queue.append(contentsOf: (children[id] ?? []).map(\.id)) }
             }
             name = folder.name
-            pinned = space.pinnedTabs(inFolder: folderID).compactMap(Link.init)
+            pinned = space.pinnedTabs(inFolder: folderID).compactMap { Link($0, shareSavedPin: true) }
             today = []
             pinFolders = space.pinFolders.filter { included.contains($0.id) }.map { record in
                 var record = Self.portableFolder(record)
@@ -100,8 +101,8 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             self.websiteProfileName = nil
         } else {
             name = space.name
-            pinned = space.pinned.compactMap(Link.init)
-            today = space.today.compactMap(Link.init)
+            pinned = space.pinned.compactMap { Link($0) }
+            today = space.today.compactMap { Link($0) }
             pinFolders = space.pinFolders.isEmpty ? nil : space.pinFolders.map(Self.portableFolder)
             self.websiteProfileName = Self.portableProfileName(websiteProfileName)
         }

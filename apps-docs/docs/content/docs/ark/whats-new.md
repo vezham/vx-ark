@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.359 · Share saved pins
+
+When you share a folder, each pin opens at its saved address. Visiting another page inside the pin keeps that page’s address and title out of the shared file.
+
 ## 1.0.358 · Identify shared collections by name
 
 Share Folder and Share Space suggest a JSON filename that includes the collection name, such as `Ark - Reading.json`.
