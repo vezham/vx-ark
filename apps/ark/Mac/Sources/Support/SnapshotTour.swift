@@ -698,6 +698,15 @@ struct SnapshotTour {
                 await pause(0.15)
                 note("Six-tab cycle selects page \(expected + 1) from five candidates: \(five && browser.currentTab === pages[expected])")
             }
+            post(.keyDown, 48, .control, "\t", in: window)
+            await pause(0.15)
+            let highlighted = browser.recentTabCycle.map { $0.tabs[$0.index] }
+            let origin = browser.currentTab
+            post(.keyDown, 13, .control, "w", in: window)
+            await pause(0.15)
+            let closed = highlighted.map { browser.library.space(containing: $0) == nil } == true
+            note("Control-W closes the highlighted tab while keeping the origin selected: \(closed && browser.currentTab === origin && browser.recentTabCycle?.tabs.count == 4)")
+            post(.keyDown, 53, .control, "\u{1B}", in: window)
             return
         }
         if ProcessInfo.processInfo.environment["ARK_PRIVATE_SHAPE_CHECK_ONLY"] == "1" {

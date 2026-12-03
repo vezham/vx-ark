@@ -1342,9 +1342,11 @@ final class Library {
 
     // MARK: Closing
 
-    func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil, archiveOnClose: Bool = false) {
-        if let closeGuard, !closeGuard(tab) { return }
+    @discardableResult
+    func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil, archiveOnClose: Bool = false) -> Bool {
+        if let closeGuard, !closeGuard(tab) { return false }
         closeAfterApproval(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: archiveOnClose)
+        return true
     }
 
     func deletePinFolder(_ id: UUID, in space: Space) {

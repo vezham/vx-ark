@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.397 · Close a tab from the switcher
+
+While holding Control in the Mac tab switcher, press W to close the highlighted tab. Closing a pinned site keeps its pin.
+
 ## 1.0.396 · Cycle through five recent tabs
 
 Hold Control and press Tab or Shift-Tab to move through up to five recent tabs. Release Control to switch, or press Escape to cancel.

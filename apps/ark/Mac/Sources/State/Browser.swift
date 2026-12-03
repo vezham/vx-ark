@@ -1320,7 +1320,7 @@ final class Browser {
     // MARK: Control-Tab
 
     struct RecentTabCycle {
-        let tabs: [BrowserTab]
+        var tabs: [BrowserTab]
         let previewIDs: Set<UUID>
         let originPreviewID: UUID?
         var index: Int
@@ -1369,6 +1369,11 @@ final class Browser {
             recentTabCycleMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
                 if event.type == .flagsChanged, !event.modifierFlags.contains(.control) {
                     self?.finishRecentTabCycle()
+                } else if event.type == .keyDown, event.charactersIgnoringModifiers?.lowercased() == "w",
+                          event.modifierFlags.intersection([.control, .shift, .option, .command]) == .control,
+                          self?.recentTabCycle != nil {
+                    if !event.isARepeat { self?.closeHighlightedRecentTab() }
+                    return nil
                 } else if event.type == .keyDown, event.keyCode == 53 {
                     self?.cancelRecentTabCycle()
                     return nil
@@ -1376,6 +1381,24 @@ final class Browser {
                 return event
             }
         }
+    }
+
+    private func closeHighlightedRecentTab() {
+        guard var cycle = recentTabCycle else { return }
+        let target = cycle.tabs[cycle.index]
+        if let preview = library.linkWindows[target.id] {
+            preview.close()
+        } else if switcherTabs(prioritizePrevious: false).contains(where: { $0 === target }) {
+            guard close(target) else { return }
+        }
+        guard recentTabCycle != nil else { return }
+        cycle.tabs.remove(at: cycle.index)
+        guard cycle.tabs.count > 1 else {
+            cancelRecentTabCycle()
+            return
+        }
+        cycle.index = min(cycle.index, cycle.tabs.count - 1)
+        recentTabCycle = cycle
     }
 
     func cancelRecentTabCycle() {
@@ -1613,16 +1636,18 @@ final class Browser {
         for member in members { close(member, batchID: batchID, sidebarSplit: split) }
     }
 
-    func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) {
+    @discardableResult
+    func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) -> Bool {
         let space = currentSpace
         let keepWindow = Preferences.keepWindowAfterLast && currentTab === tab && !tab.isPinned && !tab.isPrivate
             && today(in: space).count == 1 && activeSplit == nil
             && !space.pinned.contains { library.existingController(for: $0) != nil }
-        if keepWindow, tab.url == nil, sidebarSplit == nil { return }
-        library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true)
+        if keepWindow, tab.url == nil, sidebarSplit == nil { return false }
+        guard library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true) else { return false }
         if keepWindow, library.space(containing: tab) == nil, currentTab == nil {
             newTab(url: nil, in: space)
         }
+        return true
     }
 
     func closeOtherTabs(than keep: BrowserTab) {
