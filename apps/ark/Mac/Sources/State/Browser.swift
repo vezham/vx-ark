@@ -112,6 +112,11 @@ final class Browser {
     var isSidebarDocked: Bool { didSet { Preferences.sidebarDocked = isSidebarDocked } }
     /// The undocked sidebar is showing over the page.
     var isSidebarPeeking = false
+    var commandFolderID: UUID?
+    var commandFolder: PinFolder? {
+        guard let commandFolderID, !currentSpace.isPrivate else { return nil }
+        return currentSpace.pinFolders.first { $0.id == commandFolderID && $0.feed == nil }
+    }
     /// The window is in macOS full screen, where the traffic lights also drop down with the menu bar
     /// and minimise is greyed out.
     var isFullScreen = false

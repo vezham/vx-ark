@@ -125,6 +125,18 @@ struct BrowserWindow: View {
         }) { mode in
             SpaceCreationSheet(browser: browser, mode: mode)
         }
+        .sheet(item: Binding(get: { browser.commandFolder }, set: { browser.commandFolderID = $0?.id })) { folder in
+            VStack(alignment: .trailing) {
+                FolderPreviewContent(space: browser.currentSpace, folder: folder) { tab in
+                    guard browser.commandFolder?.id == folder.id else { return }
+                    browser.commandFolderID = nil
+                    browser.select(tab)
+                }
+                Button("Done") { browser.commandFolderID = nil }
+                    .keyboardShortcut(.cancelAction)
+                    .padding([.bottom, .trailing], 12)
+            }
+        }
         .sheet(item: $browser.editingPinnedPage) { tab in
             PinnedPageEditor(tab: tab).environment(browser)
         }
@@ -162,7 +174,10 @@ struct BrowserWindow: View {
             }
         }
         .onChange(of: sidebarPosition) { browser.isSidebarPeeking = false }
-        .onChange(of: browser.selectedSpaceID) { browser.isSidebarPeeking = false }
+        .onChange(of: browser.selectedSpaceID) {
+            browser.isSidebarPeeking = false
+            browser.commandFolderID = nil
+        }
         // Include the Space even when both Spaces have the same visible tabs (or neither
         // has one), so PiP's per-window Space tracking never lags behind selection.
         .onChange(of: [browser.selectedSpaceID] + browser.visibleTabIDs) { previous, current in

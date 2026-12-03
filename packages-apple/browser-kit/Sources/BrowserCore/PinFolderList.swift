@@ -719,10 +719,16 @@ public struct PinFolderList<TabRow: View>: View {
 }
 
 #if os(macOS)
-private struct FolderPreviewContent: View {
+public struct FolderPreviewContent: View {
     let space: Space
     let folder: PinFolder
     let select: (BrowserTab) -> Void
+
+    public init(space: Space, folder: PinFolder, select: @escaping (BrowserTab) -> Void) {
+        self.space = space
+        self.folder = folder
+        self.select = select
+    }
 
     @State private var searchText = ""
 
@@ -737,7 +743,7 @@ private struct FolderPreviewContent: View {
         }.sorted { $0.lastActive > $1.lastActive }
     }
 
-    var body: some View {
+    public var body: some View {
         let tabs = matchingTabs
         VStack(alignment: .leading, spacing: 4) {
             Text(folder.name).font(.headline).padding(.horizontal, 8).padding(.bottom, 4)

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.334 · Open a folder from the Mac command bar
+
+Press ⌘K and type **Open** followed by a folder name. Each result shows its path in the current Space. Choose a folder to search its pins, including pins in nested folders, then press Return to open the first match. [Mac folder search](../../../../../preview/ark/mac/features/open-folder-command.png)
+
 ## 1.0.333 · Unread counts on Mac Favorites
 
 A Favorite can now show the unread count from its open tab’s title in the current Space. Gmail-style inbox counts also appear on square pins. Counts above 99 display as **99+**. [Favorite tile](../../../../../preview/ark/mac/features/favorite-unread-badge.png)

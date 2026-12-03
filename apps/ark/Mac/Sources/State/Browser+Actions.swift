@@ -187,6 +187,11 @@ extension Browser {
         }
         out.append(BrowserCommand(id: "export-all-spaces", title: "Export All Spaces as Bookmarks…", keywords: ["save", "tabs", "bookmarks", "html"]))
         if !currentSpace.isPrivate {
+            for folder in currentSpace.pinFolders where folder.feed == nil {
+                let path = currentSpace.pinFolderName(folder)
+                out.append(BrowserCommand(id: "open-folder:" + folder.id.uuidString, title: "Open " + folder.name,
+                                          subtitle: currentSpace.name + " / " + path, keywords: ["folder", path]))
+            }
             out.append(BrowserCommand(id: "github-pull-requests", title: "GitHub Pull Requests Live Folder", subtitle: "Sidebar", keywords: ["github", "pull", "review", "live folder"]))
         }
         out.append(BrowserCommand(id: "import-space-links", title: "Import Space Links or Bookmarks…", keywords: ["restore", "tabs", "bookmarks", "json"]))
@@ -258,6 +263,7 @@ extension Browser {
 
     /// The icon a command row shows: the tool's own, or a generic one.
     func symbol(forCommand id: String) -> String {
+        if id.hasPrefix("open-folder:") { return "folder" }
         if id.hasPrefix("open-split:") { return "rectangle.split.2x1" }
         if id.hasPrefix("tool:") {
             let parts = id.split(separator: ":", maxSplits: 2).map(String.init)
@@ -285,6 +291,12 @@ extension Browser {
     func run(command id: String) {
         commandBar = nil
         if library.workbench.run(commandID: id, in: self) { return }
+        if id.hasPrefix("open-folder:") {
+            guard !currentSpace.isPrivate, let folderID = UUID(uuidString: String(id.dropFirst("open-folder:".count))),
+                  currentSpace.pinFolders.contains(where: { $0.id == folderID && $0.feed == nil }) else { return }
+            commandFolderID = folderID
+            return
+        }
         if id.hasPrefix("open-split:"), let uuid = UUID(uuidString: String(id.dropFirst("open-split:".count))),
            let favorite = favorites.first(where: { $0.id == uuid && $0.split != nil }) {
             open(favorite)

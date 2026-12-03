@@ -142,3 +142,7 @@ In 1.0.332, a supported workspace pin or Favorite shows an empty state when the 
 ### Favorite unread badges
 
 In 1.0.333 an open Favorite in the current Space can show the unread count from its live page title. A call badge takes precedence. An isolated Mac render with a synthetic Gmail title containing 132 displayed **99+**. The zero-count, sleeping-tab and different-host renders were identical and omitted the badge. A signed-in Gmail account and message previews remain unverified. [Arc’s March 17 Favorite badging notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) · [Favorite tile](../../preview/ark/mac/features/favorite-unread-badge.png)
+
+### Open a named folder
+
+Ark 1.0.334 lets the Mac command bar open a searchable view of a regular folder’s pins. An isolated window returned separate commands for two **Field Notes** folders under different parents. Dispatching the Home result opened that folder, focused its search field, and selected a nested pin when Return was pressed. Running the same command after folder deletion did nothing. [Arc’s June 30 folder command](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes)
