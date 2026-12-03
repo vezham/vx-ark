@@ -444,3 +444,7 @@ In an isolated Arc window with six local addresses visited in ascending order, p
 Ark 1.0.396 matched the installed Arc sequence. With six tabs in an isolated Mac profile, the native key-event check found five candidates and selected pages 5, 6 and 2 in order. The same run verified selection on Control release, Escape cancellation in Little Ark, and focus and selection when switching between the two windows. The macOS Nx build passed.
 
 Ark 1.0.397 adds Control-W while the recent-tab switcher is open, following the [Arc macOS release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes). The Mac build passed. In an isolated foreground run, all nine keyboard checks passed, including closing the highlighted Today tab while keeping the original page selected and four candidates available. A direct executable launch had inconsistent focus and reverse-cycle results. The Control-W reference for this change was the documented behavior.
+
+### Differentiate Without Color in the tab switcher
+
+An isolated AppKit window rendered the 1.0.400 switcher view with two synthetic tab rows. With the SwiftUI accessibility preference off, the selection had a background highlight alone. With it on, a single checkmark appeared beside Atlas and moved to Field Notes when the selected index changed. The fixture supplied the preference per view. System Settings and keyboard delivery were outside this check. [Mac preview](../../preview/ark/mac/features/control-tab-without-color.png)
