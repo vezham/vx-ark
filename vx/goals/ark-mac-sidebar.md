@@ -41,7 +41,7 @@ Next Tab and Previous Tab moved between two regular previews while a private pre
 
 ## Phase 3 · Archive side panel
 
-Arc’s Archive offers search, date groups, and filters by closure reason and location. Ark 1.0.314 implements manual and automatic reasons, Space and Little Ark locations, and title or URL search in the Mac side panel. The Media location in Arc remains outside this milestone.
+Arc’s Archive offers search, date groups, and filters by closure reason and location. Ark 1.0.314 implements manual and automatic reasons, Space and Little Ark locations, and title or URL search in the Mac side panel. A visual check in installed Arc confirmed that Media is a separate Library section. The Archive location controls list Little Arc and the available Spaces.
 
 In an isolated Mac library, ⌘W added a Today tab, Reopen Closed Tab removed it from Archive, and a regular Little Ark window added its page when closed. A private preview left no matching entry. After restart, the automatic sweep archived an eligible background tab, and filtering by both Research and Auto-Closed isolated that entry. Clicking its row restored the live page. Restoring a manually closed tab through Archive also consumed its undo entry. A record from the older format remained under Earlier Archive with its original title. [Mac preview](../../preview/ark/mac/features/auto-archive.png)
 
@@ -174,3 +174,7 @@ The sidebar folder Duplicate action in 1.0.339 maps each copied pin to a new tab
 ### Moving a split folder between profiles
 
 In 1.0.340 a nested two-pane split retained its stacking, 65% divider and focus when moved to another Space. Within one profile, moving a second folder linked to the same saved split left just one group associated with the Favorite in the destination. Moving the first folder to a named profile detached its source Favorite. Promoting its child to the Space root kept the pins together. The open split could then be saved independently in the named profile. [Mac preview](../../preview/ark/mac/features/moved-folder-split.png)
+
+### Restore to the original Space
+
+Ark 1.0.341 follows Arc’s documented original-Space restoration. In an isolated Mac window, restoring a Research tab from another Space switched to Research and focused the single restored copy. Replaying the stale action left the selection alone. After deleting Research, the same tab restored into the current Space. A Little Ark entry also restored there. [Mac preview](../../preview/ark/mac/features/archive-original-space.png) · [Arc’s restoration change](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes)

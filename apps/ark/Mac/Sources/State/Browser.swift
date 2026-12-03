@@ -1470,9 +1470,14 @@ final class Browser {
     // MARK: Archive
 
     func restoreFromArchive(_ tab: BrowserTab) {
-        guard !isPrivateWindow else { return }
-        library.takeFromArchive(tab, into: currentSpace.isPrivate ? regularSpaces[0] : currentSpace, for: self)
+        guard !isPrivateWindow, archive.contains(where: { $0 === tab }) else { return }
+        let original = regularSpaces.first { $0.id == tab.archiveInfo?.spaceID }
+        let fallback = currentSpace.isPrivate ? regularSpaces.first : currentSpace
+        guard let target = original ?? fallback else { return }
+        let switchesSpace = target.id != selectedSpaceID
+        library.takeFromArchive(tab, into: target, for: self)
         select(tab)
+        if switchesSpace { showToast("Restored to " + target.name) }
     }
 
     // MARK: Sidebar
