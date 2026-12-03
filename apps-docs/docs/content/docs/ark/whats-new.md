@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.390 · See page paths in Archive
+
+Mac Archive rows show the host, port and page path beneath the title. This helps distinguish pages with the same title before restoring one.
+
 ## 1.0.389 · Delete a sidebar folder
 
 On Mac, deleting a folder removes its nested folders. When it contains pinned tabs, Ark asks for confirmation and moves those tabs to Archive.

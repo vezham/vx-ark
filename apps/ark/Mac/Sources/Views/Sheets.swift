@@ -250,6 +250,8 @@ struct ArchivePanel: View {
 
     private func archiveRows(_ tabs: [BrowserTab]) -> some View {
         ForEach(tabs) { tab in
+            let address = tab.url?.formatted(.url.scheme(.never).user(.never).password(.never)
+                .host(.always).port(.always).path(.always).query(.never).fragment(.never))
             Button {
                 // A restored row disappears under the pointer before the second click arrives.
                 if let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type),
@@ -260,8 +262,8 @@ struct ArchivePanel: View {
                     TabIcon(tab: tab, size: 16)
                     VStack(alignment: .leading) {
                         Text(tab.displayTitle).lineLimit(1)
-                        if let host = tab.url?.host() {
-                            Text(host).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if let address, !address.isEmpty {
+                            Text(address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     Spacer()
@@ -272,6 +274,7 @@ struct ArchivePanel: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Restore \(tab.displayTitle)")
+            .accessibilityValue(Text(address ?? ""))
         }
     }
 }

@@ -410,3 +410,7 @@ In installed Arc, New Folder with 2 Items grouped two local test pins. Collapsin
 In Ark Dev, Cancel retained the collapsed Reference shelf folder. Confirming Delete Folder removed it and its Surveys child. The unrelated Coast pin stayed selected. Archive offered Restore Station notes and Restore Harbor notes. The saved library contained both archived tabs and only the unrelated pin. The Mac build passed.
 
 After quitting and reopening the same build, Archive still offered both sites. Restoring Station and Harbor navigated to their original URLs, including the query string. The saved library contained both original tab IDs in Today in their original Space and profile. Archive was empty, the deleted folders stayed gone, and Coast remained pinned.
+
+### Archive row addresses · 1.0.390
+
+Installed Arc displayed the port and path of the archived loopback page. In Ark Dev, two rows titled Survey notes showed distinct harbor.html and station.html addresses, also exposed as accessibility values. Restoring station.html navigated to its original URL including the query and left harbor.html in Archive. The Mac build passed.
