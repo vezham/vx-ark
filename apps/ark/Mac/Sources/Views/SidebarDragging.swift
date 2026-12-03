@@ -64,6 +64,7 @@ final class SidebarDragging {
     struct Lift {
         /// A tab's id, or a favourite's when `isFavourite`.
         let tabID: UUID
+        let spaceID: UUID
         var isFavourite = false
         /// Where it came from, for a drag that ends nowhere useful.
         let origin: Target
@@ -172,7 +173,7 @@ final class SidebarDragging {
             let origin = slot(of: tab, in: space)
             location = point
             withAnimation(Motion.snappy) {
-                lift = Lift(tabID: tab.id, origin: origin,
+                lift = Lift(tabID: tab.id, spaceID: space.id, origin: origin,
                             grab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY),
                             size: frame.size)
                 target = origin
@@ -221,7 +222,7 @@ final class SidebarDragging {
             // As a row it lines up with the list, held where the pointer is across it.
             let rowWidth = newTabFrame.width > 0 ? newTabFrame.width : 240
             withAnimation(Motion.snappy) {
-                lift = Lift(tabID: fav.id, isFavourite: true, origin: origin,
+                lift = Lift(tabID: fav.id, spaceID: space.id, isFavourite: true, origin: origin,
                             grab: CGSize(width: min(max(start.x - newTabFrame.minX, 20), rowWidth - 20), height: 17),
                             size: CGSize(width: rowWidth, height: 34))
                 target = origin
@@ -240,12 +241,13 @@ final class SidebarDragging {
     func ended(_ fav: Favorite, in space: Space, browser: Browser, droppedOnPage: Bool = false) {
         guard let lift, lift.isFavourite, !settling else { return }
         let point = CGPoint(x: location.x + originInWindow.x, y: location.y + originInWindow.y)
-        if droppedOnPage, target == nil, !(0...max(0, browser.sidebarWidth)).contains(location.x),
-           browser.pageCardFrame()?.contains(point) == true, browser.canSplit(favorite: fav) {
+        if droppedOnPage, lift.spaceID == browser.currentSpace.id, let current = browser.favorites.first(where: { $0.id == fav.id }),
+           target == nil, !(0...max(0, browser.sidebarWidth)).contains(location.x),
+           browser.pageCardFrame()?.contains(point) == true, browser.canSplit(favorite: current) {
             self.lift = nil
             target = nil
             retarget = nil
-            browser.split(favorite: fav)
+            browser.split(favorite: current)
             return
         }
         if target == nil { withAnimation(Motion.snappy) { target = lift.origin } }
@@ -265,18 +267,25 @@ final class SidebarDragging {
         }
     }
 
-    private func commit(_ fav: Favorite, in space: Space, browser: Browser) {
+    private func commit(_ dragged: Favorite, in space: Space, browser: Browser) {
         defer {
             var quiet = Transaction()
             quiet.disablesAnimations = true
             withTransaction(quiet) { lift = nil; target = nil; settling = false }
         }
-        guard let lift, let target, target != lift.origin else { return }
+        guard let lift, lift.spaceID == space.id, browser.currentSpace.id == space.id,
+              let fav = browser.favorites.first(where: { $0.id == dragged.id }),
+              let target, target != lift.origin else { return }
+        if let folderID = target.folderID,
+           !space.pinFolders.contains(where: { $0.id == folderID && $0.feed == nil }) { return }
         var quiet = Transaction()
         quiet.disablesAnimations = true
         withTransaction(quiet) {
             if case .favourite(let i) = target {
-                browser.moveFavorite(fav, before: i < favouriteOrder.count ? browser.favorites.first { $0.id == favouriteOrder[i] } : nil)
+                if favouriteOrder.indices.contains(i) {
+                    guard let next = browser.favorites.first(where: { $0.id == favouriteOrder[i] }) else { return }
+                    browser.moveFavorite(fav, before: next)
+                } else { browser.moveFavorite(fav, before: nil) }
                 return
             }
             if let saved = fav.split {
@@ -299,7 +308,6 @@ final class SidebarDragging {
                 return
             }
             if let folderID = target.folderID {
-                guard space.pinFolders.contains(where: { $0.id == folderID && $0.feed == nil }) else { return }
                 let pins = space.pinned.filter { $0.pinFolderID == folderID }
                 let siblings = browser.sidebarRows(pins, groups: browser.sidebarSplitGroups(in: pins, space: space))
                 let before: BrowserTab?

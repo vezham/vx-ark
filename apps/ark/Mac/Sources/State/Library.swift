@@ -1729,9 +1729,14 @@ final class Library {
 
     func moveFavorite(_ fav: Favorite, before target: Favorite?, profileID: UUID? = nil) {
         var sorted = sortedFavorites(for: profileID)
-        sorted.removeAll { $0.id == fav.id }
-        let i = target.flatMap { t in sorted.firstIndex { $0.id == t.id } } ?? sorted.endIndex
-        sorted.insert(fav, at: i)
+        guard target?.id != fav.id, let from = sorted.firstIndex(where: { $0.id == fav.id }) else { return }
+        let current = sorted.remove(at: from)
+        let index: Int
+        if let target {
+            guard let position = sorted.firstIndex(where: { $0.id == target.id }) else { return }
+            index = position
+        } else { index = sorted.endIndex }
+        sorted.insert(current, at: index)
         for j in sorted.indices { sorted[j].order = j }
         favoritesByProfile[FavoriteProfileKey.key(for: profileID)] = sorted
         scheduleSave()

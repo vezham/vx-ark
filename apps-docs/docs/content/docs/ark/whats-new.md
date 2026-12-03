@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.352 · Keep Favorite edits during a drag
+
+Reordering a Favorite preserves edits made while dragging. Switching Spaces or removing the destination folder during a drop cancels the move.
+
 ## 1.0.351 · Restore split Favorites from an Ark backup
 
 An all-Spaces JSON backup now keeps a split Favorite’s panes, divider positions, focused pane, name and icon.

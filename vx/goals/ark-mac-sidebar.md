@@ -220,3 +220,7 @@ An isolated Mac window exported a split Favorite containing two web addresses an
 ### Restore split Favorites from JSON · 1.0.351
 
 The all-Spaces backup round trip reconstructed a stacked split at 64%, its custom name and icon, and a single-site Favorite sharing its first address. Importing twice kept one copy of each tile in the default profile. Opening the restored split loaded its second pane as the selected tab. A legacy URL-only entry imported, and a split containing a local-file pane was excluded from the export.
+
+### Reorder a Favorite during sidebar changes · 1.0.352
+
+The Mac drag handler moved a saved split tile past a neighboring Favorite and retained a rename made after pickup. Switching to another Space between pickup and release cancelled the reorder. Removing the tile during a drag kept it removed after release and after replaying the stale reorder. The isolated check drove the drag callbacks with local coordinates.
