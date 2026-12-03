@@ -789,7 +789,7 @@ struct TabRow: View {
                                 Button {
                                     let flags = NSApp.currentEvent?.modifierFlags ?? []
                                     let multiSelect = flags.contains(.command) || flags.contains(.shift)
-                                    browser.clickSidebarTab(multiSelect ? tab : member, modifiers: flags)
+                                    browser.clickSidebarTab(multiSelect ? tab : member, modifiers: flags, groupedSplit: true)
                                 } label: {
                                     HStack(spacing: 5) {
                                         TabIcon(tab: member, size: 14)
@@ -910,10 +910,10 @@ struct TabRow: View {
                 } else if clickActiveTabEditsAddress && !clickActiveTabRenames {
                     browser.showCommandBar(.editCurrent)
                 } else {
-                    browser.clickSidebarTab(tab, modifiers: modifiers)
+                    browser.clickSidebarTab(tab, modifiers: modifiers, groupedSplit: !paneMembers.isEmpty)
                 }
             } else {
-                browser.clickSidebarTab(tab, modifiers: modifiers)
+                browser.clickSidebarTab(tab, modifiers: modifiers, groupedSplit: !paneMembers.isEmpty)
             }
         }
         // Alongside the single click, so selecting a tab never waits to see if a second click follows.

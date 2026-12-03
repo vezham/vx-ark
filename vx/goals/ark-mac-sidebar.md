@@ -340,3 +340,9 @@ Installed Arc opened an eight-column emoji grid with eight category shortcuts un
 With Ark’s left sidebar in a private window, dragging Harbor onto the right end of Station opened Station on the left and Harbor on the right. After separating the pair, dropping Harbor onto the left end placed Harbor first. Station’s edited form value and focus survived both drops. The Mac build passed. [Mac preview](../../preview/ark/mac/features/sidebar-drag-to-split.png)
 
 Arc documents choosing the pane order by dropping on either side of a target sidebar tab. In installed Arc’s private window, the automated drag selected Harbor but did not reproduce the split. The Ark checks used two individual Today tabs. [Arc release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes)
+
+### Option-click a grouped split · 1.0.378
+
+Arc documents Option-click on a grouped sidebar tab to separate its sites. In installed Arc the private window offered Open in Split View for the selected sites, though the automated reference interaction did not verify separation. [Arc release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes)
+
+In Ark’s top tab bar, Option-clicking the background Harbor and Keyboard Probe split restored two individual tabs. Station remained selected with its form field focused and its draft intact. Option-clicking two individual sites then formed an active three-pane split. One Option-click on the grouped row restored all three individual tabs, removed both dividers and preserved Station’s draft. The Mac build passed.

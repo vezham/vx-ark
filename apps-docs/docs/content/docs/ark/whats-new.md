@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.378 · Option-click to separate split tabs
+
+Option-click a grouped split in the sidebar or horizontal tab bar to separate all its pages. You can separate a background group while keeping the current site in view.
+
 ## 1.0.377 · Drag sidebar tabs into Split View
 
 With the sidebar on the left or right, drag a tab onto the left or right end of another site row to place the two pages side by side. The highlighted half shows where the dragged page will appear. Drop above or below a row to reorder it.

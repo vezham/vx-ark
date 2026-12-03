@@ -491,7 +491,7 @@ private struct HorizontalBrowserTabs: View {
                             let highlighted = hasBulkSelection ? bulkSelected : selected
                             HStack(spacing: 4) {
                                 Button {
-                                    browser.clickSidebarTab(tab, modifiers: NSApp.currentEvent?.modifierFlags ?? [], horizontal: true)
+                                    browser.clickSidebarTab(tab, modifiers: NSApp.currentEvent?.modifierFlags ?? [], horizontal: true, groupedSplit: split != nil)
                                 } label: {
                                     HStack(spacing: 6) {
                                         if let split {

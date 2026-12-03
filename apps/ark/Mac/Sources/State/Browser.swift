@@ -425,11 +425,13 @@ final class Browser {
 
     /// Plain click keeps Ark's normal single-tab behavior. Command-click toggles a pin in the
     /// selection; Shift-click selects the range between the last anchor and this pin.
-    func clickSidebarTab(_ tab: BrowserTab, modifiers: NSEvent.ModifierFlags, horizontal: Bool = false) {
+    func clickSidebarTab(_ tab: BrowserTab, modifiers: NSEvent.ModifierFlags, horizontal: Bool = false, groupedSplit: Bool = false) {
         let flags = modifiers.intersection(.deviceIndependentFlagsMask)
         if flags.intersection([.command, .shift, .option, .control]) == .option {
             clearSidebarPinSelection()
-            if activeSplit?.contains(tab.id) == true {
+            if groupedSplit, split(containing: tab.id, in: currentSpace) != nil {
+                separateSplit(containing: tab)
+            } else if activeSplit?.contains(tab.id) == true {
                 removeSplitPane(tab)
             } else if currentTab?.id == tab.id {
                 addBlankSplitPane()
