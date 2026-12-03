@@ -1,6 +1,20 @@
 import SwiftUI
 #if os(macOS)
 import AppKit
+import Suggest
+
+public extension NSPasteboard {
+    var singleWebURL: URL? {
+        guard let items = pasteboardItems, items.count == 1,
+              let raw = items.first?.string(forType: .URL) ?? items.first?.string(forType: .string) else { return nil }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+              let url = URLNormalizer.urlIfNavigable(text),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              url.host()?.isEmpty == false else { return nil }
+        return url
+    }
+}
 #endif
 
 public enum PinFolderDragItem {
@@ -437,6 +451,16 @@ public struct PinFolderList<TabRow: View>: View {
                 Button("Turn “\(folder.name)” into Space", systemImage: "rectangle.stack") { turnFolderIntoSpace(folder) }
             }
             #if os(macOS)
+            if !space.isPrivate, folder.feed == nil {
+                Button("Paste URL as New Tab", systemImage: "doc.on.clipboard") {
+                    guard let url = NSPasteboard.general.singleWebURL,
+                          space.addPinnedLink(url, toFolder: folder.id) else {
+                        NSSound.beep()
+                        return
+                    }
+                    save()
+                }
+            }
             if folder.isCollapsed, folder.feed == nil, selectFolderTab != nil {
                 Button("Search Folder…", systemImage: "magnifyingglass") {
                     previewTask?.cancel()

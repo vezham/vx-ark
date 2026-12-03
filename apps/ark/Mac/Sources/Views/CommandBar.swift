@@ -1021,14 +1021,7 @@ struct CommandField: NSViewRepresentable {
         weak var field: FocusingField?
 
         private func clipboardURL() -> URL? {
-            guard let items = field?.pasteboard.pasteboardItems, items.count == 1,
-                  let raw = items.first?.string(forType: .URL) ?? items.first?.string(forType: .string) else { return nil }
-            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard text.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
-                  let url = URLNormalizer.urlIfNavigable(text),
-                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-                  url.host()?.isEmpty == false else { return nil }
-            return url
+            field?.pasteboard.singleWebURL
         }
 
         override func menu(for event: NSEvent) -> NSMenu? {

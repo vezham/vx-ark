@@ -238,6 +238,18 @@ extension Space {
         return copies.first
     }
 
+    @discardableResult
+    public func addPinnedLink(_ url: URL, toFolder id: UUID) -> Bool {
+        guard !isPrivate, let index = pinFolders.firstIndex(where: { $0.id == id && $0.feed == nil }),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty == false else { return false }
+        let pin = BrowserTab(url: url, isPinned: true)
+        pin.pinnedHomeURL = url
+        pin.pinFolderID = id
+        pinned.append(pin)
+        pinFolders[index].isCollapsed = false
+        return true
+    }
+
     public func togglePinFolder(_ id: UUID) {
         guard let index = pinFolders.firstIndex(where: { $0.id == id }) else { return }
         pinFolders[index].isCollapsed.toggle()

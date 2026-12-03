@@ -122,3 +122,7 @@ In Ark 1.0.328, **Harbor Notebook** opened in a Peek over **Maritime Library**. 
 Immediate ⌘Z restored the dismissed Peek. With a native text editor or a WebKit form focused, it undid typing. A Peek opened from an empty Space reopened there without creating a tab. Changing the source profile or closing the source tab invalidated its reopen entry. A private Peek reopened only in its originating window and was absent from regular Archive and extension session history.
 
 Closing two loaded tabs together after dismissing the Peek restored those tabs as one step. The next ⇧⌘T reopened **Harbor Notebook** on its original tab without adding another tab. Both File and History offered **Reopen Closed Peek** when opened. All 53 checks in the isolated Mac run passed.
+
+### Paste a URL into a sidebar folder
+
+Arc documents pasting a copied URL into a folder from its context menu. Ark 1.0.329 adds **Paste URL as New Tab** to regular Mac sidebar folders. A disposable pasteboard check against the built BrowserCore module preserved the full address, placed a pin in a nested folder, expanded that folder and kept the original tab selected. A removed destination, file URL, ordinary text and multiple lines were rejected. The Mac build passed. Selecting the command from a live context menu still needs an interaction check. [Arc’s July 13 release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes)

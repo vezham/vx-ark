@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.329 · Paste a link into a Mac folder
+
+Copy a web address, right-click a regular sidebar folder and choose **Paste URL as New Tab**. Ark adds the link as a pin and expands the folder. Your current page stays open.
+
 ## 1.0.328 · Copy and reopen a Mac Peek
 
 While a Peek is open, press ⇧⌘C to copy its address or ⌥⇧⌘C to copy its title and address as a Markdown link. When multiple sidebar tabs are selected, **Copy Links** copies those tabs together.
