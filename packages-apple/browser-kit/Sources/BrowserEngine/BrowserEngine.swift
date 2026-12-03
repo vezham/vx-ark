@@ -88,7 +88,7 @@ public protocol BrowserEngine: AnyObject {
 public extension BrowserEngine {
     func deleteWebsiteDataStore(for profile: BrowsingProfile) async {}
     func cookies(for profile: BrowsingProfile, url: URL) async -> [HTTPCookie] { [] }
-    var linkPreviewModifier: LinkPreviewModifier { get { .option } set {} }
+    var linkPreviewModifier: LinkPreviewModifier { get { .defaultValue } set {} }
     var extensions: [EngineExtension] { [] }
     var extensionHost: (any EngineExtensionHost)? { get { nil } set {} }
     func loadInstalledExtensions() async -> [String] { [] }
@@ -111,6 +111,9 @@ public enum LinkPreviewModifier: String, CaseIterable, Identifiable, Sendable {
     case shift
     case optionShift
     case optionCommand
+    case disabled
+
+    public static let defaultValue: Self = .shift
 
     public var id: Self { self }
     public var title: String {
@@ -119,6 +122,7 @@ public enum LinkPreviewModifier: String, CaseIterable, Identifiable, Sendable {
         case .shift: "Shift-click"
         case .optionShift: "Option-Shift-click"
         case .optionCommand: "Option-Command-click"
+        case .disabled: "Off"
         }
     }
 }

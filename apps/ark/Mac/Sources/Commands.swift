@@ -108,14 +108,16 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.commands))
             Divider()
             Button("Close Tab") {
-                if let preview = NSApp.keyWindow?.windowController as? LinkPreviewWindow {
+                guard let window = NSApp.keyWindow else { return }
+                if let preview = window.windowController as? LinkPreviewWindow {
                     preview.close()
-                } else if let browser, let tab {
-                    withAnimation(Motion.snappy) { browser.close(tab) }
+                } else if let owner = library.window(for: window), let current = owner.currentTab {
+                    withAnimation(Motion.snappy) { owner.close(current) }
+                } else {
+                    window.performClose(nil)
                 }
             }
             .keyboardShortcut(keys.shortcut(.close))
-            .disabled(tab == nil && !(NSApp.keyWindow?.windowController is LinkPreviewWindow))
             Button("Reopen Closed Tab") { browser?.reopenClosedTab() }
                 .keyboardShortcut(keys.shortcut(.reopen))
                 .disabled(browser?.recentlyClosed.isEmpty != false)

@@ -495,8 +495,12 @@ final class TabController: EnginePageDelegate {
             return .cancel
         }
         if request.wantsGlance {
-            guard let window = library.window(showing: tab) ?? library.activeWindow else { return .allow }
-            window.openGlance(request.url, profile: linkPreview?.profile ?? library.browsingProfile(for: tab), source: tab)
+            if let linkPreview {
+                library.showLinkPreview(request.url, from: linkPreview)
+                return .cancel
+            }
+            guard let window else { return .allow }
+            window.openGlance(request.url, profile: library.browsingProfile(for: tab), source: tab)
             return .cancel
         }
         if request.wantsSplit {
@@ -581,8 +585,8 @@ final class TabController: EnginePageDelegate {
     /// forms, modified clicks, same-document fragments, and common authentication routes stay put.
     private func pinnedLinkAction(for request: NavigationRequest, currentURL: URL?) -> PinnedLinkAction? {
         let action = Preferences.pinnedLinkAction
-        guard action != .stayInPin, tab.isPinned, request.kind == .link,
-              request.isMainFrame, request.method == "GET", !request.wantsNewTab, !request.hasModifiers,
+        guard action != .stayInPin, tab.isPinned || (action == .glance && tab.favoriteID != nil), request.kind == .link,
+              request.isMainFrame, request.sourceIsMainFrame, request.method == "GET", !request.hasBody, !request.wantsNewTab, !request.hasModifiers,
               let scheme = request.url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = request.url.host()?.lowercased() else { return nil }
         if action == .glance {

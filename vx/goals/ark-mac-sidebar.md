@@ -70,3 +70,11 @@ One difference remains. Arc restored unsubmitted text in the copied page. In Ark
 In installed Arc, the regular page menu opened a local link in Little Arc with the source Space in its toolbar. Arc disabled the compact-window action in Incognito. On Ark 1.0.321, the compact window and the full window loaded the selected Notebook page and read a local-storage marker from the source Space’s named website profile. A private source offered a full private window, disabled Little Ark, and showed a fresh store without the regular marker in both private windows.
 
 The initial ⌘W check closed the source tab while Little Ark stayed open. After the fix, both ⌘W and File → Close Tab closed the compact window and returned to the live source draft. Closing the separate full window also preserved that draft. The background-tab command kept the source selected, and the split command displayed both pages with the draft intact. The final Mac build passed. [Mac preview](../../preview/ark/mac/features/link-menu-little-ark.png)
+
+### Peek from pins and Favorites on Mac
+
+Installed Arc opened a cross-host link from a pinned page in Peek. Its Links settings had Shift-click Peek enabled, and its [release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe that default. The same automated Shift-click opened a full window in installed Arc, so the Ark default follows the published gesture.
+
+On Ark 1.0.322, an ordinary cross-host click from a Favorite showed Notebook over Source. Escape returned to its draft. A plain same-host link stayed in the Favorite. Shift-click opened an overlay on a same-host link in regular and private browsing. With the gesture set to Off, Shift-click opened a separate regular or private window. Closing the private destination returned to the original private draft. Changing the gesture to Option-click took effect on that live page.
+
+During the check, ⌘W in Settings closed the private source in the background. After the fix, ⌘W closed Settings and returned to the same private window with its draft intact. The final Mac build passed. [Mac preview](../../preview/ark/mac/features/peek-favorite.png)

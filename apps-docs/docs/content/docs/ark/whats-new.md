@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.322 · Peek from Mac pins and Favorites
+
+Shift-click a web link to preview it while keeping your page and draft open. A plain click on a link to another host from a pin or Favorite also opens Glance by default. General settings lets you reassign the gesture or turn it off. With Peek set to Off, Shift-click opens a separate window and respects private browsing. [Mac preview](../../../../../preview/ark/mac/features/peek-favorite.png)
+
 ## 1.0.321 · Open a link in a Mac window
 
 Right-click a web link and choose **Open Link in Little Ark** for a compact window or **Open Link in New Window** for a full browser window. A link opened in a new window from private browsing stays private. Closing Little Ark with ⌘W returns to the original page with its draft intact. [Mac preview](../../../../../preview/ark/mac/features/link-menu-little-ark.png)

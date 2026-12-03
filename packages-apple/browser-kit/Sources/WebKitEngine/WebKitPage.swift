@@ -760,22 +760,24 @@ extension WebKitPage: WKNavigationDelegate {
                                       made: playbackAtCreation)
         }
         GlobalPrivacyControl.apply(engine?.sendsGlobalPrivacyControl == true || !webView.configuration.websiteDataStore.isPersistent, in: preferences)
-        // The configured modified click opens a Glance before WebKit handles the same modifiers.
-        if navigationAction.navigationType == .linkActivated,
-           engine?.shouldPreviewLink(on: navigationAction.modifierFlags) == true, let url = navigationAction.request.url,
-           url.scheme == "http" || url.scheme == "https", let delegate {
-            let glance = NavigationRequest(url: url, kind: .link, isMainFrame: true, method: "GET", wantsGlance: true)
-            if await delegate.page(self, decide: glance) == .cancel { return (.cancel, preferences) }
-        }
-        if navigationAction.navigationType == .linkActivated,
-           UserDefaults.standard.bool(forKey: "ark.links.optionSplit"),
-           navigationAction.modifierFlags.intersection([.shift, .command, .option, .control]) == .option,
-           let url = navigationAction.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-           (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET",
-           navigationAction.request.httpBody == nil, navigationAction.request.httpBodyStream == nil,
+        let flags = navigationAction.modifierFlags.intersection([.shift, .command, .option, .control])
+        let link = navigationAction.request
+        // WKNavigationAction uses button masks on macOS (left = 1, middle = 4).
+        if navigationAction.navigationType == .linkActivated, navigationAction.buttonNumber == 1,
+           let url = link.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+           (link.httpMethod ?? "GET").uppercased() == "GET", link.httpBody == nil, link.httpBodyStream == nil,
            let delegate {
-            let split = NavigationRequest(url: url, kind: .link, isMainFrame: true, method: "GET", wantsSplit: true)
-            if await delegate.page(self, decide: split) == .cancel { return (.cancel, preferences) }
+            if engine?.shouldPreviewLink(on: flags) == true {
+                let glance = NavigationRequest(url: url, kind: .link, isMainFrame: true, method: "GET", wantsGlance: true)
+                if await delegate.page(self, decide: glance) == .cancel { return (.cancel, preferences) }
+            } else if flags == .shift, !navigationAction.shouldPerformDownload,
+                      let open = delegate.linkWindowHandler(for: self, kind: .browser) {
+                open(url)
+                return (.cancel, preferences)
+            } else if flags == .option, UserDefaults.standard.bool(forKey: "ark.links.optionSplit") {
+                let split = NavigationRequest(url: url, kind: .link, isMainFrame: true, method: "GET", wantsSplit: true)
+                if await delegate.page(self, decide: split) == .cancel { return (.cancel, preferences) }
+            }
         }
         if navigationAction.shouldPerformDownload { return (.download, preferences) }
         guard let url = navigationAction.request.url else {
@@ -800,8 +802,7 @@ extension WebKitPage: WKNavigationDelegate {
             let source = navigationAction.sourceFrame.securityOrigin.host.isEmpty ? nil : frameOrigin(navigationAction.sourceFrame)
             permitsFrameHandoff = FrameHandoffGesture.take(&handoffGesture, from: source, now: ProcessInfo.processInfo.systemUptime)
         }
-        let flags = navigationAction.modifierFlags
-        var newTab = kind == .link && (flags.contains(.command) || navigationAction.buttonNumber == 2)
+        var newTab = kind == .link && (flags.contains(.command) || navigationAction.buttonNumber == 4)
         // An extension's page (its own web view setup) leaving for the web, e.g. 1Password's Sign In: the
         // web page goes in a normal tab, so it gets Ark's usual web view.
         let fromExtension = webView.url?.scheme == "webkit-extension" && (navigationAction.targetFrame?.isMainFrame ?? true)

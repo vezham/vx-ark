@@ -1576,6 +1576,7 @@ enum Preferences {
             return action
         }
         // Keep the prior off-by-default toggle's value when upgrading.
+        guard d.object(forKey: pinnedLinksOpenInNewTabKey) != nil else { return .glance }
         return d.bool(forKey: pinnedLinksOpenInNewTabKey) ? .today : .stayInPin
     }
     static let closeTabGoesBackKey = "closeTabGoesBack"
@@ -1619,7 +1620,7 @@ enum Preferences {
         set { d.set(newValue, forKey: closeTabGoesBackKey) }
     }
     static var linkPreviewModifier: LinkPreviewModifier {
-        get { d.string(forKey: "linkPreviewModifier").flatMap(LinkPreviewModifier.init(rawValue:)) ?? .option }
+        get { d.string(forKey: "linkPreviewModifier").flatMap(LinkPreviewModifier.init(rawValue:)) ?? .defaultValue }
         set { d.set(newValue.rawValue, forKey: "linkPreviewModifier") }
     }
 

@@ -31,7 +31,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         page.webView.evaluateJavaScript("window.\(WebNotifications.eventFunction)?.('\(id)', 'click')", in: nil, in: .page) { _ in }
     }
     public var downloadsDirectory: URL
-    public var linkPreviewModifier: LinkPreviewModifier = .option
+    public var linkPreviewModifier: LinkPreviewModifier = .defaultValue
     public var developerToolsEnabled = false {
         didSet {
             for c in [standardConfiguration, ephemeralConfiguration] { Self.setDeveloperExtras(developerToolsEnabled, on: c) }
@@ -351,6 +351,7 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         case .shift: flags == [.shift]
         case .optionShift: flags == [.option, .shift]
         case .optionCommand: flags == [.option, .command]
+        case .disabled: false
         }
     }
 

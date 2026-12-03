@@ -681,7 +681,7 @@ private struct GeneralSettings: View {
     @AppStorage(Preferences.newTabPositionKey) private var newTabPosition = "top"
     @AppStorage(Preferences.foregroundLinksBesideKey) private var foregroundLinksBeside = true
     @AppStorage(Preferences.controlTabRecentOrderKey) private var controlTabRecentOrder = true
-    @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.option.rawValue
+    @AppStorage("linkPreviewModifier") private var linkPreviewModifier = LinkPreviewModifier.defaultValue.rawValue
     @AppStorage("ark.glance.staysWithTab") private var glanceStaysWithTab = false
     @AppStorage("ark.links.optionSplit") private var optionClickSplits = false
     @AppStorage(ArkVideoFloat.flicksKey) private var miniPlayerFlicks = false
@@ -727,7 +727,7 @@ private struct GeneralSettings: View {
                         Text(action.title).tag(action.rawValue)
                     }
                 }
-                Text("Plain links can stay in the pin, open in a Today tab, or preview in Glance. Same-page and sign-in links stay in the pin.")
+                Text("Preview in Glance opens links to other sites from pins and Favorites. Same-page and sign-in links stay in the page.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Preview folded pin folders on hover", isOn: $folderPreviewEnabled)
                 Toggle("Start with a fresh window", isOn: $startsFresh)
@@ -873,7 +873,7 @@ private struct GeneralSettings: View {
                     }
                 }
                 .onChange(of: linkPreviewModifier) { _, value in
-                    let modifier = LinkPreviewModifier(rawValue: value) ?? .option
+                    let modifier = LinkPreviewModifier(rawValue: value) ?? .defaultValue
                     Preferences.linkPreviewModifier = modifier
                     browser.engine.linkPreviewModifier = modifier
                 }
