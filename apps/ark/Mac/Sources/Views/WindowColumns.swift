@@ -306,7 +306,7 @@ private struct PageColumn: View {
                 .onHover { revealingTabs = $0 }
             }
         }
-        .onChange(of: sidebarPosition) { revealingTabs = false; previewHoldingBar = nil }
+        .onChange(of: sidebarPosition) { revealingTabs = false; previewHoldingBar = nil; browser.clearSidebarPinSelection() }
         .onChange(of: browser.isSidebarDocked) { previewHoldingBar = nil }
     }
 }
@@ -349,7 +349,10 @@ private struct HorizontalTabMenu: ViewModifier {
                 SidebarTabIconEditor(targets: $iconTargets)
             }
             .contextMenu {
-                if let split, let members {
+                let selection = browser.selectedSidebarTabs
+                if selection.count > 1, selection.contains(where: { $0 === tab }) {
+                    tabMenu
+                } else if let split, let members {
                     SplitRowMenuActions(tab: tab, split: split, members: members)
                     Button("Duplicate Split View") { browser.duplicateSidebarTabs(members) }
                     if !browser.currentSpace.isPrivate {
@@ -376,13 +379,9 @@ private struct HorizontalBrowserTabs: View {
         // The sidebar omits favourite-backed Today tabs because they have their own tiles. A
         // horizontal tab bar must still show them, particularly when one is the active page.
         let space = browser.currentSpace
-        let tabs = browser.orderedTabs
-        let tabIDs = Set(tabs.map(\.id))
-        let groups = browser.splits(in: space).filter { $0.tabs.allSatisfy(tabIDs.contains) && browser.canShowSplit($0, in: space) }
-        let rows = browser.sidebarRows(tabs, groups: groups.compactMap { browser.splitMembers(of: $0, in: space) })
-        let selectedID = browser.currentTab?.id
-        let active = browser.activeSplit
-        let selectedRow = rows.first { $0.id == selectedID || active?.contains($0.id) == true }?.id
+        let rows = browser.horizontalTabRows
+        let hasBulkSelection = !browser.selectedSidebarPinIDs.isEmpty || !browser.selectedSidebarTodayIDs.isEmpty
+        let selectedRow = browser.currentTab.flatMap { current in rows.first { $0.contains(current.id) }?.id }
         HStack(spacing: 6) {
             if above { Color.clear.frame(width: WindowButtons.width + 8) }
             Menu {
@@ -408,16 +407,20 @@ private struct HorizontalBrowserTabs: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         ForEach(rows) { row in
-                            let split = groups.first { $0.contains(row.id) }
-                            let tab = split.flatMap { group in tabs.first { $0.id == group.focused } } ?? row
-                            let members = split.flatMap { browser.splitMembers(of: $0, in: space) }
+                            let split = row.split
+                            let tab = row.tab
+                            let members = row.members
+                            let bulkSelected = browser.selectedSidebarPinIDs.contains(row.id) || browser.selectedSidebarTodayIDs.contains(row.id)
                             let unloadsPins = members?.allSatisfy(\.isPinned) ?? tab.isPinned
                             let closeLabel = split == nil
                                 ? (unloadsPins ? "Unload " : "Close ") + tab.displayTitle
                                 : (unloadsPins ? "Unload Split View" : "Close Split View")
                             let selected = selectedRow == row.id
+                            let highlighted = hasBulkSelection ? bulkSelected : selected
                             HStack(spacing: 4) {
-                                Button { browser.select(tab) } label: {
+                                Button {
+                                    browser.clickSidebarTab(tab, modifiers: NSApp.currentEvent?.modifierFlags ?? [], horizontal: true)
+                                } label: {
                                     HStack(spacing: 6) {
                                         if let split {
                                             Image(systemName: split.axis == .stacked ? "rectangle.split.1x2" : "rectangle.split.2x1")
@@ -429,7 +432,7 @@ private struct HorizontalBrowserTabs: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityAddTraits(selected ? .isSelected : [])
+                                .accessibilityAddTraits(highlighted ? .isSelected : [])
                                 Button {
                                     if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
                                 } label: {
@@ -444,9 +447,12 @@ private struct HorizontalBrowserTabs: View {
                             .padding(.horizontal, 10)
                             .frame(height: 30)
                             .background {
-                                if selected {
+                                if selected && highlighted {
                                     Capsule().fill(SelectedFill())
                                         .overlay { Capsule().strokeBorder(.primary.opacity(0.18), lineWidth: 0.75) }
+                                } else if bulkSelected {
+                                    Capsule().fill(Color.accentColor.opacity(0.14))
+                                        .overlay { Capsule().strokeBorder(Color.accentColor.opacity(0.42), lineWidth: 1) }
                                 } else if hoveredTab == tab.id { Capsule().fill(.primary.opacity(0.06)) }
                             }
                             .onHover { if $0 { hoveredTab = tab.id } else if hoveredTab == tab.id { hoveredTab = nil } }

@@ -26,6 +26,7 @@ final class Browser {
     /// Pins selected with Command-click or Shift-click in the Mac sidebar.
     var selectedSidebarPinIDs: Set<UUID> = []
     @ObservationIgnored private var sidebarSelectionAnchor: UUID?
+    private var selectionUsesHorizontalRows = false
     /// Today group fold state belongs to this window; private groups are never restored.
     var foldedTodayGroupIDs: Set<UUID> = []
     /// Today tabs selected for a bulk action in this window.
@@ -423,7 +424,7 @@ final class Browser {
 
     /// Plain click keeps Ark's normal single-tab behavior. Command-click toggles a pin in the
     /// selection; Shift-click selects the range between the last anchor and this pin.
-    func clickSidebarTab(_ tab: BrowserTab, modifiers: NSEvent.ModifierFlags) {
+    func clickSidebarTab(_ tab: BrowserTab, modifiers: NSEvent.ModifierFlags, horizontal: Bool = false) {
         let flags = modifiers.intersection(.deviceIndependentFlagsMask)
         if flags.intersection([.command, .shift, .option, .control]) == .option {
             clearSidebarPinSelection()
@@ -440,7 +441,7 @@ final class Browser {
             }
             return
         }
-        guard tab.favoriteID == nil, flags.contains(.command) || flags.contains(.shift) else {
+        guard (horizontal || tab.favoriteID == nil), flags.contains(.command) || flags.contains(.shift) else {
             select(tab)
             return
         }
@@ -450,16 +451,32 @@ final class Browser {
             commandClickPin(tab)
             return
         }
-        let rows = visibleSidebarPinnedTabs(in: currentSpace) + visibleSidebarTodayTabs(in: currentSpace)
-        guard let target = rows.firstIndex(where: { $0.id == tab.id }) else { return }
+        let rows: [BrowserTab]
+        let targetID: UUID
+        let activeID: UUID?
+        if horizontal {
+            let strip = horizontalTabRows
+            guard let target = strip.first(where: { $0.contains(tab.id) }) else { return }
+            if target.split == nil && tab.favoriteID != nil { select(tab); return }
+            rows = strip.filter { $0.tab.favoriteID == nil || $0.split != nil }.map(\.first)
+            targetID = target.id
+            activeID = currentTab.flatMap { current in strip.first { $0.contains(current.id) }?.id }
+        } else {
+            rows = visibleSidebarPinnedTabs(in: currentSpace) + visibleSidebarTodayTabs(in: currentSpace)
+            targetID = tab.id
+            activeID = currentTab?.id
+        }
+        guard let target = rows.firstIndex(where: { $0.id == targetID }) else { return }
+        if selectionUsesHorizontalRows != horizontal { clearSidebarPinSelection() }
+        selectionUsesHorizontalRows = horizontal
         var selected = selectedSidebarPinIDs.union(selectedSidebarTodayIDs)
         let anchor = sidebarSelectionAnchor.flatMap { id in rows.firstIndex { $0.id == id } }
-            ?? rows.firstIndex { $0.id == currentTab?.id } ?? target
+            ?? rows.firstIndex { $0.id == activeID } ?? target
         if flags.contains(.shift) {
             selected = Set(rows[min(anchor, target)...max(anchor, target)].map(\.id))
         } else {
             if selected.isEmpty, anchor != target { selected.insert(rows[anchor].id) }
-            if !selected.insert(tab.id).inserted { selected.remove(tab.id) }
+            if !selected.insert(targetID).inserted { selected.remove(targetID) }
         }
         sidebarSelectionAnchor = selected.isEmpty ? nil : rows[anchor].id
         selectedSidebarPinIDs = Set(rows.filter { $0.isPinned && selected.contains($0.id) }.map(\.id))
@@ -470,6 +487,9 @@ final class Browser {
     var selectedSidebarTabs: [BrowserTab] {
         let ids = selectedSidebarPinIDs.union(selectedSidebarTodayIDs)
         guard !ids.isEmpty else { return [] }
+        if selectionUsesHorizontalRows {
+            return horizontalTabRows.filter { ids.contains($0.id) }.flatMap { $0.members ?? [$0.tab] }
+        }
         let space = currentSpace
         let rows = visibleSidebarPinnedTabs(in: space) + visibleSidebarTodayTabs(in: space)
         let visible = Set(rows.map(\.id))
@@ -750,6 +770,7 @@ final class Browser {
     func clearSidebarPinMoveUndo() { pinMoveUndo = nil }
 
     func clearSidebarPinSelection() {
+        selectionUsesHorizontalRows = false
         selectedSidebarPinIDs.removeAll()
         selectedSidebarTodayIDs.removeAll()
         sidebarSelectionAnchor = nil
@@ -1081,6 +1102,45 @@ final class Browser {
 
     /// Pinned then today: the order the sidebar shows and Cmd-1…9 count.
     var orderedTabs: [BrowserTab] { (currentSpace.pinsCollapsed ? [] : currentSpace.pinned) + today(in: currentSpace) }
+
+    struct HorizontalTabRow: Identifiable {
+        let first: BrowserTab
+        let tab: BrowserTab
+        let split: TabSplit?
+        let members: [BrowserTab]?
+        let id: UUID
+
+        @MainActor init(first: BrowserTab, tab: BrowserTab, split: TabSplit?, members: [BrowserTab]?) {
+            self.first = first
+            self.tab = tab
+            self.split = split
+            self.members = members
+            id = first.id
+        }
+
+        func contains(_ id: UUID) -> Bool { self.id == id || split?.contains(id) == true }
+    }
+
+    /// Drawing, range selection and bulk commands all use the order visible on the tab strip.
+    var horizontalTabRows: [HorizontalTabRow] {
+        let space = currentSpace
+        let tabs = orderedTabs
+        let ids = Set(tabs.map(\.id))
+        var grouped: [UUID: (TabSplit, [BrowserTab])] = [:]
+        for split in splits(in: space) where split.tabs.allSatisfy(ids.contains) && canShowSplit(split, in: space) {
+            guard let members = splitMembers(of: split, in: space) else { continue }
+            for member in members { grouped[member.id] = (split, members) }
+        }
+        var shown = Set<UUID>()
+        return tabs.compactMap { tab in
+            guard let (split, members) = grouped[tab.id] else {
+                return HorizontalTabRow(first: tab, tab: tab, split: nil, members: nil)
+            }
+            guard shown.insert(split.first).inserted else { return nil }
+            let focused = members.first { $0.id == split.focused } ?? tab
+            return HorizontalTabRow(first: tab, tab: focused, split: split, members: members)
+        }
+    }
 
     /// Search-style numbered targets: a folded Today group is one place and a split is one row.
     /// The default remains Ark's existing tab order unless this is explicitly enabled.

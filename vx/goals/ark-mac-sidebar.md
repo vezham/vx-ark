@@ -316,3 +316,9 @@ A follow-up on the same Ark build traced keyboard events in a local page. After 
 Installed Arc’s New Space icon popover opened with Emoji selected, offered an Icon tab and focused the search field. In Ark, searching for **rocket** and pressing Return selected 🚀 on the draft. Switching to Icon and searching **briefcase** selected the existing briefcase symbol. An unmatched search kept the named draft open on Return. Reset restored the default, and creating a Space with a pasted 👩🏽‍💻 preserved the full emoji in the saved library. [Mac preview](../../preview/ark/mac/features/space-icon-search.png)
 
 In the isolated Mac build, a background pin’s top-bar menu offered Change Icon and Rename. The pin gained 🚀 and a new title while the active split kept its focus. Escape discarded a second rename. After relaunch with the bottom bar, the pin retained both changes. Use Website Icon and Rename restored its previous appearance and title. The Mac build passed.
+
+### Multi-tab selection in the horizontal bar · 1.0.374
+
+In installed Arc, Command-clicking Harbor while Coast was active selected both nonadjacent rows. The menu offered Copy Links, Share 2 Items and Open in Split View. In Ark’s top bar, Command-clicking a pin beside an active two-pane split selected three sites. Copy Links produced the pin’s address followed by the two pane addresses. Shift-clicking across an intervening pin increased the menu count to four.
+
+With Ark’s bottom bar, toggling the active split out of the range left only two pins highlighted. Their menu offered Share 2 Items and copied only their addresses. In a private window, Open in Split View displayed Coast and Harbor together while Station remained a separate tab. The test addresses were absent from the regular library after quitting. The Mac build passed. [Mac preview](../../preview/ark/mac/features/horizontal-tab-selection.png)

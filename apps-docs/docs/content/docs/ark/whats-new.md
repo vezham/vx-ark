@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.374 · Select tabs across the Mac tab bar
+
+In the top and bottom tab bars, Command-click individual pins and Today tabs or Shift-click a range. Right-click the selection to copy its links, change its icons or open its sites in Split View. A grouped split contributes all its panes. If you’ve set Command-click to open a pin in a new tab, that preference still applies.
+
 ## 1.0.373 · Find a sidebar icon by name
 
 When creating a Space or changing a sidebar icon on Mac, search for an emoji such as **rocket** or switch to **Icon** to find a symbol. Press Return to use the first match. You can also paste an emoji directly. In the top and bottom tab bars, right-click a tab to rename it or change its icon.
