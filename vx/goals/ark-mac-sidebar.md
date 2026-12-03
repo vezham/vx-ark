@@ -84,3 +84,9 @@ During the check, ⌘W in Settings closed the private source in the background. 
 In 1.0.323, duplicating a loaded page in a named profile retained its project name and unsent note. After editing the note in the copy, switching back showed the original text. An autocomplete-off field retained its value only in the original. Duplicating a two-pane split restored a different draft to each pane. A separate private-window duplicate retained the ordinary text and omitted the autocomplete-off field. The private fixture URL and draft markers were absent from the regular saved state after quitting.
 
 The added transfer applies to visible, editable plain text fields and text areas in the main document at the same URL and in the same website data store. Browser-managed credentials, rich-text editors and embedded frames are outside this check. The Mac build passed. [Mac preview](../../preview/ark/mac/features/sidebar-duplicate-drafts.png)
+
+### Filter GitHub Live Folders by repository
+
+Arc documents project filtering in the folder’s context menu. The current installed Arc Space had no GitHub Live Folder to inspect. [Arc’s macOS release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes)
+
+In Ark 1.0.324, a paused folder with three cached PRs kept both its sibling repository and a same-named repository under another owner visible when one repository was hidden. Hiding and re-enabling the parent organization preserved the repository choice. After quitting and relaunching, the same two rows were visible. Re-enabling the repository immediately restored its cached PR. An isolated snapshot check covered local sync merge, export, cross-profile folder transfer and profile changes. The Mac build passed. Creating a folder automatically after a PR is opened and refreshing against a signed-in GitHub account remain open. [Mac preview](../../preview/ark/mac/features/github-repository-filter.png)

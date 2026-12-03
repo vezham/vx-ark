@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.324 · Filter a GitHub Live Folder by repository
+
+Right-click **Pull Requests** in the sidebar and choose **Repositories**. Hide one repository while keeping its organization’s other pull requests visible. Turn the repository on again to show its cached pull requests. The choice belongs to that Space. [Mac preview](../../../../../preview/ark/mac/features/github-repository-filter.png)
+
 ## 1.0.323 · Keep working drafts when duplicating tabs
 
 On Mac, right-click a loaded tab or split and choose **Duplicate**. Ordinary text fields and text areas retain your edits on the copied page. You can then edit each copy independently. Password forms and fields marked with autocomplete hints such as **off** are excluded from draft copying. [Mac preview](../../../../../preview/ark/mac/features/sidebar-duplicate-drafts.png)

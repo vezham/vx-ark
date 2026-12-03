@@ -266,6 +266,7 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         // Account-specific organization choices stay local to the source Space.
         folder.knownGitHubOwners = nil
         folder.hiddenGitHubOwners = nil
+        folder.hiddenGitHubRepositories = nil
         folder.feedNeedsActivation = nil
         return folder
     }

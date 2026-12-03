@@ -11,27 +11,40 @@ public struct PinFolder: Codable, Equatable, Identifiable, Sendable {
     var feedNeedsActivation: Bool?
     var knownGitHubOwners: [String]?
     var hiddenGitHubOwners: [String]?
+    var hiddenGitHubRepositories: [String]?
 
     /// Remember owners even when hidden or absent from the latest refresh, so they can be restored.
     public var githubOwners: [String] {
         guard let feed, feed.isGitHubPullRequests else { return [] }
-        return Array(Set((knownGitHubOwners ?? []) + feed.articles.compactMap { Self.githubOwner($0.url) })).sorted()
+        return Array(Set((knownGitHubOwners ?? []) + feed.articles.compactMap { Self.githubProject($0.url)?.owner })).sorted()
+    }
+
+    /// Keep hidden repositories in the menu even after their last open PR disappears.
+    var githubRepositories: [String] {
+        guard let feed, feed.isGitHubPullRequests else { return [] }
+        return Array(Set((hiddenGitHubRepositories ?? []) + feed.articles.compactMap { Self.githubProject($0.url)?.repository })).sorted()
     }
 
     public var visibleArticles: [LiveFolderFeed.Article] {
         guard let feed else { return [] }
-        guard feed.isGitHubPullRequests, let hiddenGitHubOwners, !hiddenGitHubOwners.isEmpty else { return feed.articles }
-        let hidden = Set(hiddenGitHubOwners)
-        return feed.articles.filter { Self.githubOwner($0.url).map { !hidden.contains($0) } ?? true }
+        guard feed.isGitHubPullRequests else { return feed.articles }
+        let owners = Set(hiddenGitHubOwners ?? [])
+        let repositories = Set(hiddenGitHubRepositories ?? [])
+        guard !owners.isEmpty || !repositories.isEmpty else { return feed.articles }
+        return feed.articles.filter { article in
+            guard let project = Self.githubProject(article.url) else { return true }
+            return !owners.contains(project.owner) && !repositories.contains(project.repository)
+        }
     }
 
     public func showsGitHubOwner(_ owner: String) -> Bool { !(hiddenGitHubOwners ?? []).contains(owner.lowercased()) }
 
-    fileprivate static func githubOwner(_ url: URL) -> String? {
+    fileprivate static func githubProject(_ url: URL) -> (owner: String, repository: String)? {
         guard url.scheme?.lowercased() == "https", url.host()?.lowercased() == "github.com" else { return nil }
         let parts = url.path().split(separator: "/")
         guard parts.count >= 4, parts[2].lowercased() == "pull" else { return nil }
-        return parts[0].lowercased()
+        let owner = parts[0].lowercased()
+        return (owner, owner + "/" + parts[1].lowercased())
     }
 
     init(id: UUID = UUID(), name: String, parentID: UUID? = nil, isCollapsed: Bool = false) {
@@ -64,6 +77,7 @@ extension Space {
                 moved[index].feed = LiveFolderFeed(source: feed.source, title: feed.title, articles: [])
                 moved[index].knownGitHubOwners = nil
                 moved[index].hiddenGitHubOwners = nil
+                moved[index].hiddenGitHubRepositories = nil
                 moved[index].feedNeedsActivation = true
             }
             liveFolderRefreshTimes[moved[index].id] = nil
@@ -98,6 +112,7 @@ extension Space {
             pinFolders[index].feed = LiveFolderFeed(source: feed.source, title: feed.title, articles: [])
             pinFolders[index].knownGitHubOwners = nil
             pinFolders[index].hiddenGitHubOwners = nil
+            pinFolders[index].hiddenGitHubRepositories = nil
             pinFolders[index].feedNeedsActivation = true
             liveFolderRefreshTimes[pinFolders[index].id] = nil
         }
@@ -113,6 +128,14 @@ extension Space {
         var hidden = Set(pinFolders[index].hiddenGitHubOwners ?? [])
         if shown { hidden.remove(normalized) } else { hidden.insert(normalized) }
         pinFolders[index].hiddenGitHubOwners = hidden.isEmpty ? nil : hidden.sorted()
+    }
+
+    func setGitHubRepository(_ repository: String, shown: Bool, in folderID: UUID) {
+        guard let index = pinFolders.firstIndex(where: { $0.id == folderID }),
+              pinFolders[index].githubRepositories.contains(repository) else { return }
+        var hidden = Set(pinFolders[index].hiddenGitHubRepositories ?? [])
+        if shown { hidden.remove(repository) } else { hidden.insert(repository) }
+        pinFolders[index].hiddenGitHubRepositories = hidden.isEmpty ? nil : hidden.sorted()
     }
 
     public var rootPins: [BrowserTab] { pinned.filter { $0.pinFolderID == nil } }
@@ -386,7 +409,7 @@ extension Space {
                       folder.feedNeedsActivation != true else { return nil }
             }
             liveFolderRefreshTimes[folder.id] = .now
-            let owners = Array(Set(folder.githubOwners + feed.articles.compactMap { PinFolder.githubOwner($0.url) })).sorted()
+            let owners = Array(Set(folder.githubOwners + feed.articles.compactMap { PinFolder.githubProject($0.url)?.owner })).sorted()
             if existingFolderID != nil, folder.feed == feed, owners == (folder.knownGitHubOwners ?? []) { return nil }
             pinFolders[index].feed = feed
             pinFolders[index].knownGitHubOwners = owners.isEmpty ? nil : owners

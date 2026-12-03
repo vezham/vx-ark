@@ -482,6 +482,16 @@ public struct PinFolderList<TabRow: View>: View {
                         }
                     }
                 }
+                if !folder.githubRepositories.isEmpty {
+                    Menu("Repositories") {
+                        ForEach(folder.githubRepositories, id: \.self) { repository in
+                            Toggle(repository, isOn: Binding(
+                                get: { space.pinFolders.first(where: { $0.id == folder.id })?.hiddenGitHubRepositories?.contains(repository) != true },
+                                set: { space.setGitHubRepository(repository, shown: $0, in: folder.id); save() }
+                            ))
+                        }
+                    }
+                }
                 Button(folder.feedNeedsActivation == true ? "Resume Feed" : "Refresh Feed", systemImage: "arrow.clockwise") {
                     Task {
                         do {

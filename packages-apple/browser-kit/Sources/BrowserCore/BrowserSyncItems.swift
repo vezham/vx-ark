@@ -275,6 +275,7 @@ public enum BrowserSyncItems {
                         if keepLocal && isGitHub {
                             restored.knownGitHubOwners = previous?.knownGitHubOwners
                             restored.hiddenGitHubOwners = previous?.hiddenGitHubOwners
+                            restored.hiddenGitHubRepositories = previous?.hiddenGitHubRepositories
                         }
                     }
                     return restored
