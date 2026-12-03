@@ -11,6 +11,7 @@ package enum PageActivity {
     /// One frame's state. `frame` is a token the frame's script made up, unique per document.
     package struct Report: Sendable {
         package let frame: String
+        package let playing: Bool
         package let audible: Bool
         package let typed: Bool
         package let registered: Bool
@@ -32,7 +33,8 @@ package enum PageActivity {
         package func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let body = message.body as? [String: Any], let frame = body["frame"] as? String,
                   frame.count <= 32, let webView = message.webView else { return }
-            let report = Report(frame: frame, audible: body["audible"] as? Bool ?? false,
+            let report = Report(frame: frame, playing: body["playing"] as? Bool ?? false,
+                                audible: body["audible"] as? Bool ?? false,
                                 typed: body["typed"] as? Bool ?? false, registered: body["registered"] as? Bool ?? false,
                                 unregistered: body["unregistered"] as? Bool ?? false,
                                 interaction: body["interaction"] as? Bool ?? false)
@@ -58,22 +60,25 @@ package enum PageActivity {
       window.__arkActivityFrame = frame;
       var media = new Set(), fields = new Set(), last = '', recheck = 0;
 
-      function audible() {
+      function playback() {
         document.querySelectorAll('audio, video').forEach(function (m) { media.add(m); });
-        var on = false;
+        var result = { playing: false, audible: false };
         media.forEach(function (m) {
           if (!m.isConnected && m.paused) { media.delete(m); return; }
-          if (!m.paused && !m.ended && !m.muted && m.volume > 0) on = true;
+          if (!m.paused && !m.ended) {
+            result.playing = true;
+            if (!m.muted && m.volume > 0) result.audible = true;
+          }
         });
-        return on;
+        return result;
       }
       function text(f) { return f.isContentEditable ? f.textContent : f.value; }
       function typed() {
         fields.forEach(function (f) { var v = text(f); if (!f.isConnected || !v || !v.trim() || (!f.isContentEditable && v === f.defaultValue)) fields.delete(f); });
         return fields.size > 0;
       }
-      function post(a, t) {
-        try { webkit.messageHandlers.\(messageName).postMessage({ frame: frame, audible: a, typed: t, registered: false, unregistered: false }); } catch (e) {}
+      function post(playing, audible, t) {
+        try { webkit.messageHandlers.\(messageName).postMessage({ frame: frame, playing: playing, audible: audible, typed: t, registered: false, unregistered: false }); } catch (e) {}
       }
       function registerFrame() {
         try { webkit.messageHandlers.\(messageName).postMessage({ frame: frame, audible: false, typed: false, registered: true, unregistered: false }); } catch (e) {}
@@ -90,12 +95,13 @@ package enum PageActivity {
         addEventListener('keydown', recordInteraction, true);
       }
       function report() {
-        var a = audible(), t = typed(), now = (a ? 'a' : '') + (t ? 't' : '');
+        var mediaState = playback(), t = typed();
+        var now = (mediaState.playing ? 'p' : '') + (mediaState.audible ? 'a' : '') + (t ? 't' : '');
         if (t && !recheck) recheck = setInterval(report, 10000);
         if (!t && recheck) { clearInterval(recheck); recheck = 0; }
         if (now === last) return;
         last = now;
-        post(a, t);
+        post(mediaState.playing, mediaState.audible, t);
       }
       function editable(el) {
         if (!el) return false;
@@ -134,7 +140,7 @@ package enum PageActivity {
       }, true);
       window.addEventListener('pagehide', function () {
         if (pending) { clearTimeout(pending); pending = 0; }
-        last = ''; post(false, false); unregisterFrame();
+        last = ''; post(false, false, false); unregisterFrame();
       });
       window.addEventListener('pageshow', function (e) { if (e.persisted) { registerFrame(); last = '-'; report(); } });
       registerFrame();

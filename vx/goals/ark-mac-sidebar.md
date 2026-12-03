@@ -178,3 +178,7 @@ In 1.0.340 a nested two-pane split retained its stacking, 65% divider and focus 
 ### Restore to the original Space
 
 Ark 1.0.341 follows Arc’s documented original-Space restoration. In an isolated Mac window, restoring a Research tab from another Space switched to Research and focused the single restored copy. Replaying the stale action left the selection alone. After deleting Research, the same tab restored into the current Space. A Little Ark entry also restored there. [Mac preview](../../preview/ark/mac/features/archive-original-space.png) · [Arc’s restoration change](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes)
+
+### Playing media and Clear Today · 1.0.342
+
+An isolated Mac window detected a muted video playing in an iframe without marking it audible. WebKit paused that video when its tab went into the background. An audio track in the same frame continued playing in the background. Auto-archive removed an ordinary tab and kept the player. Clear Today also kept the player, then removed it after playback paused. [Arc media and archive release notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) · [Mac preview](../../preview/ark/mac/features/archive-playing-media.png)

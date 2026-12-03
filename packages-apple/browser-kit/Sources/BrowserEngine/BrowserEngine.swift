@@ -509,6 +509,8 @@ public final class PageState {
     /// The camera alone, and the microphone alone, for the call badge.
     public var camera: CaptureState = .off
     public var microphone: CaptureState = .off
+    /// At least one frame is playing media, including muted playback.
+    public var isPlayingMedia = false
     /// Audio or video is playing with sound.
     public var isPlayingAudio = false
     public var isBackgroundPlaybackPaused = false

@@ -475,12 +475,17 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
     @MainActor public func archivableTabIDs(in space: Space, now: Date, splits: [[UUID]],
                                             isInUse: (BrowserTab) -> Bool) -> Set<UUID> {
         guard let interval = automaticArchiveInterval, !space.isPrivate else { return [] }
-        var due = Set(space.today.filter { tab in
+        let due = Set(space.today.filter { tab in
             tab.id != space.selectedTabID && tab.url != nil && !tab.isPrivate && !tab.isPinned
                 && tab.favoriteID == nil && tab.customTitle?.isEmpty != false && tab.todayGroup == nil
                 && tab.call == nil && !tab.isPlayingAudio && !tab.isLoading && !self.keepsAwake(tab)
                 && now.timeIntervalSince(max(tab.lastActive, tab.archiveTimerStartedAt ?? tab.lastActive)) > interval && !isInUse(tab)
         }.map(\.id))
+        return Self.wholeSplitCandidates(due, splits: splits)
+    }
+
+    public static func wholeSplitCandidates(_ candidates: Set<UUID>, splits: [[UUID]]) -> Set<UUID> {
+        var due = candidates
         var previousCount: Int
         repeat {
             previousCount = due.count

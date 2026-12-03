@@ -1397,11 +1397,15 @@ final class Browser {
     }
 
     func clearableTodayTabs(in space: Space) -> [BrowserTab] {
-        let shown = Set(visibleTabIDs)
-        return listedToday(in: space).filter { !shown.contains($0.id) }
+        let shown = Set(library.windows.flatMap(\.visibleTabIDs))
+        let candidates = listedToday(in: space).filter { !shown.contains($0.id) && !library.hasArchiveProtectedMedia($0) }
+        let splits = library.windows.flatMap { $0.splits(in: space).map(\.tabs) }
+        guard !splits.isEmpty else { return candidates }
+        let ids = BrowserSettings.wholeSplitCandidates(Set(candidates.map(\.id)), splits: splits)
+        return candidates.filter { ids.contains($0.id) }
     }
 
-    /// Clears Today in the current Space while keeping its visible tabs.
+    /// Clears Today in the current Space while keeping visible tabs, active media and their split partners.
     func clearToday() {
         let batch = UUID()
         for tab in clearableTodayTabs(in: currentSpace) { close(tab, batchID: batch) }

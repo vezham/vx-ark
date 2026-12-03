@@ -1835,6 +1835,14 @@ final class Library {
         scheduleSave()
     }
 
+    func hasArchiveProtectedMedia(_ tab: BrowserTab) -> Bool {
+        let state = controllers[tab.id]?.page.state
+        return tab.call != nil || tab.isPlayingAudio || tab.isBackgroundPlaybackPaused
+            || state?.isPlayingMedia == true || state?.isCapturing == true
+            || state?.isBackgroundPlaybackPaused == true || videoMiniPlayer.tabID == tab.id
+            || videoPictureInPicture.isFloating(tab.id)
+    }
+
     /// Today tabs left alone for longer than the setting go to the archive, like Arc.
     func archiveStaleTabs(now: Date = .now) {
         guard settings.automaticArchiveInterval != nil else { return }
@@ -1843,8 +1851,8 @@ final class Library {
         for space in spaces where !space.isPrivate {
             let splits = windows.flatMap { $0.splits(in: space).map(\.tabs) }
             let staleIDs = settings.archivableTabIDs(in: space, now: now, splits: splits) { tab in
-                onScreen.contains(tab.id) || prompts.contains(tab.id) || videoMiniPlayer.tabID == tab.id
-                    || videoPictureInPicture.isFloating(tab.id) || controllers[tab.id]?.page.state.isBusy == true
+                onScreen.contains(tab.id) || prompts.contains(tab.id) || hasArchiveProtectedMedia(tab)
+                    || controllers[tab.id]?.page.state.isBusy == true
             }
             guard !staleIDs.isEmpty else { continue }
             let stale = space.today.filter { staleIDs.contains($0.id) }

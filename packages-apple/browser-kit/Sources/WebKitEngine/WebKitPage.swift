@@ -462,6 +462,8 @@ public final class WebKitPage: NSObject, EnginePage {
 
     private func updateActivity() {
         let playing = webKitPlayingAudio || frameActivity.values.contains { $0.audible }
+        let media = playing || frameActivity.values.contains { $0.playing }
+        if state.isPlayingMedia != media { state.isPlayingMedia = media }
         let typed = frameActivity.values.contains { $0.typed }
         if state.isPlayingAudio != playing { state.isPlayingAudio = playing }
         if state.hasUnsavedInput != typed { state.hasUnsavedInput = typed }
@@ -747,6 +749,7 @@ extension WebKitPage: WKNavigationDelegate {
         darkPageShown = false
         darkPageChoiceApplied = false
         frameActivity = [:]
+        updateActivity()
         handoffGesture = nil
         popupGesture = nil
         pointerGesture = nil

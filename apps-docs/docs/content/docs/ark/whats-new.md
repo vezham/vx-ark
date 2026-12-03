@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.342 · Keep playing tabs when clearing Today
+
+On Mac, **Clear Today’s Tabs** and auto-archive keep tabs with active media, including media playing in an embedded frame. A split stays together when one of its sites is playing. Once playback stops, the tab can be cleared normally.
+
 ## 1.0.341 · Restore an archived tab to its Space
 
 Choose **Restore** in the Mac Archive to reopen a tab in its original Space. Ark switches there and names the destination in a toast. Little Ark entries and tabs whose original Space was deleted reopen in the current regular Space. [Mac preview](../../../../../preview/ark/mac/features/archive-original-space.png)
