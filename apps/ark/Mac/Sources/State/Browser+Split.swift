@@ -179,6 +179,33 @@ extension Browser {
         return availableAxis(for: active) != nil
     }
 
+    /// Constructs the complete group before changing selection or any existing split.
+    func splitForSidebarSelection(_ tabs: [BrowserTab]) -> TabSplit? {
+        guard (2...TabSplit.maxPanes).contains(tabs.count), !currentSpace.isPrivate,
+              tabs.allSatisfy({ tab in canSplit(tab) && space(containing: tab)?.id == currentSpace.id
+                  && split(containing: tab.id, in: currentSpace) == nil
+                  && !library.windows.contains(where: { window in window !== self && window.isShowing(tab.id) }) }) else { return nil }
+        let ids = tabs.map(\.id)
+        func row(_ ids: ArraySlice<UUID>) -> SiteSplitLayout {
+            guard let first = ids.first else { preconditionFailure("A split row must contain a pane") }
+            return ids.count == 1 ? .pane(first) : .divided(.sideBySide, 1 / Double(ids.count), .pane(first), row(ids.dropFirst()))
+        }
+        let firstRow = row(ids.prefix(TabSplit.maxColumns))
+        let secondRow = ids.dropFirst(TabSplit.maxColumns)
+        let focused = currentTab.flatMap { ids.contains($0.id) ? $0.id : nil } ?? ids[0]
+        var group = TabSplit(first: ids[0], second: ids[1], focused: focused)
+        group.layout = secondRow.isEmpty ? firstRow : .divided(.stacked, 0.5, firstRow, row(secondRow))
+        return group
+    }
+
+    func openSidebarSelectionInSplit(_ tabs: [BrowserTab]) {
+        guard let group = splitForSidebarSelection(tabs), let focused = tabs.first(where: { $0.id == group.focused }) else { return }
+        storeSplit(group, in: currentSpace)
+        select(focused)
+        reader = nil
+        followGlance()
+    }
+
     /// Opens a sidebar tab beside the active page, keeping an existing split intact.
     func openInSplit(_ tab: BrowserTab) {
         guard let active = currentTab else { return }

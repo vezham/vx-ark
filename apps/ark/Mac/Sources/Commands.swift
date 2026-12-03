@@ -148,9 +148,10 @@ struct BrowserCommands: Commands {
 
         CommandGroup(after: .pasteboard) {
             Divider()
-            Button("Copy Link") { browser?.copyCurrentLink() }
+            let selection = browser?.selectedSidebarTabs ?? []
+            Button(selection.count > 1 ? "Copy Links" : "Copy Link") { browser?.copySidebarLinksOrCurrent() }
                 .keyboardShortcut(keys.shortcut(.copyLink))
-                .disabled(!hasPage)
+                .disabled(selection.isEmpty ? !hasPage : !selection.contains { $0.url != nil || $0.loadError?.url != nil })
             Button("Copy Link as Markdown") { browser?.copyCurrentLinkAsMarkdown() }
                 .keyboardShortcut(keys.shortcut(.copyMarkdown))
                 .disabled(!hasPage)

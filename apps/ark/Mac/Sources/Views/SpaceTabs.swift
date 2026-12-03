@@ -1088,6 +1088,15 @@ struct TabMenu: View {
     var groupRow = false
 
     var body: some View {
+        let selection = browser.selectedSidebarTabs
+        let bulk = selection.count > 1 && selection.contains { $0 === tab }
+        if bulk {
+            Button("Copy Links", systemImage: "link") { browser.copySidebarLinks(selection) }
+                .disabled(!selection.contains { $0.url != nil || $0.loadError?.url != nil })
+            Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.openSidebarSelectionInSplit(selection) }
+                .disabled(browser.splitForSidebarSelection(selection) == nil)
+            Divider()
+        }
         if groupRow, let space = browser.space(containing: tab),
            let split = browser.split(containing: tab.id, in: space),
            let members = browser.splitMembers(of: split, in: space) {
@@ -1147,8 +1156,8 @@ struct TabMenu: View {
             Divider()
         }
         if let url = tab.url {
-            Button("Copy Link", systemImage: "link") {
-                browser.copyLink(url)
+            if !bulk {
+                Button("Copy Link", systemImage: "link") { browser.copySidebarLinks([tab]) }
             }
             ShareLink(item: url) {
                 Label("Share…", systemImage: "square.and.arrow.up")
@@ -1177,7 +1186,7 @@ struct TabMenu: View {
                     Button("Edit…") { browser.editingPinnedPage = tab }
                 }
             }
-            if !tab.isPrivate, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            if !bulk, !tab.isPrivate, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                 Button("Open in Split View", systemImage: "rectangle.split.2x1") {
                     browser.openInSplit(tab)
                 }

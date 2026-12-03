@@ -25,12 +25,11 @@ final class Browser {
     var selectedSpaceID: UUID
     /// Pins selected with Command-click or Shift-click in the Mac sidebar.
     var selectedSidebarPinIDs: Set<UUID> = []
-    @ObservationIgnored private var sidebarPinSelectionAnchor: UUID?
+    @ObservationIgnored private var sidebarSelectionAnchor: UUID?
     /// Today group fold state belongs to this window; private groups are never restored.
     var foldedTodayGroupIDs: Set<UUID> = []
     /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []
-    @ObservationIgnored private var sidebarTodaySelectionAnchor: UUID?
     var newPinFolderName = ""
     @ObservationIgnored private var pendingPinFolderIDs: Set<UUID> = []
     @ObservationIgnored private var pendingPinFolderSpaceID: UUID?
@@ -382,10 +381,7 @@ final class Browser {
     func clickSidebarTab(_ tab: BrowserTab, modifiers: NSEvent.ModifierFlags) {
         let flags = modifiers.intersection(.deviceIndependentFlagsMask)
         if flags.intersection([.command, .shift, .option, .control]) == .option {
-            selectedSidebarPinIDs.removeAll()
-            sidebarPinSelectionAnchor = nil
-            selectedSidebarTodayIDs.removeAll()
-            sidebarTodaySelectionAnchor = nil
+            clearSidebarPinSelection()
             if activeSplit?.contains(tab.id) == true {
                 removeSplitPane(tab)
             } else if currentTab?.id == tab.id {
@@ -399,58 +395,44 @@ final class Browser {
             }
             return
         }
-        guard !currentSpace.isPrivate, !tab.isPrivate, tab.favoriteID == nil,
-              flags.contains(.command) || flags.contains(.shift) else {
-            selectedSidebarPinIDs.removeAll()
-            sidebarPinSelectionAnchor = nil
-            selectedSidebarTodayIDs.removeAll()
-            sidebarTodaySelectionAnchor = nil
+        guard tab.favoriteID == nil, flags.contains(.command) || flags.contains(.shift) else {
             select(tab)
             return
         }
-        guard space(containing: tab)?.id == currentSpace.id else { return }
+        guard space(containing: tab)?.id == currentSpace.id, lists(tab) else { return }
         if tab.isPinned, flags.contains(.command), !flags.contains(.shift),
            UserDefaults.standard.bool(forKey: "ark.pins.commandOpensTab") {
             commandClickPin(tab)
             return
         }
-        if !tab.isPinned {
-            let ordered = visibleSidebarTodayTabs(in: currentSpace)
-            guard let target = ordered.firstIndex(where: { $0.id == tab.id }) else { return }
-            selectedSidebarPinIDs.removeAll()
-            sidebarPinSelectionAnchor = nil
-            if flags.contains(.shift) {
-                let anchorID = sidebarTodaySelectionAnchor ?? currentTab?.id ?? tab.id
-                let anchor = ordered.firstIndex { $0.id == anchorID } ?? target
-                selectedSidebarTodayIDs = Set(ordered[min(anchor, target)...max(anchor, target)].map(\.id))
-            } else {
-                if selectedSidebarTodayIDs.isEmpty, let currentTab,
-                   ordered.contains(where: { $0.id == currentTab.id }) {
-                    selectedSidebarTodayIDs.insert(currentTab.id)
-                    sidebarTodaySelectionAnchor = currentTab.id
-                }
-                if sidebarTodaySelectionAnchor == nil { sidebarTodaySelectionAnchor = tab.id }
-                if !selectedSidebarTodayIDs.insert(tab.id).inserted {
-                    selectedSidebarTodayIDs.remove(tab.id)
-                    if selectedSidebarTodayIDs.isEmpty { sidebarTodaySelectionAnchor = nil }
-                }
-            }
-            return
-        }
-        selectedSidebarTodayIDs.removeAll()
-        sidebarTodaySelectionAnchor = nil
-        let ordered = visibleSidebarPinnedTabs(in: currentSpace)
+        let rows = visibleSidebarPinnedTabs(in: currentSpace) + visibleSidebarTodayTabs(in: currentSpace)
+        guard let target = rows.firstIndex(where: { $0.id == tab.id }) else { return }
+        var selected = selectedSidebarPinIDs.union(selectedSidebarTodayIDs)
+        let anchor = sidebarSelectionAnchor.flatMap { id in rows.firstIndex { $0.id == id } }
+            ?? rows.firstIndex { $0.id == currentTab?.id } ?? target
         if flags.contains(.shift) {
-            let anchor = sidebarPinSelectionAnchor.flatMap { id in ordered.firstIndex { $0.id == id } }
-                ?? ordered.firstIndex { $0.id == tab.id }
-            guard let anchor, let target = ordered.firstIndex(where: { $0.id == tab.id }) else { return }
-            selectedSidebarPinIDs = Set(ordered[min(anchor, target)...max(anchor, target)].map(\.id))
+            selected = Set(rows[min(anchor, target)...max(anchor, target)].map(\.id))
         } else {
-            if selectedSidebarPinIDs.isEmpty { sidebarPinSelectionAnchor = tab.id }
-            if !selectedSidebarPinIDs.insert(tab.id).inserted {
-                selectedSidebarPinIDs.remove(tab.id)
-                if selectedSidebarPinIDs.isEmpty { sidebarPinSelectionAnchor = nil }
-            }
+            if selected.isEmpty, anchor != target { selected.insert(rows[anchor].id) }
+            if !selected.insert(tab.id).inserted { selected.remove(tab.id) }
+        }
+        sidebarSelectionAnchor = selected.isEmpty ? nil : rows[anchor].id
+        selectedSidebarPinIDs = Set(rows.filter { $0.isPinned && selected.contains($0.id) }.map(\.id))
+        selectedSidebarTodayIDs = selected.subtracting(selectedSidebarPinIDs)
+    }
+
+    /// The selected rows in display order. A collapsed split contributes each of its panes once.
+    var selectedSidebarTabs: [BrowserTab] {
+        let ids = selectedSidebarPinIDs.union(selectedSidebarTodayIDs)
+        guard !ids.isEmpty else { return [] }
+        let space = currentSpace
+        let rows = visibleSidebarPinnedTabs(in: space) + visibleSidebarTodayTabs(in: space)
+        let visible = Set(rows.map(\.id))
+        let groups = sidebarSplitGroups(in: space.allTabs, space: space)
+        return rows.filter { ids.contains($0.id) }.flatMap { row -> [BrowserTab] in
+            guard let group = groups.first(where: { $0.contains { $0 === row } }),
+                  group.filter({ visible.contains($0.id) }).count == 1 else { return [row] }
+            return group
         }
     }
 
@@ -460,10 +442,7 @@ final class Browser {
               let space = space(containing: tab),
               let index = space.pinned.firstIndex(where: { $0 === tab }),
               let home = tab.pinnedHomeURL ?? tab.url else { return }
-        selectedSidebarPinIDs.removeAll()
-        sidebarPinSelectionAnchor = nil
-        selectedSidebarTodayIDs.removeAll()
-        sidebarTodaySelectionAnchor = nil
+        clearSidebarPinSelection()
         guard tab.canReturnToPinnedPage else {
             library.openInNewTab(home, from: tab, foreground: false)
             return
@@ -510,8 +489,7 @@ final class Browser {
     func pinTabs(from tab: BrowserTab) {
         let targets = pinTargets(for: tab)
         for target in targets { togglePinned(target) }
-        selectedSidebarTodayIDs.removeAll()
-        sidebarTodaySelectionAnchor = nil
+        clearSidebarPinSelection()
     }
 
     func selectedSidebarPins(for tab: BrowserTab) -> [BrowserTab] {
@@ -579,7 +557,7 @@ final class Browser {
         finishPinMoveUndo(space: space, beforeTabs: beforeTabs, beforeFolders: beforeFolders,
                           beforeAssignments: beforeAssignments)
         selectedSidebarPinIDs.removeAll()
-        sidebarPinSelectionAnchor = nil
+        sidebarSelectionAnchor = nil
         library.scheduleSave()
         showToast("Moved \(tabs.count) pinned tabs · ⌘Z to undo")
     }
@@ -629,7 +607,7 @@ final class Browser {
         pendingPinFolderIDs.removeAll()
         pendingPinFolderSpaceID = nil
         selectedSidebarPinIDs.removeAll()
-        sidebarPinSelectionAnchor = nil
+        sidebarSelectionAnchor = nil
         library.scheduleSave()
         showToast("Created \(folder.name) with \(tabs.count) pins · ⌘Z to undo")
     }
@@ -650,7 +628,7 @@ final class Browser {
         }
         pinMoveUndo = nil
         selectedSidebarPinIDs.removeAll()
-        sidebarPinSelectionAnchor = nil
+        sidebarSelectionAnchor = nil
         library.scheduleSave()
         showToast("Pin move undone")
     }
@@ -659,9 +637,8 @@ final class Browser {
 
     func clearSidebarPinSelection() {
         selectedSidebarPinIDs.removeAll()
-        sidebarPinSelectionAnchor = nil
         selectedSidebarTodayIDs.removeAll()
-        sidebarTodaySelectionAnchor = nil
+        sidebarSelectionAnchor = nil
     }
 
     private func finishPinMoveUndo(space: Space, beforeTabs: [BrowserTab], beforeFolders: [PinFolder],
@@ -789,10 +766,7 @@ final class Browser {
         if currentTab?.id == tab.id, frontFullscreenVideo(for: tab) { return }
         if currentTab?.id != tab.id { library.catchUpMirroredTab(tab) }
         let previouslyVisible = currentTab
-        selectedSidebarPinIDs.removeAll()
-        sidebarPinSelectionAnchor = nil
-        selectedSidebarTodayIDs.removeAll()
-        sidebarTodaySelectionAnchor = nil
+        clearSidebarPinSelection()
         if let other = library.window(showing: tab), other !== self {
             other.nsWindow?.makeKeyAndOrderFront(nil)
             return
@@ -833,10 +807,7 @@ final class Browser {
         backgroundLinkRun = nil
         if recentTabCycle != nil { cancelRecentTabCycle() }
         let previouslyVisible = currentTab
-        selectedSidebarPinIDs.removeAll()
-        sidebarPinSelectionAnchor = nil
-        selectedSidebarTodayIDs.removeAll()
-        sidebarTodaySelectionAnchor = nil
+        clearSidebarPinSelection()
         closeGlance()
         if library.browsingProfile(in: currentSpace) != library.browsingProfile(in: space) {
             commandBar = nil

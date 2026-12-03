@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.317 · Work with several sidebar tabs on Mac
+
+Command-click individual sites or Shift-click a range across pinned and Today tabs. **Copy Links** (⇧⌘C) copies one address per line in sidebar order and follows your Clean Links preference. To tile two to six selected sites together, right-click the selection and choose **Open in Split View**. [Mac preview](../../../../../preview/ark/mac/features/sidebar-selection.png)
+
 ## 1.0.316 · Save a Split View as one Favorite
 
 Choose **Add Split to Favourites** from a pane’s **…** menu or a split row’s context menu. Click the resulting tile to return to the live split. In another Space using the same profile, the tile opens the saved addresses with their pane order, divider positions and focus. Right-click the tile to rename it, change its icon or copy all its links.

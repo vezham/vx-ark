@@ -90,6 +90,11 @@ extension Browser {
     /// Commands that make sense right now, matched by what you type in the command bar.
     func availableCommands() -> [BrowserCommand] {
         var out: [BrowserCommand] = []
+        let selected = selectedSidebarTabs
+        if !selected.isEmpty {
+            out.append(BrowserCommand(id: "copy-link", title: selected.count > 1 ? "Copy Links" : "Copy Link",
+                                      subtitle: "Sidebar selection", keywords: ["urls", "addresses", "share"]))
+        }
         if let tab = currentTab {
             if !tab.isPrivate {
                 out.append(BrowserCommand(id: "pin", title: tab.isPinned ? "Unpin Tab" : "Pin Tab", keywords: ["tab"]))
@@ -104,7 +109,9 @@ extension Browser {
             }
             out.append(BrowserCommand(id: "close", title: "Close Tab", keywords: ["tab"]))
             if let url = tab.url {
-                out.append(BrowserCommand(id: "copy-link", title: "Copy Link", subtitle: linkForCopy(url).absoluteString, keywords: ["url", "share"]))
+                if selected.isEmpty {
+                    out.append(BrowserCommand(id: "copy-link", title: "Copy Link", subtitle: linkForCopy(url).absoluteString, keywords: ["url", "share"]))
+                }
                 out.append(BrowserCommand(id: "copy-markdown", title: "Copy Link as Markdown", keywords: ["url", "md", "share"]))
                 out.append(BrowserCommand(id: "copy-page-image", title: "Copy Full Page Image", keywords: ["capture", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "copy-page-area", title: "Copy Page Area…", keywords: ["capture", "region", "screenshot", "png"]))
@@ -286,7 +293,7 @@ extension Browser {
         case "pin": if let t = currentTab { pinTabs(from: t) }
         case "favourite": if let t = currentTab { addFavorite(from: t) }
         case "close": if let t = currentTab { close(t) }
-        case "copy-link": copyCurrentLink()
+        case "copy-link": copySidebarLinksOrCurrent()
         case "copy-markdown": copyCurrentLinkAsMarkdown()
         case "copy-page-image": copyFullPageImage()
         case "capture-page-to-easel": capturePageToEasel()
@@ -494,6 +501,23 @@ extension Browser {
     /// Read from the tab, which is observable, so the address bar's badge follows ⌘+ and ⌘− without a redraw.
     var currentZoom: Double { currentTab?.pageZoom ?? 1 }
 
+    func copySidebarLinksOrCurrent() {
+        let selected = selectedSidebarTabs
+        if selected.isEmpty { copyCurrentLink() }
+        else { copySidebarLinks(selected) }
+    }
+
+    func copySidebarLinks(_ tabs: [BrowserTab]) {
+        let urls = tabs.compactMap { tab -> URL? in
+            if let failed = tab.loadError?.url, ["http", "https"].contains(failed.scheme?.lowercased() ?? "") { return failed }
+            return tab.url.map(linkForCopy)
+        }
+        guard !urls.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(urls.map(\.absoluteString).joined(separator: "\n"), forType: .string)
+        showToast(urls.count == 1 ? "Link copied" : "\(urls.count) links copied")
+    }
+
     func copyCurrentLink() {
         guard let url = currentAddress else { return }
         if currentTab?.loadError?.url == url {
@@ -595,7 +619,7 @@ extension Browser {
         case .find: showFind()
         case .findNext: findNext()
         case .findPrevious: findNext(backwards: true)
-        case .copyLink: copyCurrentLink()
+        case .copyLink: copySidebarLinksOrCurrent()
         case .copyMarkdown: copyCurrentLinkAsMarkdown()
         case .reader: toggleReader()
         case .inspector: showWebInspector()
