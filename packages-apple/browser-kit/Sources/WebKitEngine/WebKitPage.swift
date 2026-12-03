@@ -157,6 +157,7 @@ private final class BackgroundLoadTurns {
 public final class WebKitPage: NSObject, EnginePage {
     public let id = UUID()
     public let state = PageState()
+    public private(set) var mainDocumentHTTPStatus: Int?
     public weak var delegate: (any EnginePageDelegate)?
     let webView: ArkWebView
     let profile: BrowsingProfile
@@ -736,6 +737,7 @@ public final class WebKitPage: NSObject, EnginePage {
 
 extension WebKitPage: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        mainDocumentHTTPStatus = nil
         handoffBackgroundPlayback()
         // User scripts register each new document at document start, before didCommit arrives.
         frameInfos.removeAll(keepingCapacity: true)
@@ -814,6 +816,7 @@ extension WebKitPage: WKNavigationDelegate {
                                         hasBody: navigationAction.request.httpBody != nil || navigationAction.request.httpBodyStream != nil,
                                         permitsFrameHandoff: permitsFrameHandoff,
                                         sourceIsMainFrame: navigationAction.sourceFrame.isMainFrame,
+                                        formSourceURL: kind == .formSubmit ? navigationAction.sourceFrame.request.url : nil,
                                         wantsNewTab: newTab, wantsForeground: newTab && (flags.contains(.shift) || fromExtension),
                                         hasModifiers: !flags.intersection([.shift, .command, .option, .control]).isEmpty)
         guard let delegate else {
@@ -867,6 +870,9 @@ extension WebKitPage: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        if navigationResponse.isForMainFrame {
+            mainDocumentHTTPStatus = (navigationResponse.response as? HTTPURLResponse)?.statusCode
+        }
         if let http = navigationResponse.response as? HTTPURLResponse,
            let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
            disposition.lowercased().hasPrefix("attachment") {

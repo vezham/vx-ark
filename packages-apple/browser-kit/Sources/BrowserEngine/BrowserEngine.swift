@@ -706,6 +706,7 @@ public struct NavigationRequest: Sendable {
     /// A recent trusted interaction permits this frame to request an app handoff.
     public let permitsFrameHandoff: Bool
     public let sourceIsMainFrame: Bool
+    public let formSourceURL: URL?
     /// Cmd-click or a middle click on a link: the user wants it in a new tab.
     public let wantsNewTab: Bool
     /// Shift was held too, so the new tab should come to the front.
@@ -720,7 +721,7 @@ public struct NavigationRequest: Sendable {
     public let wantsPrivate: Bool
 
     public init(url: URL, kind: Kind, isMainFrame: Bool, method: String, hasBody: Bool = false, permitsFrameHandoff: Bool = false,
-                sourceIsMainFrame: Bool = true,
+                sourceIsMainFrame: Bool = true, formSourceURL: URL? = nil,
                 wantsNewTab: Bool = false, wantsForeground: Bool = false,
                 wantsGlance: Bool = false, wantsSplit: Bool = false, wantsPrivate: Bool = false, hasModifiers: Bool = false) {
         self.url = url
@@ -730,6 +731,7 @@ public struct NavigationRequest: Sendable {
         self.hasBody = hasBody
         self.permitsFrameHandoff = permitsFrameHandoff
         self.sourceIsMainFrame = sourceIsMainFrame
+        self.formSourceURL = formSourceURL
         self.wantsNewTab = wantsNewTab
         self.wantsForeground = wantsForeground
         self.wantsGlance = wantsGlance

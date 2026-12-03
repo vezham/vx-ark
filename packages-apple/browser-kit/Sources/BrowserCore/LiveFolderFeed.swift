@@ -19,13 +19,13 @@ public struct LiveFolderFeed: Codable, Equatable, Sendable {
 
     static let byteLimit = 2_000_000
     static let articleLimit = 30
-    private static let gitHubPullsSource = URL(string: "https://github.com/_ark/live-pull-requests")!
+    static let gitHubPullsSource = URL(string: "https://github.com/_ark/live-pull-requests")!
 
     /// True for Ark's signed-in GitHub Pull Requests folder rather than an RSS/Atom feed.
     public var isGitHubPullRequests: Bool { source == Self.gitHubPullsSource }
 
     enum LoadError: LocalizedError {
-        case invalidAddress, requestFailed, tooLarge, missingFeed
+        case invalidAddress, requestFailed, tooLarge, missingFeed, gitHubSignInRequired
 
         var errorDescription: String? {
             switch self {
@@ -33,6 +33,7 @@ public struct LiveFolderFeed: Codable, Equatable, Sendable {
             case .requestFailed: "Ark couldn’t reach the feed."
             case .tooLarge: "The response is too large for a live folder."
             case .missingFeed: "Ark couldn’t find a readable RSS or Atom feed."
+            case .gitHubSignInRequired: "Sign in to GitHub in this Space to refresh pull requests."
             }
         }
     }
@@ -72,6 +73,7 @@ public struct LiveFolderFeed: Codable, Equatable, Sendable {
         request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
         request.setValue("Ark", forHTTPHeaderField: "User-Agent")
         let matching = cookies.filter(GitHubRedirectGuard.isSafeCookie)
+        guard !matching.isEmpty else { throw LoadError.gitHubSignInRequired }
         let headers = HTTPCookie.requestHeaderFields(with: matching)
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         let configuration = URLSessionConfiguration.ephemeral
@@ -94,7 +96,7 @@ public struct LiveFolderFeed: Codable, Equatable, Sendable {
         let finalPath = http.url?.path ?? ""
         let body = String(decoding: data, as: UTF8.self)
         if finalPath == "/login" || body.contains("name=\"user-login\" content=\"\"") {
-            throw LoadError.requestFailed
+            throw LoadError.gitHubSignInRequired
         }
         return LiveFolderFeed(source: gitHubPullsSource, title: "Pull Requests", articles: GitHubPullReader.articles(from: body))
     }

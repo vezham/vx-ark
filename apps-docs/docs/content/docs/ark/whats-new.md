@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.325 · Start a Pull Requests folder from GitHub
+
+On Mac, submitting GitHub’s pull-request creation form and landing on the new pull request adds it to a **Pull Requests** Live Folder in the source Space. Opening an existing PR leaves your sidebar alone. Private browsing and paused subscriptions are excluded. [Mac preview](../../../../../preview/ark/mac/features/github-created-pull.png)
+
 ## 1.0.324 · Filter a GitHub Live Folder by repository
 
 Right-click **Pull Requests** in the sidebar and choose **Repositories**. Hide one repository while keeping its organization’s other pull requests visible. Turn the repository on again to show its cached pull requests. The choice belongs to that Space. [Mac preview](../../../../../preview/ark/mac/features/github-repository-filter.png)

@@ -63,6 +63,7 @@ final class TabController: EnginePageDelegate {
     /// How the next finished load should count in history.
     private var pendingSource: Frecency.VisitSource?
     private var typedRedirectSource: (url: URL, at: Date, started: Bool)?
+    private var pendingGitHubPull: GitHubPullCreation?
     private var guessedAddressHost: String?
     private var dnsRequest: (url: URL, method: String, form: Bool, hasBody: Bool)?
     private var dnsRetryURL: URL?
@@ -175,6 +176,7 @@ final class TabController: EnginePageDelegate {
     func load(_ url: URL, source: Frecency.VisitSource, rememberTypedAddress: Bool = false, guessedAddress: Bool = false) {
         clearDNSRetry()
         dnsRequest = nil
+        pendingGitHubPull = nil
         navigationGeneration &+= 1
         typedRedirectSource = nil
         if linkPreview == nil, let library, library.needsEngineSwap(self, to: url) {
@@ -515,9 +517,16 @@ final class TabController: EnginePageDelegate {
             return .cancel
         }
         if request.isMainFrame {
+            if pendingGitHubPull?.acceptsRedirect(request) != true {
+                pendingGitHubPull = nil
+            }
             let form: Bool
             switch request.kind {
             case .formSubmit:
+                if request.method == "POST", !tab.isPrivate, linkPreview == nil, request.url.host()?.lowercased() == "github.com",
+                   !library.agents.isInAgentSpace(tab), let space = library.space(containing: tab) {
+                    pendingGitHubPull = GitHubPullCreation(request: request, in: space)
+                }
                 clearDNSRetry()
                 form = true
             case .link, .backForward, .reload:
@@ -733,6 +742,12 @@ final class TabController: EnginePageDelegate {
     }
 
     func page(_ page: any EnginePage, didFinish url: URL, title: String) {
+        if let creation = pendingGitHubPull {
+            pendingGitHubPull = nil
+            if let library, !tab.isPrivate, !library.agents.isInAgentSpace(tab), let space = library.space(containing: tab) {
+                _ = creation.recordResult(url, status: (page as? WebKitPage)?.mainDocumentHTTPStatus, title: title, in: space)
+            }
+        }
         if let draft = library?.duplicatedDrafts.object(forKey: tab) {
             library?.duplicatedDrafts.removeObject(forKey: tab)
             if let web = page.view as? WKWebView { draft.restore(in: web, at: url) }
@@ -760,6 +775,7 @@ final class TabController: EnginePageDelegate {
     }
 
     func page(_ page: any EnginePage, didFailWith error: NSError) {
+        pendingGitHubPull = nil
         typedRedirectSource = nil
         let failed = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? page.state.url
         tab.loadError = LoadError(url: failed, error: error)

@@ -90,3 +90,9 @@ The added transfer applies to visible, editable plain text fields and text areas
 Arc documents project filtering in the folder’s context menu. The current installed Arc Space had no GitHub Live Folder to inspect. [Arc’s macOS release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes)
 
 In Ark 1.0.324, a paused folder with three cached PRs kept both its sibling repository and a same-named repository under another owner visible when one repository was hidden. Hiding and re-enabling the parent organization preserved the repository choice. After quitting and relaunching, the same two rows were visible. Re-enabling the repository immediately restored its cached PR. An isolated snapshot check covered local sync merge, export, cross-profile folder transfer and profile changes. The Mac build passed. Creating a folder automatically after a PR is opened and refreshing against a signed-in GitHub account remain open. [Mac preview](../../preview/ark/mac/features/github-repository-filter.png)
+
+### Start a GitHub Live Folder after creating a pull request
+
+In 1.0.325 a local HTTP fixture submitted a real HTML form through Ark’s WebKit engine. WebKit reported the POST and its redirected GET as two form submissions. The check mapped the loopback origin to GitHub for Ark’s creation detector. A 303 followed by a 200 on the numbered PR seeded one sidebar entry. A direct visit, a 403 result and a duplicate submission added no entries. The recorded Space restored with the same entry. Separate checks covered fork-to-base submissions, a paused imported folder, private browsing, changing profiles away and back, and deleting the original folder.
+
+The preview shows the resulting fixture Space in the Mac app. GitHub’s signed-in creation UI, including any JavaScript-only submission path, and account feed refresh still need a live check. [Mac preview](../../preview/ark/mac/features/github-created-pull.png)
