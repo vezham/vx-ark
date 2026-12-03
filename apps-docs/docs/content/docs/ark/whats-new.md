@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.336 · Mail and calendar previews on Mac
+
+Hover over a pinned or favorite Gmail or Google Calendar tab that is already open in the current Space. Choose an unread message or calendar event to open it in that tab. The preview lists up to five items from the loaded page. You can turn it off in sidebar preview settings. [Gmail preview](../../../../../preview/ark/mac/features/gmail-tab-preview.png) · [Calendar preview](../../../../../preview/ark/mac/features/calendar-tab-preview.png)
+
 ## 1.0.335 · Fold pinned tabs on Mac
 
 Click **Pinned Tabs** in the sidebar to fold or expand the section for that Space. With tabs above or below the page, use the Space menu. Folding keeps your page open and skips hidden pins when you cycle or select tabs by number. [Mac preview](../../../../../preview/ark/mac/features/folded-pins.png)

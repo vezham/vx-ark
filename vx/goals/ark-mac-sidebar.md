@@ -4,6 +4,8 @@ Use installed Arc as the reference for browser interactions. Ark keeps its Rex-d
 
 ## Phase 1
 
+The six sidebar areas below have been compared on Mac. Version 1.0.336 completed the local fixture pass for mail and calendar previews. Live provider markup and behavior still need a signed-in test Space.
+
 | Area | Verification | Mac checks |
 | --- | --- | --- |
 | Pins and splits | Compared in Arc and Ark | Arc groups split sites in the sidebar and duplicates a split together. Ark restored independent split layouts after relaunch, kept copies in their folders and preserved ordinary form drafts. See the duplicate and split checks below. |
@@ -150,3 +152,9 @@ Ark 1.0.334 lets the Mac command bar open a searchable view of a regular folder�
 ### Fold pinned tabs
 
 Ark 1.0.335 remembers the Pinned Tabs disclosure for each Space on this device. The Mac check covered folding with a pin selected, keyboard navigation past hidden pins, restoring the section and loading older Space records. [Mac preview](../../preview/ark/mac/features/folded-pins.png)
+
+### Open mail and calendar tabs
+
+In 1.0.336 an isolated Ark window presented unread Gmail rows from a pin and Google Calendar events from a Favorite. Turning the preview preference off dismissed each popover. Ten local WebKit checks covered rendering, activation in the original document, duplicate events, stale selections and origin checks. The Mac app also ran the existing pin unread, nested folder, private site customization, GitHub Live Folder and Paste and Go checks.
+
+These previews depend on the rows rendered by the open provider page. Upcoming meeting alerts, a countdown and joining a call directly from the sidebar are separate from opening an event. Live signed-in provider behavior remains unverified. [Gmail preview](../../preview/ark/mac/features/gmail-tab-preview.png) · [Calendar preview](../../preview/ark/mac/features/calendar-tab-preview.png) · [Arc Live Calendars reference](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes)

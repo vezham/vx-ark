@@ -1148,6 +1148,7 @@ private struct SidebarPreviewSettings: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(PinFolderPreview.enabledKey) private var folders = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinThumbnails = true
+    @AppStorage(MacTabPreviewSettings.accountsKey) private var accountTabs = true
     @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
 
     var body: some View {
@@ -1162,6 +1163,7 @@ private struct SidebarPreviewSettings: View {
                     Toggle("Folders", isOn: $folders)
                         .help("Show pins in a folded folder when you hover over it.")
                     Toggle("Pinned tab thumbnails", isOn: $pinThumbnails)
+                    Toggle("Open Gmail and Google Calendar tabs", isOn: $accountTabs)
                     Toggle("Recent pages on Linear, Notion, Figma, and Confluence", isOn: $recentPages)
                 }
                 .toggleStyle(.checkbox)
