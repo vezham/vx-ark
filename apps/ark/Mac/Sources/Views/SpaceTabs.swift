@@ -29,6 +29,7 @@ struct SpaceTabs: View {
     @AppStorage(Preferences.showPinnedRowsKey) private var showPinnedRows = true
     @AppStorage(Preferences.highContrastTabTextKey) private var highContrastTabText = false
     @AppStorage("ark.tabs.shortcutHints") private var showShortcutHints = false
+    @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
     @State private var shortcutModifierHeld = false
     @State private var shortcutModifierMonitor: Any?
     let newFolder: (Space) -> Void
@@ -424,7 +425,7 @@ struct SpaceTabs: View {
         guard showShortcutHints, shortcutModifierHeld else { return [:] }
         let targets = browser.numberedTabTargets
         var hints = Dictionary(uniqueKeysWithValues: targets.prefix(8).enumerated().map { ($0.element.id, $0.offset + 1) })
-        if targets.count > 8, let last = targets.last { hints[last.id] = 9 }
+        if targets.count > 8 { hints[targets[ninthTab ? 8 : targets.count - 1].id] = 9 }
         return hints
     }
 

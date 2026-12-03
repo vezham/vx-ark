@@ -388,3 +388,5 @@ With three local sites in each of two Spaces, ⌘2 selected the second tab, ⌃2
 Version 1.0.385 — In the left sidebar, ⌘1–3 selected Station, Harbor and Coast in visible order. Collapsing the child folder moved Harbor to ⌘1 and Coast to ⌘2. Collapsing the parent moved Coast to ⌘1. Verified in the workspace Debug app with an isolated library.
 
 In the bottom tab bar of the same build, ⌘1–3 selected Coast, Harbor and Station in strip order with the sidebar folders collapsed. Option-clicking Harbor paired it with Coast. ⌘2 then selected Station, and ⌘1 restored the two-pane split.
+
+Version 1.0.386 — With ten local pins in the Mac bottom tab bar, ⌘9 selected Item 10 by default. Enabling the ninth-tab option in Settings → Shortcuts updated the shortcut summary immediately. After Settings closed, ⌘9 selected Item 9 and loaded its URL.

@@ -1931,6 +1931,7 @@ private struct AgentSettings: View {
 
 /// Settings › Shortcuts: a preset (Arc's keys, Chrome's or Safari's), then any key you like.
 private struct ShortcutSettings: View {
+    @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @Environment(Library.self) private var library
     private var shortcuts: Shortcuts { Shortcuts.shared }
@@ -1972,10 +1973,14 @@ private struct ShortcutSettings: View {
                 }
             }
             Section {
+                Toggle("Use the 9 shortcut for the ninth tab", isOn: $ninthTab)
+                    .onChange(of: ninthTab) { _, _ in
+                        DispatchQueue.main.async { NumberedShortcuts.refreshMenus(spacesOnCommand: spacesOnCommand) }
+                    }
                 LabeledContent("Always") {
                     let tabKey = spacesOnCommand ? "⌃" : "⌘"
                     let spaceKey = spacesOnCommand ? "⌘" : "⌃"
-                    Text("\(tabKey)1–8 tabs · \(tabKey)9 last tab · \(spaceKey)1–9 spaces · ⌃⇥ next tab · ⌘+ ⌘− ⌘0 zoom")
+                    Text("\(tabKey)1–8 tabs · \(tabKey)9 \(ninthTab ? "ninth tab" : "last tab") · \(spaceKey)1–9 spaces · ⌃⇥ next tab · ⌘+ ⌘− ⌘0 zoom")
                         .foregroundStyle(.secondary)
                 }
             } footer: {

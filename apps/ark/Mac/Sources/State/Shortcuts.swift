@@ -38,6 +38,9 @@ enum NumberedShortcuts {
             for item in items where (1...9).contains(Int(item.keyEquivalent) ?? 0) {
                 let existing = item.keyEquivalentModifierMask.intersection([.command, .control, .option, .shift])
                 guard existing == .command || existing == .control else { continue }
+                if title == "Tabs", item.keyEquivalent == "9" {
+                    item.title = UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) ? "Tab 9" : "Last Tab"
+                }
                 item.keyEquivalentModifierMask = modifiers
             }
         }
@@ -133,7 +136,7 @@ struct KeyCombo: Codable, Hashable, Sendable {
         r[KeyCombo("tab", [.control, .shift])] = "Previous Tab"
         let spacesOnCommand = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
         for n in 1...9 {
-            let tab = n == 9 ? "Last Tab" : "Tab \(n)"
+            let tab = n == 9 && !UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) ? "Last Tab" : "Tab \(n)"
             r[KeyCombo("\(n)")] = spacesOnCommand ? "Space \(n)" : tab
             r[KeyCombo("\(n)", .control)] = spacesOnCommand ? tab : "Space \(n)"
         }

@@ -69,6 +69,7 @@ struct BrowserCommands: Commands {
     let updates: Updates
     @FocusedValue(\.browser) private var focused
     @FocusedValue(\.browserCopyMenuState) private var focusedCopyMenu
+    @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @StateObject private var spaceMenu: SpaceMenuModel
 
@@ -393,7 +394,7 @@ struct BrowserCommands: Commands {
                 .disabled(browser.map { $0.clearableTodayTabs(in: $0.currentSpace).isEmpty } != false)
             Divider()
             ForEach(1...9, id: \.self) { n in
-                Button(n == 9 ? "Last Tab" : "Tab \(n)") { browser?.selectTab(number: n) }
+                Button(n == 9 && !ninthTab ? "Last Tab" : "Tab \(n)") { browser?.selectTab(number: n) }
                     .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: spacesOnCommand ? .control : .command)
             }
         }

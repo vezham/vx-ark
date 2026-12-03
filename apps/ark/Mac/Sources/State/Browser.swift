@@ -1274,7 +1274,7 @@ final class Browser {
     func selectTab(number n: Int) {
         let targets = numberedTabTargets
         guard !targets.isEmpty else { return }
-        let i = n >= 9 ? targets.count - 1 : n - 1
+        let i = n == 9 && !UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) ? targets.count - 1 : n - 1
         if targets.indices.contains(i) { select(targets[i].tab) }
     }
 
@@ -1910,6 +1910,7 @@ enum Preferences {
     static let highContrastTabTextKey = "ark.tabs.highContrastText"
     static let showPinnedRowsKey = "ark.pins.showRows"
     static let pinPreviewsKey = "ark.pins.previewOnHover"
+    static let ninthTabKey = "ark.tabs.selectNinth"
     static let spacesOnCommandKey = "ark.spaces.commandNumbers"
     static let clickActiveTabRenamesKey = "ark.tabs.clickActiveRenames"
     static let clickActiveTabEditsAddressKey = "ark.tabs.clickActiveEditsAddress"
