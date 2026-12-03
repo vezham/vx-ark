@@ -12,16 +12,32 @@ enum MacAccountPreview: String {
     struct Item: Identifiable {
         let id: String
         let title: String
+        let meetingURL: URL?
     }
 
     // Keep element references in an isolated world so a selection targets the same row
     // even if the provider replaces or reorders its list while the popover is open.
     @MainActor private static let world = WKContentWorld.world(name: "ArkSidebarAccountPreview")
 
+    // Calendar event rows may contain unrelated links or nested event rows.
+    private static let meetingLink = """
+    function meetingLink(node) {
+        const links = node.matches('a[href]') ? [node] : node.querySelectorAll('a[href]');
+        for (const link of links) {
+            if (link.closest('[data-eventid]') !== node || !link.checkVisibility() || link.closest('[aria-hidden="true"]')) continue;
+            const url = URL.parse(link.href);
+            if (url?.origin === 'https://meet.google.com' && !url.username && !url.password &&
+                /^[/][a-z]{3}-[a-z]{4}-[a-z]{3}[/]?$/.test(url.pathname)) return url.href;
+        }
+        return '';
+    }
+    """
+
     @MainActor
     func items(in view: WKWebView) async -> [Item] {
         let script = """
         if (location.protocol !== 'https:' || location.hostname !== host) return [];
+        \(Self.meetingLink)
         const mail = host === 'mail.google.com';
         const selector = mail ? 'tr.zA.zE, [role="row"].zE' : '[data-eventid]';
         const entries = new Map();
@@ -38,7 +54,7 @@ enum MacAccountPreview: String {
             if (eventID) seen.add(eventID);
             const id = crypto.randomUUID();
             entries.set(id, { node, eventID, title, url: location.href });
-            result.push({ id, title });
+            result.push({ id, title, meeting: mail ? '' : meetingLink(node) });
             if (result.length === 5) break;
         }
         globalThis.arkSidebarEntries = entries;
@@ -48,13 +64,26 @@ enum MacAccountPreview: String {
                                                             contentWorld: Self.world) as? [[String: String]] else { return [] }
         return rows.compactMap { row in
             guard let id = row["id"], let title = row["title"] else { return nil }
-            return Item(id: id, title: title)
+            return Item(id: id, title: title, meetingURL: row["meeting"].flatMap { $0.isEmpty ? nil : URL(string: $0) })
         }
     }
 
     @MainActor
     func open(_ item: Item, in view: WKWebView) async -> Bool {
+        await activate(item, in: view, meeting: "")
+    }
+
+    @MainActor
+    func currentMeeting(for item: Item, in view: WKWebView) async -> URL? {
+        guard self == .calendar, let url = item.meetingURL,
+              await activate(item, in: view, meeting: url.absoluteString) else { return nil }
+        return url
+    }
+
+    @MainActor
+    private func activate(_ item: Item, in view: WKWebView, meeting: String) async -> Bool {
         let script = """
+        \(Self.meetingLink)
         const entry = globalThis.arkSidebarEntries?.get(id);
         if (!entry || location.protocol !== 'https:' || location.hostname !== host ||
             entry.url !== location.href || !entry.node.isConnected || !entry.node.checkVisibility()) return false;
@@ -64,10 +93,11 @@ enum MacAccountPreview: String {
         if (mail && !node.matches('tr.zA.zE, [role="row"].zE')) return false;
         const label = mail ? node.querySelector('.bog, [data-thread-id]')?.textContent : node.getAttribute('aria-label') || node.innerText;
         if (label?.trim().replace(/\\s+/g, ' ').slice(0, 240) !== entry.title) return false;
+        if (meeting) return !mail && meetingLink(node) === meeting;
         node.click();
         return true;
         """
-        return (try? await view.callAsyncJavaScript(script, arguments: ["host": rawValue, "id": item.id],
+        return (try? await view.callAsyncJavaScript(script, arguments: ["host": rawValue, "id": item.id, "meeting": meeting],
                                                     in: nil, contentWorld: Self.world) as? Bool) == true
     }
 }
@@ -75,6 +105,7 @@ enum MacAccountPreview: String {
 struct MacAccountPreviewList: View {
     let provider: MacAccountPreview
     let items: [MacAccountPreview.Item]
+    let join: (MacAccountPreview.Item) -> Void
     let open: (MacAccountPreview.Item) -> Void
 
     var body: some View {
@@ -86,9 +117,15 @@ struct MacAccountPreviewList: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             ForEach(items) { item in
-                Button { open(item) } label: {
-                    Text(item.title).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-                }.buttonStyle(.plain)
+                HStack {
+                    Button { open(item) } label: {
+                        Text(item.title).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                    }.buttonStyle(.plain)
+                    if item.meetingURL != nil {
+                        Button("Join") { join(item) }
+                            .accessibilityLabel("Join " + item.title)
+                    }
+                }
             }
         }
         .padding(14)

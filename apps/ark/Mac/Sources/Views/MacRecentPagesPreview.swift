@@ -162,7 +162,17 @@ struct MacRecentPagesPreview: ViewModifier {
                 if result.request == request {
                     Group {
                         if let provider = result.request.source.accountProvider, let tabID = result.accountTabID {
-                            MacAccountPreviewList(provider: provider, items: result.accountItems) { item in
+                            MacAccountPreviewList(provider: provider, items: result.accountItems, join: { item in
+                                Task { @MainActor in
+                                    guard isCurrent(result.request),
+                                          let (tab, view) = result.request.source.accountTab(in: browser), tab.id == tabID,
+                                          let url = await provider.currentMeeting(for: item, in: view),
+                                          isCurrent(result.request), presented?.accountItems.contains(where: { $0.id == item.id }) == true,
+                                          result.request.source.accountTab(in: browser)?.1 === view else { return }
+                                    clear()
+                                    browser.newTab(url: url, in: browser.currentSpace)
+                                }
+                            }) { item in
                                 guard isCurrent(result.request), let (tab, view) = result.request.source.accountTab(in: browser), tab.id == tabID else {
                                     clear()
                                     return

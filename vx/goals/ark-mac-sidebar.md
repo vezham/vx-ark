@@ -186,3 +186,7 @@ An isolated Mac window detected a muted video playing in an iframe without marki
 ### Undo a batch containing multiple splits · 1.0.343
 
 The isolated Mac check created a side-by-side split and a stacked split with different divider positions. With one pane marked as paused for background playback, Clear Today kept its entire split. After clearing both splits, Reopen Closed Tab restored the original layouts and tab order, with the foreground tab still selected. Close Other Tabs also restored both layouts on undo. Closing and reopening an individual split row focused its original pane. [Mac preview](../../preview/ark/mac/features/reopen-cleared-splits.png)
+
+### Join from a Calendar preview · 1.0.344
+
+An isolated WebKit fixture showed **Join** beside the Calendar event with a visible Google Meet link. An event without a link had only its title. The action rechecked the event and call address before opening. Changing the call address invalidated the earlier selection, and a lookalike host produced no Join action. Live signed-in Google Calendar and a real call remain unverified. [Mac preview](../../preview/ark/mac/features/calendar-join.png)

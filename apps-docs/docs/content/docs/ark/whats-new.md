@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.344 · Join a Google Meet from the sidebar
+
+Hover over an open Google Calendar pin or Favorite. When a visible event includes a Google Meet call link, choose **Join** to open the call in a new tab in the same Space. Selecting the event title still opens the event in Calendar.
+
 ## 1.0.343 · Reopen split tabs after clearing Today
 
 Use **Reopen Closed Tab** after **Clear Today’s Tabs** or **Close Other Tabs** to bring back complete split layouts, including their divider positions. The tab you kept stays selected.
