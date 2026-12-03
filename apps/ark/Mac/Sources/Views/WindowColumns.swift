@@ -312,6 +312,58 @@ private struct PageColumn: View {
 }
 
 /// Tabs remain window-owned and use the same selection and context actions as the sidebar.
+private struct HorizontalTabMenu: ViewModifier {
+    @Environment(Browser.self) private var browser
+    let tab: BrowserTab
+    let split: TabSplit?
+    let members: [BrowserTab]?
+    let closeLabel: String
+    @State private var iconTargets: [BrowserTab] = []
+    @State private var renaming = false
+    @State private var original = ""
+    @State private var name = ""
+    @FocusState private var nameFocused: Bool
+
+    private var tabMenu: some View {
+        TabMenu(tab: tab, rename: {
+            original = tab.displayTitle
+            name = original
+            renaming = true
+        }, editIcon: { iconTargets = $0 })
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .popover(isPresented: $renaming) {
+                TextField("Tab Name", text: $name)
+                    .focused($nameFocused)
+                    .onAppear { nameFocused = true }
+                    .onSubmit {
+                        browser.renameSidebarTab(tab, from: original, to: name)
+                        renaming = false
+                    }
+                    .onExitCommand { renaming = false }
+                    .padding(8).frame(width: 200)
+            }
+            .popover(isPresented: Binding(get: { !iconTargets.isEmpty }, set: { if !$0 { iconTargets = [] } })) {
+                SidebarTabIconEditor(targets: $iconTargets)
+            }
+            .contextMenu {
+                if let split, let members {
+                    SplitRowMenuActions(tab: tab, split: split, members: members)
+                    Button("Duplicate Split View") { browser.duplicateSidebarTabs(members) }
+                    if !browser.currentSpace.isPrivate {
+                        Button("Add Split to Favourites") { browser.favoriteSplit(split) }
+                            .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
+                    }
+                    Divider()
+                    Menu(tab.displayTitle) { tabMenu }
+                    Button(closeLabel) { browser.closeSplitRow(split) }
+                } else { tabMenu }
+            }
+    }
+}
+
 private struct HorizontalBrowserTabs: View {
     let above: Bool
     var onPreviewVisibility: ((UUID, Bool) -> Void)?
@@ -404,19 +456,8 @@ private struct HorizontalBrowserTabs: View {
                                 arrowEdge: above ? .bottom : .top,
                                 onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
                             ))
-                            .contextMenu {
-                                if let split, let members {
-                                    SplitRowMenuActions(tab: tab, split: split, members: members)
-                                    Button("Duplicate Split View") { browser.duplicateSidebarTabs(members) }
-                                    if !space.isPrivate {
-                                        Button("Add Split to Favourites") { browser.favoriteSplit(split) }
-                                            .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
-                                    }
-                                    Divider()
-                                    Menu(tab.displayTitle) { TabMenu(tab: tab) }
-                                    Button(closeLabel) { browser.closeSplitRow(split) }
-                                } else { TabMenu(tab: tab) }
-                            }
+                            .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: closeLabel))
+                            .id(tab.id)
                             .id(row.id)
                         }
                     }

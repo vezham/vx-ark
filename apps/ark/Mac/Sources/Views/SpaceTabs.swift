@@ -949,17 +949,7 @@ struct TabRow: View {
                 .padding(8).frame(width: 200)
         }
         .popover(isPresented: Binding(get: { !iconTargets.isEmpty }, set: { if !$0 { iconTargets = [] } })) {
-            let current = iconTargets.first?.customIcon
-            SidebarIconPicker(current: iconTargets.allSatisfy { $0.customIcon == current } ? current : nil,
-                              resetLabel: "Use Website Icon", canReset: iconTargets.contains { $0.customIcon != nil }) { icon in
-                let space = browser.currentSpace
-                let targets = iconTargets.filter { browser.space(containing: $0) === space && $0.customIcon != icon }
-                iconTargets = []
-                guard !targets.isEmpty else { return }
-                for target in targets { target.customIcon = icon }
-                browser.library.scheduleSave()
-                browser.library.tabMirroringDidChange(in: space, from: browser)
-            }
+            SidebarTabIconEditor(targets: $iconTargets)
         }
         .contextMenu { TabMenu(tab: tab, rename: startRename, editIcon: { iconTargets = $0 }, groupRow: paneCount > 1) }
     }
@@ -1041,14 +1031,39 @@ struct TabRow: View {
 
     /// Keeps the new name, or goes back to the page's own title when the field is left empty.
     private func commitRename() {
-        guard let name = draft?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-        draft = nil
-        // The page may update its title while the field is open. An unchanged draft
-        // must keep following that page, or preserve an existing custom name.
-        guard name != renameOriginal else { return }
+        guard let draft else { return }
+        self.draft = nil
+        browser.renameSidebarTab(tab, from: renameOriginal, to: draft)
+    }
+}
+
+extension Browser {
+    func renameSidebarTab(_ tab: BrowserTab, from original: String, to draft: String) {
+        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A page can update its title while the editor is open.
+        guard name != original.trimmingCharacters(in: .whitespacesAndNewlines), space(containing: tab) != nil else { return }
         tab.customTitle = name.isEmpty || name == tab.title ? nil : name
-        browser.library.scheduleSave()
-        browser.library.tabMirroringDidChange(tab)
+        library.scheduleSave()
+        library.tabMirroringDidChange(tab)
+    }
+}
+
+struct SidebarTabIconEditor: View {
+    @Environment(Browser.self) private var browser
+    @Binding var targets: [BrowserTab]
+
+    var body: some View {
+        let current = targets.first?.customIcon
+        SidebarIconPicker(current: targets.allSatisfy { $0.customIcon == current } ? current : nil,
+                          resetLabel: "Use Website Icon", canReset: targets.contains { $0.customIcon != nil }) { icon in
+            let space = browser.currentSpace
+            let changed = targets.filter { browser.space(containing: $0) === space && $0.customIcon != icon }
+            targets = []
+            guard !changed.isEmpty else { return }
+            for tab in changed { tab.customIcon = icon }
+            browser.library.scheduleSave()
+            browser.library.tabMirroringDidChange(in: space, from: browser)
+        }
     }
 }
 

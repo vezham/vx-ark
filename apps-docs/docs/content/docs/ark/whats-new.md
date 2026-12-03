@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.373 · Find a sidebar icon by name
+
+When creating a Space or changing a sidebar icon on Mac, search for an emoji such as **rocket** or switch to **Icon** to find a symbol. Press Return to use the first match. You can also paste an emoji directly. In the top and bottom tab bars, right-click a tab to rename it or change its icon.
+
 ## 1.0.372 · Keep the active pane when opening a tab menu
 
 Right-clicking a split in the top tab bar keeps the same site focused while you use its menu or move the split to another window.

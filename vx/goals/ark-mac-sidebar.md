@@ -310,3 +310,9 @@ With Station selected in the right pane, opening the top tab’s context menu in
 During setup, immediate automated typing into a newly loaded form occasionally missed its first character before the window move. Retyping the field and repeating the move preserved the complete value. The cause of the initial input loss is unverified.
 
 A follow-up on the same Ark build traced keyboard events in a local page. After clicking the form and pressing ⌘A, the new split and six subsequent navigations all received the first printable key in the input with Command released. All seven fields contained the complete replacement text. In installed Arc, the same six-trial sequence also delivered the first printable key to the input each time, but the final field values varied. These runs did not reproduce the original first-character loss in Ark.
+
+### Search sidebar icons and edit horizontal tabs · 1.0.373
+
+Installed Arc’s New Space icon popover opened with Emoji selected, offered an Icon tab and focused the search field. In Ark, searching for **rocket** and pressing Return selected 🚀 on the draft. Switching to Icon and searching **briefcase** selected the existing briefcase symbol. An unmatched search kept the named draft open on Return. Reset restored the default, and creating a Space with a pasted 👩🏽‍💻 preserved the full emoji in the saved library. [Mac preview](../../preview/ark/mac/features/space-icon-search.png)
+
+In the isolated Mac build, a background pin’s top-bar menu offered Change Icon and Rename. The pin gained 🚀 and a new title while the active split kept its focus. Escape discarded a second rename. After relaunch with the bottom bar, the pin retained both changes. Use Website Icon and Rename restored its previous appearance and title. The Mac build passed.

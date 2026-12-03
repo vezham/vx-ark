@@ -1449,51 +1449,15 @@ private struct SpaceIconPicker: View {
 struct SpaceIconGrid: View {
     @Binding var symbol: String
     let onPick: () -> Void
-    @State private var emoji = ""
-
     var body: some View {
-        VStack(spacing: 8) {
-            HStack {
-                TextField("Enter an emoji", text: $emoji)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(selectEmoji)
-                Button("Use", action: selectEmoji)
-                    .disabled(!isValidEmoji)
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, 10)
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 4), count: 8), spacing: 4) {
-                    ForEach(SpacePalette.symbols, id: \.self) { s in
-                        Button {
-                            symbol = s
-                            onPick()
-                        } label: {
-                            Image(systemName: s)
-                                .font(.system(size: 13))
-                                .frame(width: 28, height: 28)
-                                .background(s == symbol ? AnyShapeStyle(Color.accentColor.opacity(0.2)) : AnyShapeStyle(.clear),
-                                            in: .rect(cornerRadius: 6, style: .continuous))
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(10)
-            }
+        let isEmoji = symbol.hasPrefix("emoji:") || (symbol.count == 1 &&
+            symbol.unicodeScalars.contains { $0.properties.isEmoji && !$0.isASCII })
+        let current = symbol == "circle.fill" ? nil : (isEmoji ? symbol : "symbol:" + symbol)
+        SidebarIconPicker(current: current, resetLabel: "Use Default Space Icon", symbols: SpacePalette.symbols) { selection in
+            if let selection, selection.hasPrefix("symbol:") { symbol = String(selection.dropFirst(7)) }
+            else { symbol = selection ?? "circle.fill" }
+            onPick()
         }
-        .frame(width: 8 * 28 + 7 * 4 + 20, height: 320)
-    }
-
-    private var isValidEmoji: Bool {
-        guard let character = emoji.trimmingCharacters(in: .whitespacesAndNewlines).first else { return false }
-        return character.unicodeScalars.contains { $0.properties.isEmoji && !$0.isASCII }
-    }
-
-    private func selectEmoji() {
-        guard isValidEmoji, let character = emoji.trimmingCharacters(in: .whitespacesAndNewlines).first else { return }
-        symbol = "emoji:\(character)"
-        onPick()
     }
 }
 

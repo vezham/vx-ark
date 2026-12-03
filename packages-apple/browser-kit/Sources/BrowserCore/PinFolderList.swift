@@ -876,57 +876,96 @@ public struct SidebarIconPicker: View {
     let resetLabel: String
     let select: (String?) -> Void
 
-    public init(current: String?, resetLabel: String, canReset: Bool? = nil, select: @escaping (String?) -> Void) {
+    private let symbols: [String]
+    @State private var showSymbols: Bool
+    @State private var query = ""
+    @FocusState private var searching: Bool
+
+    public init(current: String?, resetLabel: String, canReset: Bool? = nil,
+                symbols: [String]? = nil, select: @escaping (String?) -> Void) {
         self.canReset = canReset ?? (current != nil)
         self.current = current
         self.resetLabel = resetLabel
         self.select = select
+        self.symbols = symbols ?? Self.defaultSymbols
+        _showSymbols = State(initialValue: current?.hasPrefix("symbol:") == true)
     }
-    @State private var showSymbols = false
-    @State private var emoji = ""
-    private let symbols = ["star.fill", "bookmark.fill", "heart.fill", "flag.fill", "bolt.fill", "bell.fill", "lightbulb.fill", "square.grid.2x2.fill", "folder.fill", "calendar", "envelope.fill", "book.fill", "person.2.fill", "terminal.fill", "moon.fill", "sun.max.fill", "leaf.fill", "cloud.fill", "pawprint.fill", "gift.fill", "airplane", "music.note", "paintpalette.fill", "chevron.left.forwardslash.chevron.right"]
-    private let emojis = ["😀", "😃", "😊", "😍", "🥳", "😎", "🤔", "😂", "❤️", "⭐️", "🔥", "✨", "🌈", "🌍", "🌱", "🐘", "🐱", "☕️", "🍎", "🎉", "🎨", "🎵", "🚀", "💡"]
+
+    private static let defaultSymbols = ["star.fill", "bookmark.fill", "heart.fill", "flag.fill", "bolt.fill", "bell.fill", "lightbulb.fill", "square.grid.2x2.fill", "folder.fill", "calendar", "envelope.fill", "book.fill", "person.2.fill", "terminal.fill", "moon.fill", "sun.max.fill", "leaf.fill", "cloud.fill", "pawprint.fill", "gift.fill", "airplane", "music.note", "paintpalette.fill", "chevron.left.forwardslash.chevron.right"]
+    private static let suggestedEmoji = ["😀", "😃", "😊", "😍", "🥳", "😎", "🤔", "😂", "❤️", "⭐️", "🔥", "✨", "🌈", "🌍", "🌱", "🐘", "🐱", "☕️", "🍎", "🎉", "🎨", "🎵", "🚀", "💡"]
+    private static let emojiCatalog: [(glyph: String, name: String)] = {
+        var glyphs = suggestedEmoji
+        var seen = Set(glyphs.compactMap { $0.unicodeScalars.first })
+        for range in [0x2300...0x27FF, 0x1F300...0x1FAFF] {
+            for code in range {
+                guard let scalar = Unicode.Scalar(code), scalar.properties.isEmoji,
+                      !scalar.properties.isEmojiModifier, seen.insert(scalar).inserted else { continue }
+                glyphs.append(String(scalar) + (scalar.properties.isEmojiPresentation ? "" : "\u{FE0F}"))
+            }
+        }
+        return glyphs.map { ($0, $0.unicodeScalars.first?.properties.name?.capitalized ?? $0) }
+    }()
+
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var choices: [(value: String, label: String)] {
+        if showSymbols {
+            return symbols.compactMap { symbol in
+                let label = symbol.replacingOccurrences(of: ".", with: " ").capitalized
+                guard term.isEmpty || label.localizedCaseInsensitiveContains(term)
+                    || symbol.localizedCaseInsensitiveContains(term) else { return nil }
+                return ("symbol:" + symbol, label)
+            }
+        }
+        if term.count == 1, term.unicodeScalars.contains(where: { $0.properties.isEmoji && !$0.isASCII }) {
+            return [("emoji:" + term, Self.emojiCatalog.first(where: { $0.glyph == term })?.name ?? term)]
+        }
+        return Self.emojiCatalog.compactMap { item in
+            guard term.isEmpty || item.name.localizedCaseInsensitiveContains(term) else { return nil }
+            return ("emoji:" + item.glyph, item.name)
+        }
+    }
 
     public var body: some View {
-        VStack(spacing: 12) {
+        let results = choices
+        VStack(spacing: 10) {
             Picker("Icon type", selection: $showSymbols) {
                 Text("Emoji").tag(false)
                 Text("Icon").tag(true)
             }.pickerStyle(.segmented)
-            if !showSymbols {
-                TextField("Enter an emoji", text: $emoji)
-                    .onSubmit {
-                        if let character = emoji.first,
-                           character.unicodeScalars.contains(where: { $0.properties.isEmoji && !$0.isASCII }) {
-                            select("emoji:\(character)")
-                        }
-                    }
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
-                if showSymbols {
-                    ForEach(symbols, id: \.self) { symbol in
-                        Button { select("symbol:\(symbol)") } label: {
-                            Image(systemName: symbol).frame(width: 30, height: 30)
-                        }.buttonStyle(.plain).help(symbol)
-                    }
+            TextField(showSymbols ? "Search icons" : "Search or enter an emoji", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .focused($searching)
+                .onSubmit { if let first = results.first { select(first.value) } }
+            ScrollView {
+                if results.isEmpty {
+                    Text("No matches").foregroundStyle(.secondary).padding()
                 } else {
-                    ForEach(emojis, id: \.self) { value in
-                        Button { select("emoji:\(value)") } label: {
-                            Text(value).font(.system(size: 21)).frame(width: 30, height: 30)
-                        }.buttonStyle(.plain)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 6) {
+                        ForEach(results, id: \.value) { item in
+                            Button { select(item.value) } label: {
+                                Group {
+                                    if showSymbols { Image(systemName: String(item.value.dropFirst(7))) }
+                                    else { Text(String(item.value.dropFirst(6))).font(.system(size: 21)) }
+                                }
+                                .frame(width: 30, height: 30)
+                                .background(current == item.value ? Color.accentColor.opacity(0.2) : .clear,
+                                            in: .rect(cornerRadius: 6))
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .help(item.label)
+                            .accessibilityLabel(item.label)
+                        }
                     }
                 }
             }
+            .frame(height: 158)
+            .id(showSymbols.description + query)
             if canReset { Button(resetLabel) { select(nil) } }
         }
         .padding(16).frame(width: 280)
-        .onAppear {
-            showSymbols = current?.hasPrefix("symbol:") == true
-            if let current, !showSymbols {
-                emoji = current.hasPrefix("emoji:") ? String(current.dropFirst(6)) : current
-            } else {
-                emoji = ""
-            }
-        }
+        .onAppear { searching = true }
+        .onChange(of: showSymbols) { searching = true }
     }
 }
