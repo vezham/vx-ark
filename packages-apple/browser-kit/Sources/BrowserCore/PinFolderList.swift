@@ -21,6 +21,22 @@ public extension NSPasteboard {
 }
 #endif
 
+private struct PinFolderIcon: View {
+    let folder: PinFolder
+
+    var body: some View {
+        if let icon = folder.icon.flatMap(Space.normalizedPinFolderIcon) {
+            if icon.hasPrefix("symbol:") {
+                Image(systemName: String(icon.dropFirst(7)))
+            } else {
+                Text(icon)
+            }
+        } else {
+            Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
+        }
+    }
+}
+
 public enum PinFolderDragItem {
     public static func pin(_ id: UUID) -> String { "pin:\(id.uuidString)" }
     public static func folder(_ id: UUID) -> String { "folder:\(id.uuidString)" }
@@ -338,14 +354,7 @@ public struct PinFolderList<TabRow: View>: View {
             Image(systemName: folder.isCollapsed ? "chevron.right" : "chevron.down")
                 .font(.caption2)
                 .frame(width: 10)
-            if let icon = folder.icon, icon.hasPrefix("symbol:") {
-                Image(systemName: String(icon.dropFirst(7))).frame(width: 16)
-            } else if let icon = folder.icon, !icon.isEmpty {
-                Text(String(icon.prefix(1))).frame(width: 16)
-            } else {
-                Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
-                    .frame(width: 16)
-            }
+            PinFolderIcon(folder: folder).frame(width: 16)
             title()
         }
         .font(.callout)
@@ -415,7 +424,7 @@ public struct PinFolderList<TabRow: View>: View {
         .accessibilityValue(folder.isCollapsed ? "Collapsed" : "Expanded")
         .accessibilityHint("Drag above or below another folder to reorder, or to the center of a folder to nest.")
         .draggable(PinFolderDragItem.folder(folder.id)) {
-            Label(folder.name, systemImage: "folder")
+            Label { Text(folder.name) } icon: { PinFolderIcon(folder: folder) }
                 .padding(10)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
         }
@@ -746,7 +755,8 @@ public struct FolderPreviewContent: View {
     public var body: some View {
         let tabs = matchingTabs
         VStack(alignment: .leading, spacing: 4) {
-            Text(folder.name).font(.headline).padding(.horizontal, 8).padding(.bottom, 4)
+            Label { Text(folder.name) } icon: { PinFolderIcon(folder: folder) }
+                .font(.headline).padding(.horizontal, 8).padding(.bottom, 4)
             TextField("Search tabs in folder", text: $searchText)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("folder-preview-search")

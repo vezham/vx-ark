@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.338 · Folder icons in previews
+
+The icon you choose for a folder now appears beside its name when you drag it or search its pinned tabs. [Mac preview](../../../../../preview/ark/mac/features/folder-custom-icon.png)
+
 ## 1.0.337 · Standard previews for account pins
 
 Gmail and Google Calendar pins use the standard pin preview when account previews are turned off, the tab is sleeping, or it has redirected to another host. The pinned tab thumbnails preference still controls this fallback. Favorites show their usual tooltip when an account preview is unavailable.

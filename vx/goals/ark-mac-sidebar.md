@@ -162,3 +162,7 @@ These previews depend on the rows rendered by the open provider page. Upcoming m
 ### Account preview preferences
 
 In 1.0.337 an isolated Mac window recognized an open Gmail fixture with account previews enabled. With that setting off and pin thumbnails enabled, a local hover displayed the normal pin popover. Redirecting the loaded page to the sign-in host also made the pin eligible for its standard preview. [Mac preview](../../preview/ark/mac/features/account-pin-fallback.png)
+
+### Folder icons in previews
+
+Installed Arc offered Change Icon, Rename, Duplicate and New Nested Folder on a collapsed folder. In Ark 1.0.338 the sidebar, drag label and folder-search heading use the same icon. An isolated Mac check duplicated a folder with a custom SF Symbol and a renamed child with a multi-scalar emoji. Both icons survived encoding and reloading the Space. Resetting the copied child’s icon left the original intact. [Folder search preview](../../preview/ark/mac/features/folder-custom-icon.png)
