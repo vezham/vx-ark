@@ -430,3 +430,9 @@ Before the fix, Ark marked both Station and Coastal pair selected while the spli
 ### Share from the Space heading · 1.0.394
 
 [Arc’s Mac release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe Share on hover over the Space title. Ark now shows a direct Share control on heading hover or keyboard focus. Activating the accessible control in the isolated Mac build opened the native share popover titled Favorite ordering with Copy and Edit Extensions. Cancelling dismissed the popover and returned to the original Space. The Mac build passed. With the Space options menu open, keyboard navigation selected Share Space. Return opened the native picker for Favorite ordering, and Escape dismissed it. Direct Tab focus on the heading’s Share button and pointer-only hover remain unverified.
+
+### Pinned destination and Space heading checks · 1.0.395
+
+One combined Mac build passed. With Station loaded and Harbor saved as the pin’s home, the return arrow exposed Harbor in both its accessibility value and help. Activating the arrow loaded Harbor, including its query string.
+
+The Space heading now tracks continuous pointer movement and declares a keyboard activation focus stop. With macOS Keyboard Navigation enabled, Tab advanced from Extensions to Share Space in the sidebar. Space opened the native picker and focused Copy. Escape dismissed it. The original system Keyboard Navigation preference was restored. Pointer-only visibility still awaits a native pointer-movement check.

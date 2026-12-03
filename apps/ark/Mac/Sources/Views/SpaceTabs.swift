@@ -114,6 +114,7 @@ struct SpaceTabs: View {
                                         .opacity(hoveringSpaceHeading || focusedShareSpace ? 1 : 0)
                                 }
                                 .buttonStyle(.plain)
+                                .focusable(true, interactions: .activate)
                                 .focused($focusedShareSpace)
                                 .accessibilityLabel("Share Space")
                                 .help("Share this Space")
@@ -132,7 +133,12 @@ struct SpaceTabs: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .contentShape(Rectangle())
-                        .onHover { hoveringSpaceHeading = $0 }
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active: hoveringSpaceHeading = true
+                            case .ended: hoveringSpaceHeading = false
+                            }
+                        }
                         .dropDestination(for: String.self) { items, _ in
                             guard let value = items.first else { return false }
                             let moved = PinFolderDragItem.moveToRoot(value, in: space)
@@ -744,7 +750,7 @@ struct TabRow: View {
         HStack(spacing: square ? 0 : 10) {
             if square || paneMembers.isEmpty || draft != nil {
                 ZStack {
-                    if tab.canReturnToPinnedPage {
+                    if tab.canReturnToPinnedPage, let home = tab.pinnedHomeURL {
                         Button {
                             let flags = NSApp.currentEvent?.modifierFlags.intersection([.command, .option, .control, .shift])
                             browser.returnToPinnedPage(tab, keepingCurrentPage: flags == .command)
@@ -762,7 +768,8 @@ struct TabRow: View {
                         .buttonStyle(.plain)
                         .onHover { iconHovering = $0 }
                         .accessibilityLabel("Back to Pinned Page")
-                        .help("Back to Pinned Page. Command-click to open the current address in Today.")
+                        .accessibilityValue(home.absoluteString)
+                        .help("Return to \(home.absoluteString). Command-click to open the current address in Today.")
                     } else {
                         TabIcon(tab: tab, size: 16)
                     }
@@ -835,6 +842,7 @@ struct TabRow: View {
                                 TodayGroupLabel(group: group, highContrast: highContrastTabText)
                             }
                         }
+                        .help(tab.url?.absoluteString ?? tab.displayTitle)
                     }
                 }
                 .opacity(dimmed && !highContrastTabText ? 0.55 : 1)
@@ -968,7 +976,7 @@ struct TabRow: View {
             .padding(12).frame(width: 264, alignment: .leading)
         }
         .modifier(MacRecentPagesPreview(source: recentPageSource, hovered: hovering, suspended: previewSuspended,
-                                       fallbackHelp: square || paneMembers.count < 2 ? (tab.url?.absoluteString ?? tab.displayTitle) : nil))
+                                       fallbackHelp: !tab.canReturnToPinnedPage && (square || paneMembers.count < 2) ? (tab.url?.absoluteString ?? tab.displayTitle) : nil))
         .accessibilityLabel(Text(address?.warns == true ? "\(tab.displayTitle), \(address?.text ?? "")" : tab.displayTitle), isEnabled: square)
         .popover(isPresented: Binding(get: { square && draft != nil }, set: { if !$0 { commitRename() } })) {
             TextField("Tab Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }))

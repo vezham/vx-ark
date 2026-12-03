@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.395 · Pinned destinations and Space sharing
+
+The return arrow on a pinned tab identifies its saved destination. The Space heading reveals Share on pointer hover and supports keyboard focus.
+
 ## 1.0.394 · Share from the Space heading
 
 Hover over a Space name in the Mac sidebar and click Share to open the system share picker.
