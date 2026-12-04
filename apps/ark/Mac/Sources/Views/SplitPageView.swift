@@ -154,13 +154,13 @@ struct SitePaneHeader: View {
         let developerURL = focused && browser.developerModeForCurrentSite ? browser.currentAddress : nil
         HStack(spacing: 4) {
             if reservesWindowButtons { Color.clear.frame(width: WindowButtons.width + 8) }
+            if developerURL != nil, let tab { SiteMenu(favicon: tab) }
             Button {
                 if let tab, split != nil, !focused { browser.focusSplitPane(tab) }
                 else { browser.showCommandBar(.editCurrent) }
             } label: {
                 HStack(spacing: 6) {
                     if let developerURL {
-                        Image(systemName: developerURL.scheme == "https" ? "lock.fill" : "globe")
                         Text(verbatim: developerURL.absoluteString)
                             .font(.system(.caption, design: .monospaced))
                             .lineLimit(1).truncationMode(.middle)
@@ -183,20 +183,22 @@ struct SitePaneHeader: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Copy URL")
                     .help("Copy URL")
-                Menu {
-                    Button("Inspector") { browser.showWebInspector() }
-                    Button("Reload Without Cache") { browser.reloadFromOrigin() }
-                    Toggle("Disable Cache", isOn: Binding(
-                        get: { browser.reloadWithoutCacheForCurrentSite },
-                        set: { _ in browser.toggleReloadWithoutCacheForCurrentSite() }
-                    ))
-                    Button("Hide Developer Mode") { browser.toggleDeveloperModeForCurrentSite() }
-                } label: { actionIcon("terminal") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Developer Tools")
-                .help("Developer Tools")
-            }
-            if let tab {
+                    .contextMenu {
+                        Button("Reload Without Cache") { browser.reloadFromOrigin() }
+                        Toggle("Disable Cache", isOn: Binding(get: { browser.reloadWithoutCacheForCurrentSite },
+                            set: { _ in browser.toggleReloadWithoutCacheForCurrentSite() }))
+                    }
+                Divider().frame(height: 14)
+                tool("Capture Window", "macwindow") { browser.captureVisiblePage() }
+                tool("Capture", "camera") { browser.selectPageArea() }
+                Divider().frame(height: 14)
+                tool("Toggle Console", "terminal") { browser.showWebInspector(.console) }
+                tool("Toggle Network Panel", "network") { browser.showWebInspector(.network) }
+                tool("Inspect Element", "scope") { browser.showWebInspector(.element) }
+                Divider().frame(height: 14)
+                SiteMenu(extensionsOnly: true)
+                if let tab { options(tab, split: split, developer: true) }
+            } else if let tab {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 2) {
                         splitButton(.sideBySide, tab: tab)
@@ -236,7 +238,12 @@ struct SitePaneHeader: View {
         .onHover { hovering = $0 }
     }
 
-    private func options(_ tab: BrowserTab, split: TabSplit?) -> some View {
+    private func tool(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { actionIcon(icon) }
+            .buttonStyle(.plain).help(title).accessibilityLabel(title)
+    }
+
+    private func options(_ tab: BrowserTab, split: TabSplit?, developer: Bool = false) -> some View {
         Menu {
             splitButton(.sideBySide, tab: tab)
             splitButton(.stacked, tab: tab)
@@ -267,9 +274,9 @@ struct SitePaneHeader: View {
                 }
                 Button("Separate Tabs") { browser.separateSplit() }
             }
-        } label: { actionIcon("ellipsis") }
+        } label: { actionIcon(developer ? "rectangle.split.2x1" : "ellipsis") }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel("Split View Options")
+        .accessibilityLabel(developer ? "Split View Menu" : "Split View Options")
     }
 
     private func actionIcon(_ name: String) -> some View {

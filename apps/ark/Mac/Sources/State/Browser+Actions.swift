@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 import BrowserCore
 import BrowserEngine
 import Suggest
@@ -627,7 +628,9 @@ extension Browser {
 
     /// ⌥⌘I. WebKit has no public call to open the inspector, so this uses the one Safari's
     /// Develop menu uses, and does nothing if it's ever gone.
-    func showWebInspector() {
+    enum InspectorTool { case inspector, console, network, element }
+
+    func showWebInspector(_ tool: InspectorTool = .inspector) {
         guard currentTab?.url != nil, let view = currentController?.page.view else { return }
         if !library.developerTools {
             guard developerModeForCurrentSite, currentTab?.isPrivate == false else {
@@ -641,7 +644,38 @@ extension Browser {
         guard view.responds(to: getter),
               let inspector = view.perform(getter)?.takeUnretainedValue() as? NSObject,
               inspector.responds(to: show) else { return }
-        inspector.perform(show)
+        if tool == .network || tool == .console {
+            let frontend = NSSelectorFromString("inspectorWebView")
+            guard inspector.responds(to: frontend) else { inspector.perform(show); return }
+            let wasVisible = (inspector.value(forKey: "visible") as? Bool) == true
+            inspector.perform(show)
+            // The frontend loads asynchronously the first time Web Inspector opens.
+            Task { @MainActor in
+                for _ in 0..<25 {
+                    guard currentController?.page.view === view else { return }
+                    if let panel = inspector.perform(frontend)?.takeUnretainedValue() as? WKWebView {
+                        let name = tool == .network ? "network" : "console"
+                        let open = tool == .network ? "showNetworkTab" : "showConsoleTab"
+                        let script = """
+                        (() => {
+                            if (!window.WI?.tabBrowser || typeof WI.\(open) !== 'function') return 'loading';
+                            if (\(wasVisible) && WI.tabBrowser.selectedTabContentView?.type === '\(name)') return 'close';
+                            WI.\(open)(); return 'opened';
+                        })()
+                        """
+                        let result = try? await panel.evaluateJavaScript(script) as? String
+                        if result == "close" { inspector.perform(NSSelectorFromString("hide")); return }
+                        if result == "opened" { return }
+                    }
+                    try? await Task.sleep(for: .milliseconds(80))
+                }
+                if tool == .console, inspector.responds(to: NSSelectorFromString("showConsole")) {
+                    inspector.perform(NSSelectorFromString("showConsole"))
+                } else { showToast("Network panel unavailable in this WebKit version") }
+            }
+        } else if tool == .element, inspector.responds(to: NSSelectorFromString("toggleElementSelection")) {
+            inspector.perform(NSSelectorFromString("toggleElementSelection"))
+        } else { inspector.perform(show) }
     }
 
     /// An action's extra keys (⇧⌘] beside ⌥⌘↓, say), which the menu can't show, land here.

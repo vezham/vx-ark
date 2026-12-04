@@ -45,6 +45,21 @@ extension Browser {
         captureCurrentPage(toEasel: boardID, openAfter: true)
     }
 
+    func captureVisiblePage() {
+        guard !isCapturingPage, let tab = currentTab, let url = tab.url,
+              let web = currentController?.page.view as? WKWebView else { return }
+        isCapturingPage = true
+        Task {
+            defer { isCapturingPage = false }
+            let snapshot = try? await web.takeSnapshot(configuration: nil)
+            guard currentTab === tab, tab.url == url, currentController?.page.view === web else { return }
+            guard let image = snapshot?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  let png = await PageCaptureImage.png(from: image) else { showToast("Couldn’t capture this window"); return }
+            await finishCapture(png, save: false, window: web.window, isPrivate: tab.isPrivate,
+                                to: .general, confirmation: "Visible page copied")
+        }
+    }
+
     func copyFullPageImage(to clipboard: NSPasteboard = .general, save: Bool = false) {
         guard !isCapturingPage, let tab = currentTab, let url = tab.url else { return }
         guard let webView = currentController?.page.view as? WKWebView, webView.window != nil else {

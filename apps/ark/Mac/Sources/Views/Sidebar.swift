@@ -373,7 +373,9 @@ extension Browser {
 }
 
 /// Opens the active page’s controls from the address pill.
-private struct SiteMenu: View {
+struct SiteMenu: View {
+    var favicon: BrowserTab?
+    var extensionsOnly = false
     @Environment(Browser.self) private var browser
     @State private var anchor = PopupAnchor()
     @State private var presented = false
@@ -386,25 +388,27 @@ private struct SiteMenu: View {
 
     var body: some View {
         Button { presented.toggle() } label: {
-            Image(systemName: "slider.horizontal.3")
-                .frame(width: 18, height: 18)
+            Group {
+                if let favicon { TabIcon(tab: favicon, size: 15) }
+                else { Image(systemName: extensionsOnly ? "puzzlepiece.extension" : "slider.horizontal.3") }
+            }.frame(width: 18, height: 18)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .background(AnchorView(anchor: anchor))
-        .accessibilityLabel("Site Control Center")
-        .help("Site Control Center")
+        .accessibilityLabel(extensionsOnly ? "Extensions Menu" : "Site Control Center")
+        .help(extensionsOnly ? "Extensions Menu" : "Site Control Center")
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                if let url = siteURL {
+                if !extensionsOnly, let url = siteURL {
                     pageActions(url)
                 }
                 extensionsSection
-                if let url = siteURL, let host = url.host()?.lowercased() {
+                if !extensionsOnly, let url = siteURL, let host = url.host()?.lowercased() {
                     siteSettings(url, host: host)
                     Divider()
                     connectionFooter(url, host: host)
-                } else {
+                } else if !extensionsOnly {
                     Text("Settings").font(.subheadline.weight(.semibold))
                     settingRow("Developer Mode", icon: "hammer.fill", value: "Requires a website", isOn: nil) {}
                     settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "gearshape.fill", value: "Requires a website", isOn: nil) {}
