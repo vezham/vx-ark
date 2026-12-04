@@ -2,6 +2,19 @@
 
 Use installed Arc as the reference for browser interactions. Ark keeps its Rex-derived sidebar glass, Space colors and four tab placements. The separate cross-platform [feature audit](ark-feature-audit.md) has its own scope.
 
+## Roadmap to the Mac beta
+
+The six Phase 1 sidebar areas below have a recorded Arc comparison. New sidebar polish goes to the backlog unless it fixes a broken core interaction. The current folder-search change has one known failure: Down highlights the nested result, but Return did not open it in the Mac fixture.
+
+| Milestone | Exit evidence |
+| --- | --- |
+| 1. Close the current keyboard regression | In the running Mac app, Down highlights a nested pin and Return opens that same pin. Commit the fix together with its check. |
+| 2. Verify the Arc migration and daily browsing path | From a disposable profile, import an Arc fixture, open a Space, switch profiles, use Favorites, folders, splits and Peek, archive and restore a tab, quit, and recover the expected session. Record failures once and fix them as a batch. |
+| 3. Resolve the Mac feature gaps | Use the [comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx) as the inventory. Group partial rows into browsing and organization, creation and sharing, and compatibility and data. For each applicable row record a verified result, a concrete missing behavior, or a dependency. |
+| 4. Verify the beta artifact | Build a versioned DMG, launch the packaged app with a clean profile and an existing profile, and repeat the core smoke checks. Record the artifact version, commit and any signing or distribution blockers. |
+
+Beta readiness and full parity have separate finish lines. Beta readiness requires the agreed release workflows and packaged-app checks to pass, with any deferred capabilities identified. Full parity requires evidence for every applicable Arc capability. Counts, product metadata, mobile-only rows and the absence of an unsupported Arc feature each need their own interpretation. Signed-in Gmail and Calendar checks remain deferred by request. No release-scope exceptions have been approved by this roadmap.
+
 ## Phase 1
 
 The six sidebar areas below have been compared on Mac. Version 1.0.336 completed the local fixture pass for mail and calendar previews. Live provider markup and behavior still need a signed-in test Space.
