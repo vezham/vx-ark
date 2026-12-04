@@ -540,7 +540,7 @@ private struct DraggableTabRow: View {
                 guard !collapsed, !tab.isPinned || flatPin != rows else { return }
                 dragging.rowFrames[tab.id] = $0
             }
-            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
+            .simultaneousGesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
                 .updating($held) { _, held, _ in held = true }
                 .onChanged { dragging.changed(tab, $0, in: space, browser: browser) }
                 .onEnded { value in
@@ -773,6 +773,20 @@ struct TabRow: View {
                                 .accessibilityLabel(member.displayTitle)
                                 .accessibilityAddTraits(browser.currentTab?.id == member.id ? .isSelected : [])
                                 .help(member.url?.absoluteString ?? member.displayTitle)
+                                if (selected || hovering) && !isLifted {
+                                    Button {
+                                        _ = browser.close(member)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .frame(width: 18, height: 18)
+                                            .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel("Close \(member.displayTitle)")
+                                    .help(member.isPinned ? "Unload this pinned tab" : "Close this tab")
+                                }
                             }
                         }
                     } else {
@@ -824,8 +838,8 @@ struct TabRow: View {
                 if let number = tabNumberHints[tab.id], draft == nil {
                     shortcutNumber(number)
                 }
-                if hovering, !isLifted {
-                    Button { withAnimation(Motion.snappy) { if paneCount > 1 { browser.closeSidebarRow(tab) } else { browser.close(tab) } } } label: {
+                if hovering, !isLifted, paneMembers.isEmpty {
+                    Button { withAnimation(Motion.snappy) { _ = browser.close(tab) } } label: {
                         Image(systemName: tab.isPinned ? "minus" : "xmark")
                             .font(.system(size: 10, weight: .bold))
                             .frame(width: 18, height: 18)
@@ -833,7 +847,7 @@ struct TabRow: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .help(paneCount > 1 ? (tab.isPinned ? "Unload Split Tabs" : "Close Split Tabs") : Shortcuts.shared.help(tab.isPinned ? "Unload Tab" : "Close Tab", .close))
+                    .help(Shortcuts.shared.help(tab.isPinned ? "Unload Tab" : "Close Tab", .close))
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }

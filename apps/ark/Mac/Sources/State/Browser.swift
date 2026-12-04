@@ -372,7 +372,7 @@ final class Browser {
             let memberIDs = Set(members.map(\.id))
             let ordered = (tab.isPinned ? space.pinned : space.today).filter { memberIDs.contains($0.id) }
             for member in ordered {
-                library.move(member, before: target, pinned: pinned, fallback: space, folderID: folderID)
+                library.moveSingle(member, before: target, pinned: pinned, fallback: space, folderID: folderID)
                 if pinningSplit && member.isPinned { member.pinAsRow = true }
             }
             if pinningSplit { library.scheduleSave() }

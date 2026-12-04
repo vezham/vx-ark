@@ -1550,7 +1550,7 @@ final class Library {
         moveSingle(tab, before: target, pinned: pinned, fallback: fallback, folderID: folderID)
     }
 
-    private func moveSingle(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, fallback: Space, folderID: UUID?) {
+    func moveSingle(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, fallback: Space, folderID: UUID?) {
         guard let from = space(containing: tab), !(tab.isPrivate && pinned) else { return }
         let mirrorOwner = owner(of: tab)
         let to = target.flatMap(space(containing:)) ?? fallback

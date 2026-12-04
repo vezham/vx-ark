@@ -2264,6 +2264,23 @@ struct SnapshotTour {
            space.selectedTabID == tab.id, space.rootPins.allSatisfy({ $0.id != tab.id }) {
             note("collapse kept the nested pin selected without adding it to the root")
         }
+
+        let a = browser.newTab(url: base.appending(path: "atlas.html"))
+        let b = browser.newTab(url: base.appending(path: "field-notes.html"))
+        browser.openSidebarSelectionInSplit([a, b])
+        guard let row = browser.visibleSidebarTodayTabs(in: space).first(where: { $0 === a || $0 === b }),
+              let destination = space.addPinFolder(named: "Split destination") else {
+            note("Split folder check missing row or folder")
+            return
+        }
+        browser.select(row)
+        await pause(0.5)
+        let dropped = await drag(row, into: destination.id, in: space, browser: browser)
+        let keptSplit = browser.split(containing: a.id, in: space)?.contains(b.id) == true
+        note("Dragged both split tabs into one folder: \(dropped && keptSplit && [a, b].allSatisfy { $0.pinFolderID == destination.id })")
+        let closed = browser.close(a)
+        note("Closed one pinned split member and preserved the sibling: \(closed && browser.split(containing: b.id, in: space) == nil && b.pinFolderID == destination.id && space.pinned.contains { $0 === b })")
+
     }
 
     private func drag(_ tab: BrowserTab, into folderID: UUID, in space: Space, browser: Browser) async -> Bool {
