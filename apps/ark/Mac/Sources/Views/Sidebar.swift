@@ -395,6 +395,12 @@ private struct SiteMenu: View {
                     siteSettings(host)
                     Divider()
                     connectionFooter(url, host: host)
+                } else {
+                    Text("Settings").font(.subheadline.weight(.semibold))
+                    settingRow("Developer Mode", icon: "hammer", value: "Requires a website") {}.disabled(true)
+                    settingRow("Automatic Picture-in-Picture", icon: "pip", value: "Requires a website") {}.disabled(true)
+                    Divider()
+                    Button("All Site Settings…") { afterDismiss { browser.library.openSettings(pane: "privacy") } }
                 }
             }
             .padding(10).frame(width: 240)

@@ -50,13 +50,14 @@ final class SidebarDragging {
         case split(UUID, before: Bool)
         case folder(UUID)
         case folderSlot(UUID, Int)
+        case groupWith(UUID)
         /// Another space, by dropping on its dot in the switcher.
         case space(UUID)
 
         var isPinned: Bool { if case .pinned = self { true } else { false } }
         var isToday: Bool { if case .today = self { true } else { false } }
         var isFavourite: Bool { if case .favourite = self { true } else { false } }
-        var index: Int { switch self { case .pinned(let i), .today(let i), .favourite(let i), .folderSlot(_, let i): i; case .space, .folder, .split: 0 } }
+        var index: Int { switch self { case .pinned(let i), .today(let i), .favourite(let i), .folderSlot(_, let i): i; case .space, .folder, .split, .groupWith: 0 } }
         var folderHeaderID: UUID? {
             if case .folder(let id) = self { return id }
             return nil
@@ -92,6 +93,7 @@ final class SidebarDragging {
     private var gapBeforeSplit: Target?
     var rowGapTarget: Target? {
         if case .split = target { return gapBeforeSplit }
+        if case .groupWith = target { return gapBeforeSplit }
         return target
     }
     /// The size of a favourite tile, which the lifted tab shrinks to over the favourites.
@@ -198,6 +200,7 @@ final class SidebarDragging {
         let next = resolveTarget(for: tab, in: space)
         // Keep the current gap while highlighting a split so the target stays under the pointer.
         if case .split = next { gapBeforeSplit = rowGapTarget }
+        if case .groupWith = next { gapBeforeSplit = rowGapTarget }
         if next != target { withAnimation(Motion.snappy) { target = next } }
     }
 
@@ -391,6 +394,7 @@ final class SidebarDragging {
 
     func cancelSplitOrEnd(_ tab: BrowserTab, in space: Space, browser: Browser) {
         if case .split = target { target = lift?.origin }
+        if case .groupWith = target { target = lift?.origin }
         ended(tab, in: space, browser: browser)
     }
 
@@ -430,7 +434,20 @@ final class SidebarDragging {
             withTransaction(quiet) { makeFavourite(tab, at: i, browser: browser) }
             return
         }
+        if case .groupWith(let id) = target {
+            guard let other = space.pinned.first(where: { $0.id == id }) else { return }
+            let selection = browser.selectedSidebarTabs
+            let moving = selection.contains(where: { $0 === tab }) ? selection : [tab]
+            guard !moving.contains(where: { $0 === other }) else { return }
+            browser.createFolder(named: "New Folder", with: [other] + moving, in: space, inside: other.pinFolderID)
+            return
+        }
         if case .folder(let id) = target {
+            let selection = browser.selectedSidebarTabs
+            if selection.count > 1, selection.contains(where: { $0 === tab }) {
+                browser.moveSelection(selection, toFolder: id, in: space)
+                return
+            }
             withTransaction(quiet) {
                 browser.move(tab, before: nil, pinned: true, folderID: id)
             }
@@ -547,7 +564,16 @@ final class SidebarDragging {
                 guard let frame = rowFrames[other.id], frame.height > 4,
                       frame.insetBy(dx: 0, dy: frame.height * 0.25).contains(location) else { continue }
                 let fraction = (location.x - frame.minX) / frame.width
-                guard fraction < 0.25 || fraction > 0.75,
+                let center = (0.25...0.75).contains(fraction)
+                if center, pinned, showPinnedRows, other.id != browser.currentTab?.id,
+                   other.pinFolderID.map(space.canNestPinFolder(in:)) ?? true,
+                   browser.split(containing: tab.id, in: space) == nil,
+                   browser.split(containing: other.id, in: space) == nil,
+                   foldedGroupMembers(of: other, in: space).isEmpty,
+                   browser.canCreateFolder(with: [other, tab], in: space) {
+                    return .groupWith(other.id)
+                }
+                guard !center || other.id == browser.currentTab?.id,
                       foldedGroupMembers(of: other, in: space).isEmpty,
                       browser.splitForSidebarSelection([tab, other]) != nil else { continue }
                 return .split(other.id, before: fraction < 0.5)

@@ -549,7 +549,12 @@ private struct DraggableTabRow: View {
                 })
             // A drag the system cancels (no onEnded) still puts the tab down.
             .onChange(of: held) { _, now in
-                if !now, dragging.isLifted(tab.id) { dragging.cancelSplitOrEnd(tab, in: space, browser: browser) }
+                if !now {
+                    // Give onEnded the release before cleaning up a cancelled gesture.
+                    DispatchQueue.main.async {
+                        if dragging.isLifted(tab.id) { dragging.cancelSplitOrEnd(tab, in: space, browser: browser) }
+                    }
+                }
             }
             .frame(height: collapsed ? 0 : nil, alignment: .top)
             .opacity(collapsed ? 0 : 1)
@@ -1222,7 +1227,7 @@ struct TabMenu: View {
         if !space.isPrivate {
             moveMenu(selection, from: space)
             if browser.canCreateFolder(with: selection, in: space) {
-                Button("New Folder with \(selection.count) Tabs…", systemImage: "folder.badge.plus") {
+                Button("New Folder with \(selection.count) Items…", systemImage: "folder.badge.plus") {
                     browser.beginFolder(with: selection)
                 }
             }
@@ -1264,6 +1269,13 @@ struct TabMenu: View {
 
     private func moveMenu(_ moving: [BrowserTab], from source: Space) -> some View {
         Menu("Move to") {
+            if browser.canCreateFolder(with: moving, in: source) {
+                ForEach(source.pinFolders.filter { $0.feed == nil }) { folder in
+                    Button(source.pinFolderName(folder), systemImage: "folder") {
+                        browser.moveSelection(moving, toFolder: folder.id, in: source)
+                    }
+                }
+            }
             Picker("Space", selection: Binding(
                 get: { source.id },
                 set: { id in

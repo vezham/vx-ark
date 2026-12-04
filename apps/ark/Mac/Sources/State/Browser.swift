@@ -691,8 +691,7 @@ final class Browser {
 
     func canCreateFolder(with tabs: [BrowserTab], in space: Space) -> Bool {
         tabs.count > 1 && Set(tabs.map(\.id)).count == tabs.count && !space.isPrivate && tabs.allSatisfy { tab in
-            !tab.isPrivate && lists(tab) && self.space(containing: tab) === space && (tab.isPinned ||
-                (tab.favoriteID == nil && ["http", "https"].contains(tab.url?.scheme?.lowercased() ?? "")))
+            !tab.isPrivate && lists(tab) && self.space(containing: tab) === space && tab.favoriteID == nil
         }
     }
 
@@ -715,12 +714,20 @@ final class Browser {
         }
     }
 
-    func createFolder(named name: String, with tabs: [BrowserTab], in space: Space) {
+    func createFolder(named name: String, with tabs: [BrowserTab], in space: Space, inside parent: UUID? = nil) {
+        organizeTabs(tabs, in: space) { space.addPinFolder(named: name, inside: parent) }
+    }
+
+    func moveSelection(_ tabs: [BrowserTab], toFolder id: UUID, in space: Space) {
+        organizeTabs(tabs, in: space) { space.pinFolders.first { $0.id == id && $0.feed == nil } }
+    }
+
+    private func organizeTabs(_ tabs: [BrowserTab], in space: Space, destination: () -> PinFolder?) {
         guard currentSpace === space, canCreateFolder(with: tabs, in: space) else { return }
         let beforeTabs = space.pinned
         let beforeFolders = space.pinFolders
         let beforeAssignments = Self.pinAssignments(in: space)
-        guard let folder = space.addPinFolder(named: name) else { return }
+        guard let folder = destination() else { return }
         let selected = Set(tabs.map(\.id))
         let promoted = space.today.enumerated().compactMap { index, tab -> PromotedTodayTab? in
             guard selected.contains(tab.id) else { return nil }
@@ -736,7 +743,7 @@ final class Browser {
         if !promoted.isEmpty { pinMoveUndo?.afterTodayIDs = space.today.map(\.id) }
         clearSidebarPinSelection()
         library.scheduleSave()
-        showToast("Created \(folder.name) with \(tabs.count) pins · ⌘Z to undo")
+        showToast("Moved \(tabs.count) tabs into \(folder.name) · ⌘Z to undo")
     }
 
     var canUndoSidebarPinMove: Bool {
