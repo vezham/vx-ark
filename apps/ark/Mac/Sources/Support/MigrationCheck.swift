@@ -19,6 +19,12 @@ struct MigrationCheck {
         guard let browser = delegate.browser else { note("no window"); exit(1) }
         let library = delegate.library
         note("sandboxed=\(AppFolders.isSandboxed) support=\(AppFolders.support.path)")
+        if mode == "arc-import" || mode == "arc-relaunch" {
+            do { try await arcSession(browser) }
+            catch { note("FAIL: " + String(describing: error)); exit(1) }
+            NSApp.terminate(nil)
+            return
+        }
         let page = URL(string: "http://localhost:5173/store.html")!
         if mode == "seed" {
             browser.newTab(url: URL(string: "http://localhost:5173/store.html#seed")!)
@@ -50,6 +56,124 @@ struct MigrationCheck {
             await pause(4)
         }
         NSApp.terminate(nil)
+    }
+
+    private struct CheckFailure: Error, CustomStringConvertible {
+        let description: String
+        init(_ message: String) { description = message }
+    }
+
+    private func arcSession(_ browser: Browser) async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard Bundle.main.bundleIdentifier?.hasPrefix("app.vezham.ark.qa.migration.") == true,
+              let root = env["CFFIXED_USER_HOME"], let address = env["ARK_MIGRATION_BASE"],
+              let base = URL(string: address), base.host == "127.0.0.1",
+              AppFolders.support.resolvingSymlinksInPath().path.hasPrefix(URL(fileURLWithPath: root).resolvingSymlinksInPath().path + "/") else {
+            throw CheckFailure("Expected dedicated QA preference domain, disposable home and loopback fixture")
+        }
+        let library = browser.library
+        let home = URL(fileURLWithPath: root, isDirectory: true)
+        let manifest = home.appending(path: "expected-session.json")
+        if mode == "arc-import" {
+            let file = home.appending(path: "StorableSidebar.json")
+            let fixture = """
+            {"sidebar":{"containers":[{"spaces":[{"id":"qa-space","title":"Migration QA",
+                "profile":{"custom":{"directoryBasename":"QA"}},"containerIDs":["pinned","pins","unpinned","today"]}],
+                "topAppsContainerIDs":[{"custom":{"directoryBasename":"QA"}},"favorites"],"items":[
+                {"id":"pins","childrenIds":["research"]},{"id":"today","childrenIds":["first","second"]},
+                {"id":"favorites","childrenIds":["favorite"]},
+                {"id":"research","title":"Research","isExpanded":true,"data":{"list":{}},"childrenIds":["references"]},
+                {"id":"references","title":"References","isExpanded":true,"data":{"list":{}},"childrenIds":["reference"]},
+                {"id":"reference","data":{"tab":{"savedURL":"\(base.appending(path: "reference").absoluteString)"}}},
+                {"id":"first","data":{"tab":{"savedURL":"\(base.appending(path: "first").absoluteString)"}}},
+                {"id":"second","data":{"tab":{"savedURL":"\(base.appending(path: "second").absoluteString)"}}},
+                {"id":"favorite","data":{"tab":{"savedURL":"\(base.appending(path: "favorite").absoluteString)"}}}
+            ]}]}}
+            """
+            try Data(fixture.utf8).write(to: file, options: .withoutOverwriting)
+            let collection = try BrowserImport.arcSidebar(file: file)
+            var data = ImportedData()
+            data.spaces = collection.spaces
+            data.arcFavoritesByProfile = collection.favoritesByProfile
+            var options = ImportOptions()
+            options.importBookmarks = false
+            options.history = false
+            let source = ImportSource(id: "arc", name: "Arc", kind: .chromium(dataDir: home), profiles: [])
+            let result = await library.land(data, from: source, options: options)
+            guard result.spaces == 1, result.favourites == 1, result.tabs == 3,
+                  let space = library.regularSpaces.first(where: { $0.name == "Migration QA" }),
+                  space.pinFolders.map({ space.pinFolderName($0) }) == ["Research", "Research / References"],
+                  let pin = space.pinned.first, pin.pinFolderID == space.pinFolders.last?.id,
+                  let today = space.today.first, let other = space.today.last, today !== other else {
+                throw CheckFailure("Imported Space, nested pin, Today tabs or Favorite")
+            }
+            browser.selectSpace(space)
+            guard let profile = space.websiteProfileID, let favorite = browser.favorites.first(where: { $0.url == base.appending(path: "favorite") }) else {
+                throw CheckFailure("Imported profile or Favorite")
+            }
+            browser.selectAdjacentWebsiteProfile(1)
+            guard browser.currentSpace.websiteProfileID != profile,
+                  !browser.favorites.contains(where: { $0.id == favorite.id }) else { throw CheckFailure("Switch away from imported profile") }
+            browser.selectAdjacentWebsiteProfile(-1)
+            guard browser.currentSpace === space else { throw CheckFailure("Switch back to imported profile") }
+            browser.open(favorite)
+            guard browser.currentTab?.favoriteID == favorite.id else { throw CheckFailure("Open Favorite") }
+            browser.select(pin)
+            let peek = base.appending(path: "peek")
+            browser.openGlance(peek, profile: library.browsingProfile(in: space), source: pin)
+            var loadedPeek = false
+            for _ in 0..<80 {
+                if let title = try? await browser.glance?.page.evaluate("return document.title", inWorld: "page") as? String,
+                   title == "peek" { loadedPeek = true; break }
+                await pause(0.1)
+            }
+            guard loadedPeek, browser.glance?.url == peek else { throw CheckFailure("Peek failed to load") }
+            browser.dismissGlance()
+            guard browser.glance == nil, browser.currentTab === pin else { throw CheckFailure("Peek dismissal") }
+            guard browser.close(other), let archived = browser.archive.first(where: { $0.id == other.id }) else { throw CheckFailure("Archive Today tab") }
+            browser.restoreFromArchive(archived)
+            guard browser.currentTab === other, !browser.archive.contains(where: { $0.id == other.id }) else { throw CheckFailure("Restore archived tab") }
+            browser.openSidebarSelectionInSplit([today, other])
+            browser.focusSplitPane(today)
+            guard browser.activeSplit?.tabs == [today.id, other.id], browser.currentTab === today else { throw CheckFailure("Focused split") }
+        }
+        for candidate in library.windowsByAge {
+            note("Window state: current=\(candidate === browser) key=\(candidate.nsWindow?.isKeyWindow == true) space=\(candidate.currentSpace.name) savedGroups=\(candidate.splitBySpace.count) split=\(candidate.activeSplit != nil) tab=\(candidate.currentTab?.url?.path ?? "-")")
+        }
+        let space = browser.currentSpace
+        guard space.name == "Migration QA", let profile = space.websiteProfileID,
+              let favorite = browser.favorites.first(where: { $0.url == base.appending(path: "favorite") }),
+              let active = browser.currentTab, let split = browser.activeSplit else {
+            throw CheckFailure("Missing active Space, profile, Favorite, focused tab or split on " + mode)
+        }
+        let state: [String: [String]] = [
+            "space/profile/favorite": [space.id.uuidString, profile.uuidString, favorite.id.uuidString],
+            "folders": space.pinFolders.map { "\($0.id) \(space.pinFolderName($0)) \($0.isCollapsed)" },
+            "pins": space.pinned.map { "\($0.id) \($0.pinFolderID?.uuidString ?? "-") \($0.url?.absoluteString ?? "-")" },
+            "today": space.today.map { "\($0.id) \($0.url?.absoluteString ?? "-") \($0.favoriteID?.uuidString ?? "-")" },
+            "visible today": browser.visibleSidebarTodayTabs(in: space).map { $0.id.uuidString },
+            "split/focus": split.tabs.map(\.uuidString) + [active.id.uuidString],
+            "archive": browser.archive.map { $0.id.uuidString }
+        ]
+        if mode == "arc-import" {
+            try JSONEncoder().encode(state).write(to: manifest)
+            note("PASS: Arc import, profile switch, Favorite, nested pin, Peek, archive/restore and focused split before quit")
+        } else {
+            let expected = try JSONDecoder().decode([String: [String]].self, from: Data(contentsOf: manifest))
+            for key in expected.keys.sorted() where expected[key] != state[key] {
+                throw CheckFailure("Restored " + key + " expected " + String(describing: expected[key]) + " got " + String(describing: state[key]))
+            }
+            guard let url = active.url else { throw CheckFailure("Restored page has no URL") }
+            for _ in 0..<80 {
+                if let title = try? await browser.currentController?.page.evaluate("return document.title", inWorld: "page") as? String,
+                   title == url.lastPathComponent {
+                    note("PASS: New process restored matching identities, sidebar order, profile, Favorite, folders, archive, split and live focused page")
+                    return
+                }
+                await pause(0.1)
+            }
+            throw CheckFailure("Restored focused page did not load")
+        }
     }
 
     private func note(_ line: String) { FileHandle.standardError.write(Data("[migration-check] \(line)\n".utf8)) }

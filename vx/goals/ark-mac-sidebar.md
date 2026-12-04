@@ -9,11 +9,23 @@ The six Phase 1 sidebar areas below have a recorded Arc comparison. New sidebar 
 | Milestone | Exit evidence |
 | --- | --- |
 | 1. Close the keyboard regression (verified) | In the running Mac app, Down highlights a nested pin and Return opens that same pin. Commit the fix together with its check. |
-| 2. Verify the Arc migration and daily browsing path | From a disposable profile, import an Arc fixture, open a Space, switch profiles, use Favorites, folders, splits and Peek, archive and restore a tab, quit, and recover the expected session. Record failures once and fix them as a batch. |
+| 2. Verify the Arc migration and daily browsing path (verified in 1.1.0) | From a disposable profile, import an Arc fixture, open a Space, switch profiles, use Favorites, folders, splits and Peek, archive and restore a tab, quit, and recover the expected session. Record failures once and fix them as a batch. |
 | 3. Resolve the Mac feature gaps | Use the [comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx) as the inventory. Group partial rows into browsing and organization, creation and sharing, and compatibility and data. For each applicable row record a verified result, a concrete missing behavior, or a dependency. |
 | 4. Verify the beta artifact | Build a versioned DMG, launch the packaged app with a clean profile and an existing profile, and repeat the core smoke checks. Record the artifact version, commit and any signing or distribution blockers. |
 
 Beta readiness and full parity have separate finish lines. Beta readiness requires the agreed release workflows and packaged-app checks to pass, with any deferred capabilities identified. Full parity requires evidence for every applicable Arc capability. Counts, product metadata, mobile-only rows and the absence of an unsupported Arc feature each need their own interpretation. Signed-in Gmail and Calendar checks remain deferred by request. No release-scope exceptions have been approved by this roadmap.
+
+### Milestone 2 verification · Ark 1.1.0 build 4
+
+The macOS Debug app imported a synthetic Arc JSON sidebar into a disposable library using the file parser and the same import operation as the Mac import panel. The check opened the imported Space, switched away from and back to its website profile, opened its Favorite and nested pin, loaded a local document in Peek, dismissed it, archived and restored a Today tab, then quit with a two-pane split open.
+
+A second process opened the same library. The check compared Space, profile, Favorite, folder and tab IDs, folder hierarchy, tab URLs and order, archive contents, visible Today rows, split membership, pane order and focused tab against the pre-quit state. It also read the focused document title from WebKit after relaunch.
+
+To repeat with the Debug migration checker:
+
+1. Copy the built app for a disposable installation, give it a fresh bundle identifier beginning with `app.vezham.ark.qa.migration.`, and ad hoc sign the copy. Keep that same copy for both launches. A temporary home isolates the library files, but macOS also keys import history and window preferences by bundle identifier.
+2. Serve loopback pages at `/favorite`, `/reference`, `/peek`, `/first` and `/second`. Give each document its final path component as its title. Set `ARK_MIGRATION_BASE` to the loopback origin and `CFFIXED_USER_HOME` to a fresh temporary directory.
+3. Run the copied executable with `ARK_MIGRATION_CHECK=arc-import`. It writes the fixture and an expected-state manifest, exercises the workflow and quits normally. After exit, launch it with `ARK_MIGRATION_CHECK=arc-relaunch` using the same environment. Check both process statuses and both `[migration-check] PASS` lines. Use the normal macOS preferences service for both launches.
 
 ## Phase 1
 
