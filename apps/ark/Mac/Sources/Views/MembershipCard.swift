@@ -135,11 +135,14 @@ struct MembershipCard: View {
         } else {
             ZStack {
                 ScallopedSeal().stroke(stampInk, lineWidth: 1.2)
-                VStack(spacing: -1) {
-                    Text("ARK").font(.system(size: 5, weight: .black, design: .monospaced))
-                    Text(String(year)).font(.system(size: 14, weight: .black, design: .rounded))
-                    Text(year == 1 ? "YEAR" : "YEARS").font(.system(size: 5, weight: .heavy, design: .monospaced))
-                }
+                Text("ARK")
+                    .font(.system(size: 3.9, weight: .black, design: .monospaced))
+                    .offset(y: -9.3)
+                Text(String(year))
+                    .font(.system(size: 14, weight: .black, design: .rounded))
+                Text(year == 1 ? "YEAR" : "YEARS")
+                    .font(.system(size: 3.9, weight: .heavy, design: .monospaced))
+                    .offset(y: 9.3)
             }
             .foregroundStyle(stampInk).frame(width: 35, height: 35)
             .rotationEffect(.degrees(year.isMultiple(of: 2) ? -5 : 5))
