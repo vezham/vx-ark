@@ -283,8 +283,7 @@ struct SidebarIconButton: View {
 /// A button per extension with a toolbar action. Clicking runs the action; a popup opens under the button.
 // MARK: - Address
 
-/// The current page's address. Clicking it opens the command bar to edit it (Cmd-L). The favicon opens
-/// the site menu; pinned extensions and the extensions menu sit at the right end.
+/// The address opens the command bar. Trailing controls copy the link and open site settings.
 struct AddressPill: View {
     @Environment(Browser.self) private var browser
     @State private var hovering = false
@@ -294,14 +293,9 @@ struct AddressPill: View {
         let zoom = browser.currentZoom
         let isWelcome = Welcome.isWelcome(tab?.url) || LibraryPage.isLibrary(tab?.url)
         HStack(spacing: 8) {
-            SiteMenu()
             Button { browser.showCommandBar(.editCurrent) } label: {
                 HStack(spacing: 6) {
                     let devServer = RadarStore.shared.server(for: browser.currentAddress)
-                    if let devServer, devServer.isWorktree {
-                        Image(systemName: "arrow.triangle.branch").font(.system(size: 10)).foregroundStyle(.secondary)
-                            .help(Text(verbatim: "Worktree of \(devServer.project), on localhost:\(devServer.port)"))
-                    }
                     Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? browser.currentAddress.map(URLNormalizer.displayHost) ?? "Search or enter address")
                         .lineLimit(1)
                         .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
@@ -326,7 +320,7 @@ struct AddressPill: View {
                     }
                 }
             }
-            if hovering, tab?.url != nil, !isWelcome {
+            if browser.currentAddress != nil, !isWelcome {
                 Button { browser.copyCurrentLink() } label: { Image(systemName: "link") }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
@@ -340,10 +334,7 @@ struct AddressPill: View {
                     .foregroundStyle(.secondary)
                     .help("Actual Size (⌘0)")
             }
-            ForEach(browser.library.pinnedExtensions) { ext in
-                PinnedExtensionIcon(ext: ext, pillHovered: hovering)
-            }
-            ExtensionsMenu()
+            SiteMenu()
         }
         .font(.system(size: 13))
         .padding(.horizontal, 10)
@@ -386,37 +377,27 @@ private struct SiteMenu: View {
 
     var body: some View {
         Button { presented.toggle() } label: {
-            Group {
-                if browser.currentTab?.isPrivate == true {
-                    Image(systemName: "eye.slash").foregroundStyle(.secondary)
-                } else if let url = siteURL {
-                    FaviconView(url: url, size: 16)
-                } else {
-                    Image(systemName: "globe").foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 16, height: 16)
+            Image(systemName: "slider.horizontal.3")
+                .frame(width: 18, height: 18)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .background(AnchorView(anchor: anchor))
         .accessibilityLabel("Site Control Center")
         .help("Site Control Center")
-        .popover(isPresented: $presented) {
+        .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 if let url = siteURL {
                     pageActions(url)
-                    Divider()
                 }
                 extensionsSection
                 if let url = siteURL, let host = url.host()?.lowercased() {
-                    Divider()
                     siteSettings(host)
                     Divider()
                     connectionFooter(url, host: host)
                 }
             }
-            .padding(12).frame(width: 280)
+            .padding(10).frame(width: 240)
             .toggleStyle(.switch).controlSize(.small)
             .buttonStyle(.borderless)
         }
@@ -425,14 +406,11 @@ private struct SiteMenu: View {
     }
 
     @ViewBuilder private func pageActions(_ url: URL) -> some View {
-        HStack {
-            Text(URLNormalizer.displayHost(url)).font(.headline).lineLimit(1)
-            Spacer()
+        HStack(spacing: 6) {
             ShareLink(item: browser.settings.cleanedLinkForSharing(url)) {
-                Image(systemName: "square.and.arrow.up")
+                Image(systemName: "square.and.arrow.up").frame(maxWidth: .infinity, minHeight: 30)
+                    .background(.quaternary, in: .rect(cornerRadius: 6))
             }.accessibilityLabel("Share").help("Share this page")
-        }
-        HStack(spacing: 8) {
             if browser.editableSiteStyleHost != nil {
                 actionButton("Edit Boosts", icon: "paintbrush") { browser.editSiteStyle() }
             }
@@ -442,45 +420,50 @@ private struct SiteMenu: View {
     }
 
     @ViewBuilder private var extensionsSection: some View {
-        HStack {
-            Text("Extensions").font(.subheadline.weight(.semibold))
-            Spacer()
-            Button { afterDismiss { browser.openLibrary() } } label: { Image(systemName: "plus") }
-                .accessibilityLabel("Add Extension").help("Add Extension")
-        }
-        let extensions = browser.library.actionExtensions
-        if !extensions.isEmpty {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(extensions, id: \.id) { ext in
-                        let state = browser.library.actionState(ext, for: browser.currentController?.page)
-                        Button { afterDismiss { browser.runExtension(ext, anchor: anchor.view) } } label: {
-                            HStack {
-                                ExtensionIconImage(ext: ext, state: state)
-                                Text(title(ext, state)).lineLimit(1)
-                                Spacer()
-                            }.contentShape(.rect)
-                        }.disabled(state?.isEnabled == false)
-                    }
+        Text("Extensions").font(.subheadline.weight(.semibold))
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 42), spacing: 6)], alignment: .leading, spacing: 6) {
+            let pinned = browser.library.pinnedExtensions
+            let pinnedIDs = Set(pinned.map(\.id))
+            ForEach(pinned + browser.library.actionExtensions.filter { !pinnedIDs.contains($0.id) }, id: \.id) { ext in
+                let state = browser.library.actionState(ext, for: browser.currentController?.page)
+                Button { afterDismiss { browser.runExtension(ext, anchor: anchor.view) } } label: {
+                    ExtensionIconImage(ext: ext, state: state)
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .background(.quaternary, in: .rect(cornerRadius: 6))
                 }
-            }.frame(height: CGFloat(min(extensions.count, 5)) * 24)
+                .disabled(state?.isEnabled == false)
+                .accessibilityLabel(title(ext, state)).help(title(ext, state))
+            }
+            actionButton("Add Extension", icon: "plus") { browser.openLibrary("add-extension") }
+                .disabled(browser.isPrivateWindow)
         }
     }
 
     @ViewBuilder private func siteSettings(_ host: String) -> some View {
         Text("Settings").font(.subheadline.weight(.semibold))
-        Toggle("Developer Mode", isOn: Binding(
-            get: { browser.developerModeForCurrentSite }, set: { _ in browser.toggleDeveloperModeForCurrentSite() }
-        ))
-        if browser.currentTab?.isPrivate == false {
-            Toggle("Automatic Picture-in-Picture", isOn: Binding(
-                get: { !browser.settings.automaticPiPDisabledHosts.contains(host) },
-                set: { allowed in
-                    if allowed { browser.settings.automaticPiPDisabledHosts.remove(host) }
-                    else { browser.settings.automaticPiPDisabledHosts.insert(host) }
-                }
-            ))
+        settingRow("Developer Mode", icon: "hammer", value: browser.developerModeForCurrentSite ? "On" : "Off") {
+            browser.toggleDeveloperModeForCurrentSite()
         }
+        if browser.currentTab?.isPrivate == false {
+            let disabled = browser.settings.automaticPiPDisabledHosts.contains(host)
+            settingRow("Automatic Picture-in-Picture", icon: "pip", value: disabled ? "Blocked" : "Allowed") {
+                if disabled { browser.settings.automaticPiPDisabledHosts.remove(host) }
+                else { browser.settings.automaticPiPDisabledHosts.insert(host) }
+            }
+        }
+    }
+
+    private func settingRow(_ name: String, icon: String, value: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon).frame(width: 30, height: 30).background(.quaternary, in: .circle)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).fontWeight(.medium).lineLimit(1)
+                    Text(value).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }.contentShape(.rect)
+        }.buttonStyle(.plain).accessibilityLabel(name).accessibilityValue(value)
     }
 
     private func connectionFooter(_ url: URL, host: String) -> some View {
@@ -492,14 +475,16 @@ private struct SiteMenu: View {
                         SFCertificatePanel.shared().beginSheet(for: window, modalDelegate: nil,
                             didEnd: nil, contextInfo: nil, trust: trust, showGroup: true)
                     }
-                } label: { Label("Certificate", systemImage: "doc.text.magnifyingglass") }
+                } label: { Label("Secure", systemImage: "lock.fill") }
                 .help("View the certificate for this connection")
             } else {
                 Text(url.scheme?.lowercased() == "http" ? "Unencrypted HTTP" : "Certificate unavailable")
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Menu("More") { moreSettings(host: host) }.fixedSize()
+            Menu { moreSettings(host: host) } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("More Site Settings")
         }
     }
 
@@ -526,6 +511,29 @@ private struct SiteMenu: View {
     }
 
     @ViewBuilder private func moreSettings(host: String) -> some View {
+        Button("Clear Cache") { clearSiteData(host: host, cookies: false) }
+        Button("Clear Cookies") { clearSiteData(host: host, cookies: true) }
+        Divider()
+        Menu("Manage Boosts…") {
+            Button("Edit Site Boost…") { afterDismiss { browser.editSiteStyle() } }
+            Button("Import Boost…") { afterDismiss { browser.importSiteStyle() } }
+            Button("Export Site Boost…") { afterDismiss { browser.exportSiteStyle(for: host) } }
+        }
+            .disabled(browser.editableSiteStyleHost == nil)
+        Button("New Boost…") { afterDismiss { browser.editSiteStyle() } }
+            .disabled(browser.editableSiteStyleHost == nil)
+        Divider()
+        Button("Manage Extensions…") { afterDismiss { browser.openLibrary() } }.disabled(browser.isPrivateWindow)
+        Button("Add Extension…") { afterDismiss { browser.openLibrary("add-extension") } }.disabled(browser.isPrivateWindow)
+        Divider()
+        Menu("All Site Settings…") {
+            additionalSiteSettings(host: host)
+            Divider()
+            Button("Privacy Settings…") { afterDismiss { browser.library.openSettings(pane: "privacy") } }
+        }
+    }
+
+    @ViewBuilder private func additionalSiteSettings(host: String) -> some View {
         Menu("Zoom · \(Int((browser.currentZoom * 100).rounded()))%") {
             Button("Zoom In") { browser.zoom(1) }
             Button("Zoom Out") { browser.zoom(-1) }
@@ -555,6 +563,30 @@ private struct SiteMenu: View {
                         TabController.setOpenAppAnswer(choice.value, in: browser.library, host: host, scheme: scheme, isPrivate: isPrivate)
                     }
                 }
+            }
+        }
+    }
+
+    private func clearSiteData(host: String, cookies: Bool) {
+        guard let web = browser.currentController?.page.view as? WKWebView else { return }
+        let store = web.configuration.websiteDataStore
+        presented = false
+        Task {
+            if cookies {
+                let jar = store.httpCookieStore
+                for cookie in await jar.allCookies() {
+                    let domain = cookie.domain.lowercased()
+                    if host == domain || (domain.hasPrefix(".") && (host == String(domain.dropFirst()) || host.hasSuffix(domain))) {
+                        await jar.deleteCookie(cookie)
+                    }
+                }
+            } else {
+                let types: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+                let records = await store.dataRecords(ofTypes: types).filter {
+                    let domain = $0.displayName.lowercased()
+                    return host == domain || host.hasSuffix("." + domain)
+                }
+                await store.removeData(ofTypes: types, for: records)
             }
         }
     }
@@ -636,162 +668,6 @@ private struct ExtensionIconImage: View {
         } else {
             Image(systemName: "puzzlepiece.extension")
         }
-    }
-}
-
-/// A pinned extension in the address pill. Greyscale at rest; in colour while the pointer is over the
-/// pill, or when the extension has something for this page (shown with a dot).
-private struct PinnedExtensionIcon: View {
-    @Environment(Browser.self) private var browser
-    let ext: EngineExtension
-    let pillHovered: Bool
-    @State private var anchor = PopupAnchor()
-
-    var body: some View {
-        let state = browser.library.actionState(ext, for: browser.currentController?.page)
-        let live = state?.hasSomethingForPage == true
-        ExtensionIconImage(ext: ext, state: state)
-            .saturation(pillHovered || live ? 1 : 0)
-            .opacity(pillHovered || live ? 1 : 0.55)
-            .overlay(alignment: .bottomTrailing) {
-                if live {
-                    Circle().fill(Color.accentColor).frame(width: 6, height: 6)
-                        .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-                        .offset(x: 2, y: 2)
-                }
-            }
-            .background(AnchorView(anchor: anchor))
-            .contentShape(.rect)
-            .onTapGesture { browser.runExtension(ext, anchor: anchor.view) }
-            .contextMenu {
-                Button("Unpin") { browser.library.setPinned(ext, false) }
-                Button("Manage Extensions…") { browser.openLibrary() }
-            }
-            .help(state?.badgeText.isEmpty == false ? "\(ext.name): \(state!.badgeText)" : ext.name)
-            .animation(Motion.snappy, value: pillHovered)
-    }
-}
-
-/// Every extension with a toolbar button, in a popover: click a row to run it, click its pin to keep it
-/// in the address pill, or manage extensions.
-private struct ExtensionsMenu: View {
-    @Environment(Browser.self) private var browser
-    @State private var anchor = PopupAnchor()
-    @State private var isPresented = false
-
-    var body: some View {
-        Button { isPresented.toggle() } label: {
-            Image(systemName: "puzzlepiece.extension")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .frame(width: 18, height: 18)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .background(AnchorView(anchor: anchor))
-        .help("Extensions")
-        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-            ExtensionsList(anchor: anchor) { isPresented = false }
-                .environment(browser)
-        }
-    }
-}
-
-private struct ExtensionsList: View {
-    @Environment(Browser.self) private var browser
-    let anchor: PopupAnchor
-    let dismiss: () -> Void
-
-    var body: some View {
-        let library = browser.library
-        VStack(alignment: .leading, spacing: 2) {
-            if library.actionExtensions.isEmpty {
-                Text("No extensions with a toolbar button yet.")
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-            }
-            ForEach(library.actionExtensions, id: \.id) { ext in
-                ExtensionRow(ext: ext, pinned: library.isPinned(ext)) {
-                    dismiss()
-                    // Let the popover close first, so the extension's own popup opens at the pill.
-                    DispatchQueue.main.async { browser.runExtension(ext, anchor: anchor.view) }
-                } togglePin: {
-                    withAnimation(Motion.snappy) { library.setPinned(ext, !library.isPinned(ext)) }
-                }
-            }
-            Divider().padding(.vertical, 4)
-            ExtensionFooterButton(title: "Manage Extensions…", symbol: "square.grid.2x2") {
-                dismiss()
-                browser.openLibrary()
-            }
-        }
-        .padding(6)
-        .frame(width: 260)
-    }
-}
-
-private struct ExtensionRow: View {
-    let ext: EngineExtension
-    let pinned: Bool
-    let run: () -> Void
-    let togglePin: () -> Void
-    @State private var hovering = false
-    @State private var pinHovering = false
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ExtensionIconImage(ext: ext, state: nil)
-            Text(ext.name).lineLimit(1)
-            Spacer(minLength: 4)
-            Button(action: togglePin) {
-                Image(systemName: pinned ? "pin.fill" : "pin")
-                    .font(.system(size: 12, weight: .medium))
-                    .rotationEffect(.degrees(45))
-                    .frame(width: 24, height: 24)
-                    .background(pinHovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .circle)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(pinned ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
-            .opacity(pinned || hovering ? 1 : 0)
-            .onHover { pinHovering = $0 }
-            .help(pinned ? "Unpin from Address Bar" : "Pin to Address Bar")
-            .accessibilityLabel(pinned ? "Unpin \(ext.name)" : "Pin \(ext.name)")
-        }
-        .padding(.leading, 8)
-        .padding(.trailing, 4)
-        .frame(height: 32)
-        .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 7, style: .continuous))
-        .contentShape(.rect)
-        .onTapGesture(perform: run)
-        .onHover { hovering = $0 }
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
-private struct ExtensionFooterButton: View {
-    let title: String
-    let symbol: String
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 16)
-                Text(title)
-                Spacer()
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 30)
-            .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 7, style: .continuous))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .onHover { hovering = $0 }
     }
 }
 

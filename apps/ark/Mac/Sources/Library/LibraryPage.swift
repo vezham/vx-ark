@@ -265,7 +265,8 @@ struct LibraryView: View {
         }
         .background(Color(nsColor: .textBackgroundColor))
         .onChange(of: browser.libraryRequest, initial: true) {
-            detail = browser.libraryTarget
+            addingChrome = browser.libraryTarget == "add-extension"
+            detail = addingChrome ? nil : browser.libraryTarget
             parentPack = nil
             browser.libraryTarget = nil
         }
@@ -1204,8 +1205,8 @@ private struct ExtensionDetail: View {
                         HStack(spacing: 12) {
                             Image(systemName: "pin").font(.system(size: 14)).foregroundStyle(.secondary).frame(width: 20)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("Show in the address bar").font(.system(size: 13, weight: .medium))
-                                Text("Otherwise it's in the extensions menu.").font(.caption).foregroundStyle(.secondary)
+                                Text("Pin in Site Settings").font(.system(size: 13, weight: .medium))
+                                Text("Pinned extensions appear first.").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Toggle("", isOn: Binding(get: { library.isPinned(running) }, set: { library.setPinned(running, $0) }))

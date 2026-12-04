@@ -754,14 +754,14 @@ private struct StoreInstallBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(item.name) is in Ark").font(.headline).lineLimit(1)
                 Text(loaded == nil ? "Starting it up…"
-                     : pinned ? "Pinned to the address bar."
-                     : loaded?.hasAction == true ? "Find it in the address bar's extensions menu."
+                     : pinned ? "Pinned in Site Settings."
+                     : loaded?.hasAction == true ? "Find it in Site Settings beside the address."
                      : "It runs on the pages it works with.")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 12)
             if let loaded, loaded.hasAction, !pinned {
-                Button("Pin to Address Bar") { browser.library.setPinned(loaded, true) }
+                Button("Pin in Site Settings") { browser.library.setPinned(loaded, true) }
                     .buttonStyle(.glass)
             }
             Button("Done") { withAnimation(Motion.snappy) { added = nil } }
