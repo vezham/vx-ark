@@ -53,7 +53,10 @@ struct MembershipCard: View {
                             Color.clear.contentShape(.rect).onContinuousHover { phase in
                                 switch phase {
                                 case .active(let location):
-                                    guard !reduceMotion else { return }
+                                    guard !reduceMotion, NSEvent.pressedMouseButtons == 0 else {
+                                        pointer = nil
+                                        return
+                                    }
                                     pointer = UnitPoint(x: min(1, max(0, location.x / geometry.size.width)),
                                                         y: min(1, max(0, location.y / geometry.size.height)))
                                 case .ended:
@@ -63,9 +66,6 @@ struct MembershipCard: View {
                         }
                     }
                     .onTapGesture { flipCard() }
-                    .focusable()
-                    .onKeyPress(.space) { flipCard(); return .handled }
-                    .onKeyPress(.return) { flipCard(); return .handled }
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { flipCard() }

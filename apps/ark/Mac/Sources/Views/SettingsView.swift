@@ -140,6 +140,7 @@ struct SettingsView: View {
             }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(settingsTint)
+                .toolbarBackground(.hidden, for: .windowToolbar)
                 .navigationTitle(showingResults ? "Search" : Self.panes.first(where: { $0.id == tab })?.title ?? "General")
                 .toolbar {
                     ToolbarItemGroup(placement: .navigation) {
@@ -488,7 +489,11 @@ private struct AppInfoSettings: View {
         HStack(alignment: .top, spacing: 0) {
             MembershipCard(name: memberName)
                 .padding(.leading, 20).padding(.top, 20)
-            appDetails.scrollContentBackground(.hidden)
+            if #available(macOS 26.0, *) {
+                appDetails.scrollContentBackground(.hidden).scrollEdgeEffectHidden(true, for: .top)
+            } else {
+                appDetails.scrollContentBackground(.hidden)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
