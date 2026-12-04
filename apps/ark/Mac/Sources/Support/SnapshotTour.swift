@@ -612,6 +612,10 @@ struct SnapshotTour {
             browser.commandFolderID = nil
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_MULTI_DRAG_CHECK_ONLY"] == "1" {
+            await multiDragRoundTrip(browser, base: base)
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_PIN_FOLDER_CHECK_ONLY"] == "1" {
             browser.newTab(url: base.appending(path: "field-notes.html"))
             await pause(0.8)
@@ -2160,6 +2164,99 @@ struct SnapshotTour {
         }
     }
 
+    private func multiDragRoundTrip(_ browser: Browser, base: URL) async {
+        let space = browser.currentSpace
+        let ordinary = browser.newTab(url: base.appending(path: "atlas.html"))
+        let anchor = browser.newTab(url: base.appending(path: "middle.html"))
+        let a = browser.newTab(url: base.appending(path: "atlas.html"))
+        let b = browser.newTab(url: base.appending(path: "field-notes.html"))
+        browser.openSidebarSelectionInSplit([b, a])
+        guard let folder = space.addPinFolder(named: "Round trip"),
+              let dragging = browser.sidebarDragging,
+              let splitRow = browser.visibleSidebarTodayTabs(in: space).first(where: { $0 === a || $0 === b }) else {
+            note("Round trip fixture unavailable")
+            return
+        }
+        browser.select(ordinary)
+        browser.clickSidebarTab(splitRow, modifiers: .command, groupedSplit: true)
+        let expected = browser.selectedSidebarTabs.map(\.id)
+        let retained = space.today.map(\.id).filter { !expected.contains($0) }
+        func drop(_ sourceTab: BrowserTab, destination: () -> CGPoint?) async -> Bool {
+            guard let frame = dragging.rowFrames[sourceTab.id] else { return false }
+            let start = CGPoint(x: frame.midX, y: frame.midY)
+            dragging.changed(sourceTab, from: start, to: start, in: space, browser: browser)
+            await pause(0.2)
+            guard let end = destination() else { return false }
+            dragging.changed(sourceTab, from: start, to: end, in: space, browser: browser)
+            dragging.ended(sourceTab, in: space, browser: browser)
+            await pause(0.4)
+            return true
+        }
+        await pause(0.5)
+        guard expected.count == 3, await drop(ordinary, destination: {
+            dragging.folderFrames[folder.id].map { CGPoint(x: $0.midX, y: $0.midY) }
+        }) else { note("Failed to drag selected Today rows"); return }
+        let folderOrder = space.pinned.filter { $0.pinFolderID == folder.id }.map(\.id)
+        let inFolder = folderOrder == expected && space.today.map(\.id) == retained
+            && browser.selectedSidebarTabs.map(\.id) == expected && browser.split(containing: a.id, in: space)?.tabs == [b.id, a.id]
+        note("Multi-drag into folder preserved row order, split order, and selection: \(inFolder)")
+        guard inFolder, let pinnedSplit = browser.visibleSidebarPinnedTabs(in: space).first(where: { $0 === a || $0 === b }),
+              await drop(pinnedSplit, destination: {
+                  dragging.rowFrames[anchor.id].map { CGPoint(x: $0.midX, y: $0.minY + 1) }
+              }), let index = retained.firstIndex(of: anchor.id) else { return }
+        var wanted = retained
+        wanted.insert(contentsOf: expected, at: index)
+        let returned = space.today.map(\.id) == wanted && !space.pinned.contains { expected.contains($0.id) }
+            && browser.selectedSidebarTabs.map(\.id) == expected && browser.split(containing: a.id, in: space)?.tabs == [b.id, a.id]
+        note("Multi-drag back to Today before anchor preserved order, split, and selection: \(returned)")
+        guard returned, let nested = space.addPinFolder(named: "Nested", inside: folder.id),
+              let source = space.addPinFolder(named: "Source pins") else { return }
+        // Deliberately interleave the stored pins and reverse their pane order.
+        // The visible rows are the [b, a] split followed by the ordinary pin.
+        for tab in [a, ordinary, b] {
+            browser.library.moveSingle(tab, before: nil, pinned: true, fallback: space, folderID: source.id)
+        }
+        func addPin(to id: UUID) -> BrowserTab {
+            let tab = browser.newTab(url: base.appending(path: "middle.html"))
+            browser.move(tab, before: nil, pinned: true, folderID: id)
+            return tab
+        }
+        let untouched = addPin(to: source.id)
+        let nestedPin = addPin(to: nested.id)
+        let firstPin = addPin(to: folder.id)
+        let lastPin = addPin(to: folder.id)
+        func pins(_ id: UUID) -> [UUID] {
+            space.pinned.filter { $0.pinFolderID == id }.map(\.id)
+        }
+        func selectRows() -> Bool {
+            browser.select(ordinary)
+            browser.clearSidebarPinSelection()
+            guard let row = browser.visibleSidebarPinnedTabs(in: space).first(where: { $0 === a || $0 === b }) else { return false }
+            browser.clickSidebarTab(row, modifiers: .command, groupedSplit: true)
+            return browser.selectedSidebarTabs.map(\.id) == [b.id, a.id, ordinary.id]
+        }
+        space.togglePinFolder(nested.id)
+        await pause(0.5)
+        let movedIDs = [b.id, a.id, ordinary.id]
+        guard selectRows(), await drop(ordinary, destination: {
+            dragging.folderFrames[nested.id].map { CGPoint(x: $0.midX, y: $0.midY) }
+        }) else { note("Collapsed folder drag fixture failed"); return }
+        let collapsed = space.pinFolders.first { $0.id == nested.id }?.isCollapsed == true
+        let appended = pins(nested.id) == [nestedPin.id] + movedIDs && pins(source.id) == [untouched.id]
+        note("Collapsed nested folder kept closed and appended the selected rows in pane order: \(collapsed && appended)")
+        guard collapsed && appended else { return }
+        space.togglePinFolder(nested.id)
+        await pause(0.5)
+        guard selectRows(), await drop(b, destination: {
+            dragging.rowFrames[lastPin.id].map { CGPoint(x: $0.midX, y: $0.minY + 1) }
+        }) else { note("Expanded folder drag fixture failed"); return }
+        let inserted = pins(folder.id) == [firstPin.id] + movedIDs + [lastPin.id]
+        let intact = browser.split(containing: a.id, in: space)?.tabs == [b.id, a.id]
+            && browser.selectedSidebarTabs.map(\.id) == movedIDs
+        note("Expanded folder received rows between existing pins with split and order intact: \(inserted && intact && pins(nested.id) == [nestedPin.id] && pins(source.id) == [untouched.id])")
+
+    }
+
     private func pinFolderPreview(_ browser: Browser, window: NSWindow, base: URL) async {
         let space = browser.currentSpace
         guard let tab = browser.currentTab, !tab.isPinned,
@@ -2196,8 +2293,8 @@ struct SnapshotTour {
         if let bulkFolder {
             let orderBeforeBulkMove = space.pinned.map(\.id)
             let childPinIDsBeforeBulkMove = Set(space.pinned.filter { $0.pinFolderID == child.id }.map(\.id))
-            let firstClick = await clickSidebarPin(second, modifiers: .command, browser: browser, window: window)
-            let secondClick = await clickSidebarPin(tab, modifiers: .command, browser: browser, window: window)
+            let firstClick = await clickSidebarRow(second, modifiers: .command, browser: browser, window: window)
+            let secondClick = await clickSidebarRow(tab, modifiers: .command, browser: browser, window: window)
             let selected = browser.selectedSidebarPinIDs == Set([second.id, tab.id])
             browser.moveSelectedPins(browser.selectedSidebarTabs, into: bulkFolder.id)
             let moved = selected && space.pinned.filter { $0.pinFolderID == bulkFolder.id }.map(\.id) == expectedOrder
@@ -2219,8 +2316,8 @@ struct SnapshotTour {
             note("Command-clicks selected both rows: \(firstClick && secondClick && selected); bulk move \(moved) to expected order \(movedOrder == expectedOrder), undo available \(moveUndoAvailable), ⌘Z handled \(shortcutUndid), restore order \(restoredOrder), source folder assignments \(restoredFolderPins), destination folder exists \(restoredFolderExists), destination empty \(restoredDestinationEmpty)")
             if browser.canUndoSidebarPinMove { browser.undoSidebarPinMove() }
             browser.clearSidebarPinSelection()
-            let shiftAnchor = await clickSidebarPin(second, modifiers: .command, browser: browser, window: window)
-            let shiftRange = await clickSidebarPin(tab, modifiers: .shift, browser: browser, window: window)
+            let shiftAnchor = await clickSidebarRow(second, modifiers: .command, browser: browser, window: window)
+            let shiftRange = await clickSidebarRow(tab, modifiers: .shift, browser: browser, window: window)
             note("Shift-click selected the visible range of two pins: \(shiftAnchor && shiftRange && browser.selectedSidebarPinIDs == Set([second.id, tab.id]))")
             browser.clearSidebarPinSelection()
         }
@@ -2231,7 +2328,7 @@ struct SnapshotTour {
         let todayBeforeOpenAll = Set(space.today.map(\.id))
         let selectedBeforeOpenAll = browser.currentTab?.id
         let expectedOpenAll = space.pinned.filter { $0.pinFolderID == child.id }.compactMap(\.url)
-        if let dragging = browser.sidebarDragging, let frame = dragging.folderFrames[folder.id] {
+        if await focusForSidebarClick(window), let dragging = browser.sidebarDragging, let frame = dragging.folderFrames[folder.id] {
             let point = CGPoint(x: frame.midX + dragging.originInWindow.x,
                                 y: (window.contentView?.bounds.height ?? window.frame.height) - frame.midY - dragging.originInWindow.y)
             if let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: .command,
@@ -2266,8 +2363,42 @@ struct SnapshotTour {
         }
 
         let a = browser.newTab(url: base.appending(path: "atlas.html"))
+        let middle = browser.newTab(url: base.appending(path: "middle.html"))
         let b = browser.newTab(url: base.appending(path: "field-notes.html"))
-        browser.openSidebarSelectionInSplit([a, b])
+        browser.select(b)
+        await pause(0.5)
+        let command = await clickSidebarRow(a, modifiers: .command, browser: browser, window: window)
+        note("Today Command-click selected active and clicked tabs: \(command && browser.selectedSidebarTodayIDs == Set([a.id, b.id]) && browser.currentTab === b)")
+        browser.clearSidebarPinSelection()
+        let range = await clickSidebarRow(a, modifiers: .shift, browser: browser, window: window)
+        note("Today Shift-click selected all three tabs: \(range && browser.selectedSidebarTodayIDs == Set([a.id, middle.id, b.id]) && browser.currentTab === b)")
+        browser.clearSidebarPinSelection()
+        browser.close(middle)
+        await pause(0.5)
+        guard let dragging = browser.sidebarDragging, let aFrame = dragging.rowFrames[a.id],
+              let bFrame = dragging.rowFrames[b.id] else { return }
+        let source = CGPoint(x: aFrame.midX, y: aFrame.midY)
+        let edgeY = aFrame.midY < bFrame.midY ? bFrame.maxY - 1 : bFrame.minY + 1
+        let oldOrder = space.today.map(\.id)
+        dragging.changed(a, from: source, to: source, in: space, browser: browser)
+        dragging.changed(a, from: source, to: CGPoint(x: bFrame.midX, y: edgeY), in: space, browser: browser)
+        dragging.ended(a, in: space, browser: browser)
+        note("Active tab edge reordered Today without splitting: \(space.today.map(\.id) != oldOrder && browser.split(containing: a.id, in: space) == nil)")
+
+        guard let sourceFolder = space.addPinFolder(named: "Split source") else { return }
+        browser.move(a, before: nil, pinned: true, folderID: sourceFolder.id)
+        await pause(0.5)
+        guard let pinFrame = dragging.rowFrames[a.id] else { return }
+        let pinStart = CGPoint(x: pinFrame.midX, y: pinFrame.midY)
+        dragging.changed(a, from: pinStart, to: pinStart, in: space, browser: browser)
+        await pause(0.2)
+        guard let activeFrame = dragging.rowFrames[b.id] else { return }
+        dragging.changed(a, from: pinStart, to: CGPoint(x: activeFrame.midX, y: activeFrame.midY), in: space, browser: browser)
+        dragging.ended(a, in: space, browser: browser)
+        let paired = browser.sidebarSplitGroups(in: browser.listedToday(in: space), space: space)
+            .contains { $0.map(\.id) == [b.id, a.id] }
+        note("Folder pin dropped on active Today tab formed one split row: \(paired)")
+        guard paired else { return }
         guard let row = browser.visibleSidebarTodayTabs(in: space).first(where: { $0 === a || $0 === b }),
               let destination = space.addPinFolder(named: "Split destination") else {
             note("Split folder check missing row or folder")
@@ -2327,9 +2458,23 @@ struct SnapshotTour {
             && space.pinned.filter { $0.pinFolderID == folderID }.map(\.id).last == tab.id
     }
 
-    private func clickSidebarPin(_ tab: BrowserTab, modifiers: NSEvent.ModifierFlags,
+    private func focusForSidebarClick(_ window: NSWindow) async -> Bool {
+        if !NSApp.isActive || !window.isKeyWindow {
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            for _ in 0..<30 {
+                if NSApp.isActive && window.isKeyWindow { break }
+                await pause(0.1)
+            }
+        }
+        let ready = NSApp.isActive && window.isKeyWindow
+        if !ready { note("Sidebar click unavailable: QA window could not obtain keyboard focus") }
+        return ready
+    }
+
+    private func clickSidebarRow(_ tab: BrowserTab, modifiers: NSEvent.ModifierFlags,
                                  browser: Browser, window: NSWindow) async -> Bool {
-        guard let dragging = browser.sidebarDragging,
+        guard await focusForSidebarClick(window), let dragging = browser.sidebarDragging,
               let frame = dragging.rowFrames[tab.id] else { return false }
         let layoutPoint = CGPoint(x: frame.midX + dragging.originInWindow.x,
                                   y: frame.midY + dragging.originInWindow.y)
@@ -2344,8 +2489,11 @@ struct SnapshotTour {
         NSApp.postEvent(down, atStart: false)
         NSApp.postEvent(up, atStart: false)
         await pause(0.25)
-        let selected = browser.selectedSidebarPinIDs.contains(tab.id)
-        note("Command-click row selected \(tab.displayTitle): \(selected); current tab is row: \(browser.currentTab?.id == tab.id)")
+        let selected = (tab.isPinned ? browser.selectedSidebarPinIDs : browser.selectedSidebarTodayIDs).contains(tab.id)
+        if !selected {
+            note("Click diagnostics: app active \(NSApp.isActive), window key \(window.isKeyWindow), visible row \(dragging.listFrame.contains(CGPoint(x: frame.midX, y: frame.midY))), Command opens pin \(UserDefaults.standard.bool(forKey: "ark.pins.commandOpensTab"))")
+        }
+        note("\(modifiers.contains(.shift) ? "Shift" : "Command")-click row selected \(tab.displayTitle): \(selected); current tab is row: \(browser.currentTab?.id == tab.id)")
         return selected
     }
 

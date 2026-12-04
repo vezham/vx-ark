@@ -717,6 +717,24 @@ final class Browser {
         organizeTabs(tabs, in: space) { space.addPinFolder(named: name, inside: parent) }
     }
 
+    func dropSidebarSelection(_ tabs: [BrowserTab], before remainingRows: ArraySlice<BrowserTab>, pinned: Bool, folderID: UUID?) {
+        let ids = Set(tabs.map(\.id))
+        let before = remainingRows.first { !ids.contains($0.id) }
+        for tab in tabs {
+            library.moveSingle(tab, before: before, pinned: pinned, fallback: currentSpace, folderID: folderID)
+        }
+    }
+
+    func selectMovedSidebarRows(_ tabs: [BrowserTab]) {
+        let ids = Set(tabs.map(\.id))
+        let pins = visibleSidebarPinnedTabs(in: currentSpace).map(\.id).filter(ids.contains)
+        let today = visibleSidebarTodayTabs(in: currentSpace).map(\.id).filter(ids.contains)
+        selectionUsesHorizontalRows = false
+        selectedSidebarPinIDs = Set(pins)
+        selectedSidebarTodayIDs = Set(today)
+        sidebarSelectionAnchor = pins.first ?? today.first
+    }
+
     func moveSelection(_ tabs: [BrowserTab], toFolder id: UUID, in space: Space) {
         organizeTabs(tabs, in: space) { space.pinFolders.first { $0.id == id && $0.feed == nil } }
     }

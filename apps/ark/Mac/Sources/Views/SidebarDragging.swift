@@ -78,6 +78,7 @@ final class SidebarDragging {
         /// From the row's top-left corner to the pointer, so the row doesn't jump to the pointer.
         let grab: CGSize
         let size: CGSize
+        var isMultiRow = false
         var paneMembers: [BrowserTab] = []
         var tileGrab: CGSize?
 
@@ -188,7 +189,9 @@ final class SidebarDragging {
             location = point
             lift = Lift(tabID: tab.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, origin: origin,
                         grab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY),
-                        size: frame.size, paneMembers: members)
+                        size: frame.size, isMultiRow: browser.selectedSidebarPinIDs.union(browser.selectedSidebarTodayIDs).contains(tab.id)
+                            && browser.selectedSidebarPinIDs.count + browser.selectedSidebarTodayIDs.count > 1,
+                        paneMembers: members)
             target = origin
             return
         }
@@ -369,8 +372,8 @@ final class SidebarDragging {
             return folder.feed == nil ? .folder(folder.id) : nil
         }
         if showPinnedRows, pinned, listFrame.contains(location),
-           let hovered = space.pinned.first(where: {
-               $0.pinFolderID != nil && rowFrames[$0.id]?.contains(location) == true
+           let hovered = browser?.visibleSidebarPinnedTabs(in: space).first(where: {
+               $0.pinFolderID != nil && rowFrames[$0.id]?.insetBy(dx: 0, dy: -1).contains(location) == true
            }), let folderID = hovered.pinFolderID, let frame = rowFrames[hovered.id] {
             let pins = space.pinned.filter { $0.pinFolderID == folderID }
             let siblings = browser.map { $0.sidebarRows(pins, groups: $0.sidebarSplitGroups(in: pins, space: space)) } ?? pins
@@ -408,7 +411,11 @@ final class SidebarDragging {
             target = nil
             retarget = nil
             guard lift.belongs(to: browser.currentSpace), browser.currentSpace === space,
-                  let other = space.allTabs.first(where: { $0.id == id }) else { return }
+                  let other = space.allTabs.first(where: { $0.id == id }),
+                  browser.splitForSidebarSelection([tab, other]) != nil else { return }
+            if tab.isPinned != other.isPinned || tab.pinFolderID != other.pinFolderID {
+                browser.move(tab, before: other, pinned: other.isPinned, folderID: other.pinFolderID)
+            }
             browser.openSidebarSelectionInSplit(before ? [tab, other] : [other, tab])
             return
         }
@@ -442,6 +449,27 @@ final class SidebarDragging {
             guard !moving.contains(where: { $0 === other }) else { return }
             browser.createFolder(named: "New Folder", with: [other] + moving, in: space, inside: other.pinFolderID)
             return
+        }
+        if lift.isMultiRow {
+            let selection = browser.selectedSidebarTabs
+            guard selection.contains(where: { $0 === tab }) else { return }
+            switch target {
+            case .folder(let id):
+                browser.moveSelection(selection, toFolder: id, in: space)
+            case .folderSlot(let id, let index):
+                let siblings = folderSiblings(id, excluding: tab, in: space, browser: browser)
+                browser.dropSidebarSelection(selection, before: siblings.dropFirst(index), pinned: true, folderID: id)
+            case .today(let index):
+                let foldedIDs = Set(foldedGroupMembers(of: tab, in: space).map(\.id))
+                let siblings = listedToday(in: space).filter { $0 !== tab && !foldedIDs.contains($0.id) }
+                browser.dropSidebarSelection(selection, before: siblings.dropFirst(index), pinned: false, folderID: nil)
+            default:
+                break
+            }
+            if target.isToday || target.folderID != nil {
+                browser.selectMovedSidebarRows(selection)
+                return
+            }
         }
         if case .folder(let id) = target {
             let selection = browser.selectedSidebarTabs
@@ -574,7 +602,7 @@ final class SidebarDragging {
                    browser.canCreateFolder(with: [other, tab], in: space) {
                     return .groupWith(other.id)
                 }
-                guard !center || other.id == browser.currentTab?.id,
+                guard lift?.isMultiRow != true, !center || other.id == browser.currentTab?.id,
                       foldedGroupMembers(of: other, in: space).isEmpty,
                       browser.splitForSidebarSelection([tab, other]) != nil else { continue }
                 return .split(other.id, before: fraction < 0.5)
@@ -585,8 +613,8 @@ final class SidebarDragging {
             return folder.feed == nil ? .folder(folder.id) : nil
         }
         if showPinnedRows, pinned, listFrame.contains(location),
-           let hovered = space.pinned.first(where: {
-               $0.id != tab.id && $0.pinFolderID != nil && rowFrames[$0.id]?.contains(location) == true
+           let hovered = browser?.visibleSidebarPinnedTabs(in: space).first(where: {
+               $0.id != tab.id && $0.pinFolderID != nil && rowFrames[$0.id]?.insetBy(dx: 0, dy: -1).contains(location) == true
            }), let folderID = hovered.pinFolderID, let frame = rowFrames[hovered.id] {
             let siblings = browser.map { folderSiblings(folderID, excluding: tab, in: space, browser: $0) } ?? []
             if let index = siblings.firstIndex(where: { $0.id == hovered.id }) {

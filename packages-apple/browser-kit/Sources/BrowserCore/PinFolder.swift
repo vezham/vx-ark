@@ -492,16 +492,23 @@ extension Space {
     /// Live folders cannot own manually moved pins.
     @discardableResult
     public func movePinnedTabs(_ orderedIDs: [UUID], into folderID: UUID?) -> [BrowserTab]? {
-        var ids = Set(orderedIDs)
-        guard !isPrivate, !ids.isEmpty, ids.count == orderedIDs.count else { return nil }
-        for id in orderedIDs {
-            if let members = splitGroup(in: pinned), members.contains(where: { $0.id == id }) {
-                ids.formUnion(members.map(\.id))
-            }
-        }
+        let requested = Set(orderedIDs)
+        guard !isPrivate, !requested.isEmpty, requested.count == orderedIDs.count else { return nil }
         if let folderID, !pinFolders.contains(where: { $0.id == folderID && $0.feed == nil }) { return nil }
-        let moving = pinned.filter { ids.contains($0.id) }
-        guard moving.count == ids.count else { return nil }
+        let byID = Dictionary(uniqueKeysWithValues: pinned.map { ($0.id, $0) })
+
+        // The sidebar supplies display order, including pane order for a selected split row.
+        // A caller supplying only part of a split still moves the entire row.
+        let split = splitGroup(in: pinned) ?? []
+        let splitIDs = Set(split.map(\.id))
+        let expandSplit = !splitIDs.isSubset(of: requested)
+        var ids = Set<UUID>()
+        var moving: [BrowserTab] = []
+        for id in orderedIDs {
+            guard let tab = byID[id] else { return nil }
+            let members = expandSplit && splitIDs.contains(id) ? split : [tab]
+            for member in members where ids.insert(member.id).inserted { moving.append(member) }
+        }
         let unchanged = moving.allSatisfy { $0.pinFolderID == folderID }
         guard !unchanged else { return nil }
 

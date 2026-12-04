@@ -432,14 +432,26 @@ struct SpaceTabs: View {
             let count = split.first { $0.contains { $0.id == tab.id } }?.count ?? 1
             DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count,
                             flatPin: tab.isPinned && !showPinnedRows)
-        } else if let lift = dragging.lift, !lift.isFavourite, dragging.target == lift.origin,
+        } else if let lift = dragging.lift, !lift.isFavourite, dragging.rowGapTarget == lift.origin,
                   let tab = space.allTabs.first(where: { $0.id == lift.tabID }) {
             TabRow(tab: tab, selected: true, paneMembers: lift.paneMembers, isLifted: true)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         } else {
-            Color.clear.frame(height: 34).accessibilityHidden(true)
+            SidebarInsertionLine()
+                .opacity(dragging.target == dragging.rowGapTarget ? 1 : 0)
         }
+    }
+}
+
+private struct SidebarInsertionLine: View {
+    var body: some View {
+        Capsule()
+            .fill(Color.accentColor)
+            .frame(height: 2)
+            .padding(.horizontal, 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -523,11 +535,6 @@ private struct DraggableTabRow: View {
                bulkSelected: browser.selectedSidebarPinIDs.contains(tab.id) || browser.selectedSidebarTodayIDs.contains(tab.id),
                paneMembers: members, isLifted: collapsed)
             .overlay { splitDropIndicator }
-            .overlay(alignment: insertionEdge == .bottom ? .bottom : .top) {
-                if insertionEdge != nil {
-                    Capsule().fill(Color.accentColor).frame(height: 2).allowsHitTesting(false)
-                }
-            }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                 let rows = UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil
                     || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
@@ -554,6 +561,11 @@ private struct DraggableTabRow: View {
             .frame(height: collapsed ? 0 : nil, alignment: .top)
             .opacity(collapsed ? 0 : 1)
             .clipped()
+            .overlay(alignment: insertionEdge == .bottom ? .bottom : .top) {
+                if let edge = insertionEdge {
+                    SidebarInsertionLine().offset(y: edge == .bottom ? 2 : -2)
+                }
+            }
             // Cancels the stack's spacing, so the folded row takes no room at all.
             .padding(.bottom, collapsed ? -2 : 0)
     }
