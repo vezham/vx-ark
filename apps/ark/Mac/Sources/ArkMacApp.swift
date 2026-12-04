@@ -95,7 +95,8 @@ private struct WindowRoot: View {
             library.openSettingsAction = { [openSettings] in openSettings() }
             if browser == nil {
                 let saved = UUID(uuidString: windowKey).flatMap { key in library.windows.contains { $0.windowKey == key } ? nil : key }
-                let key = saved ?? UUID()
+                let mirror = library.takeMirroredWindowSession(sceneKey: saved)
+                let key = mirror?.key ?? saved ?? UUID()
                 windowKey = key.uuidString
                 let fallback = saved == nil && library.persistsSession && library.windows.isEmpty && !library.startedFresh
                     ? try? JSONDecoder().decode(SplitSession.self, from: firstSplitSession) : nil
@@ -105,7 +106,9 @@ private struct WindowRoot: View {
                     : (library.windows.isEmpty && !library.startedFresh ? firstWindowFoldedGroups : Data())
                 let folded = (try? JSONDecoder().decode(Set<UUID>.self, from: foldedData)) ?? []
                 browser = Browser(library: library, windowKey: key, isNewWindow: saved == nil,
-                                  splits: splits, splitSpace: fallback?.space ?? UUID(uuidString: splitSpace), foldedGroups: folded)
+                                  splits: mirror?.splits ?? splits, splitSpace: mirror?.space ?? fallback?.space ?? UUID(uuidString: splitSpace),
+                                  foldedGroups: mirror?.folded ?? folded, restoredWindow: mirror)
+                library.reopenMissingMirroredWindows()
                 showNotesAfterUpdateIfNeeded()
             }
         }
@@ -550,6 +553,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         }
         // From here the app is going: windows that close keep their tabs for next launch.
+        library.saveMirroredWindowsForQuit()
         library.isTerminating = true
         guard library.clearDataOnQuit, !isClearingForQuit else { return .terminateNow }
         // Clearing is asynchronous; quit once it's done (or after a few seconds regardless).

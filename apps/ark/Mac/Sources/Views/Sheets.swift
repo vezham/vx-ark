@@ -52,6 +52,8 @@ struct PromptSheet: View {
             "\(host) says"
         case .dialog(.credentials(let host, _)):
             "Sign in to \(host)"
+        case .permission(.screen, let host) where browser.glance?.id == prompt.tabID:
+            "Choose a window to share with \(host)?"
         case .permission(let p, let host):
             "Allow \(host) to \(p.phrase)?"
         case .openApp(let app, _, let host):
@@ -65,6 +67,7 @@ struct PromptSheet: View {
         switch prompt.kind {
         case .dialog(.alert(_, let m)), .dialog(.confirm(_, let m)), .dialog(.prompt(_, let m, _)): m
         case .dialog(.credentials(_, let realm)): realm.map { "The site says: “\($0)”" }
+        case .permission(.screen, _): "macOS will ask you to select what to share."
         case .permission, .openApp: "You can change this later in Settings."
         case .agent(_, let action, _):
             "It wants to \(action.lowercased()). It works as you, in the Agent space where you can watch. You can take this back in Settings > Agents, and Stop pauses every agent."

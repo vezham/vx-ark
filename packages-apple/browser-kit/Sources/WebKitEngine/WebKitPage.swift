@@ -720,6 +720,10 @@ public final class WebKitPage: NSObject, EnginePage {
         isClosed = true
         BackgroundLoadTurns.shared.cancel(self)
         finishDisplayCapture(0)
+        // AppKit can retain a dismissed view during a transition. Release its
+        // capture source immediately, even while the WebKit page is still alive.
+        let stopCapture = NSSelectorFromString("_stopMediaCapture")
+        if webView.responds(to: stopCapture) { webView.perform(stopCapture) }
         webView.stopLoading()
         audioWatch.stop()
         observations = []
@@ -1100,7 +1104,9 @@ extension WebKitPage: WKUIDelegate {
             guard let self, let delegate = self.delegate else { return }
             let allowed = await delegate.page(self, requestPermission: .screen, host: origin.host)
             guard self.displayCaptureRequest?.id == requestID else { return }
-            self.finishDisplayCapture(allowed ? 1 : 0)
+            // WKDisplayCapturePermissionDecision: deny, screen prompt, window prompt.
+            let picker = delegate.limitsCaptureToWindow ? 2 : 1
+            self.finishDisplayCapture(allowed ? picker : 0)
         }
     }
 

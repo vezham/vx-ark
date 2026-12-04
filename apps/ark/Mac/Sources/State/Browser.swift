@@ -172,7 +172,7 @@ final class Browser {
     @ObservationIgnored var lastCookieToastURL: URL?
 
     init(library: Library, windowKey: UUID = UUID(), isNewWindow: Bool = true, splits: [UUID: SpaceSplitGroups] = [:],
-         splitSpace: UUID? = nil, foldedGroups: Set<UUID> = []) {
+         splitSpace: UUID? = nil, foldedGroups: Set<UUID> = [], restoredWindow: Library.MirroredWindowSession? = nil) {
         self.library = library
         self.windowKey = windowKey
         self.isNewWindow = isNewWindow
@@ -195,9 +195,12 @@ final class Browser {
         let fresh = library.needsFreshWindow
         let launch = library.regularSpaces.first { $0.id == library.launchSpaceID } ?? library.regularSpaces[0]
         let nearby = library.activeWindow.map { $0.currentSpace }.flatMap { $0.isPrivate ? nil : $0 }
-        let restored = splitSpace.flatMap { id in splits[id] == nil ? nil : library.regularSpaces.first { $0.id == id } }
+        let restored = splitSpace.flatMap { id in splits[id] == nil && restoredWindow == nil ? nil : library.regularSpaces.first { $0.id == id } }
         selectedSpaceID = privateWindowSpace?.id ?? (fresh ? launch.id : (restored ?? (isFirst ? launch : nearby ?? launch)).id)
         library.register(self)
+        if let id = restoredWindow?.selectedTab, currentSpace.allTabs.contains(where: { $0.id == id && lists($0) }) {
+            tabSelection[selectedSpaceID] = id
+        }
 
         if fresh {
             for (id, stored) in splits {
@@ -249,7 +252,7 @@ final class Browser {
                     openWelcome(playingIntro: true)
                 }
             } else {
-                if !splits.isEmpty { resolveSelection(in: currentSpace) }
+                if !splits.isEmpty || restoredWindow?.selectedTab != nil { resolveSelection(in: currentSpace) }
                 if currentTab == nil { commandBar = .newTab }
             }
         }

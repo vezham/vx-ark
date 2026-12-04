@@ -534,6 +534,8 @@ public enum CaptureState: Sendable {
 /// so a minimal host only implements what it needs.
 @MainActor
 public protocol EnginePageDelegate: AnyObject {
+    /// Restrict display capture from this presentation to a user-selected window.
+    var limitsCaptureToWindow: Bool { get }
     /// Every navigation asks first. Main-frame and sub-frame alike.
     func page(_ page: any EnginePage, decide request: NavigationRequest) async -> NavigationDecision
     /// A new main-frame provisional navigation has started; server redirects retain that navigation.
@@ -649,6 +651,7 @@ public extension EnginePageDelegate {
     func pageDidRequestClose(_ page: any EnginePage) {}
     func pageWillReturnFromPictureInPicture(_ page: any EnginePage) {}
     func page(_ page: any EnginePage, show dialog: EngineDialog) async -> EngineDialogResponse { .cancel }
+    var limitsCaptureToWindow: Bool { false }
     func page(_ page: any EnginePage, requestPermission permission: EnginePermission, host: String) async -> Bool { false }
     func page(_ page: any EnginePage, trusts certificate: ServerCertificate) -> Bool { false }
     func page(_ page: any EnginePage, chooseFiles request: FileChooserRequest) async -> [URL]? { nil }

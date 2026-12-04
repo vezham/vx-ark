@@ -103,6 +103,8 @@ final class GlanceSession: Identifiable, EnginePageDelegate {
     func page(_ page: any EnginePage, didFailWith error: NSError) { loadedURL = nil }
     func pageContentProcessDidTerminate(_ page: any EnginePage) { loadedURL = nil }
 
+    var limitsCaptureToWindow: Bool { true }
+
     func page(_ page: any EnginePage, requestPermission permission: EnginePermission, host: String) async -> Bool {
         guard permission == .screen, let browser, browser.glance === self else { return false }
         let allowed = await browser.askFromGlance(.permission(permission, host: host), glance: self) == .ok

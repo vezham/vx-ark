@@ -380,6 +380,61 @@ final class Library {
 
     var needsFreshWindow: Bool { startedFresh && !didOpenFirstWindow }
 
+    struct MirroredWindowSession: Codable {
+        let key: UUID
+        let space: UUID
+        let selectedTab: UUID?
+        let splits: [UUID: SpaceSplitGroups]
+        let folded: Set<UUID>
+    }
+
+    private static let mirrorSessionKey = "ark.windows.mirroredSession"
+    @ObservationIgnored private var pendingMirrorWindows: [MirroredWindowSession] = []
+    @ObservationIgnored private var mirrorWindowReopen: Task<Void, Never>?
+
+    func saveMirroredWindowsForQuit() {
+        let defaults = UserDefaults.standard
+        guard persistsSession, tabMirroringEnabled else {
+            defaults.removeObject(forKey: Self.mirrorSessionKey)
+            return
+        }
+        let sessions = windowsByAge.filter { !$0.isPrivateWindow && !$0.currentSpace.isPrivate }.map { window in
+            MirroredWindowSession(key: window.windowKey, space: window.currentSpace.id,
+                                  selectedTab: window.currentTab?.id,
+                                  splits: window.splitBySpace.filter { id, _ in regularSpaces.contains { $0.id == id } },
+                                  folded: window.restorableFoldedTodayGroupIDs)
+        }
+        defaults.set(try? JSONEncoder().encode(sessions), forKey: Self.mirrorSessionKey)
+    }
+
+    func takeMirroredWindowSession(sceneKey: UUID?) -> MirroredWindowSession? {
+        if !didOpenFirstWindow {
+            let defaults = UserDefaults.standard
+            if persistsSession, tabMirroringEnabled, !startedFresh, let data = defaults.data(forKey: Self.mirrorSessionKey),
+               let sessions = try? JSONDecoder().decode([MirroredWindowSession].self, from: data) {
+                pendingMirrorWindows = sessions.filter { session in regularSpaces.contains { $0.id == session.space } }
+            }
+            defaults.removeObject(forKey: Self.mirrorSessionKey)
+        }
+        guard windowRequests.isEmpty, !pendingMirrorWindows.isEmpty else { return nil }
+        if let sceneKey {
+            guard let index = pendingMirrorWindows.firstIndex(where: { $0.key == sceneKey }) else { return nil }
+            return pendingMirrorWindows.remove(at: index)
+        }
+        return pendingMirrorWindows.removeFirst()
+    }
+
+    /// Let AppKit restore its scenes first. Open any missing mirrored windows one at a time.
+    func reopenMissingMirroredWindows() {
+        mirrorWindowReopen?.cancel()
+        guard !pendingMirrorWindows.isEmpty else { return }
+        mirrorWindowReopen = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, let self, !isTerminating, !pendingMirrorWindows.isEmpty else { return }
+            openWindow()
+        }
+    }
+
     func register(_ window: Browser) {
         didOpenFirstWindow = true
         firstWindowReopenRequested = false

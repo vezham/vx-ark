@@ -19,7 +19,7 @@ struct MigrationCheck {
         guard let browser = delegate.browser else { note("no window"); exit(1) }
         let library = delegate.library
         note("sandboxed=\(AppFolders.isSandboxed) support=\(AppFolders.support.path)")
-        if mode == "arc-import" || mode == "arc-relaunch" {
+        if ["arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
             do { try await arcSession(browser) }
             catch { note("FAIL: " + String(describing: error)); exit(1) }
             NSApp.terminate(nil)
@@ -73,6 +73,35 @@ struct MigrationCheck {
         }
         let library = browser.library
         let home = URL(fileURLWithPath: root, isDirectory: true)
+        if mode.hasPrefix("mirror-") {
+            try await mirroredSession(browser, base: base, home: home)
+            return
+        }
+        if mode == "peek-capture" {
+            let source = browser.newTab(url: base)
+            browser.openGlance(base.appending(path: "capture"), profile: library.browsingProfile(in: browser.currentSpace), source: source)
+            for _ in 0..<1200 {
+                if let title = try? await browser.glance?.page.evaluate("return document.title", inWorld: "page") as? String,
+                   title == "capture-active" {
+                    guard let preview = browser.glance else { throw CheckFailure("Missing capturing preview") }
+                    browser.dismissGlance()
+                    guard browser.glance == nil, browser.parkedGlance == nil else { throw CheckFailure("Dismissed preview still attached") }
+                    var ended = false
+                    for _ in 0..<80 {
+                        if try await preview.page.evaluate("return window.live.getVideoTracks()[0].readyState", inWorld: "page") as? String == "ended" {
+                            ended = true
+                            break
+                        }
+                        await pause(0.1)
+                    }
+                    guard ended else { throw CheckFailure("Display track still live after dismissal") }
+                    note("PASS: live preview stream ended on dismissal")
+                    return
+                }
+                await pause(0.25)
+            }
+            throw CheckFailure("No live capture observed")
+        }
         let manifest = home.appending(path: "expected-session.json")
         if mode == "arc-import" {
             let file = home.appending(path: "StorableSidebar.json")
@@ -201,6 +230,43 @@ struct MigrationCheck {
             }
             throw CheckFailure("Restored focused page did not load")
         }
+    }
+
+    private func mirroredSession(_ browser: Browser, base: URL, home: URL) async throws {
+        let library = browser.library
+        let manifest = home.appending(path: "expected-mirrors.json")
+        if mode == "mirror-seed" {
+            UserDefaults.standard.set(true, forKey: Preferences.mirrorTabsKey)
+            Preferences.hasSeenWelcome = true
+            library.setTabMirroringEnabled(true)
+            let first = browser.newTab(url: base.appending(path: "first"))
+            _ = browser.newTab(url: base.appending(path: "second"))
+            for _ in 0..<80 where browser.currentTab?.url?.lastPathComponent != "second" || first.mirroredTabID == nil { await pause(0.1) }
+            library.openWindow()
+            for _ in 0..<100 where library.windowsByAge.count < 2 { await pause(0.1) }
+            guard let other = library.windowsByAge.last, other !== browser,
+                  let second = other.today(in: browser.currentSpace).first(where: { $0.url?.lastPathComponent == "second" }) else {
+                throw CheckFailure("Missing second window or mirror; windows=\(library.windowsByAge.count) rows=\(browser.currentSpace.today.map { $0.url?.lastPathComponent ?? "empty" })")
+            }
+            browser.select(first)
+            other.select(second)
+        }
+        for _ in 0..<50 where library.windowsByAge.count < 2 { await pause(0.1) }
+        guard library.windowsByAge.count == 2 else { throw CheckFailure("Expected two restored windows; got " + String(library.windowsByAge.count)) }
+        var records: [String: [String]] = [:]
+        for window in library.windowsByAge {
+            let tabs = window.today(in: window.currentSpace).filter { $0.url?.host == base.host && $0.mirroredTabID != nil }
+            guard let current = window.currentTab, tabs.count == 2 else { throw CheckFailure("Missing selected tab or mirror") }
+            records[window.windowKey.uuidString] = [current.id.uuidString] + tabs.map { $0.id.uuidString + "/" + ($0.mirroredTabID?.uuidString ?? "") }
+        }
+        if mode == "mirror-seed" {
+            try JSONEncoder().encode(records).write(to: manifest)
+            await pause(1.5)
+        } else {
+            let expected = try JSONDecoder().decode([String: [String]].self, from: Data(contentsOf: manifest))
+            guard records == expected else { throw CheckFailure("Window keys, selections, order or mirror identity changed") }
+        }
+        note("PASS: both mirrored windows, tab order and independent selections " + mode)
     }
 
     private func note(_ line: String) { FileHandle.standardError.write(Data("[migration-check] \(line)\n".utf8)) }
