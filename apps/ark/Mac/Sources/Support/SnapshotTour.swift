@@ -2292,6 +2292,11 @@ struct SnapshotTour {
         await pause(0.2)
         dragging.changed(tab, from: source, to: destination, in: space, browser: browser)
         let targeted = dragging.target?.folderID == folderID
+        if let split = browser.split(containing: tab.id, in: space), let window = browser.nsWindow {
+            await pause(0.25)
+            note("Split drag preview retained pane order: \(dragging.lift?.paneMembers.map(\.id) == split.tabs)")
+            saveVisible("split-tab-drag-preview", in: window)
+        }
         dragging.ended(tab, in: space, browser: browser)
         await pause(0.8)
         return targeted && !dragging.isLifted(tab.id) && tab.isPinned && tab.pinFolderID == folderID

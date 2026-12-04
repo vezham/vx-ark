@@ -444,7 +444,7 @@ struct SpaceTabs: View {
                             flatPin: tab.isPinned && !showPinnedRows)
         } else if let lift = dragging.lift, !lift.isFavourite, dragging.target == lift.origin,
                   let tab = space.allTabs.first(where: { $0.id == lift.tabID }) {
-            TabRow(tab: tab, selected: true, isLifted: true)
+            TabRow(tab: tab, selected: true, paneMembers: lift.paneMembers, isLifted: true)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         } else {
@@ -778,7 +778,7 @@ struct TabRow: View {
                                 .accessibilityLabel(member.displayTitle)
                                 .accessibilityAddTraits(browser.currentTab?.id == member.id ? .isSelected : [])
                                 .help(member.url?.absoluteString ?? member.displayTitle)
-                                if (selected || hovering) && !isLifted {
+                                if selected || hovering {
                                     Button {
                                         _ = browser.close(member)
                                     } label: {

@@ -78,6 +78,7 @@ final class SidebarDragging {
         /// From the row's top-left corner to the pointer, so the row doesn't jump to the pointer.
         let grab: CGSize
         let size: CGSize
+        var paneMembers: [BrowserTab] = []
         var tileGrab: CGSize?
 
         @MainActor func belongs(to space: Space) -> Bool {
@@ -182,11 +183,13 @@ final class SidebarDragging {
             favouritesAllowed = canFavourite(tab, browser: browser)
             if favouriteOrder.isEmpty { favouritesFrame = emptyFavouriteFrame }
             let origin = slot(of: tab, in: space)
+            let members = tab.isPinned && !showPinnedRows ? [] : browser.sidebarSplitMembers(
+                containing: tab, in: tab.isPinned ? space.pinned : browser.listedToday(in: space), space: space)
             location = point
             withAnimation(Motion.snappy) {
                 lift = Lift(tabID: tab.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, origin: origin,
                             grab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY),
-                            size: frame.size)
+                            size: frame.size, paneMembers: members)
                 target = origin
             }
             return
@@ -623,12 +626,19 @@ struct LiftedTabRow: View {
                 : dragging.liftedOrigin
             Group {
                 if asTile {
-                    TabIcon(tab: tab, size: 16)
+                    Group {
+                        if lift.paneMembers.count > 1 {
+                            Image(systemName: "rectangle.split.2x1")
+                        } else {
+                            TabIcon(tab: tab, size: 16)
+                        }
+                    }
                         .frame(width: size.width, height: size.height)
                         .modifier(LiftedTileSurface())
                 } else {
-                    TabRow(tab: tab, selected: true, isLifted: true)
+                    TabRow(tab: tab, selected: true, paneMembers: lift.paneMembers, isLifted: true)
                         .frame(width: size.width, height: size.height)
+                        .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 10))
                 }
             }
             .offset(x: origin.x, y: origin.y)
@@ -646,10 +656,11 @@ struct LiftedTabRow: View {
         let origin = asRow ? dragging.liftedOrigin
             : CGPoint(x: dragging.location.x - grab.width, y: dragging.location.y - grab.height)
         let name = fav.siteName
+        let icon = fav.customIcon ?? (fav.split == nil ? nil : "symbol:rectangle.split.2x1")
         return Group {
             if asRow {
                 HStack(spacing: 10) {
-                    FavoriteIcon(url: fav.url, name: name, customIcon: fav.customIcon)
+                    FavoriteIcon(url: fav.url, name: name, customIcon: icon)
                     Text(name).lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -658,7 +669,7 @@ struct LiftedTabRow: View {
                 .frame(width: size.width, height: size.height)
                 .background(SelectedFill(), in: .rect(cornerRadius: 10))
             } else {
-                FavoriteIcon(url: fav.url, name: name, customIcon: fav.customIcon ?? (fav.split == nil ? nil : "symbol:rectangle.split.2x1"))
+                FavoriteIcon(url: fav.url, name: name, customIcon: icon)
                     .frame(width: size.width, height: size.height)
                     .modifier(LiftedTileSurface())
             }
