@@ -70,7 +70,7 @@ struct MembershipCard: View {
                 Text("Stamp collection").font(.title2.bold())
                 Divider()
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 7) {
-                    ForEach(max(0, years - 15)...years, id: \.self) { year in stamp(year) }
+                    ForEach(max(1, years - 15)..<(years + 1), id: \.self) { year in stamp(year) }
                 }
             } else {
                 let colors = palettes[palettes.indices.contains(design) ? design : 0]
@@ -81,20 +81,16 @@ struct MembershipCard: View {
                 Text(name).font(.system(size: 23, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.65)
                 Text("ARK MEMBER").font(.caption.monospaced().bold())
                 Spacer(minLength: 0)
-                HStack(spacing: -2) {
-                    ForEach(max(0, years - 3)...years, id: \.self) { year in
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 2) {
+                stamp(0)
+                if !back {
+                    ForEach(max(1, years - 2)..<(years + 1), id: \.self) { year in
                         stamp(year).opacity(year == years ? 1 : 0.58)
                     }
                 }
             }
-            Spacer(minLength: 0)
-            HStack {
-                Text("ARK").bold()
-                Divider()
-                Text(issued.formatted(date: .abbreviated, time: .omitted))
-            }
-            .font(.caption2.monospaced()).fixedSize().padding(4)
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(ink))
         }
         .padding(14).frame(width: 218, height: 327, alignment: .topLeading)
         .foregroundStyle(ink)
@@ -102,22 +98,52 @@ struct MembershipCard: View {
         .contentShape(.rect)
     }
 
+    @ViewBuilder
     private func stamp(_ year: Int) -> some View {
-        ZStack {
-            Circle().strokeBorder(stampInk, lineWidth: 1.5)
-            Circle().inset(by: 3).strokeBorder(stampInk, style: StrokeStyle(lineWidth: 0.7, dash: [1, 2]))
-            VStack(spacing: -1) {
-                Text("ARK").font(.system(size: 5, weight: .black, design: .monospaced))
-                if year == 0 {
-                    Image(systemName: "sparkle").font(.system(size: 12, weight: .black))
-                } else {
-                    Text(String(year)).font(.system(size: 14, weight: .black, design: .rounded))
+        if year == 0 {
+            let copper = Color(red: 0.64, green: 0.25, blue: 0.12)
+            HStack(spacing: 3) {
+                Text("ARK")
+                Path { path in
+                    path.move(to: .zero)
+                    path.addLine(to: CGPoint(x: 0, y: 14))
                 }
-                Text(year == 0 ? "ISSUED" : "ANNIV.").font(.system(size: 5, weight: .heavy, design: .monospaced))
+                .stroke(style: StrokeStyle(lineWidth: 0.7, dash: [2, 1]))
+                .frame(width: 1, height: 14)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("ISSUED")
+                    Text(issued.formatted(.dateTime.day().month(.abbreviated).year()))
+                        .font(.system(size: 5, weight: .bold, design: .monospaced))
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                }
             }
+            .font(.system(size: 6, weight: .heavy, design: .monospaced))
+            .frame(width: 73, height: 26)
+            .overlay {
+                Canvas { context, size in
+                    let rect = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
+                    var border = Path(roundedRect: rect, cornerRadius: 2)
+                    for x in [rect.minX, rect.maxX] {
+                        let notch = CGRect(x: x - 3, y: rect.midY - 3, width: 6, height: 6)
+                        border = border.subtracting(Path(ellipseIn: notch))
+                    }
+                    context.stroke(border, with: .color(copper), lineWidth: 1)
+                }
+            }
+            .foregroundStyle(copper)
+            .rotationEffect(.degrees(-5))
+        } else {
+            ZStack {
+                ScallopedSeal().stroke(stampInk, lineWidth: 1.2)
+                VStack(spacing: -1) {
+                    Text("ARK").font(.system(size: 5, weight: .black, design: .monospaced))
+                    Text(String(year)).font(.system(size: 14, weight: .black, design: .rounded))
+                    Text(year == 1 ? "YEAR" : "YEARS").font(.system(size: 5, weight: .heavy, design: .monospaced))
+                }
+            }
+            .foregroundStyle(stampInk).frame(width: 35, height: 35)
+            .rotationEffect(.degrees(year.isMultiple(of: 2) ? -5 : 5))
         }
-        .foregroundStyle(stampInk).frame(width: 35, height: 35)
-        .rotationEffect(.degrees(year.isMultiple(of: 2) ? -9 : 6))
     }
 
     private func export(years: Int) {
@@ -134,5 +160,20 @@ struct MembershipCard: View {
         }
         do { try data.write(to: url, options: .atomic) }
         catch { exportError = error.localizedDescription }
+    }
+}
+
+private struct ScallopedSeal: Shape {
+    func path(in rect: CGRect) -> Path {
+        let radius = min(rect.width, rect.height) / 2 - 1
+        return Path { path in
+            for step in 0..<168 {
+                let angle = 2 * Double.pi * Double(step) / 168
+                let edge = radius * (0.965 + 0.035 * cos(14 * angle))
+                let point = CGPoint(x: rect.midX + edge * cos(angle), y: rect.midY + edge * sin(angle))
+                if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            path.closeSubpath()
+        }
     }
 }
