@@ -1597,6 +1597,18 @@ struct PinnedPageEditor: View {
 
 // MARK: - Downloads
 
+struct SidebarLibraryCommands: View {
+    @Environment(Browser.self) private var browser
+
+    var body: some View {
+        if !browser.isPrivateWindow {
+            Button("Archived Tabs…", systemImage: "archivebox") { browser.showPanel("archive") }
+            Button("Library", systemImage: "square.grid.2x2") { browser.openLibrary() }
+        }
+        Button("Settings…", systemImage: "gearshape") { browser.library.openSettings() }
+    }
+}
+
 /// The sidebar's downloads button: a ring while files download. Opens Downloads in the right panel.
 struct DownloadsButton: View {
     @Environment(Browser.self) private var browser
@@ -1605,7 +1617,11 @@ struct DownloadsButton: View {
     var body: some View {
         let running = browser.downloads.filter { $0.status == .running }
         let showing = browser.isShowingDownloads
-        Button { browser.openDownloads(toggles: true) } label: {
+        Menu {
+            Button("Downloads", systemImage: "arrow.down.circle") { browser.openDownloads(toggles: true) }
+            Divider()
+            SidebarLibraryCommands()
+        } label: {
             ZStack {
                 if !running.isEmpty {
                     Circle().stroke(.quaternary, lineWidth: 2)
@@ -1622,11 +1638,14 @@ struct DownloadsButton: View {
                         in: .rect(cornerRadius: 6, style: .continuous))
             .contentShape(.rect)
         }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Downloads and Library")
         .buttonStyle(.plain)
         .foregroundStyle(showing ? .primary : .secondary)
         .opacity(browser.downloads.isEmpty && !showing ? 0.5 : 1)
         .onHover { hovering = $0 }
-        .help(Shortcuts.shared.help(showing && DownloadsPresentation.preferred != .tab ? "Hide Downloads" : "Downloads", .downloads))
+        .help("Downloads and browser tools")
     }
 }
 

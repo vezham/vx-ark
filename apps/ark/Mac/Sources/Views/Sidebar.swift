@@ -152,8 +152,12 @@ struct Sidebar: View {
         .frame(height: 30)
     }
 
+    private var showsDownloadsButton: Bool {
+        alwaysShowDownloads || browser.isShowingDownloads || browser.downloads.contains { $0.status == .running }
+    }
+
     @ViewBuilder private var downloadsButton: some View {
-        if alwaysShowDownloads || browser.isShowingDownloads || browser.downloads.contains(where: { $0.status == .running }) {
+        if showsDownloadsButton {
             DownloadsButton()
         }
     }
@@ -182,12 +186,10 @@ struct Sidebar: View {
                 Button("New Profile…", systemImage: "person.crop.circle.badge.plus") { browser.presentCreation(.profile) }
             }
             Button("New Private Window", systemImage: "eye.slash") { browser.run(command: "private") }
-            Divider()
-            if !browser.isPrivateWindow {
-                Button("Archived Tabs…", systemImage: "archivebox") { browser.showPanel("archive") }
-                Button("Library", systemImage: "square.grid.2x2") { browser.openLibrary() }
+            if !showsDownloadsButton {
+                Divider()
+                SidebarLibraryCommands()
             }
-            Button("Settings…", systemImage: "gearshape") { browser.library.openSettings() }
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 15, weight: .medium))

@@ -26,6 +26,7 @@ struct SettingsView: View {
 
         var searchTerms: String {
             switch id {
+            case "app": "account app info version build profile sync updates release notes what’s new"
             case "general": "browser default search downloads tabs archive media updates import appearance sidebar previews settings hover folders pinned thumbnails favorites recent pages linear notion figma confluence"
             case "interface": "appearance color colour scheme auto light dark classic glass theme pages sidebar tab bar layout position top bottom left right split panes headers compact comfortable"
             case "spaces": "spaces profiles color colour theme"
@@ -49,6 +50,7 @@ struct SettingsView: View {
     }
 
     static let panes: [Pane] = [
+        Pane(id: "app", title: "Account & App Info", symbol: "app"),
         Pane(id: "general", title: "General", symbol: "gearshape"),
         Pane(id: "interface", title: "Interface", symbol: "macwindow"),
         Pane(id: "spaces", title: "Spaces", symbol: "square.stack"),
@@ -83,13 +85,21 @@ struct SettingsView: View {
                                 tab = pane.id
                             } label: {
                                 HStack(spacing: 10) {
-                                    Image(systemName: pane.symbol)
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 20, height: 20)
-                                        .background(iconColor(pane.id).gradient, in: RoundedRectangle(cornerRadius: 6))
-                                    Text(pane.title)
-                                        .fontWeight(tab == pane.id ? .semibold : .regular)
+                                    if pane.id == "app" {
+                                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 30, height: 30)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(pane.title).fontWeight(tab == pane.id ? .semibold : .regular)
+                                            Text(AppInfoSettings.appName).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    } else {
+                                        Image(systemName: pane.symbol)
+                                            .font(.system(size: 15, weight: .medium))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 20, height: 20)
+                                            .background(iconColor(pane.id).gradient, in: RoundedRectangle(cornerRadius: 6))
+                                        Text(pane.title)
+                                            .fontWeight(tab == pane.id ? .semibold : .regular)
+                                    }
                                     Spacer(minLength: 0)
                                 }
                                 .padding(.horizontal, 9)
@@ -100,7 +110,7 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(tab == pane.id ? .isSelected : [])
-                            .padding(.top, search.isEmpty && ["interface", "privacy", "sync", "engine"].contains(pane.id) ? 12 : 0)
+                            .padding(.top, search.isEmpty && ["general", "interface", "privacy", "sync", "engine"].contains(pane.id) ? 12 : 0)
                         }
                     }
                     .padding(.horizontal, 10)
@@ -179,6 +189,7 @@ struct SettingsView: View {
 
     @ViewBuilder private func paneView(_ id: String) -> some View {
         switch id {
+        case "app": AppInfoSettings()
         case "interface": InterfaceSettings()
         case "spaces": SpacesSettings()
         case "routing": SpaceRoutingSettings()
@@ -191,6 +202,58 @@ struct SettingsView: View {
         case "engine": EngineSettings()
         default: GeneralSettings()
         }
+    }
+}
+
+private struct AppInfoSettings: View {
+    @Environment(Library.self) private var library
+    @State private var showingReleaseNotes = false
+    @AppStorage("ark.releaseNotes.showAfterUpdates") private var showNotesAfterUpdates = true
+    @Environment(Updates.self) private var updates
+
+    static var appName: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Ark"
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 12) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 40, height: 40)
+                    VStack(alignment: .leading) {
+                        Text(Self.appName).font(.headline)
+                        Text("Installed on this Mac").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if Updates.isEnabled {
+                        Button("Check for Updates…") { updates.checkForUpdates() }.disabled(!updates.canCheck)
+                    }
+                }
+                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown")
+                LabeledContent("Build", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown")
+            }
+            Section("Browser Profile") {
+                if let space = library.activeWindow?.currentSpace {
+                    LabeledContent("Current profile", value: space.isPrivate ? "Private" : library.websiteProfileName(for: space) ?? "Default")
+                }
+                Button("Manage Profiles…") { library.openSettings(pane: "spaces") }
+                Button("Sync Settings…") { library.openSettings(pane: "sync") }
+            }
+            Section("About Ark") {
+                Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates)
+                Button("What’s New…") { showingReleaseNotes = true }
+                    .sheet(isPresented: $showingReleaseNotes) { ArkReleaseNotes() }
+            }
+            if Updates.isEnabled {
+                @Bindable var updates = updates
+                Section {
+                    Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
+                    Toggle("Download and install updates automatically", isOn: $updates.installsAutomatically)
+                        .disabled(!updates.checksAutomatically)
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
@@ -591,10 +654,8 @@ private struct SyncSettings: View {
 }
 
 private struct GeneralSettings: View {
-    @State private var showingReleaseNotes = false
     @State private var showingPreviewSettings = false
     @State private var homeImportStatus = ""
-    @AppStorage("ark.releaseNotes.showAfterUpdates") private var showNotesAfterUpdates = true
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage("ark.confirmQuit") private var confirmQuit = false
     @State private var mailHandlerStatus = ""
@@ -604,7 +665,6 @@ private struct GeneralSettings: View {
     @AppStorage(PageZoom.preference) private var defaultZoom = 100
     @AppStorage(WebpageHandoff.preference) private var webpageHandoff = false
     @Environment(Library.self) private var browser
-    @Environment(Updates.self) private var updates
     @State private var isDefault = false
     @State private var importing = false
     @State private var shortcutKeyword = ""
@@ -1072,19 +1132,7 @@ private struct GeneralSettings: View {
                 }
             }
             ArkSignupLink()
-            Section("About Ark") {
-                Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates)
-                Button("What’s New…") { showingReleaseNotes = true }
-                    .sheet(isPresented: $showingReleaseNotes) { ArkReleaseNotes() }
-            }
-            if Updates.isEnabled {
-                @Bindable var updates = updates
-                Section {
-                    Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
-                    Toggle("Download and install updates automatically", isOn: $updates.installsAutomatically)
-                        .disabled(!updates.checksAutomatically)
-                }
-            }
+
         }
         .formStyle(.grouped)
         .onAppear(perform: refreshDefault)
