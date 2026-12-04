@@ -16,6 +16,12 @@ struct SettingsView: View {
     @AppStorage(SpacePalette.tintEnabledKey) private var tintEnabled = true
     @AppStorage("settingsTab") private var tab = "general"
     @State private var search = ""
+    @State private var scope: String?
+    @State private var openedResult: String?
+    @FocusState private var searchFocused: Bool
+    private var searching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var showingResults: Bool { searching && openedResult == nil }
+
     @State private var history: [String] = []
     @State private var forwardHistory: [String] = []
 
@@ -23,30 +29,6 @@ struct SettingsView: View {
         let id: String
         let title: String
         let symbol: String
-
-        var searchTerms: String {
-            switch id {
-            case "app": "membership card stamps account app info version build profile sync updates release notes what’s new"
-            case "general": "browser default search downloads tabs archive media updates import appearance sidebar previews settings hover folders pinned thumbnails favorites recent pages linear notion figma confluence"
-            case "interface": "appearance color colour scheme auto light dark classic glass theme pages sidebar tab bar layout position top bottom left right split panes headers compact comfortable"
-            case "spaces": "spaces profiles color colour theme"
-            case "routing": "links rules sites external apps spaces"
-            case "shortcuts": "keyboard commands keys"
-            case "privacy": "blocking cookies history cache permissions notifications tracking"
-            case "passwords": "password login sign in keychain import"
-            case "audio": "sound microphone calls devices"
-            case "sync": "icloud cloud folder devices handoff"
-            case "agents": "mcp codex claude automation"
-            case "engine": "webkit extensions developer inspector"
-            default: ""
-            }
-        }
-
-        func matches(_ query: String) -> Bool {
-            let terms = query.split(whereSeparator: \.isWhitespace)
-            let searchable = "\(title) \(searchTerms)"
-            return terms.allSatisfy { searchable.localizedCaseInsensitiveContains(String($0)) }
-        }
     }
 
     static let panes: [Pane] = [
@@ -65,22 +47,41 @@ struct SettingsView: View {
     ]
 
     var body: some View {
+        let matchedPanes = searching ? Set(matches.map(\.pane)) : []
         NavigationSplitView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search Settings", text: $search).textFieldStyle(.plain)
+                        .focused($searchFocused)
+                        .onExitCommand { search = "" }
+                    if !search.isEmpty {
+                        Button { search = ""; searchFocused = true } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear text")
+                    }
                 }
                     .padding(.horizontal, 12)
                     .frame(height: 28)
                     .background(Color.primary.opacity(0.07), in: Capsule())
-                    .accessibilityLabel("Search settings categories")
                     .padding(.horizontal, 10)
                     .padding(.top, 13)
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(Self.panes.filter { $0.matches(search) }) { pane in
+                        if searching {
                             Button {
+                                scope = nil; openedResult = nil
+                            } label: {
+                                Label("All Settings", systemImage: "magnifyingglass")
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                                    .background(scope == nil ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                            }.buttonStyle(.plain)
+                        }
+                        ForEach(Self.panes.filter { pane in !searching || matchedPanes.contains(pane.id) }) { pane in
+                            Button {
+                                if searching {
+                                    scope = pane.id; openedResult = nil
+                                    return
+                                }
                                 if tab != pane.id { history.append(tab); forwardHistory.removeAll() }
                                 tab = pane.id
                             } label: {
@@ -88,7 +89,7 @@ struct SettingsView: View {
                                     if pane.id == "app" {
                                         Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 30, height: 30)
                                         VStack(alignment: .leading, spacing: 1) {
-                                            Text(pane.title).fontWeight(tab == pane.id ? .semibold : .regular)
+                                            Text(pane.title).fontWeight((searching ? scope == pane.id : tab == pane.id) ? .semibold : .regular)
                                             Text(AppInfoSettings.appName).font(.caption).foregroundStyle(.secondary)
                                         }
                                     } else {
@@ -98,29 +99,23 @@ struct SettingsView: View {
                                             .frame(width: 20, height: 20)
                                             .background(iconColor(pane.id).gradient, in: RoundedRectangle(cornerRadius: 6))
                                         Text(pane.title)
-                                            .fontWeight(tab == pane.id ? .semibold : .regular)
+                                            .fontWeight((searching ? scope == pane.id : tab == pane.id) ? .semibold : .regular)
                                     }
                                     Spacer(minLength: 0)
                                 }
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 6)
                                 .contentShape(Rectangle())
-                                .background(tab == pane.id ? Color.primary.opacity(0.08) : .clear,
+                                .background((searching ? scope == pane.id : tab == pane.id) ? Color.primary.opacity(0.08) : .clear,
                                             in: RoundedRectangle(cornerRadius: 9))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityAddTraits(tab == pane.id ? .isSelected : [])
+                            .accessibilityAddTraits((searching ? scope == pane.id : tab == pane.id) ? .isSelected : [])
                             .padding(.top, search.isEmpty && ["general", "interface", "privacy", "sync", "engine"].contains(pane.id) ? 12 : 0)
                         }
                     }
                     .padding(.horizontal, 10)
-                    if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                       !Self.panes.contains(where: { $0.matches(search) }) {
-                        Text("No matching categories")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 16)
-                    }
+
                 }
             }
             .background(settingsTint)
@@ -128,13 +123,31 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(215)
             .toolbar(removing: .sidebarToggle)
         } detail: {
-            paneView(tab)
+            Group {
+                if showingResults {
+                    searchResults
+                } else {
+                    ScrollViewReader { proxy in
+                        paneView(tab)
+                            .task(id: openedResult) {
+                                if let openedResult {
+                                    await Task.yield()
+                                    proxy.scrollTo(openedResult, anchor: .center)
+                                }
+                            }
+                    }
+                }
+            }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(settingsTint)
-                .navigationTitle(Self.panes.first(where: { $0.id == tab })?.title ?? "General")
+                .navigationTitle(showingResults ? "Search" : Self.panes.first(where: { $0.id == tab })?.title ?? "General")
                 .toolbar {
                     ToolbarItemGroup(placement: .navigation) {
                         Button {
+                            if searching {
+                                if openedResult != nil { openedResult = nil } else { search = "" }
+                                return
+                            }
                             if let previous = history.popLast() {
                                 forwardHistory.append(tab)
                                 tab = previous
@@ -142,7 +155,7 @@ struct SettingsView: View {
                         } label: {
                             Label("Back", systemImage: "chevron.left")
                         }
-                        .disabled(history.isEmpty)
+                        .disabled(history.isEmpty && !searching)
                         Button {
                             if let next = forwardHistory.popLast() {
                                 history.append(tab)
@@ -151,7 +164,7 @@ struct SettingsView: View {
                         } label: {
                             Label("Forward", systemImage: "chevron.right")
                         }
-                        .disabled(forwardHistory.isEmpty)
+                        .disabled(forwardHistory.isEmpty || searching)
                     }
                 }
         }
@@ -159,14 +172,270 @@ struct SettingsView: View {
         .background(WindowAccessor { window in
             if window.toolbarStyle != .unified { window.toolbarStyle = .unified }
         })
-        .onChange(of: tab) { _, selected in
-            // An in-app link can open a different category while a previous search is active.
-            // Reveal that destination in the sidebar instead of leaving the selection hidden.
-            if let pane = Self.panes.first(where: { $0.id == selected }), !pane.matches(search) {
-                search = ""
+        .onChange(of: search) { _, _ in scope = nil; openedResult = nil }
+    }
+
+    private struct SearchHit: Identifiable {
+        let pane: String
+        let title: String
+        var id: String { pane + "/" + title }
+    }
+
+    private var matches: [SearchHit] {
+        let terms = search.split(whereSeparator: \.isWhitespace)
+        return Self.panes.flatMap { pane in
+            ([pane.title] + (Self.searchIndex[pane.id] ?? [])).compactMap { title -> SearchHit? in
+                let text = [pane.title, title, Self.searchAliases[title] ?? ""].joined(separator: " ")
+                guard terms.allSatisfy({ text.localizedCaseInsensitiveContains(String($0)) }) else { return nil }
+                return SearchHit(pane: pane.id, title: title)
             }
         }
     }
+
+    @ViewBuilder private var searchResults: some View {
+        let results = matches.filter { scope == nil || scope == $0.pane }
+        if results.isEmpty {
+            ContentUnavailableView.search(text: search)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    Text(scope.flatMap { id in Self.panes.first { $0.id == id }?.title } ?? "All Settings")
+                        .font(.headline)
+                    Text(results.count == 1 ? "1 result" : "\(results.count) results")
+                        .font(.caption).foregroundStyle(.secondary).padding(.bottom, 12)
+                    ForEach(results) { hit in
+                        Button {
+                            if tab != hit.pane { history.append(tab); forwardHistory.removeAll() }
+                            tab = hit.pane
+                            openedResult = hit.title
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(Self.panes.first { $0.id == hit.pane }?.title ?? "").font(.caption).foregroundStyle(.secondary)
+                                Text(hit.title)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 7)
+                            .contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        Divider()
+                    }
+                }.padding(20)
+            }.accessibilityLabel("Settings search results")
+        }
+    }
+
+    private static let searchAliases = [
+        "My Ark": "account app info",
+        "Membership card": "issued anniversary stamps",
+        "Tab layout": "toolbar sidebar above below left right top bottom",
+        "Sidebar behavior": "toolbar always show hover",
+        "Customize tabs": "toolbar",
+        "Color scheme": "appearance colour light dark auto",
+        "Interface style": "classic glass",
+        "Ctrl-Tab switches to recently used tabs": "keyboard shortcuts",
+        "Show Inspect Element": "developer inspector",
+    ]
+
+    private static let searchIndex: [String: [String]] = [
+        "app": [
+            "Check for Updates…",
+            "Version",
+            "Build",
+            "Browser Profile",
+            "Current profile",
+            "Manage Profiles…",
+            "Sync Settings…",
+            "About Ark",
+            "Show what’s new after updates",
+            "What’s New…",
+            "Check for updates automatically",
+            "Download and install updates automatically",
+            "Membership card",
+        ],
+        "interface": [
+            "Appearance",
+            "Tint with Space theme",
+            "Use glass for pane headers",
+            "Toolbar",
+            "Tab layout",
+            "Sidebar behavior",
+            "Customize tabs",
+            "Keep tab titles high contrast",
+            "Show tab shortcut numbers",
+            "Panes",
+            "Pane style",
+            "Pane header behavior",
+            "Customize panes",
+            "Show divider handles",
+            "Color scheme",
+            "Interface style",
+        ],
+        "sync": [
+            "Folder",
+            "Status",
+            "Last synced",
+            "Choose Shared Folder…",
+            "Sync Now",
+            "Delete Ark data from iCloud…",
+            "Share Today tabs with other devices",
+            "Tabs from other devices",
+        ],
+        "general": [
+            "Default browser",
+            "Make Default",
+            "Open Ark’s address field from any app",
+            "Open launcher results in Little Ark",
+            "Open links from other apps in Little Ark",
+            "Press Escape twice to leave full screen",
+            "Keep the browser window usable during full-screen video",
+            "Ask which Space opens links from other apps",
+            "Go to a tab that's already open",
+            "Links from pinned tabs",
+            "Sidebar previews",
+            "Previews Settings…",
+            "Start with a fresh window",
+            "Closing a tab goes back to the one before",
+            "Open a new tab when the last tab closes beside pins",
+            "Keep the window when its last tab closes",
+            "Show the same tabs in every window",
+            "New tab position",
+            "Open links in front beside their source tab",
+            "Reduce Ark animations",
+            "Smooth scrolling with a mouse wheel",
+            "Fade scrollbars when scrolling stops",
+            "High-refresh pages",
+            "Scroll with the middle mouse button",
+            "Require a click before videos play",
+            "Conserve power when on low power or running hot",
+            "Show site tiles in New Tab",
+            "Show bookmarks bar above the page",
+            "Show bookmarks in the sidebar",
+            "Show bookmark icons without titles",
+            "Show bookmarks bar only on new tabs",
+            "Import Search Home Sites…",
+            "Open sized site pop-ups in small windows",
+            "Show recent places in New Tab",
+            "Find open tabs in New Tab",
+            "Command-click a pin to open a new tab",
+            "Download folder",
+            "Choose a folder and filename for each download",
+            "Save copied page captures to Downloads",
+            "Open Downloads in",
+            "Always show the Downloads button",
+            "Open Downloads when a download finishes",
+            "Show new system screenshots in Downloads",
+            "New Tab page",
+            "Ctrl-Tab switches to recently used tabs",
+            "Skip pinned tabs in the recent-tab switcher",
+            "Show background links first in the recent-tab switcher",
+            "Load links opened in background tabs when selected",
+            "Float videos when switching tabs or apps",
+            "Darken light pages in dark appearance",
+            "Allow Google Meet document picture-in-picture",
+            "Also float them when switching Spaces",
+            "Space and arrow keys control videos",
+            "Swipe to snap and dock Mini Player",
+            "Peek at a link with",
+            "Keep Peek with its source tab",
+            "Option-click opens links in Split View",
+            "Import",
+            "Import from Another Browser…",
+            "Appearance",
+            "Blank-tab background",
+            "Colour",
+            "Second colour",
+            "Gradient angle",
+            "Choose Background Image…",
+            "Remove Background Image",
+            "Background intensity",
+            "Hide the page while editing an address",
+            "Default page zoom",
+            "Offer the current page with Handoff",
+            "Email links open in",
+            "Use Ark for email links from other apps…",
+            "Confirm before quitting Ark",
+            "Backspace goes back a page",
+            "Reduce page-edge bounce",
+            "Show loading line above pages",
+            "Search engine",
+            "Shift-Return searches with",
+            "Search suggestions as you type",
+            "Use only the selected engine for suggestions",
+            "Return opens the top matching place",
+            "Archive Today tabs after",
+            "Unload idle pages after",
+            "Dim sleeping tabs in the sidebar",
+            "Keep tab titles high contrast",
+            "Show tab shortcut numbers while holding the modifier",
+            "Count folded tab groups as one shortcut",
+            "Show the active tab’s site in the sidebar",
+            "Show pinned tabs as rows and folders",
+            "Click the active tab to rename it",
+            "Click the active tab to edit its address",
+            "Open links from other apps in",
+        ],
+        "spaces": [
+            "Use Command-1–9 for Spaces and Control-1–9 for tabs",
+            "Add Space",
+        ],
+        "privacy": [
+            "Blocking",
+            "Block ads and trackers",
+            "Filter lists",
+            "Update Now",
+            "Decline cookie banners",
+            "Try HTTPS first",
+            "Remove tracking from links",
+            "Remove only advertising click IDs",
+            "Blockers off for",
+            "Notifications",
+            "Allow sites to ask to send notifications",
+            "Site permissions",
+            "Trusted certificates",
+            "Clear history and website data when Ark quits",
+            "Clear Cache",
+            "Clear History",
+        ],
+        "audio": [
+            "Record calls for tuning",
+        ],
+        "engine": [
+            "Web engine",
+            "Safari extensions from apps",
+            "Show Inspect Element",
+            "Show developer controls on local sites",
+        ],
+        "agents": [
+            "Let coding agents use Ark",
+            "Status",
+            "Connect Claude Code",
+            "Other agents",
+            "URL",
+            "Header",
+        ],
+        "shortcuts": [
+            "Preset",
+            "Include Favorites in numbered tab shortcuts",
+            "Use the 9 shortcut for the ninth tab",
+            "Always",
+            "Restore Preset",
+        ],
+        "routing": [
+            "Open sites in their Space",
+            "Routing sets",
+            "Custom rules",
+            "Source apps",
+        ],
+        "passwords": [
+            "Offer to fill my contact details",
+            "Offer saved accounts on sign-in fields",
+            "Offer to save submitted passwords",
+            "Saved accounts",
+            "Require authentication before filling",
+            "Import passwords",
+            "Sites never asked to save",
+        ],
+    ]
 
     private var settingsTint: Color {
         guard tintEnabled, let space = library.activeWindow?.currentSpace else { return .clear }
@@ -242,29 +511,29 @@ private struct AppInfoSettings: View {
                     }
                     Spacer()
                     if Updates.isEnabled {
-                        Button("Check for Updates…") { updates.checkForUpdates() }.disabled(!updates.canCheck)
+                        Button("Check for Updates…") { updates.checkForUpdates() }.disabled(!updates.canCheck).id("Check for Updates…")
                     }
                 }
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown")
-                LabeledContent("Build", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown")
+                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown").id("Version")
+                LabeledContent("Build", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown").id("Build")
             }
             Section("Browser Profile") {
                 if let space = library.activeWindow?.currentSpace {
-                    LabeledContent("Current profile", value: space.isPrivate ? "Private" : library.websiteProfileName(for: space) ?? "Default")
+                    LabeledContent("Current profile", value: space.isPrivate ? "Private" : library.websiteProfileName(for: space) ?? "Default").id("Current profile")
                 }
-                Button("Manage Profiles…") { library.openSettings(pane: "spaces") }
-                Button("Sync Settings…") { library.openSettings(pane: "sync") }
-            }
+                Button("Manage Profiles…") { library.openSettings(pane: "spaces") }.id("Manage Profiles…")
+                Button("Sync Settings…") { library.openSettings(pane: "sync") }.id("Sync Settings…")
+            }.id("Browser Profile")
             Section("About Ark") {
-                Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates)
-                Button("What’s New…") { showingReleaseNotes = true }
+                Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates).id("Show what’s new after updates")
+                Button("What’s New…") { showingReleaseNotes = true }.id("What’s New…")
                     .sheet(isPresented: $showingReleaseNotes) { ArkReleaseNotes() }
-            }
+            }.id("About Ark")
             if Updates.isEnabled {
                 @Bindable var updates = updates
                 Section {
-                    Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
-                    Toggle("Download and install updates automatically", isOn: $updates.installsAutomatically)
+                    Toggle("Check for updates automatically", isOn: $updates.checksAutomatically).id("Check for updates automatically")
+                    Toggle("Download and install updates automatically", isOn: $updates.installsAutomatically).id("Download and install updates automatically")
                         .disabled(!updates.checksAutomatically)
                 }
             }
@@ -295,11 +564,11 @@ private struct InterfaceSettings: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 VStack(alignment: .leading, spacing: 9) {
-                    heading("Appearance")
+                    heading("Appearance").id("Appearance")
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 17) {
                             VStack(alignment: .leading, spacing: 9) {
-                                Text("Color scheme").foregroundStyle(.secondary)
+                                Text("Color scheme").foregroundStyle(.secondary).id("Color scheme")
                                 HStack(spacing: 12) {
                                     appearanceChoice("Auto", value: "")
                                     appearanceChoice("Light", value: "light")
@@ -308,7 +577,7 @@ private struct InterfaceSettings: View {
                             }
                             Divider()
                             VStack(alignment: .leading, spacing: 9) {
-                                Text("Interface style").foregroundStyle(.secondary)
+                                Text("Interface style").foregroundStyle(.secondary).id("Interface style")
                                 HStack(spacing: 12) {
                                     styleChoice("Classic", translucent: false)
                                     styleChoice("Glass", translucent: true)
@@ -318,16 +587,16 @@ private struct InterfaceSettings: View {
                         .padding(.horizontal, 5)
                         .padding(.top, 12).padding(.bottom, 8)
                         Divider()
-                        switchRow("Tint with Space theme", isOn: $spaceTint)
+                        switchRow("Tint with Space theme", isOn: $spaceTint).id("Tint with Space theme")
                         Divider()
-                        switchRow("Use glass for pane headers", isOn: $glassHeaders)
+                        switchRow("Use glass for pane headers", isOn: $glassHeaders).id("Use glass for pane headers")
                     }
                     .modifier(InterfaceCard())
                     Label("Auto follows your Mac. A Space can use its own appearance.", systemImage: "info.circle")
                         .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10)
                 }
                 VStack(alignment: .leading, spacing: 9) {
-                    heading("Toolbar")
+                    heading("Toolbar").id("Toolbar")
                     VStack(spacing: 0) {
                         settingRow("Tab layout") {
                             segments("Tab layout", selection: $sidebarPosition, options: [
@@ -335,7 +604,7 @@ private struct InterfaceSettings: View {
                                 ("left", "Left", "sidebar.left"), ("right", "Right", "sidebar.right"),
                                 ("bottom", "Below", "rectangle.bottomthird.inset.filled"),
                             ])
-                        }.frame(minHeight: 44)
+                        }.frame(minHeight: 44).id("Tab layout")
                         Divider()
                         settingRow("Sidebar behavior") {
                             Picker("Sidebar behavior", selection: Binding(get: {
@@ -347,35 +616,35 @@ private struct InterfaceSettings: View {
                             })) {
                                 Text("Always show").tag(true)
                                 Text("Reveal on hover").tag(false)
-                            }.labelsHidden().menuStyle(.borderlessButton).fixedSize()
-                        }.frame(minHeight: 38)
+                            }.labelsHidden().menuStyle(.borderlessButton).fixedSize().id("Sidebar behavior")
+                        }.frame(minHeight: 38).id("Sidebar behavior")
                         Divider()
-                        disclosureRow("Customize tabs", expanded: $customizingTabs)
+                        disclosureRow("Customize tabs", expanded: $customizingTabs).id("Customize tabs")
                         if customizingTabs {
-                            switchRow("Keep tab titles high contrast", isOn: $highContrast)
-                            switchRow("Show tab shortcut numbers", isOn: $shortcutHints)
+                            switchRow("Keep tab titles high contrast", isOn: $highContrast).id("Keep tab titles high contrast")
+                            switchRow("Show tab shortcut numbers", isOn: $shortcutHints).id("Show tab shortcut numbers")
                         }
                     }.modifier(InterfaceCard())
                 }
                 VStack(alignment: .leading, spacing: 9) {
-                    heading("Panes")
+                    heading("Panes").id("Panes")
                     VStack(spacing: 0) {
                         settingRow("Pane style") {
                             segments("Pane style", selection: $compact, options: [
                                 (false, "Comfortable", "rectangle.grid.2x2"), (true, "Compact", "square.grid.2x2"),
                             ])
-                        }.frame(minHeight: 44)
+                        }.frame(minHeight: 44).id("Pane style")
                         Divider()
                         settingRow("Pane header behavior") {
                             Picker("Pane header behavior", selection: $focusedHeaderOnly) {
                                 Text("Always show").tag(false)
                                 Text("Focused pane only").tag(true)
-                            }.labelsHidden().menuStyle(.borderlessButton).fixedSize()
-                        }.frame(minHeight: 38)
+                            }.labelsHidden().menuStyle(.borderlessButton).fixedSize().id("Pane header behavior")
+                        }.frame(minHeight: 38).id("Pane header behavior")
                         Divider()
-                        disclosureRow("Customize panes", expanded: $customizingPanes)
+                        disclosureRow("Customize panes", expanded: $customizingPanes).id("Customize panes")
                         if customizingPanes {
-                            switchRow("Show divider handles", isOn: $dividerGrip)
+                            switchRow("Show divider handles", isOn: $dividerGrip).id("Show divider handles")
                         }
                     }.modifier(InterfaceCard())
                 }
@@ -568,15 +837,15 @@ private struct SyncSettings: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Folder", value: library.syncCoordinator.folderName ?? "Not configured")
-                LabeledContent("Status", value: status)
+                LabeledContent("Folder", value: library.syncCoordinator.folderName ?? "Not configured").id("Folder")
+                LabeledContent("Status", value: status).id("Status")
                 if let date = library.syncCoordinator.lastSyncedAt {
-                    LabeledContent("Last synced", value: date.formatted(.relative(presentation: .named)))
+                    LabeledContent("Last synced", value: date.formatted(.relative(presentation: .named))).id("Last synced")
                 }
-                Button("Choose Shared Folder…", systemImage: "folder") { choosingFolder = true }
+                Button("Choose Shared Folder…", systemImage: "folder") { choosingFolder = true }.id("Choose Shared Folder…")
                 Button("Sync Now", systemImage: "arrow.triangle.2.circlepath") {
                     Task { await library.syncNow() }
-                }
+                }.id("Sync Now")
                 .disabled(!library.syncCoordinator.isConfigured || isSyncing)
                 if BrowserCloudBridge.containerIdentifier != nil {
                     Button(library.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync Spaces and pins with my private iCloud database") {
@@ -587,7 +856,7 @@ private struct SyncSettings: View {
                     }
                     .disabled(isSyncing || library.syncCoordinator.connectingCloud)
                     if library.syncCoordinator.usesCloud {
-                        Button("Delete Ark data from iCloud…", role: .destructive) { confirmCloudErase = true }
+                        Button("Delete Ark data from iCloud…", role: .destructive) { confirmCloudErase = true }.id("Delete Ark data from iCloud…")
                             .disabled(isSyncing || library.syncCoordinator.connectingCloud)
                             .alert("Delete Ark data from iCloud?", isPresented: $confirmCloudErase) {
                                 Button("Cancel", role: .cancel) { }
@@ -606,7 +875,7 @@ private struct SyncSettings: View {
                         library.syncCoordinator.setSharingOpenTabs(enabled)
                         Task { await library.syncNow() }
                     }
-                ))
+                )).id("Share Today tabs with other devices")
                 .disabled(library.syncCoordinator.folderName == nil || isSyncing)
             } footer: {
                 Text("Choose the same shared folder on each device. Ark syncs Spaces, pinned links, favourites and selected settings. Today tabs stay on this device unless you turn on sharing; private tabs and history never sync. The next successful sync withdraws this device’s shared list; other devices remove it after their next sync. If you switch folders first, the old list stays visible for up to 30 days.")
@@ -642,7 +911,7 @@ private struct SyncSettings: View {
                     }
                     .padding(.vertical, 4)
                 }
-            }
+            }.id("Tabs from other devices")
         }
         .formStyle(.grouped)
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
@@ -770,10 +1039,10 @@ private struct GeneralSettings: View {
                         Label("Ark is your default browser", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.secondary)
                     } else {
-                        Button("Make Default") { makeDefault() }
+                        Button("Make Default") { makeDefault() }.id("Make Default")
                     }
-                }
-                Toggle("Open Ark’s address field from any app", isOn: $addressLauncher)
+                }.id("Default browser")
+                Toggle("Open Ark’s address field from any app", isOn: $addressLauncher).id("Open Ark’s address field from any app")
                     .onChange(of: addressLauncher) { _, enabled in
                         if !AddressLauncher.shared.setEnabled(enabled) {
                             launcherShortcutUnavailable = true
@@ -784,93 +1053,93 @@ private struct GeneralSettings: View {
                     }
                 if addressLauncher {
                     LauncherKeyRecorder { launcherShortcutUnavailable = !$0 }
-                    Toggle("Open launcher results in Little Ark", isOn: $launcherPreview)
+                    Toggle("Open launcher results in Little Ark", isOn: $launcherPreview).id("Open launcher results in Little Ark")
                         .onChange(of: launcherPreview) { AddressLauncher.shared.refreshRegistration() }
                 }
                 if launcherShortcutUnavailable {
                     Text("The shortcut is already in use.").foregroundStyle(.secondary)
                 }
-                Toggle("Open links from other apps in Little Ark", isOn: $externalLinksInPreview)
-                Toggle("Press Escape twice to leave full screen", isOn: $fullscreenEscapeTwice)
-                Toggle("Keep the browser window usable during full-screen video", isOn: $keepBrowserWindowInFullscreen)
-                Toggle("Ask which Space opens links from other apps", isOn: $askExternalLinkSpace)
-                Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab)
+                Toggle("Open links from other apps in Little Ark", isOn: $externalLinksInPreview).id("Open links from other apps in Little Ark")
+                Toggle("Press Escape twice to leave full screen", isOn: $fullscreenEscapeTwice).id("Press Escape twice to leave full screen")
+                Toggle("Keep the browser window usable during full-screen video", isOn: $keepBrowserWindowInFullscreen).id("Keep the browser window usable during full-screen video")
+                Toggle("Ask which Space opens links from other apps", isOn: $askExternalLinkSpace).id("Ask which Space opens links from other apps")
+                Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab).id("Go to a tab that's already open")
                 Text("For links from other apps, reuse an open tab or Little Ark window in the destination’s browsing profile. Links with a Space routing rule open in that Space.")
                     .font(.caption).foregroundStyle(.secondary)
                 Picker("Links from pinned tabs", selection: $pinnedLinkAction) {
                     ForEach(PinnedLinkAction.allCases) { action in
                         Text(action.title).tag(action.rawValue)
                     }
-                }
+                }.id("Links from pinned tabs")
                 Text("Preview in Glance opens links to other sites from pins and Favorites. Same-page and sign-in links stay in the page.")
                     .font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Sidebar previews") {
-                    Button("Previews Settings…") { showingPreviewSettings = true }
+                    Button("Previews Settings…") { showingPreviewSettings = true }.id("Previews Settings…")
                         .sheet(isPresented: $showingPreviewSettings) { SidebarPreviewSettings() }
-                }
-                Toggle("Start with a fresh window", isOn: $startsFresh)
+                }.id("Sidebar previews")
+                Toggle("Start with a fresh window", isOn: $startsFresh).id("Start with a fresh window")
                 Text("On launch, keep pins, favourites, groups and named tabs. Other Today tabs close.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Closing a tab goes back to the one before", isOn: $closeTabGoesBack)
+                Toggle("Closing a tab goes back to the one before", isOn: $closeTabGoesBack).id("Closing a tab goes back to the one before")
                 Text("When off, Ark selects the tab beside the one you closed.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast)
-                Toggle("Keep the window when its last tab closes", isOn: $keepWindowAfterLast)
-                Toggle("Show the same tabs in every window", isOn: $mirrorTabs)
+                Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast).id("Open a new tab when the last tab closes beside pins")
+                Toggle("Keep the window when its last tab closes", isOn: $keepWindowAfterLast).id("Keep the window when its last tab closes")
+                Toggle("Show the same tabs in every window", isOn: $mirrorTabs).id("Show the same tabs in every window")
                     .onChange(of: mirrorTabs) { _, enabled in browser.setTabMirroringEnabled(enabled) }
                 Picker("New tab position", selection: $newTabPosition) {
                     Text("Top of Today").tag("top")
                     Text("Bottom of Today").tag("bottom")
-                }
-                Toggle("Open links in front beside their source tab", isOn: $foregroundLinksBeside)
+                }.id("New tab position")
+                Toggle("Open links in front beside their source tab", isOn: $foregroundLinksBeside).id("Open links in front beside their source tab")
                 Text("Background links appear beside their source. When this is off, links opened in front use the new tab position.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Reduce Ark animations", isOn: $instantMotion)
+                Toggle("Reduce Ark animations", isOn: $instantMotion).id("Reduce Ark animations")
                     .onChange(of: instantMotion) { _, enabled in Motion.instant = enabled }
-                Toggle("Smooth scrolling with a mouse wheel", isOn: $smoothMouseWheel)
-                Toggle("Fade scrollbars when scrolling stops", isOn: $fadeScrollbars)
+                Toggle("Smooth scrolling with a mouse wheel", isOn: $smoothMouseWheel).id("Smooth scrolling with a mouse wheel")
+                Toggle("Fade scrollbars when scrolling stops", isOn: $fadeScrollbars).id("Fade scrollbars when scrolling stops")
                     .onChange(of: fadeScrollbars) { _, enabled in Scrollbars.apply(enabled) }
                 Picker("High-refresh pages", selection: $pageFrameRate) {
                     Text("Off").tag("never")
                     Text("On power").tag("onPower")
                     Text("Always").tag("always")
-                }
+                }.id("High-refresh pages")
                 .onChange(of: pageFrameRate) { WebKitEngine.refreshPageFrameRate() }
                 Text("When supported by WebKit and the display. Higher refresh rates can use more power.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Scroll with the middle mouse button", isOn: $autoScroll)
+                Toggle("Scroll with the middle mouse button", isOn: $autoScroll).id("Scroll with the middle mouse button")
                     .onChange(of: autoScroll) { _, enabled in
                         (browser.engine as? WebKitEngine)?.autoScrollEnabled = enabled
                     }
-                Toggle("Require a click before videos play", isOn: $videosWaitForClick)
+                Toggle("Require a click before videos play", isOn: $videosWaitForClick).id("Require a click before videos play")
                     .onChange(of: videosWaitForClick) { _, enabled in
                         (browser.engine as? WebKitEngine)?.videosWaitForClick = enabled
                     }
                 Text("Applies to newly opened pages and, where supported, after the next navigation.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Conserve power when on low power or running hot", isOn: $conservePower)
+                Toggle("Conserve power when on low power or running hot", isOn: $conservePower).id("Conserve power when on low power or running hot")
                     .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
-                Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled)
-                Toggle("Show bookmarks bar above the page", isOn: $bookmarksBar)
+                Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled).id("Show site tiles in New Tab")
+                Toggle("Show bookmarks bar above the page", isOn: $bookmarksBar).id("Show bookmarks bar above the page")
                 if bookmarksBar {
-                    Toggle("Show bookmarks in the sidebar", isOn: $bookmarksSidebar)
-                    Toggle("Show bookmark icons without titles", isOn: $bookmarksIconsOnly)
-                    Toggle("Show bookmarks bar only on new tabs", isOn: $bookmarksNewTabOnly)
+                    Toggle("Show bookmarks in the sidebar", isOn: $bookmarksSidebar).id("Show bookmarks in the sidebar")
+                    Toggle("Show bookmark icons without titles", isOn: $bookmarksIconsOnly).id("Show bookmark icons without titles")
+                    Toggle("Show bookmarks bar only on new tabs", isOn: $bookmarksNewTabOnly).id("Show bookmarks bar only on new tabs")
                         .disabled(bookmarksSidebar)
                 }
-                Button("Import Search Home Sites…") { importSearchHomeSites() }
+                Button("Import Search Home Sites…") { importSearchHomeSites() }.id("Import Search Home Sites…")
                     .disabled(browser.activeWindow?.currentSpace.isPrivate != false)
                 if !homeImportStatus.isEmpty {
                     Text(homeImportStatus).font(.caption).foregroundStyle(.secondary)
                 }
-                Toggle("Open sized site pop-ups in small windows", isOn: $sizedPopupWindows)
-                Toggle("Show recent places in New Tab", isOn: $recentPlacesInNewTab)
+                Toggle("Open sized site pop-ups in small windows", isOn: $sizedPopupWindows).id("Open sized site pop-ups in small windows")
+                Toggle("Show recent places in New Tab", isOn: $recentPlacesInNewTab).id("Show recent places in New Tab")
                 Text("Shows recently visited pages that are not already open. Private Spaces do not show history.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Find open tabs in New Tab", isOn: $newTabFindTabs)
+                Toggle("Find open tabs in New Tab", isOn: $newTabFindTabs).id("Find open tabs in New Tab")
                 Text("Matching tabs appear first. Press Return to switch, or Up Arrow to open what you typed.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Command-click a pin to open a new tab", isOn: $commandClickPinOpensTab)
+                Toggle("Command-click a pin to open a new tab", isOn: $commandClickPinOpensTab).id("Command-click a pin to open a new tab")
                 Text("A pin away from its saved page keeps its current page in Today and returns the pin home.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let engine = browser.engine as? WebKitEngine {
@@ -887,16 +1156,16 @@ private struct GeneralSettings: View {
                             }
                         }
                         .help(downloadsFolder)
-                    }
-                    Toggle("Choose a folder and filename for each download", isOn: $askDownloadFolder)
+                    }.id("Download folder")
+                    Toggle("Choose a folder and filename for each download", isOn: $askDownloadFolder).id("Choose a folder and filename for each download")
                 }
-                Toggle("Save copied page captures to Downloads", isOn: $saveCaptureCopies)
+                Toggle("Save copied page captures to Downloads", isOn: $saveCaptureCopies).id("Save copied page captures to Downloads")
                 Picker("Open Downloads in", selection: $downloadsPresentation) {
                     ForEach(DownloadsPresentation.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                Toggle("Always show the Downloads button", isOn: $alwaysShowDownloads)
-                Toggle("Open Downloads when a download finishes", isOn: $openDownloadsOnFinish)
-                Toggle("Show new system screenshots in Downloads", isOn: $screenshotsInDownloads)
+                }.id("Open Downloads in")
+                Toggle("Always show the Downloads button", isOn: $alwaysShowDownloads).id("Always show the Downloads button")
+                Toggle("Open Downloads when a download finishes", isOn: $openDownloadsOnFinish).id("Open Downloads when a download finishes")
+                Toggle("Show new system screenshots in Downloads", isOn: $screenshotsInDownloads).id("Show new system screenshots in Downloads")
                     .onChange(of: screenshotsInDownloads) { _, enabled in browser.screenshotMonitor.watch(enabled) }
                 Text("Includes new screenshots of any app saved to your Mac’s screenshot folder.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -914,20 +1183,20 @@ private struct GeneralSettings: View {
                         ForEach(browser.extensions.filter { $0.newTabURL != nil }) { item in
                             Text(item.name).tag(item.id)
                         }
-                    }
+                    }.id("New Tab page")
                     Text("Choose an extension to show its page when opening a new tab. Private Spaces use Ark.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Toggle("Ctrl-Tab switches to recently used tabs", isOn: $controlTabRecentOrder)
+                Toggle("Ctrl-Tab switches to recently used tabs", isOn: $controlTabRecentOrder).id("Ctrl-Tab switches to recently used tabs")
                 Text("Turn it off to move through tabs in sidebar order instead.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Skip pinned tabs in the recent-tab switcher", isOn: $switcherSkipPins)
-                Toggle("Show background links first in the recent-tab switcher", isOn: $switcherBackgroundFirst)
-                Toggle("Load links opened in background tabs when selected", isOn: $lazyBackgroundLinks)
-                Toggle("Float videos when switching tabs or apps", isOn: $automaticVideoPiP)
-                Toggle("Darken light pages in dark appearance", isOn: $darkPages)
+                Toggle("Skip pinned tabs in the recent-tab switcher", isOn: $switcherSkipPins).id("Skip pinned tabs in the recent-tab switcher")
+                Toggle("Show background links first in the recent-tab switcher", isOn: $switcherBackgroundFirst).id("Show background links first in the recent-tab switcher")
+                Toggle("Load links opened in background tabs when selected", isOn: $lazyBackgroundLinks).id("Load links opened in background tabs when selected")
+                Toggle("Float videos when switching tabs or apps", isOn: $automaticVideoPiP).id("Float videos when switching tabs or apps")
+                Toggle("Darken light pages in dark appearance", isOn: $darkPages).id("Darken light pages in dark appearance")
                     .onChange(of: darkPages) { _, enabled in (browser.engine as? WebKitEngine)?.darkPagesEnabled = enabled }
-                Toggle("Allow Google Meet document picture-in-picture", isOn: $meetDocumentPiP)
+                Toggle("Allow Google Meet document picture-in-picture", isOn: $meetDocumentPiP).id("Allow Google Meet document picture-in-picture")
                     .onChange(of: meetDocumentPiP) { _, enabled in
                         (browser.engine as? WebKitEngine)?.meetDocumentPiPEnabled = enabled
                         if !enabled {
@@ -936,41 +1205,41 @@ private struct GeneralSettings: View {
                     }
                 Text("Experimental. Reload Google Meet after changing this setting.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Also float them when switching Spaces", isOn: $automaticVideoPiPOnSpaceSwitch)
+                Toggle("Also float them when switching Spaces", isOn: $automaticVideoPiPOnSpaceSwitch).id("Also float them when switching Spaces")
                     .disabled(!automaticVideoPiP)
-                Toggle("Space and arrow keys control videos", isOn: $videoKeyControls)
+                Toggle("Space and arrow keys control videos", isOn: $videoKeyControls).id("Space and arrow keys control videos")
                     .onChange(of: videoKeyControls) { _, enabled in
                         (browser.engine as? WebKitEngine)?.videoKeyControls = enabled
                     }
                 Text("For native video controls after you click a video. Site controls and keys the page handles stay unchanged.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Swipe to snap and dock Mini Player", isOn: $miniPlayerFlicks)
+                Toggle("Swipe to snap and dock Mini Player", isOn: $miniPlayerFlicks).id("Swipe to snap and dock Mini Player")
                 Picker("Peek at a link with", selection: $linkPreviewModifier) {
                     ForEach(LinkPreviewModifier.allCases) { modifier in
                         Text(modifier.title).tag(modifier.rawValue)
                     }
-                }
+                }.id("Peek at a link with")
                 .onChange(of: linkPreviewModifier) { _, value in
                     let modifier = LinkPreviewModifier(rawValue: value) ?? .defaultValue
                     Preferences.linkPreviewModifier = modifier
                     browser.engine.linkPreviewModifier = modifier
                 }
-                Toggle("Keep Peek with its source tab", isOn: $glanceStaysWithTab)
+                Toggle("Keep Peek with its source tab", isOn: $glanceStaysWithTab).id("Keep Peek with its source tab")
                     .onChange(of: glanceStaysWithTab) { _, enabled in
                         if !enabled { for window in browser.windows where window.parkedGlance != nil { window.closeGlance() } }
                     }
-                Toggle("Option-click opens links in Split View", isOn: $optionClickSplits)
+                Toggle("Option-click opens links in Split View", isOn: $optionClickSplits).id("Option-click opens links in Split View")
                 if optionClickSplits && linkPreviewModifier == LinkPreviewModifier.option.rawValue {
                     Text("Choose a different modifier for Peek to use Option-click for Split View.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 LabeledContent("Import") {
-                    Button("Import from Another Browser…") { importing = true }
+                    Button("Import from Another Browser…") { importing = true }.id("Import from Another Browser…")
                         .sheet(isPresented: $importing) { ImportSheet().environment(browser) }
-                }
+                }.id("Import")
             }
             Section {
-                LabeledContent("Appearance") { AppearanceTabs(value: $appearance) }
+                LabeledContent("Appearance") { AppearanceTabs(value: $appearance) }.id("Appearance")
                 // After the pill has slid across: switching every window's appearance mid-slide (and the
                 // fade with it) redraws Settings too and cuts the slide short.
                 .onChange(of: appearance) {
@@ -984,11 +1253,11 @@ private struct GeneralSettings: View {
                     Text("Solid colour").tag("solid")
                     Text("Gradient").tag("gradient")
                     Text("Image").tag("image")
-                }
+                }.id("Blank-tab background")
                 if homeTheme == "solid" || homeTheme == "gradient" {
                     ColorPicker("Colour", selection: Binding(
                         get: { Color(nsColor: HomeWallpaper.color(hex: homeTheme == "solid" && !homeSolidColor.isEmpty ? homeSolidColor : homeColor) ?? NSColor(calibratedHue: homeHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
-                        set: { if let hex = HomeWallpaper.hex($0) { if homeTheme == "solid" { homeSolidColor = hex } else { homeColor = hex } } }), supportsOpacity: false)
+                        set: { if let hex = HomeWallpaper.hex($0) { if homeTheme == "solid" { homeSolidColor = hex } else { homeColor = hex } } }), supportsOpacity: false).id("Colour")
                 }
                 if homeTheme == "solid" {
                     HStack {
@@ -1011,33 +1280,33 @@ private struct GeneralSettings: View {
                     }
                     ColorPicker("Second colour", selection: Binding(
                         get: { Color(nsColor: HomeWallpaper.color(hex: homeSecondColor) ?? NSColor(calibratedHue: homeSecondHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
-                        set: { if let hex = HomeWallpaper.hex($0) { homeSecondColor = hex } }), supportsOpacity: false)
-                    LabeledContent("Gradient angle") { Slider(value: $homeAngle, in: 0...360).frame(width: 180) }
+                        set: { if let hex = HomeWallpaper.hex($0) { homeSecondColor = hex } }), supportsOpacity: false).id("Second colour")
+                    LabeledContent("Gradient angle") { Slider(value: $homeAngle, in: 0...360).frame(width: 180) }.id("Gradient angle")
                 }
                 if homeTheme == "image" {
                     Button("Choose Background Image…") {
                         if HomeWallpaper.choose() { homeImageVersion += 1; wallpaperError = "" }
-                    }
+                    }.id("Choose Background Image…")
                     if FileManager.default.fileExists(atPath: HomeWallpaper.url.path) {
                         Button("Remove Background Image") {
                             do { try FileManager.default.removeItem(at: HomeWallpaper.url); homeImageVersion += 1; homeTheme = "off"; wallpaperError = "" }
                             catch { wallpaperError = "Couldn’t remove the background image." }
-                        }
+                        }.id("Remove Background Image")
                     }
                     if !wallpaperError.isEmpty { Text(wallpaperError).font(.caption).foregroundStyle(.secondary) }
                 }
                 if homeTheme != "off" {
-                    LabeledContent("Background intensity") { Slider(value: $homeIntensity, in: 0...1).frame(width: 180) }
+                    LabeledContent("Background intensity") { Slider(value: $homeIntensity, in: 0...1).frame(width: 180) }.id("Background intensity")
                 }
-                Toggle("Hide the page while editing an address", isOn: $hidePageDuringAddressEntry)
+                Toggle("Hide the page while editing an address", isOn: $hidePageDuringAddressEntry).id("Hide the page while editing an address")
                 Picker("Default page zoom", selection: $defaultZoom) {
                     ForEach(PageZoom.percentages, id: \.self) { Text("\($0)%").tag($0) }
-                }
+                }.id("Default page zoom")
                 .onChange(of: defaultZoom) { for controller in browser.controllers.values { controller.refreshZoom(for: controller.tab.url) } }
-                Toggle("Offer the current page with Handoff", isOn: $webpageHandoff)
+                Toggle("Offer the current page with Handoff", isOn: $webpageHandoff).id("Offer the current page with Handoff")
                 Picker("Email links open in", selection: $webmail) {
                     ForEach(Webmail.allCases) { Text($0.title).tag($0) }
-                }
+                }.id("Email links open in")
                 if webmail != .none && MailLinkHandler.canRegister {
                     Button("Use Ark for email links from other apps…") {
                         NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "mailto") { error in
@@ -1045,15 +1314,15 @@ private struct GeneralSettings: View {
                                 mailHandlerStatus = error?.localizedDescription ?? "Ark is your default email link handler."
                             }
                         }
-                    }
+                    }.id("Use Ark for email links from other apps…")
                     if !mailHandlerStatus.isEmpty { Text(mailHandlerStatus).font(.caption) }
                 }
-                Toggle("Confirm before quitting Ark", isOn: $confirmQuit)
-                Toggle("Backspace goes back a page", isOn: $backspaceNavigation)
+                Toggle("Confirm before quitting Ark", isOn: $confirmQuit).id("Confirm before quitting Ark")
+                Toggle("Backspace goes back a page", isOn: $backspaceNavigation).id("Backspace goes back a page")
                     .onChange(of: backspaceNavigation) { NotificationCenter.default.post(name: .init("ArkBackspaceNavigationChanged"), object: nil) }
-                Toggle("Reduce page-edge bounce", isOn: $reducePageBounce)
+                Toggle("Reduce page-edge bounce", isOn: $reducePageBounce).id("Reduce page-edge bounce")
                     .onChange(of: reducePageBounce) { NotificationCenter.default.post(name: .init("ArkPageBounceChanged"), object: nil) }
-                Toggle("Show loading line above pages", isOn: $showPageLoadingLine)
+                Toggle("Show loading line above pages", isOn: $showPageLoadingLine).id("Show loading line above pages")
             }
             Section {
                 Picker("Search engine", selection: $browser.settings.searchEngine) {
@@ -1065,7 +1334,7 @@ private struct GeneralSettings: View {
                     default:
                         EmptyView()
                     }
-                }
+                }.id("Search engine")
                 CustomSearchEditor(engine: $browser.settings.searchEngine)
                 Picker("Shift-Return searches with", selection: $alternateSearch) {
                     Text("Off").tag("")
@@ -1073,19 +1342,19 @@ private struct GeneralSettings: View {
                         Text(name).tag(template)
                     }
                     Text("Custom").tag("custom")
-                }
+                }.id("Shift-Return searches with")
                 if alternateSearch == "custom" {
                     TextField("Alternate search URL containing %s", text: $alternateCustom)
                     if !SearchShortcut(keyword: "search", template: alternateCustom).isValid {
                         Text("Enter a search URL with a %s placeholder.").font(.caption)
                     }
                 }
-                Toggle("Search suggestions as you type", isOn: $browser.settings.remoteSuggestions)
-                Toggle("Use only the selected engine for suggestions", isOn: $browser.settings.suggestionsFromSelectedEngineOnly)
+                Toggle("Search suggestions as you type", isOn: $browser.settings.remoteSuggestions).id("Search suggestions as you type")
+                Toggle("Use only the selected engine for suggestions", isOn: $browser.settings.suggestionsFromSelectedEngineOnly).id("Use only the selected engine for suggestions")
                     .disabled(!browser.settings.remoteSuggestions)
                 Text("When off, Ark can also ask DuckDuckGo and Wikipedia for suggestions.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Return opens the top matching place", isOn: $browser.settings.returnOpensTopPlace)
+                Toggle("Return opens the top matching place", isOn: $browser.settings.returnOpensTopPlace).id("Return opens the top matching place")
                 Text("Sends what you type to the search engine for suggestions. Private tabs never do.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(browser.settings.searchShortcuts) { shortcut in
@@ -1120,32 +1389,32 @@ private struct GeneralSettings: View {
                     Text("48 hours").tag(48.0)
                     Text("7 days").tag(168.0)
                     Text("30 days").tag(720.0)
-                }
+                }.id("Archive Today tabs after")
                 Picker("Unload idle pages after", selection: $browser.settings.unloadIdlePagesAfterMinutes) {
                     Text("Never").tag(0.0)
                     Text("10 minutes").tag(10.0)
                     Text("30 minutes").tag(30.0)
                     Text("2 hours").tag(120.0)
-                }
+                }.id("Unload idle pages after")
                 Text("Releases inactive page memory and restores the tab when you return. Pages loading, playing media, on calls, or holding unsaved text stay open.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Dim sleeping tabs in the sidebar", isOn: $dimSleepingTabs)
-                Toggle("Keep tab titles high contrast", isOn: $highContrastTabText)
-                Toggle("Show tab shortcut numbers while holding the modifier", isOn: $showTabShortcutHints)
-                Toggle("Count folded tab groups as one shortcut", isOn: $groupedTabNumbers)
+                Toggle("Dim sleeping tabs in the sidebar", isOn: $dimSleepingTabs).id("Dim sleeping tabs in the sidebar")
+                Toggle("Keep tab titles high contrast", isOn: $highContrastTabText).id("Keep tab titles high contrast")
+                Toggle("Show tab shortcut numbers while holding the modifier", isOn: $showTabShortcutHints).id("Show tab shortcut numbers while holding the modifier")
+                Toggle("Count folded tab groups as one shortcut", isOn: $groupedTabNumbers).id("Count folded tab groups as one shortcut")
                 Text("Numbered shortcuts skip sleeping grouped tabs and count split rows once.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Show the active tab’s site in the sidebar", isOn: $showActiveTabAddress)
+                Toggle("Show the active tab’s site in the sidebar", isOn: $showActiveTabAddress).id("Show the active tab’s site in the sidebar")
                 Text("Unsecured and potentially deceptive addresses are marked even when this is off.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows)
-                Toggle("Click the active tab to rename it", isOn: $clickActiveTabRenames)
-                Toggle("Click the active tab to edit its address", isOn: $clickActiveTabEditsAddress)
+                Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows).id("Show pinned tabs as rows and folders")
+                Toggle("Click the active tab to rename it", isOn: $clickActiveTabRenames).id("Click the active tab to rename it")
+                Toggle("Click the active tab to edit its address", isOn: $clickActiveTabEditsAddress).id("Click the active tab to edit its address")
                     .disabled(clickActiveTabRenames)
                 Picker("Open links from other apps in", selection: $browser.settings.externalLinksSpaceID) {
                     Text("Current space").tag(UUID?.none)
                     ForEach(browser.regularSpaces) { s in Text(s.name).tag(UUID?.some(s.id)) }
-                }
+                }.id("Open links from other apps in")
             }
             ArkSignupLink()
 
@@ -1294,7 +1563,7 @@ private struct SpacesSettings: View {
         let spaces = browser.regularSpaces
         ScrollView {
             VStack(spacing: 14) {
-                Toggle("Use Command-1–9 for Spaces and Control-1–9 for tabs", isOn: $spacesOnCommand)
+                Toggle("Use Command-1–9 for Spaces and Control-1–9 for tabs", isOn: $spacesOnCommand).id("Use Command-1–9 for Spaces and Control-1–9 for tabs")
                     .onChange(of: spacesOnCommand) { _, value in
                         DispatchQueue.main.async { NumberedShortcuts.refreshMenus(spacesOnCommand: value) }
                     }
@@ -1321,7 +1590,7 @@ private struct SpacesSettings: View {
                 .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 12, style: .continuous))
                 HStack {
                     Spacer()
-                    Button("Add Space", systemImage: "plus") { browser.addSpace() }
+                    Button("Add Space", systemImage: "plus") { browser.addSpace() }.id("Add Space")
                         .buttonStyle(.glass)
                         .buttonBorderShape(.capsule)
                 }
@@ -1536,7 +1805,7 @@ private struct PrivacySettings: View {
         @Bindable var browser = browser
         Form {
             Section("Blocking") {
-                Toggle("Block ads and trackers", isOn: $browser.settings.blockContent)
+                Toggle("Block ads and trackers", isOn: $browser.settings.blockContent).id("Block ads and trackers")
                 if browser.settings.blockContent {
                     ForEach(FilterGroup.allCases) { group in
                         Toggle(isOn: Binding(
@@ -1562,20 +1831,20 @@ private struct PrivacySettings: View {
                                 Text("Starter list").foregroundStyle(.secondary)
                             }
                             if ContentBlocker.rulesBaseURL != nil {
-                                Button("Update Now") { Task { await browser.updateFilters(force: true) } }
+                                Button("Update Now") { Task { await browser.updateFilters(force: true) } }.id("Update Now")
                                     .disabled(browser.filterStatus.isUpdating)
                             }
                         }
-                    }
+                    }.id("Filter lists")
                     if let error = browser.filterStatus.error {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
                 }
-                Toggle("Decline cookie banners", isOn: $browser.settings.declineCookieBanners)
-                Toggle("Try HTTPS first", isOn: $httpsFirst)
-                Toggle("Remove tracking from links", isOn: $browser.settings.cleanLinks)
+                Toggle("Decline cookie banners", isOn: $browser.settings.declineCookieBanners).id("Decline cookie banners")
+                Toggle("Try HTTPS first", isOn: $httpsFirst).id("Try HTTPS first")
+                Toggle("Remove tracking from links", isOn: $browser.settings.cleanLinks).id("Remove tracking from links")
                 if browser.settings.cleanLinks {
-                    Toggle("Remove only advertising click IDs", isOn: $browser.settings.cleanClickIDsOnly)
+                    Toggle("Remove only advertising click IDs", isOn: $browser.settings.cleanClickIDsOnly).id("Remove only advertising click IDs")
                 }
                 Toggle(isOn: $browser.globalPrivacyControl) {
                     VStack(alignment: .leading) {
@@ -1584,7 +1853,7 @@ private struct PrivacySettings: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-            }
+            }.id("Blocking")
             if !browser.settings.blockingDisabledHosts.isEmpty {
                 Section("Blockers off for") {
                     ForEach(browser.settings.blockingDisabledHosts.sorted(), id: \.self) { host in
@@ -1595,13 +1864,13 @@ private struct PrivacySettings: View {
                                 .buttonStyle(.borderless)
                         }
                     }
-                }
+                }.id("Blockers off for")
             }
             Section("Notifications") {
-                Toggle("Allow sites to ask to send notifications", isOn: $siteNotificationsEnabled)
+                Toggle("Allow sites to ask to send notifications", isOn: $siteNotificationsEnabled).id("Allow sites to ask to send notifications")
                 Text("Turning this off stops site notifications. Existing site choices are kept; pages may need reloading to show the updated permission.")
                     .font(.caption).foregroundStyle(.secondary)
-            }
+            }.id("Notifications")
             if !browser.settings.sitePermissions.isEmpty {
                 Section("Site permissions") {
                     TextField("Find a site", text: $permissionSearch)
@@ -1639,7 +1908,7 @@ private struct PrivacySettings: View {
                                 .buttonStyle(.borderless)
                         }
                     }
-                }
+                }.id("Site permissions")
             }
             if !browser.settings.certificateExceptions.isEmpty {
                 Section("Trusted certificates") {
@@ -1654,16 +1923,16 @@ private struct PrivacySettings: View {
                                 .buttonStyle(.borderless)
                         }
                     }
-                }
+                }.id("Trusted certificates")
             }
             Section {
-                Toggle("Clear history and website data when Ark quits", isOn: $browser.clearDataOnQuit)
+                Toggle("Clear history and website data when Ark quits", isOn: $browser.clearDataOnQuit).id("Clear history and website data when Ark quits")
                 Button("Clear Cache") {
                     Task { await browser.clearCache(); browser.activeWindow?.showToast("Cache cleared") }
-                }
+                }.id("Clear Cache")
                 Button("Clear History", role: .destructive) {
                     Task { await browser.clearHistory(); browser.activeWindow?.showToast("History cleared") }
-                }
+                }.id("Clear History")
                 Button(clearing ? "Clearing…" : "Clear Cookies and Website Data", role: .destructive) {
                     clearing = true
                     Task {
@@ -1758,7 +2027,7 @@ private struct AudioSettings: View {
             // Development and the local daily build only: compiled out of release builds.
             if PatchedWebKit.isActive {
                 Section {
-                    Toggle("Record calls for tuning", isOn: $recordCalls)
+                    Toggle("Record calls for tuning", isOn: $recordCalls).id("Record calls for tuning")
                         .onChange(of: recordCalls) { _, on in CallRecordings.enabled = on }
                     HStack {
                         Text(recordingCount == 0 ? "No recordings" : "\(recordingCount) recording\(recordingCount == 1 ? "" : "s")")
@@ -1798,11 +2067,11 @@ private struct EngineSettings: View {
                 return browser.existingController(for: tab)?.page.view as? WKWebView
             }
             Section {
-                LabeledContent("Web engine", value: "\(info.name) (\(info.version))")
+                LabeledContent("Web engine", value: "\(info.name) (\(info.version))").id("Web engine")
             }
             if info.capabilities.contains(.webExtensions) {
                 Section {
-                    Toggle("Safari extensions from apps", isOn: Bindable(browser).useSafariExtensions)
+                    Toggle("Safari extensions from apps", isOn: Bindable(browser).useSafariExtensions).id("Safari extensions from apps")
                 } footer: {
                     Text("Experimental. Most Safari extensions need their app, which doesn't work in Ark, so add the Chrome Web Store version from the Library instead.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -1810,10 +2079,10 @@ private struct EngineSettings: View {
             }
             if info.capabilities.contains(.developerTools) {
                 Section {
-                    Toggle("Show Inspect Element", isOn: Bindable(browser).developerTools)
+                    Toggle("Show Inspect Element", isOn: Bindable(browser).developerTools).id("Show Inspect Element")
                     Toggle("Show developer controls on local sites", isOn: Binding(
                         get: { browser.settings.developerModeLocalSites },
-                        set: { browser.settings.developerModeLocalSites = $0 }))
+                        set: { browser.settings.developerModeLocalSites = $0 })).id("Show developer controls on local sites")
                 } footer: {
                     Text("Adds Inspect Element to the right-click menu on pages, for web developers.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -1952,9 +2221,9 @@ private struct AgentSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Let coding agents use Ark", isOn: Bindable(agents).isEnabled)
+                Toggle("Let coding agents use Ark", isOn: Bindable(agents).isEnabled).id("Let coding agents use Ark")
                 if agents.isEnabled {
-                    LabeledContent("Status", value: agents.problem ?? (agents.isRunning ? "Ready on port \(AgentBridge.port)" : "Starting…"))
+                    LabeledContent("Status", value: agents.problem ?? (agents.isRunning ? "Ready on port \(AgentBridge.port)" : "Starting…")).id("Status")
                 }
             } footer: {
                 Text("Agents such as Claude Code, Codex and Cursor connect over MCP from this Mac only. They open pages in an Agent space you can watch, read and resolve your notes, and ask in the Agents panel before they touch one of your own tabs.")
@@ -1967,13 +2236,13 @@ private struct AgentSettings: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(agents.claudeCodeCommand, forType: .string)
                     }
-                }
+                }.id("Connect Claude Code")
                 Section("Other agents") {
-                    LabeledContent("URL", value: "http://127.0.0.1:\(AgentBridge.port)/mcp")
+                    LabeledContent("URL", value: "http://127.0.0.1:\(AgentBridge.port)/mcp").id("URL")
                     LabeledContent("Header") {
                         Text("Authorization: Bearer \(agents.token)").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                    }
-                }
+                    }.id("Header")
+                }.id("Other agents")
                 Section {
                     Text(agents.allowedTabCount == 0 ? "None of your tabs" : agents.allowedTabCount == 1 ? "1 of your tabs" : "\(agents.allowedTabCount) of your tabs")
                     if agents.grants.contains(.yourTabs) { Text("The list of your open tabs") }
@@ -2015,7 +2284,7 @@ private struct ShortcutSettings: View {
                         shortcuts.usePreset(p)
                     })) {
                         ForEach(ShortcutPreset.allCases) { Text($0.title).tag($0) }
-                    }
+                    }.id("Preset")
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     // Large is the macOS 26 capsule in Liquid Glass; regular is the older squared control.
@@ -2038,8 +2307,8 @@ private struct ShortcutSettings: View {
                 }
             }
             Section {
-                Toggle("Include Favorites in numbered tab shortcuts", isOn: $numberFavorites)
-                Toggle("Use the 9 shortcut for the ninth tab", isOn: $ninthTab)
+                Toggle("Include Favorites in numbered tab shortcuts", isOn: $numberFavorites).id("Include Favorites in numbered tab shortcuts")
+                Toggle("Use the 9 shortcut for the ninth tab", isOn: $ninthTab).id("Use the 9 shortcut for the ninth tab")
                     .onChange(of: ninthTab) { _, _ in
                         DispatchQueue.main.async { NumberedShortcuts.refreshMenus(spacesOnCommand: spacesOnCommand) }
                     }
@@ -2048,13 +2317,13 @@ private struct ShortcutSettings: View {
                     let spaceKey = spacesOnCommand ? "⌘" : "⌃"
                     Text("\(tabKey)1–8 tabs · \(tabKey)9 \(ninthTab ? "ninth tab" : "last tab") · \(spaceKey)1–9 spaces · ⌃⇥ next tab · ⌘+ ⌘− ⌘0 zoom")
                         .foregroundStyle(.secondary)
-                }
+                }.id("Always")
             } footer: {
                 HStack {
                     Text("Click a shortcut, then press the keys. Delete removes it, Esc cancels.")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Restore Preset") { notes = [:]; shortcuts.resetAll() }
+                    Button("Restore Preset") { notes = [:]; shortcuts.resetAll() }.id("Restore Preset")
                         .disabled(!shortcuts.hasChanges)
                 }
             }

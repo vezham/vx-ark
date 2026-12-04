@@ -397,7 +397,7 @@ struct SpaceRoutingSettings: View {
         Form {
             Section {
                 Toggle(isOn: $router.isEnabled) {
-                    Text("Open sites in their Space")
+                    Text("Open sites in their Space").id("Open sites in their Space")
                     Text("New tabs for a site go to its Space, wherever you are. Links you follow inside a tab stay put, and private tabs and Favourites never move.")
                 }
             }
@@ -406,7 +406,7 @@ struct SpaceRoutingSettings: View {
                     ForEach(router.sets) { set in RouteSetRow(set: set) }
                     addSetMenu
                 } header: {
-                    Text("Routing sets")
+                    Text("Routing sets").id("Routing sets")
                 } footer: {
                     Text("A set is a list of sites and the Space they open in. Add Ark's, make your own, or import one someone shared.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -415,7 +415,7 @@ struct SpaceRoutingSettings: View {
                     ForEach(router.rules) { rule in RuleRow(rule: rule) }
                     AddRuleRow()
                 } header: {
-                    Text("Custom rules")
+                    Text("Custom rules").id("Custom rules")
                 } footer: {
                     Text("Custom rules win over sets, and a more specific address wins over a shorter one. Sign-in and checkout pages always open next to the tab that asked for them.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -440,7 +440,7 @@ struct SpaceRoutingSettings: View {
                     }
                     Button("Add App…", systemImage: "plus", action: addAppRule)
                 } header: {
-                    Text("Source apps")
+                    Text("Source apps").id("Source apps")
                 } footer: {
                     Text("For links opened by another app, its rule wins over site rules when macOS identifies the sender.")
                         .font(.callout).foregroundStyle(.secondary)

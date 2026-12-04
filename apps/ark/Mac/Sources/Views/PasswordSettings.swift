@@ -36,11 +36,11 @@ struct PasswordSettings: View {
 
     var body: some View {
         Form {
-            Toggle("Offer to fill my contact details", isOn: $contactSuggestions)
-            Toggle("Offer saved accounts on sign-in fields", isOn: $suggestions)
-            Toggle("Require authentication before filling", isOn: $requireFillAuthentication)
+            Toggle("Offer to fill my contact details", isOn: $contactSuggestions).id("Offer to fill my contact details")
+            Toggle("Offer saved accounts on sign-in fields", isOn: $suggestions).id("Offer saved accounts on sign-in fields")
+            Toggle("Require authentication before filling", isOn: $requireFillAuthentication).id("Require authentication before filling")
                 .onChange(of: requireFillAuthentication) { PasswordFillProof.shared.clear() }
-            Toggle("Offer to save submitted passwords", isOn: $offerSave)
+            Toggle("Offer to save submitted passwords", isOn: $offerSave).id("Offer to save submitted passwords")
                 .onChange(of: offerSave) { _, enabled in
                     (library.engine as? WebKitEngine)?.passwordCaptureEnabled = enabled
                     if !enabled { library.controllers.values.forEach { $0.discardPendingSignIn() } }
@@ -68,7 +68,7 @@ struct PasswordSettings: View {
                         }
                         if revealed == entry { Text(revealedPassword).textSelection(.enabled) }
                     }
-                }
+                }.id("Saved accounts")
                 Section("Add or update") {
                     TextField("Website host", text: $host)
                     TextField("Account", text: $account)
@@ -91,7 +91,7 @@ struct PasswordSettings: View {
                     Text("Existing accounts are kept. The original file stays where you saved it.")
                         .font(.caption).foregroundStyle(.secondary)
                     if let importMessage { Text(importMessage).font(.caption) }
-                }
+                }.id("Import passwords")
                 if !neverSites.isEmpty {
                     Section("Sites never asked to save") {
                         ForEach(neverSites, id: \.self) { site in
@@ -101,7 +101,7 @@ struct PasswordSettings: View {
                                 Button("Allow Offers") { PasswordSavePolicy.allow(site); neverSites = PasswordSavePolicy.sites }
                             }
                         }
-                    }
+                    }.id("Sites never asked to save")
                 }
                 Button("Lock") { lock() }
             } else {

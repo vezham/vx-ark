@@ -3,6 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct MembershipCard: View {
+    private static let cardWidth: CGFloat = 218
+    private static let cardHeight: CGFloat = 327
     let name: String
     @AppStorage("ark.membership.design") private var design = 0
     @State private var issued = Self.issueDate()
@@ -37,38 +39,43 @@ struct MembershipCard: View {
             let years = max(0, calendar.dateComponents([.year], from: calendar.startOfDay(for: issued),
                                                         to: calendar.startOfDay(for: time.date)).year ?? 0)
             VStack(spacing: 10) {
-                Button {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { back.toggle() }
-                } label: {
-                    let light = reduceMotion ? nil : pointer
-                    face(years: years, light: light)
-                        .rotation3DEffect(.degrees(((light?.y ?? 0.5) - 0.5) * -16), axis: (1, 0, 0))
-                        .rotation3DEffect(.degrees(((light?.x ?? 0.5) - 0.5) * 20), axis: (0, 1, 0))
-                        .shadow(color: .black.opacity(light == nil ? 0.08 : 0.20),
-                                radius: light == nil ? 2 : 7, y: light == nil ? 1 : 4)
-                        .overlay {
-                            GeometryReader { geometry in
-                                Color.clear.contentShape(.rect).onContinuousHover { phase in
-                                    switch phase {
-                                    case .active(let location):
-                                        guard !reduceMotion else { return }
-                                        pointer = UnitPoint(x: min(1, max(0, location.x / geometry.size.width)),
-                                                            y: min(1, max(0, location.y / geometry.size.height)))
-                                    case .ended:
-                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { pointer = nil }
-                                    }
+                let light = reduceMotion ? nil : pointer
+                face(years: years, light: light)
+                    .rotation3DEffect(.degrees(((light?.y ?? 0.5) - 0.5) * -8), axis: (1, 0, 0))
+                    .rotation3DEffect(.degrees(((light?.x ?? 0.5) - 0.5) * 10), axis: (0, 1, 0))
+                    .shadow(color: .black.opacity(light == nil ? 0.08 : 0.12),
+                            radius: light == nil ? 2 : 4, y: light == nil ? 1 : 2)
+                    .animation(reduceMotion ? nil : .interactiveSpring(response: 0.16, dampingFraction: 1), value: light)
+                    .frame(width: Self.cardWidth, height: Self.cardHeight)
+                    .contentShape(Rectangle())
+                    .overlay {
+                        GeometryReader { geometry in
+                            Color.clear.contentShape(.rect).onContinuousHover { phase in
+                                switch phase {
+                                case .active(let location):
+                                    guard !reduceMotion else { return }
+                                    pointer = UnitPoint(x: min(1, max(0, location.x / geometry.size.width)),
+                                                        y: min(1, max(0, location.y / geometry.size.height)))
+                                case .ended:
+                                    pointer = nil
                                 }
                             }
                         }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(name)’s Ark membership card")
-                .accessibilityValue("Issued \(issued.formatted(date: .long, time: .omitted)), \(years) anniversaries")
-                .accessibilityHint(back ? "Show the front of the card" : "Show the stamp collection")
-                .help(back ? "Show card front" : "View membership stamps")
+                    }
+                    .onTapGesture { flipCard() }
+                    .focusable()
+                    .onKeyPress(.space) { flipCard(); return .handled }
+                    .onKeyPress(.return) { flipCard(); return .handled }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { flipCard() }
+                    .accessibilityLabel("\(name)’s Ark membership card")
+                    .accessibilityValue("Issued \(issued.formatted(date: .long, time: .omitted)), \(years) anniversaries")
+                    .accessibilityHint(back ? "Show the front of the card" : "Show the stamp collection")
+                    .help(back ? "Show card front" : "View membership stamps")
 
                 HStack(spacing: 16) {
-                    Button { back.toggle() } label: { Image(systemName: "arrow.triangle.2.circlepath") }
+                    Button { flipCard() } label: { Image(systemName: "arrow.triangle.2.circlepath") }
                         .help("Flip card").accessibilityLabel("Flip card")
                     Button { design = (design + 1) % palettes.count } label: { Image(systemName: "dice") }
                         .help("Change card design").accessibilityLabel("Change card design")
@@ -81,6 +88,10 @@ struct MembershipCard: View {
         .alert("Couldn’t save membership card", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK") { exportError = nil }
         } message: { Text(exportError ?? "") }
+    }
+
+    private func flipCard() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { back.toggle() }
     }
 
     private func face(years: Int, light: UnitPoint? = nil) -> some View {
@@ -100,8 +111,8 @@ struct MembershipCard: View {
                     .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay {
                         if let light {
-                            artwork.fill(LinearGradient(colors: [.clear, .cyan.opacity(0.46), .white.opacity(0.70),
-                                                                 .pink.opacity(0.45), .clear],
+                            artwork.fill(LinearGradient(colors: [.clear, .cyan.opacity(0.10), .white.opacity(0.19),
+                                                                 .pink.opacity(0.09), .clear],
                                                         startPoint: UnitPoint(x: light.x * 1.4 - 0.7, y: light.y - 0.45),
                                                         endPoint: UnitPoint(x: light.x * 1.4 + 0.3, y: light.y + 0.45)))
                                 .blendMode(.screen)
@@ -122,7 +133,7 @@ struct MembershipCard: View {
                 }
             }
         }
-        .padding(14).frame(width: 218, height: 327, alignment: .topLeading)
+        .padding(14).frame(width: Self.cardWidth, height: Self.cardHeight, alignment: .topLeading)
         .foregroundStyle(ink)
         .background(Color(red: 1, green: 0.985, blue: 0.91), in: RoundedRectangle(cornerRadius: 7))
         .contentShape(.rect)
