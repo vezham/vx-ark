@@ -29,7 +29,7 @@ struct Sidebar: View {
         // actor-isolated model reads out of the deferred VStack content closure.
         let topRowView = topRow.introArrival(0)
         let agentDrivingPill = AgentDrivingPill().padding(.horizontal, 10)
-        let addressPill = AddressPill()
+        let addressPill = AddressPill(showsSiteControls: isFloating || (browser.isSidebarDocked && sidebarPosition != "top" && sidebarPosition != "bottom"))
             .padding(.horizontal, 10)
             .introArrival(1)
         let favorites = FavoritesGrid()
@@ -287,6 +287,7 @@ struct SidebarIconButton: View {
 
 /// The address opens the command bar. Trailing controls copy the link and open site settings.
 struct AddressPill: View {
+    let showsSiteControls: Bool
     @Environment(Browser.self) private var browser
     @State private var hovering = false
 
@@ -301,7 +302,7 @@ struct AddressPill: View {
                 HStack(spacing: 6) {
                     if let address {
                         let devServer = RadarStore.shared.server(for: address)
-                        Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? URLNormalizer.displayHost(address))
+                        Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : browser.activeSplit != nil ? address.absoluteString : devServer?.shortName ?? URLNormalizer.displayHost(address))
                             .lineLimit(1)
                             .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
                     } else {
@@ -342,7 +343,7 @@ struct AddressPill: View {
                     .foregroundStyle(.secondary)
                     .help("Actual Size (⌘0)")
             }
-            if !isEmpty { SiteMenu() }
+            if !isEmpty && showsSiteControls { SiteMenu() }
         }
         .font(.system(size: 13))
         .foregroundStyle(isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
@@ -374,11 +375,15 @@ extension Browser {
 
 /// Opens the active page’s controls from the address pill.
 struct SiteMenu: View {
-    var favicon: BrowserTab?
     var extensionsOnly = false
     @Environment(Browser.self) private var browser
     @State private var anchor = PopupAnchor()
-    @State private var presented = false
+    @State private var extensionsPresented = false
+    private var presentation: Binding<Bool> {
+        if extensionsOnly { return $extensionsPresented }
+        @Bindable var window = browser
+        return $window.isSidebarSiteMenuPresented
+    }
 
     private var siteURL: URL? {
         guard let url = browser.currentTab?.url, ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
@@ -387,18 +392,16 @@ struct SiteMenu: View {
     }
 
     var body: some View {
-        Button { presented.toggle() } label: {
-            Group {
-                if let favicon { TabIcon(tab: favicon, size: 15) }
-                else { Image(systemName: extensionsOnly ? "puzzlepiece.extension" : "slider.horizontal.3") }
-            }.frame(width: 18, height: 18)
+        Button { presentation.wrappedValue.toggle() } label: {
+            Image(systemName: extensionsOnly ? "puzzlepiece.extension" : "slider.horizontal.3")
+                .frame(width: 18, height: 18)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .background(AnchorView(anchor: anchor))
         .accessibilityLabel(extensionsOnly ? "Extensions Menu" : "Site Control Center")
         .help(extensionsOnly ? "Extensions Menu" : "Site Control Center")
-        .popover(isPresented: $presented, arrowEdge: .bottom) {
+        .popover(isPresented: presentation, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 if !extensionsOnly, let url = siteURL {
                     pageActions(url)
@@ -420,8 +423,8 @@ struct SiteMenu: View {
             .toggleStyle(.switch).controlSize(.small)
             .buttonStyle(.borderless)
         }
-        .onChange(of: browser.currentTab?.id) { presented = false }
-        .onChange(of: siteURL) { presented = false }
+        .onChange(of: browser.currentTab?.id) { presentation.wrappedValue = false }
+        .onChange(of: siteURL) { presentation.wrappedValue = false }
     }
 
     @ViewBuilder private func pageActions(_ url: URL) -> some View {
@@ -537,7 +540,7 @@ struct SiteMenu: View {
     }
 
     private func afterDismiss(_ action: @escaping @MainActor () -> Void) {
-        presented = false
+        presentation.wrappedValue = false
         DispatchQueue.main.async(execute: action)
     }
 
@@ -610,7 +613,7 @@ struct SiteMenu: View {
     private func clearSiteData(host: String, cookies: Bool) {
         guard let web = browser.currentController?.page.view as? WKWebView else { return }
         let store = web.configuration.websiteDataStore
-        presented = false
+        presentation.wrappedValue = false
         Task {
             if cookies {
                 let jar = store.httpCookieStore

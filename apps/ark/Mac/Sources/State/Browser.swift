@@ -113,6 +113,7 @@ final class Browser {
     var isSidebarDocked: Bool { didSet { Preferences.sidebarDocked = isSidebarDocked } }
     /// The undocked sidebar is showing over the page.
     private var sidebarOpenedForSpaceCreation = false
+    var isSidebarSiteMenuPresented = false
     var isSidebarPeeking = false
     var commandFolderID: UUID?
     var commandFolder: PinFolder? {

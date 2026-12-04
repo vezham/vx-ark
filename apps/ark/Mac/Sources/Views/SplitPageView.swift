@@ -94,6 +94,7 @@ struct SplitPageView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .simultaneousGesture(TapGesture().onEnded { browser.focusSplitPane(tab) })
         }
         .background(Color(nsColor: .textBackgroundColor))
         .clipShape(.rect(cornerRadius: compact ? 4 : PageCard.radius))
@@ -140,6 +141,7 @@ struct SplitPageView: View {
 struct SitePaneHeader: View {
     @Environment(Browser.self) private var browser
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @AppStorage("ark.interface.glass") private var glassHeaders = true
     @AppStorage(SpacePalette.tintEnabledKey) private var tintedHeaders = true
     @AppStorage("ark.panes.compact") private var compact = false
@@ -154,7 +156,19 @@ struct SitePaneHeader: View {
         let developerURL = focused && browser.developerModeForCurrentSite ? browser.currentAddress : nil
         HStack(spacing: 4) {
             if reservesWindowButtons { Color.clear.frame(width: WindowButtons.width + 8) }
-            if developerURL != nil, let tab { SiteMenu(favicon: tab) }
+            if developerURL != nil, let tab {
+                Button {
+                    let position = sidebarPosition
+                    if !browser.isSidebarDocked || position == "top" || position == "bottom" {
+                        browser.isSidebarPeeking = true
+                    }
+                    browser.isSidebarSiteMenuPresented = true
+                } label: {
+                    TabIcon(tab: tab, size: 15).frame(width: 18, height: 18).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open Sidebar Site Controls")
+            }
             Button {
                 if let tab, split != nil, !focused { browser.focusSplitPane(tab) }
                 else { browser.showCommandBar(.editCurrent) }
