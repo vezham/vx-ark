@@ -4,7 +4,7 @@ import BrowserEngine
 import Suggest
 
 /// A tab being dragged around the sidebar. The sidebar owns the whole drag rather than handing it
-/// to the system: the row lifts and follows the pointer, the rows around it slide apart to show
+/// to the system: the row lifts and follows the pointer, the rows around it make room to show
 /// where it will land, and on release it settles into that gap. Everything stays inside the sidebar.
 @Observable @MainActor
 final class SidebarDragging {
@@ -186,12 +186,10 @@ final class SidebarDragging {
             let members = tab.isPinned && !showPinnedRows ? [] : browser.sidebarSplitMembers(
                 containing: tab, in: tab.isPinned ? space.pinned : browser.listedToday(in: space), space: space)
             location = point
-            withAnimation(Motion.snappy) {
-                lift = Lift(tabID: tab.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, origin: origin,
-                            grab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY),
-                            size: frame.size, paneMembers: members)
-                target = origin
-            }
+            lift = Lift(tabID: tab.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, origin: origin,
+                        grab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY),
+                        size: frame.size, paneMembers: members)
+            target = origin
             return
         }
         location = point
@@ -205,7 +203,7 @@ final class SidebarDragging {
         // Keep the current gap while highlighting a split so the target stays under the pointer.
         if case .split = next { gapBeforeSplit = rowGapTarget }
         if case .groupWith = next { gapBeforeSplit = rowGapTarget }
-        if next != target { withAnimation(Motion.snappy) { target = next } }
+        if next != target { target = next }
     }
 
     /// Picks the slot again with the pointer where it is, after the list scrolled under it.
@@ -242,20 +240,18 @@ final class SidebarDragging {
             location = point
             // As a row it lines up with the list, held where the pointer is across it.
             let rowWidth = newTabFrame.width > 0 ? newTabFrame.width : 240
-            withAnimation(Motion.snappy) {
-                lift = Lift(tabID: fav.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, isFavourite: true, origin: origin,
-                            grab: CGSize(width: min(max(start.x - newTabFrame.minX, 20), rowWidth - 20), height: 17),
-                            size: CGSize(width: rowWidth, height: 34),
-                            tileGrab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY))
-                target = origin
-            }
+            lift = Lift(tabID: fav.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, isFavourite: true, origin: origin,
+                        grab: CGSize(width: min(max(start.x - newTabFrame.minX, 20), rowWidth - 20), height: 17),
+                        size: CGSize(width: rowWidth, height: 34),
+                        tileGrab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY))
+            target = origin
             return
         }
         location = point
         retarget = { [weak self] in
             guard let self, lift != nil else { return }
             let next = resolveFavouriteTarget(in: space)
-            if next != target { withAnimation(Motion.snappy) { target = next } }
+            if next != target { target = next }
         }
         retarget?()
     }
@@ -431,7 +427,7 @@ final class SidebarDragging {
         var quiet = Transaction()
         quiet.disablesAnimations = true
         if case .space(let id) = target {
-            if let to = browser.spaces.first(where: { $0.id == id }) { withAnimation(Motion.spring) { browser.moveSidebarRow(tab, to: to) } }
+            if let to = browser.spaces.first(where: { $0.id == id }) { browser.moveSidebarRow(tab, to: to) }
             return
         }
         if case .favourite(let i) = target {

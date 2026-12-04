@@ -155,8 +155,6 @@ final class Browser {
     var libraryTarget: String?
     /// Bumped with each request, so asking for the same page twice still opens it.
     var libraryRequest = 0
-    /// When and which way the space last changed, so tab lists cascade in from that side.
-    private(set) var lastSpaceSwitch: SpaceSwitch?
     /// The right-hand panel each space last showed. It pushes the page over, never covers it.
     var confirmingArchiveClear = false
     private var panels: [UUID: String] = [:]
@@ -966,10 +964,6 @@ final class Browser {
             commandBar = nil
         }
         if space.isPrivate, !currentSpace.isPrivate { spaceBeforePrivate = selectedSpaceID }
-        if let from = spaces.firstIndex(where: { $0.id == selectedSpaceID }),
-           let to = spaces.firstIndex(where: { $0.id == space.id }) {
-            lastSpaceSwitch = SpaceSwitch(at: .now, forward: to > from)
-        }
         selectedSpaceID = space.id
         if resolving {
             previouslyVisible?.restartArchiveTimer()
@@ -1110,7 +1104,6 @@ final class Browser {
         splitBySpace[selectedSpaceID] = nil
         let back = regularSpaces.first { $0.id == spaceBeforePrivate && $0.id != selectedSpaceID }
             ?? regularSpaces.first { $0.id != selectedSpaceID } ?? regularSpaces[0]
-        lastSpaceSwitch = SpaceSwitch(at: .now, forward: false)
         selectedSpaceID = back.id
         spaceBeforePrivate = nil
         resolveSelection(in: back)
@@ -1905,11 +1898,6 @@ enum CommandBarMode: Equatable {
     case editCurrent
     /// Cmd-K: tools and commands first, the web only as a fallback.
     case commands
-}
-
-struct SpaceSwitch: Equatable {
-    let at: Date
-    let forward: Bool
 }
 
 struct FindState: Equatable {

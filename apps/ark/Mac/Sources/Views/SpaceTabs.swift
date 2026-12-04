@@ -68,10 +68,6 @@ struct SpaceTabs: View {
         return slots
     }
 
-    /// New rows come in from a full sidebar's width away, as the old list leaves by the same amount,
-    /// so a space switch reads as one sideways slide.
-    private var slideDistance: CGFloat { listFrame.width > 0 ? listFrame.width : 240 }
-
     var body: some View {
         let space = browser.currentSpace
         let allRootPins = space.pinsCollapsed ? [] : (showPinnedRows ? space.rootPins : space.pinned)
@@ -84,8 +80,6 @@ struct SpaceTabs: View {
         let pinned = slots(rootPins, pinned: true, gapAllowed: !space.pinsCollapsed && !space.isPrivate)
         let today = slots(todayTabs, pinned: false)
         let hints = shortcutHints
-        // The whole list is the unit that slides: its id is the space, and a transition on the list
-        // inside a ScrollView is ignored (it only cross-faded).
         ZStack {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -223,9 +217,8 @@ struct SpaceTabs: View {
                         let layout = squareLayout ? AnyLayout(PinLayout()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                         let squareGap = !showPinnedRows || dragging.lift.flatMap { lift in rootPins.first { $0.id == lift.tabID } }?.pinAsRow == false
                         layout {
-                            ForEach(Array(pinned.enumerated()), id: \.element.id) { i, slot in
+                            ForEach(pinned) { slot in
                                 row(slot, in: space, split: pinnedSplit)
-                                    .spaceCascade(index: i, distance: slideDistance, spaceSwitch: browser.lastSpaceSwitch)
                                     .layoutValue(key: SquarePin.self, value: slot.tab.map { !showPinnedRows || $0.pinAsRow == false } ?? squareGap)
                             }
                         }
@@ -241,7 +234,7 @@ struct SpaceTabs: View {
                             dragging.newTabFrame = $0
                         }
 
-                    ForEach(Array(today.enumerated()), id: \.element.id) { i, slot in
+                    ForEach(today) { slot in
                         if let tab = slot.tab, groupHeaders.contains(tab.id), let group = tab.todayGroup {
                             let folded = browser.foldedTodayGroupIDs.contains(group.id)
                             Button {
@@ -264,7 +257,6 @@ struct SpaceTabs: View {
                             .disabled(dragging.lift != nil)
                         }
                         row(slot, in: space, split: todaySplit)
-                            .spaceCascade(index: i + pinned.count + 1, distance: slideDistance, spaceSwitch: browser.lastSpaceSwitch)
                     }
 
                     Color.clear.frame(height: 40)
@@ -280,7 +272,7 @@ struct SpaceTabs: View {
                 [g.contentOffset.y, max(0, g.contentSize.height - g.containerSize.height)]
             } action: { _, v in offset = v[0]; maxOffset = v[1] }
             .id(space.id)
-            .transition(.spaceListChange)
+            .transition(.identity)
             .task(id: space.automaticGitHubFolderIDs) {
                 let folderIDs = space.automaticGitHubFolderIDs
                 guard !folderIDs.isEmpty else { return }
@@ -333,9 +325,7 @@ struct SpaceTabs: View {
             if let window = note.object as? NSWindow, window === browser.nsWindow { shortcutModifierHeld = false }
         }
         .onChange(of: showShortcutHints) { if !showShortcutHints { shortcutModifierHeld = false } }
-        // However the space changes (a swipe, a key, a click), the old list slides out as the new one
-        // slides in. Swipes and keys change it outside any animation, so the old list used to vanish.
-        .animation(Motion.spring, value: space.id)
+        .animation(nil, value: space.id)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
             listFrame = $0
             dragging.listFrame = $0

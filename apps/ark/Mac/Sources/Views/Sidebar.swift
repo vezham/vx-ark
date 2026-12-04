@@ -1112,7 +1112,7 @@ struct SpaceSwitcher: View {
         HStack(spacing: 2) {
             ForEach(Array(browser.shownSpaces.enumerated()), id: \.element.id) { i, s in
                 let selected = s.id == browser.selectedSpaceID
-                Button { withAnimation(Motion.spring) { browser.selectSpace(s) } } label: {
+                Button { browser.selectSpace(s) } label: {
                     // Every space shows its icon, like Arc; the ones you're not in are dimmed.
                     SpaceSymbolView(s.symbol)
                         .font(.system(size: 12))
