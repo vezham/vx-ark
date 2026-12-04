@@ -4,11 +4,11 @@ Use installed Arc as the reference for browser interactions. Ark keeps its Rex-d
 
 ## Roadmap to the Mac beta
 
-The six Phase 1 sidebar areas below have a recorded Arc comparison. New sidebar polish goes to the backlog unless it fixes a broken core interaction. The current folder-search change has one known failure: Down highlights the nested result, but Return did not open it in the Mac fixture.
+The six Phase 1 sidebar areas below have a recorded Arc comparison. New sidebar polish goes to the backlog unless it fixes a broken core interaction. Ark 1.0.402 passed the macOS build. In an isolated window, Down highlighted the nested Field notes pin and Return opened it and dismissed folder search. [Mac keyboard preview](../../preview/ark/mac/features/folder-search-keyboard.png)
 
 | Milestone | Exit evidence |
 | --- | --- |
-| 1. Close the current keyboard regression | In the running Mac app, Down highlights a nested pin and Return opens that same pin. Commit the fix together with its check. |
+| 1. Close the keyboard regression (verified) | In the running Mac app, Down highlights a nested pin and Return opens that same pin. Commit the fix together with its check. |
 | 2. Verify the Arc migration and daily browsing path | From a disposable profile, import an Arc fixture, open a Space, switch profiles, use Favorites, folders, splits and Peek, archive and restore a tab, quit, and recover the expected session. Record failures once and fix them as a batch. |
 | 3. Resolve the Mac feature gaps | Use the [comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx) as the inventory. Group partial rows into browsing and organization, creation and sharing, and compatibility and data. For each applicable row record a verified result, a concrete missing behavior, or a dependency. |
 | 4. Verify the beta artifact | Build a versioned DMG, launch the packaged app with a clean profile and an existing profile, and repeat the core smoke checks. Record the artifact version, commit and any signing or distribution blockers. |

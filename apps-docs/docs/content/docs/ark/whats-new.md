@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.0.402 · Choose a folder search result with the keyboard
+
+Use Up or Down in Mac folder search to highlight a pin, then press Return to open it. Typing a new search starts at the first matching pin.
+
 ## 1.0.401 · Site icons in folder search
 
 Mac folder previews and folder search show each pin’s sidebar icon, including custom emoji and symbols on pins in nested folders.

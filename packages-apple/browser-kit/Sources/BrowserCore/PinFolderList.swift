@@ -763,6 +763,7 @@ public struct FolderPreviewContent: View {
 
     @Environment(\.folderPreviewTabIcon) private var tabIcon
     @State private var searchText = ""
+    @State private var highlightedID: UUID?
 
     private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -777,32 +778,84 @@ public struct FolderPreviewContent: View {
 
     public var body: some View {
         let tabs = matchingTabs
+        let selected = tabs.first { $0.id == highlightedID } ?? tabs.first
         VStack(alignment: .leading, spacing: 4) {
             Label { Text(folder.name) } icon: { PinFolderIcon(folder: folder) }
                 .font(.headline).padding(.horizontal, 8).padding(.bottom, 4)
-            TextField("Search tabs in folder", text: $searchText)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("folder-preview-search")
-                .onSubmit {
-                    if let tab = matchingTabs.first { select(tab) }
-                }
+            FolderSearchField(text: $searchText, move: { delta in
+                guard let index = tabs.firstIndex(where: { $0.id == selected?.id }) else { return }
+                highlightedID = tabs[min(max(index + delta, 0), tabs.count - 1)].id
+            }, submit: { if let selected { select(selected) } })
+            .onChange(of: query) { highlightedID = nil }
             if tabs.isEmpty {
                 Text(query.isEmpty ? "No pinned tabs" : "No matching tabs")
                     .foregroundStyle(.secondary).padding(6)
             }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(tabs) { tab in
-                        Button { select(tab) } label: {
-                            Label { Text(tab.displayTitle) } icon: { tabIcon(tab).accessibilityHidden(true) }
-                                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(6)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(tabs) { tab in
+                            Button { select(tab) } label: {
+                                Label { Text(tab.displayTitle) } icon: { tabIcon(tab).accessibilityHidden(true) }
+                                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(6)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .background(selected?.id == tab.id ? Color.accentColor.opacity(0.16) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 6))
+                            .accessibilityAddTraits(selected?.id == tab.id ? .isSelected : [])
+                            .id(tab.id)
                         }
-                        .buttonStyle(.plain)
                     }
+                }
+                .onChange(of: selected?.id) { _, id in
+                    if let id { scroll.scrollTo(id) }
                 }
             }.frame(maxHeight: 320)
         }
         .padding(10).frame(width: 260)
+    }
+}
+
+private struct FolderSearchField: NSViewRepresentable {
+    @Binding var text: String
+    let move: (Int) -> Void
+    let submit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSSearchField {
+        let field = NSSearchField()
+        field.placeholderString = "Search tabs in folder"
+        field.setAccessibilityLabel("Search tabs in folder")
+        field.setAccessibilityIdentifier("folder-preview-search")
+        field.delegate = context.coordinator
+        return field
+    }
+
+    func updateNSView(_ field: NSSearchField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text { field.stringValue = text }
+    }
+
+    final class Coordinator: NSObject, NSSearchFieldDelegate {
+        var parent: FolderSearchField
+        init(_ parent: FolderSearchField) { self.parent = parent }
+
+        func controlTextDidChange(_ notification: Notification) {
+            if let field = notification.object as? NSSearchField { parent.text = field.stringValue }
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            switch selector {
+            case #selector(NSResponder.moveDown(_:)): parent.move(1)
+            case #selector(NSResponder.moveUp(_:)): parent.move(-1)
+            case #selector(NSResponder.insertNewline(_:)): parent.submit()
+            default: return false
+            }
+            return true
+        }
     }
 }
 

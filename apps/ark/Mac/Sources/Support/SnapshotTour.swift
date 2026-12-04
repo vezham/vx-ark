@@ -595,6 +595,19 @@ struct SnapshotTour {
             await pause(1)
             guard let sheet = window.attachedSheet else { note("Folder search sheet missing"); return }
             saveVisible("folder-search-site-icons", in: sheet)
+            func press(_ code: UInt16, _ text: String, flags: NSEvent.ModifierFlags = []) async {
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber,
+                                                    context: nil, characters: text, charactersIgnoringModifiers: text,
+                                                    isARepeat: false, keyCode: code) { NSApp.sendEvent(event) }
+                }
+                await pause(0.2)
+            }
+            await press(125, "\u{F701}", flags: [.numericPad, .function])
+            saveVisible("folder-search-keyboard", in: sheet)
+            await press(36, "\r")
+            note("Down and Return selected the nested Field notes pin: \(browser.currentTab?.customTitle == "Field notes" && browser.commandFolderID == nil)")
             browser.commandFolderID = nil
             return
         }
