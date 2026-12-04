@@ -823,6 +823,34 @@ struct FavoritesGrid: View {
     private let columns = [GridItem(.adaptive(minimum: 72, maximum: 100), spacing: 8)]
 
 
+    @GestureState private var holdingFavorite = false
+
+    // Keep the recognizer on the stationary grid while its tiles move between slots.
+    private var reorderGesture: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
+            .updating($holdingFavorite) { _, held, _ in held = true }
+            .onChanged { value in
+                guard let favorite = draggedFavorite(at: value.startLocation) else { return }
+                dragging.changed(favorite, from: value.startLocation, to: value.location, in: browser.currentSpace, browser: browser)
+            }
+            .onEnded { value in
+                guard let lift = dragging.lift, lift.isFavourite,
+                      let favorite = browser.favorites.first(where: { $0.id == lift.tabID }) else {
+                    dragging.cancelFavoriteDrag()
+                    return
+                }
+                dragging.changed(favorite, from: value.startLocation, to: value.location, in: browser.currentSpace, browser: browser)
+                dragging.ended(favorite, in: browser.currentSpace, browser: browser, droppedOnPage: true)
+            }
+    }
+
+    private func draggedFavorite(at start: CGPoint) -> Favorite? {
+        if let lift = dragging.lift {
+            return lift.isFavourite ? browser.favorites.first { $0.id == lift.tabID } : nil
+        }
+        return browser.favorites.first { dragging.tileFrames[$0.id]?.contains(start) == true }
+    }
+
     enum GridEntry: Identifiable, Equatable {
         case favorite(Favorite)
         /// A tab about to become a favourite: its id, address and title.
@@ -889,11 +917,7 @@ struct FavoritesGrid: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: { r in
                         switch entry {
                         case .favorite(let fav):
-                            if dragging.isLiftedFavourite(fav.id) {
-                                if dragging.target?.isFavourite == true { dragging.gapFrame = r }
-                            } else {
-                                dragging.tileFrames[fav.id] = r
-                            }
+                            dragging.tileFrames[fav.id] = r
                         case .pending: dragging.gapFrame = r
                         }
                     }
@@ -902,7 +926,14 @@ struct FavoritesGrid: View {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                 dragging.favouritesFrame = $0
             }
-            .onDisappear { dragging.favouritesFrame = .zero }
+            .simultaneousGesture(reorderGesture)
+            .onChange(of: holdingFavorite) { _, held in
+                if !held { dragging.cancelFavoriteDrag() }
+            }
+            .onDisappear {
+                dragging.favouritesFrame = .zero
+                dragging.cancelFavoriteDrag()
+            }
         } else {
             // Measure the future drop zone before the drag begins, so a quick drag can
             // still resolve its destination before the visible zone has been laid out.
@@ -968,7 +999,6 @@ struct FavoriteTile: View {
     @State private var editingAddress = false
     @State private var editingIcon = false
     @Environment(SidebarDragging.self) private var dragging
-    @GestureState private var held = false
 
     /// Showing its own tab (even after the site redirected elsewhere), or a tab on the same address.
     private var isCurrent: Bool {
@@ -1031,19 +1061,8 @@ struct FavoriteTile: View {
             .onHover { hovering = $0 }
             .modifier(MacRecentPagesPreview(source: favorite.split == nil ? MacRecentPageSource(
                 id: favorite.id, url: favorite.url, kind: .favorite, recentPagesEnabled: recentPages
-            ) : nil, hovered: hovering, suspended: renaming || editingAddress || editingIcon || isLifted || held || dragging.lift != nil,
+            ) : nil, hovered: hovering, suspended: renaming || editingAddress || editingIcon || dragging.lift != nil,
                fallbackHelp: name))
-            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
-                .updating($held) { _, held, _ in held = true }
-                .onChanged { dragging.changed(favorite, from: $0.startLocation, to: $0.location, in: browser.currentSpace, browser: browser) }
-                .onEnded { value in
-                    dragging.changed(favorite, from: value.startLocation, to: value.location, in: browser.currentSpace, browser: browser)
-                    dragging.ended(favorite, in: browser.currentSpace, browser: browser, droppedOnPage: true)
-                })
-            // A drag the system cancels (no onEnded) still puts it down.
-            .onChange(of: held) { _, now in
-                if !now, dragging.isLiftedFavourite(favorite.id) { dragging.ended(favorite, in: browser.currentSpace, browser: browser) }
-            }
             .contextMenu {
                 if let saved = favorite.split {
                     Button("Open Saved Split", systemImage: "rectangle.split.2x1") { browser.open(favorite) }

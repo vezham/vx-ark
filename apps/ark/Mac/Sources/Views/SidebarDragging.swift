@@ -98,6 +98,7 @@ final class SidebarDragging {
     var tileSize = CGSize(width: 56, height: FavoritesGrid.tileHeight)
     /// The favourites in order, and whether the dragged tab may join them; set as the drag starts.
     private var favouriteOrder: [UUID] = []
+    @ObservationIgnored private var favoriteSlots: [(index: Int, center: CGPoint)] = []
     private var favouritesAllowed = false
 
     // Layout, reported by the views in the sidebar's coordinate space.
@@ -225,6 +226,11 @@ final class SidebarDragging {
         if lift == nil {
             guard let frame = tileFrames[fav.id] else { return }
             let order = browser.sortedFavorites.map(\.id)
+            // Hit-test the original slots. Animated neighbor frames move under a stationary pointer.
+            favoriteSlots = order.enumerated().compactMap { index, id in
+                guard let rect = tileFrames[id] else { return nil }
+                return (index, CGPoint(x: rect.midX, y: rect.midY))
+            }
             favouriteOrder = order.filter { $0 != fav.id }
             favouritesAllowed = true
             tileSize = frame.size
@@ -247,6 +253,13 @@ final class SidebarDragging {
             if next != target { withAnimation(Motion.snappy) { target = next } }
         }
         retarget?()
+    }
+
+    func cancelFavoriteDrag() {
+        guard lift?.isFavourite == true else { return }
+        lift = nil
+        target = nil
+        retarget = nil
     }
 
     func ended(_ fav: Favorite, in space: Space, browser: Browser, droppedOnPage: Bool = false) {
@@ -341,11 +354,11 @@ final class SidebarDragging {
     private func resolveFavouriteTarget(in space: Space) -> Target? {
         if favouritesFrame != .zero, location.y < favouritesFrame.maxY + 6 {
             guard favouritesFrame.insetBy(dx: -12, dy: -12).contains(location) else { return nil }
-            let before = favouriteOrder.filter { id in
-                guard let r = tileFrames[id] else { return false }
-                return r.maxY < location.y || (r.minY <= location.y && r.midX < location.x)
+            let pointer = location
+            let nearest = favoriteSlots.min { a, b in
+                hypot(a.center.x - pointer.x, a.center.y - pointer.y) < hypot(b.center.x - pointer.x, b.center.y - pointer.y)
             }
-            return .favourite(before.count)
+            return nearest.map { .favourite($0.index) }
         }
         guard !space.isPrivate, listFrame.contains(location)
                 || newTabFrame.contains(location) else { return nil }
