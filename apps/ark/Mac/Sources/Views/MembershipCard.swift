@@ -66,6 +66,8 @@ struct MembershipCard: View {
                         }
                     }
                     .onTapGesture { flipCard() }
+                    .focusable(false)
+                    .focusEffectDisabled()
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { flipCard() }
