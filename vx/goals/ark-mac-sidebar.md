@@ -4,7 +4,7 @@
 
 Use Arc as the interaction reference and preserve Ark’s Rex sidebar glass, Space colors and four tab placements. The [Mac work queue](../TODO/ark-mac-batch.md) has the individual cases. Record verified behavior, missing behavior and external dependencies in the [feature comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx).
 
-- [ ] **Live Folders and previews.** Verify Calendar Join when an eligible meeting is visible and the GitHub Live Folder with a nonempty pull-request feed.
+- [ ] **Live Folders and previews.** Verify the Calendar Favorite’s Join action with a visible meeting link.
 - **On hold · Easels.** Resume after redesign and reimplementation. Reassess interaction, accessibility, persistence, editing and sync against the new design.
 - [ ] **Sharing.** Exercise a third-party share-sheet destination. Implement hosted collection links and access controls.
 - [ ] **Extensions and import.** Exercise a registered Safari web extension and track extension-specific API failures in the comparison. Check additional Arc layouts as examples become available.

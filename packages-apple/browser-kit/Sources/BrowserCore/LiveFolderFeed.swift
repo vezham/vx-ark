@@ -63,11 +63,14 @@ public struct LiveFolderFeed: Codable, Equatable, Sendable {
         throw LoadError.missingFeed
     }
 
-    /// Reads GitHub's Pull Requests page with the Space's existing GitHub cookies. Cookies are
+    /// Reads GitHub's server-rendered pull request search with the Space's existing GitHub cookies. Cookies are
     /// supplied by the engine, stay in memory, and are sent only to github.com.
     public static func loadGitHubPullRequests(cookies: [HTTPCookie]) async throws -> LiveFolderFeed {
-        var components = URLComponents(string: "https://github.com/pulls")!
-        components.queryItems = [URLQueryItem(name: "q", value: "is:pr is:open archived:false involves:@me sort:updated-desc")]
+        var components = URLComponents(string: "https://github.com/search")!
+        components.queryItems = [
+            URLQueryItem(name: "q", value: "is:pr is:open archived:false involves:@me sort:updated-desc"),
+            URLQueryItem(name: "type", value: "pullrequests")
+        ]
         var request = URLRequest(url: components.url!)
         request.timeoutInterval = 15
         request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")

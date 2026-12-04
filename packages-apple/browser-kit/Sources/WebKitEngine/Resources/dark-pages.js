@@ -156,6 +156,10 @@
           if (!make) continue;
           v = style.getPropertyValue(p).trim();
           if (!v) { pending = true; continue; }
+          // Keep the cascaded ink available to descendants that sit on an
+          // untouched photo. Their inherited color may already be converted.
+          if (p === 'color' && !/^currentcolor$/i.test(v))
+            out += '--office-dusk-ink:' + v + (always || style.getPropertyPriority(p) ? ' !important;' : ';');
           // Preserve an explicit transparent override: omitting it lets an earlier
           // generated background or border win over the site's later declaration.
           if (/^transparent$/i.test(v)) {
@@ -335,7 +339,7 @@
       // its frame's is given an opaque canvas, and a light frame inside a
       // page turned dark was a white box (Google's sign-in prompt).
       var base = ':root { color-scheme: dark !important; } :where(iframe) { color-scheme: normal; }'
-        + '[data-office-dusk-over] { --office-dusk-keep: 1; }'
+        + ':where([data-office-dusk-over], [data-office-dusk-accent]) { --office-dusk-keep: 1; color: var(--office-dusk-ink, inherit); }'
         + 'img[data-office-dusk-icon] { filter: invert(1) hue-rotate(180deg) !important; }'
         // What paint finds, one rule a part, written once: the colour itself
         // sits on the element (see paint). Two ids nobody has, so a rule of
@@ -450,7 +454,7 @@
             var v = mine[side[0]];
             if (!untwinned(v)) return;
             if (inherited[side[0]] && parent && parent[side[0]] === v) later.push(side);
-            else parts.push([side[4], side[2](v)]);
+            else parts.push([side[4], side[2](v), v]);
           });
           if (parts.length) found.push([el, parts]);
           if (later.length) unsure.push([el, later]);
@@ -460,6 +464,7 @@
           found.forEach(function (f) {
             var keys = (f[0].getAttribute(PAINT) || '').split(' ').filter(Boolean);
             f[1].forEach(function (part) {
+              if (part[0] === 'fg') f[0].style.setProperty('--office-dusk-ink', part[2]);
               f[0].style.setProperty('--office-dusk-' + part[0], part[1]);
               if (keys.indexOf(part[0]) < 0) keys.push(part[0]);
             });
@@ -1111,6 +1116,14 @@
         if (tags[el.tagName]) {
           picture(el, false);
           return NodeFilter.FILTER_REJECT;
+        }
+        // Preserve the foreground/background pair of solid brand buttons.
+        // Darkening the green while independently lightening its black label
+        // can leave both at nearly the same luminance.
+        if (!filtering && el.matches('a[href], button, [role="button"]')) {
+          var color = rgba(getComputedStyle(el).backgroundColor);
+          if (!el.hasAttribute('data-office-dusk-accent') && color[3] === 1 && Math.max(color[0], color[1], color[2]) - Math.min(color[0], color[1], color[2]) >= 64)
+            el.setAttribute('data-office-dusk-accent', '');
         }
         // A photo from a stylesheet needs a box big enough to be one, and a
         // box's size is had without working its style out: in the colours,
