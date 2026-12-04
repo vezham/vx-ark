@@ -291,22 +291,28 @@ struct AddressPill: View {
     var body: some View {
         let tab = browser.currentTab
         let zoom = browser.currentZoom
+        let address = browser.currentAddress
+        let isEmpty = address == nil
         let isWelcome = Welcome.isWelcome(tab?.url) || LibraryPage.isLibrary(tab?.url)
         HStack(spacing: 8) {
             Button { browser.showCommandBar(.editCurrent) } label: {
                 HStack(spacing: 6) {
-                    let devServer = RadarStore.shared.server(for: browser.currentAddress)
-                    Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? browser.currentAddress.map(URLNormalizer.displayHost) ?? "Search or enter address")
-                        .lineLimit(1)
-                        .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
-                        .foregroundStyle(.primary)
+                    if let address {
+                        let devServer = RadarStore.shared.server(for: address)
+                        Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? URLNormalizer.displayHost(address))
+                            .lineLimit(1)
+                            .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
+                    } else {
+                        Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                        Text("Search or Enter URL…").lineLimit(1)
+                    }
                     Spacer(minLength: 0)
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Edit address")
+            .accessibilityLabel(isEmpty ? "Search or Enter URL…" : "Edit address")
             .accessibilityValue(browser.currentAddress?.absoluteString ?? "")
             .help(Shortcuts.shared.help("Search or enter address", .openLocation))
             .contextMenu {
@@ -327,18 +333,19 @@ struct AddressPill: View {
                     .help(Shortcuts.shared.help("Copy Link", .copyLink))
                     .transition(.opacity)
             }
-            if abs(zoom - PageZoom.defaultFactor) > 0.01 {
+            if !isEmpty, abs(zoom - PageZoom.defaultFactor) > 0.01 {
                 Button("\(Int((zoom * 100).rounded()))%") { browser.zoom(0) }
                     .buttonStyle(.plain)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .help("Actual Size (⌘0)")
             }
-            SiteMenu()
+            if !isEmpty { SiteMenu() }
         }
         .font(.system(size: 13))
-        .padding(.horizontal, 10)
-        .frame(height: 32)
+        .foregroundStyle(isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+        .padding(.horizontal, isEmpty ? 12 : 10)
+        .frame(height: isEmpty ? 36 : 32)
         .background(.primary.opacity(hovering ? 0.09 : 0.06), in: .rect(cornerRadius: 9, style: .continuous))
         .contentShape(.rect)
         .onHover { h in withAnimation(Motion.snappy) { hovering = h } }
