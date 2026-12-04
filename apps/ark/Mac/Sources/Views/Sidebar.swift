@@ -401,7 +401,7 @@ private struct SiteMenu: View {
                 }
                 extensionsSection
                 if let url = siteURL, let host = url.host()?.lowercased() {
-                    siteSettings(host)
+                    siteSettings(url, host: host)
                     Divider()
                     connectionFooter(url, host: host)
                 } else {
@@ -454,12 +454,12 @@ private struct SiteMenu: View {
         }
     }
 
-    @ViewBuilder private func siteSettings(_ host: String) -> some View {
+    @ViewBuilder private func siteSettings(_ url: URL, host: String) -> some View {
         Text("Settings").font(.subheadline.weight(.semibold))
         settingRow("Developer Mode", icon: "hammer.fill", value: browser.developerModeForCurrentSite ? "On" : "Off", isOn: browser.developerModeForCurrentSite) {
             browser.toggleDeveloperModeForCurrentSite()
         }
-        if browser.currentTab?.isPrivate == false {
+        if url.scheme?.lowercased() == "https", browser.currentTab?.isPrivate == false {
             let disabled = browser.settings.automaticPiPDisabledHosts.contains(host)
             settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "gearshape.fill", value: disabled ? "Blocked" : "Allowed", isOn: !disabled) {
                 if disabled { browser.settings.automaticPiPDisabledHosts.remove(host) }
@@ -506,8 +506,15 @@ private struct SiteMenu: View {
                     }
                 } label: { Label("Secure", systemImage: "lock.fill") }
                 .help("View the certificate for this connection")
+            } else if url.scheme?.lowercased() == "http" {
+                Label("Insecure", systemImage: "lock.slash.fill")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(.quaternary, in: .rect(cornerRadius: 6))
+                    .help("This connection uses unencrypted HTTP.")
             } else {
-                Text(url.scheme?.lowercased() == "http" ? "Unencrypted HTTP" : "Certificate unavailable")
+                Text("Certificate unavailable")
                     .foregroundStyle(.secondary)
             }
             Spacer()
