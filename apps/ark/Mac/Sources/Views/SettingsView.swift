@@ -216,6 +216,20 @@ private struct AppInfoSettings: View {
     }
 
     var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            MembershipCard(name: memberName)
+                .padding(.leading, 20).padding(.top, 20)
+            appDetails
+        }
+    }
+
+    private var memberName: String {
+        if let space = library.activeWindow?.currentSpace, !space.isPrivate,
+           let profile = library.websiteProfileName(for: space) { return profile }
+        return NSUserName()
+    }
+
+    private var appDetails: some View {
         Form {
             Section {
                 HStack(spacing: 12) {
