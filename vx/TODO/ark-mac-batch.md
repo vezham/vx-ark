@@ -1,5 +1,10 @@
 # Ark Mac completion batches
 
+## Paused goal · Arc sidebar parity on Mac
+
+- [ ] Resume after the user prioritizes the new UI/UX issues. The last verified milestone was Ark 1.0.402 at `3a11b3da`. Down and Return opened a nested pin from folder search.
+- Start at milestone 2 in the [sidebar roadmap](../goals/ark-mac-sidebar.md). Check Arc import through session restoration, then review the remaining beta gaps and the packaged DMG. Keep Rex’s sidebar glass, Space colors and four tab placements when comparing interactions with Arc.
+
 This is the execution queue for the Mac pass. The [comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx) remains the source of feature ratings and evidence. A build or upstream review alone does not establish parity. Group compatible changes and run the existing Mac build and focused runtime tour after each substantial batch; do not add new test files or push commits.
 
 ## Batch 1: browsing and organization
