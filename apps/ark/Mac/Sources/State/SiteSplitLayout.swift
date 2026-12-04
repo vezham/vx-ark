@@ -1,3 +1,4 @@
+import BrowserCore
 import CoreGraphics
 import Foundation
 
@@ -134,6 +135,31 @@ struct TabSplit: Codable, Equatable {
     init(first: UUID, second: UUID, axis: Axis = .sideBySide, focused: UUID) {
         layout = .divided(axis, 0.5, .pane(first), .pane(second))
         self.focused = focused
+    }
+
+    @MainActor init?(importing split: ArcSidebarImport.Split, from tabs: [BrowserTab]) {
+        guard split.members.upperBound <= tabs.count, (2...Self.maxPanes).contains(split.members.count) else { return nil }
+        let ids = tabs[split.members].map(\.id)
+        let axis: Axis = split.stacked ? .stacked : .sideBySide
+        let limit = split.stacked ? Self.maxRows : Self.maxColumns
+        func strip(_ indices: Range<Int>) -> SiteSplitLayout {
+            let index = indices.lowerBound
+            let pane = SiteSplitLayout.pane(ids[index])
+            guard indices.count > 1 else { return pane }
+            let total = split.weights[indices].reduce(0, +)
+            let fraction = min(0.85, max(0.15, split.weights[index] / total))
+            return .divided(axis, fraction, pane, strip(index + 1..<indices.upperBound))
+        }
+        func bands(from start: Int) -> SiteSplitLayout {
+            let end = min(start + limit, ids.count)
+            let band = strip(start..<end)
+            guard end < ids.count else { return band }
+            let count = (ids.count - start + limit - 1) / limit
+            return .divided(split.stacked ? .sideBySide : .stacked, 1 / Double(count), band, bands(from: end))
+        }
+        layout = bands(from: 0)
+        focused = ids[split.focusedOffset]
+        isOpen = false
     }
 
     // Older Mac builds persisted a flat strip of two to four tabs.

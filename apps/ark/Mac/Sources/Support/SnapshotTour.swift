@@ -381,6 +381,34 @@ struct SnapshotTour {
             browser.close(tab)
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_BOOST_PICKER_CHECK_ONLY"] == "1" {
+            let tab = browser.newTab(url: base)
+            guard let view = browser.library.existingController(for: tab)?.page.view as? WKWebView else { return }
+            for _ in 0..<100 where view.isLoading || view.url?.host != base.host { await pause(0.1) }
+            guard let coords = try? await view.evaluateJavaScript("""
+                (() => { const h = document.querySelector('h1'); h.scrollIntoView(); const r = h.getBoundingClientRect();
+                    return [r.x + r.width / 2, r.y + r.height / 2]; })()
+                """) as? [Double], coords.count == 2, let picker = browser.selectSiteElementToHide() else {
+                note("Boost picker unavailable on loaded page"); return
+            }
+            let point = NSPoint(x: coords[0], y: coords[1])
+            let accessible = picker.isAccessibilityElement() && picker.accessibilityLabel()?.contains("hide") == true
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = captureMouseEvent(type, at: point, in: picker, window: window) else { return }
+                NSApp.sendEvent(event)
+            }
+            let hidden = "getComputedStyle(document.querySelector('h1')).display === 'none'"
+            for _ in 0..<40 {
+                if (try? await view.evaluateJavaScript(hidden) as? Bool) == true { break }
+                await pause(0.1)
+            }
+            let before = (try? await view.evaluateJavaScript(hidden) as? Bool) == true
+            _ = try? await view.evaluateJavaScript("const h = document.querySelector('h1'); h.replaceWith(h.cloneNode(true))")
+            await pause(0.5)
+            let after = (try? await view.evaluateJavaScript(hidden) as? Bool) == true
+            note("Boost picker on \(base.host ?? ""): accessible instructions \(accessible), clicked heading hidden \(before), replacement hidden \(after)")
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_BOOST_DYNAMIC_CHECK_ONLY"] == "1" {
             let url = URL(string: "https://boost-fixture.ark.local/")!
             let tab = browser.newTab(url: url)
@@ -689,7 +717,7 @@ struct SnapshotTour {
                 try Data("{\"physical\":\"\(physicalID)\"}".utf8).write(to: receipts.appending(path: "\(namedID)-named.json"))
                 let shared = BrowserImport.yabSpaces(in: yab, profile: "Default", sharedOverride: true)
                 let named = BrowserImport.yabSpaces(in: yab, profile: "space-\(physicalID)", sharedOverride: true)
-                note("Yab shared tiles and named profiles stay separate: \(shared.count == 1 && shared.first?.pinned.contains(where: { $0.url.absoluteString == "https://example.com/shared" }) == true && named.count == 1 && named.first?.pinned.map(\.url.absoluteString) == ["https://example.com/own"])")
+                note("Yab shared tiles and named profiles stay separate: \(shared.count == 1 && shared.first?.favorites.map(\.url.absoluteString) == ["https://example.com/shared"] && named.count == 1 && named.first?.favorites.map(\.url.absoluteString) == ["https://example.com/own"])")
                 let badSpaces = """
                     [{"id":"../../outside","name":"Bad"},{"id":"00000000-0000-0000-0000-000000000001","name":"Safe"},{"id":"00000000-0000-0000-0000-000000000001","name":"Duplicate"}]
                     """
@@ -1180,40 +1208,46 @@ struct SnapshotTour {
                     note("manual pin notification to extension: \(watching && changed && events == "[true]") (events: \(events ?? "nil"))")
                     browser.library.closeExtensionTab(manualPage)
                 }
+                browser.library.openWindow(.privateTab(nil))
+                for _ in 0..<50 where !browser.library.windows.contains(where: { $0.isPrivateWindow }) { await pause(0.1) }
+                guard let privateWindow = browser.library.windows.first(where: { $0.isPrivateWindow }) else {
+                    note("Private window did not open"); return
+                }
+                defer { privateWindow.nsWindow?.performClose(nil) }
+                let privateSpace = privateWindow.currentSpace
+                let visibleWithoutAccess = try await extensionPage.evaluate(
+                    "return (await chrome.windows.getAll()).some(w => w.incognito);", inWorld: "page") as? Bool
+                note("extension without private access excludes private windows: \(visibleWithoutAccess == false)")
                 engine.setExtension(id: "ark-pin-audit", allowedInPrivate: true)
-                let previousSpace = browser.currentSpace
-                let apiPrivateSpace = browser.library.openPrivateSpace()
-                browser.selectSpace(apiPrivateSpace)
-                await pause(0.5)
                 let privateScript = """
+                    const target = (await chrome.windows.getAll()).find(w => w.incognito);
+                    if (!target) throw Error('Private window not visible');
                     let createError = '', updateError = '';
-                    try { await chrome.tabs.create({url: \(String(reflecting: first.absoluteString)), active: false, pinned: true}); }
+                    try { await chrome.tabs.create({windowId: target.id, url: \(String(reflecting: first.absoluteString)), active: false, pinned: true}); }
                     catch (error) { createError = String(error); }
-                    const tab = await chrome.tabs.create({url: \(String(reflecting: first.absoluteString)), active: false, pinned: false});
+                    const tab = await chrome.tabs.create({windowId: target.id, url: \(String(reflecting: first.absoluteString)), active: false, pinned: false});
                     try { await chrome.tabs.update(tab.id, {pinned: true}); }
                     catch (error) { updateError = String(error); }
                     await chrome.tabs.remove(tab.id);
                     return JSON.stringify({createError, updateError});
                     """
                 let privateResult = try await extensionPage.evaluate(privateScript, inWorld: "page") as? String
-                note("private-enabled extension pin API: \(privateResult ?? "nil"); private pins: \(apiPrivateSpace.pinned.count)")
-                browser.selectSpace(previousSpace)
+                note("private-enabled extension pin API: \(privateResult ?? "nil"); private pins: \(privateSpace.pinned.count)")
+
+                let count = privateSpace.allTabs.count
+                let rejected = browser.library.openExtensionTab(url: first, windowID: privateWindow.id, active: false, pinned: true) == nil
+                    && privateSpace.allTabs.count == count
+                if let privatePage = browser.library.openExtensionTab(url: first, windowID: privateWindow.id, active: false) {
+                    let unpinOK = browser.library.setExtensionTabPinned(privatePage, pinned: false)
+                    let pinRejected = !browser.library.setExtensionTabPinned(privatePage, pinned: true)
+                        && !browser.library.isExtensionTabPinned(privatePage)
+                    note("private extension pin requests rejected without creating a pin: \(rejected && unpinOK && pinRejected)")
+                    browser.library.closeExtensionTab(privatePage)
+                } else { note("private extension pin fixture could not open an unpinned tab") }
                 engine.setExtension(id: "ark-pin-audit", allowedInPrivate: false)
                 browser.library.closeExtensionTab(extensionPage)
                 engine.unloadExtensions()
             } catch { note("extension pin API fixture error: \(error)") }
-            let privateSpace = browser.library.openPrivateSpace()
-            browser.selectSpace(privateSpace)
-            let count = privateSpace.allTabs.count
-            let rejected = browser.library.openExtensionTab(url: first, windowID: browser.id, active: false, pinned: true) == nil
-                && privateSpace.allTabs.count == count
-            if let privatePage = browser.library.openExtensionTab(url: first, windowID: browser.id, active: false) {
-                let unpinOK = browser.library.setExtensionTabPinned(privatePage, pinned: false)
-                let pinRejected = !browser.library.setExtensionTabPinned(privatePage, pinned: true)
-                    && !browser.library.isExtensionTabPinned(privatePage)
-                note("private extension pin requests rejected without creating a pin: \(rejected && unpinOK && pinRejected)")
-                browser.library.closeExtensionTab(privatePage)
-            } else { note("private extension pin fixture could not open an unpinned tab") }
             return
         }
         if ProcessInfo.processInfo.environment["ARK_CAPTURE_PROFILE_CHECK_ONLY"] == "1" {

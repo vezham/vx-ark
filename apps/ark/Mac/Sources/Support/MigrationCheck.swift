@@ -83,7 +83,11 @@ struct MigrationCheck {
                 {"id":"pins","childrenIds":["research"]},{"id":"today","childrenIds":["first","second"]},
                 {"id":"favorites","childrenIds":["favorite"]},
                 {"id":"research","title":"Research","isExpanded":true,"data":{"list":{}},"childrenIds":["references"]},
-                {"id":"references","title":"References","isExpanded":true,"data":{"list":{}},"childrenIds":["reference"]},
+                {"id":"references","title":"References","isExpanded":true,"data":{"list":{}},"childrenIds":["pinned-split"]},
+                {"id":"pinned-split","childrenIds":["reference","p2","p3","p4"],"data":{"splitView":{"layoutOrientation":"horizontal","focusItemID":"p3","itemWidthFactors":["reference",2,"p2",1,"p3",1,"p4",1]}}},
+                {"id":"p2","data":{"tab":{"savedURL":"\(base.appending(path: "reference").absoluteString)"}}},
+                {"id":"p3","data":{"tab":{"savedURL":"\(base.appending(path: "third").absoluteString)"}}},
+                {"id":"p4","data":{"tab":{"savedURL":"\(base.appending(path: "fourth").absoluteString)"}}},
                 {"id":"reference","data":{"tab":{"savedURL":"\(base.appending(path: "reference").absoluteString)"}}},
                 {"id":"first","data":{"tab":{"savedURL":"\(base.appending(path: "first").absoluteString)"}}},
                 {"id":"second","data":{"tab":{"savedURL":"\(base.appending(path: "second").absoluteString)"}}},
@@ -100,10 +104,11 @@ struct MigrationCheck {
             options.history = false
             let source = ImportSource(id: "arc", name: "Arc", kind: .chromium(dataDir: home), profiles: [])
             let result = await library.land(data, from: source, options: options)
-            guard result.spaces == 1, result.favourites == 1, result.tabs == 3,
+            guard result.spaces == 1, result.favourites == 1, result.tabs == 6,
                   let space = library.regularSpaces.first(where: { $0.name == "Migration QA" }),
                   space.pinFolders.map({ space.pinFolderName($0) }) == ["Research", "Research / References"],
-                  let pin = space.pinned.first, pin.pinFolderID == space.pinFolders.last?.id,
+                  space.pinned.count == 4, let importedSplit = browser.split(containing: space.pinned[0].id, in: space),
+                  importedSplit.focused == space.pinned[2].id, let pin = space.pinned.first(where: { $0.id == importedSplit.focused }), pin.pinFolderID == space.pinFolders.last?.id,
                   let today = space.today.first, let other = space.today.last, today !== other else {
                 throw CheckFailure("Imported Space, nested pin, Today tabs or Favorite")
             }
@@ -128,6 +133,21 @@ struct MigrationCheck {
                 await pause(0.1)
             }
             guard loadedPeek, browser.glance?.url == peek else { throw CheckFailure("Peek failed to load") }
+            if let glance = browser.glance {
+                for allow in [false, true] {
+                    let request = Task { await glance.page(glance.page, requestPermission: .screen, host: "127.0.0.1") }
+                    for _ in 0..<40 where browser.activePrompt == nil { await pause(0.05) }
+                    guard let prompt = browser.activePrompt, prompt.tabID == glance.id,
+                          prompt.kind == .permission(.screen, host: "127.0.0.1") else {
+                        throw CheckFailure("Missing Peek screen-sharing prompt")
+                    }
+                    browser.answer(allow ? .ok : .cancel)
+                    guard await request.value == allow, glance.screenCaptureGranted == allow else {
+                        throw CheckFailure("Incorrect Peek screen-sharing decision")
+                    }
+                }
+                note("Peek routed Deny and Allow to the preview that requested screen sharing")
+            }
             browser.dismissGlance()
             guard browser.glance == nil, browser.currentTab === pin else { throw CheckFailure("Peek dismissal") }
             guard browser.close(other), let archived = browser.archive.first(where: { $0.id == other.id }) else { throw CheckFailure("Archive Today tab") }
@@ -146,7 +166,14 @@ struct MigrationCheck {
               let active = browser.currentTab, let split = browser.activeSplit else {
             throw CheckFailure("Missing active Space, profile, Favorite, focused tab or split on " + mode)
         }
+        guard space.pinned.count == 4, let pinnedGroup = browser.split(containing: space.pinned[0].id, in: space),
+              pinnedGroup.tabs == space.pinned.map(\.id), pinnedGroup.focused == space.pinned[2].id,
+              pinnedGroup.layout.dimensions == (3, 2),
+              space.pinned.allSatisfy({ $0.pinFolderID == space.pinFolders.last?.id }) else {
+            throw CheckFailure("Imported folder split lost order, focus, grouping or folder membership")
+        }
         let state: [String: [String]] = [
+            "pinned split": pinnedGroup.tabs.map(\.uuidString) + [pinnedGroup.focused.uuidString],
             "space/profile/favorite": [space.id.uuidString, profile.uuidString, favorite.id.uuidString],
             "folders": space.pinFolders.map { "\($0.id) \(space.pinFolderName($0)) \($0.isCollapsed)" },
             "pins": space.pinned.map { "\($0.id) \($0.pinFolderID?.uuidString ?? "-") \($0.url?.absoluteString ?? "-")" },

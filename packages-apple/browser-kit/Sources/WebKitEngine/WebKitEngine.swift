@@ -451,6 +451,14 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         return nil
     }
 
+    public func extensionWindowDidOpen(id: UUID, isPrivate: Bool) {
+        if #available(macOS 15.4, *) { webExtensions?.windowOpened(id: id, isPrivate: isPrivate) }
+    }
+
+    public func extensionWindowDidClose(id: UUID, isPrivate: Bool) {
+        if #available(macOS 15.4, *) { webExtensions?.windowClosed(id: id, isPrivate: isPrivate) }
+    }
+
     public func pageDidBecomeActive(_ page: any EnginePage) {
         guard #available(macOS 15.4, *), let page = page as? WebKitPage else { return }
         webExtensions?.pageActivated(page)

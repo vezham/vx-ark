@@ -387,7 +387,10 @@ final class Library {
         windows.removeAll { $0 === window }
         windows.insert(window, at: 0)
         let firstWindow = windowsByAge.isEmpty
-        if !windowsByAge.contains(where: { $0 === window }) { windowsByAge.append(window) }
+        if !windowsByAge.contains(where: { $0 === window }) {
+            windowsByAge.append(window)
+            (engine as? WebKitEngine)?.extensionWindowDidOpen(id: window.id, isPrivate: window.isPrivateWindow)
+        }
         if tabMirroringEnabled, !window.isPrivateWindow {
             if firstWindow && !regularSpaces.contains(where: { space in
                 space.today.contains { $0.windowKey == window.windowKey }
@@ -416,6 +419,7 @@ final class Library {
         videoPictureInPicture.unregisterWindow(window)
         windows.removeAll { $0 === window }
         windowsByAge.removeAll { $0 === window }
+        (engine as? WebKitEngine)?.extensionWindowDidClose(id: window.id, isPrivate: window.isPrivateWindow)
         if tabMirroringEnabled {
             tabMirrorCoordinator.leave(window: window.windowKey)
             if !windowsByAge.isEmpty && !isTerminating { detachMirroredTabs(of: window) }

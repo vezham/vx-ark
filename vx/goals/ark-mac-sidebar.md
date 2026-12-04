@@ -5,12 +5,12 @@
 Use Arc as the interaction reference and preserve Ark’s Rex sidebar glass, Space colors and four tab placements. The [Mac work queue](../TODO/ark-mac-batch.md) has the individual cases. Record verified behavior, missing behavior and external dependencies in the [feature comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx).
 
 - [ ] **Live Folders and previews.** Verify GitHub refresh with a signed-in account and check the remaining service-specific preview actions. Live Gmail and Calendar checks are deferred until test accounts are available.
-- [ ] **Peek.** Verify the screen-sharing permission flow from a preview.
-- [ ] **Boosts and Easels.** Check the Boost picker and its accessibility on a site that changes after loading. Verify Easel pointer interaction, board recovery after quitting and VoiceOver narration. Assess the remaining image-editing and sync gaps.
-- [ ] **Sharing.** Verify that a folder or selected tabs reach an external share destination in order. Resolve hosted collection links and access controls.
-- [ ] **Extensions and import.** Exercise representative extensions across the formats in the comparison and identify the specific unsupported APIs. Check additional Arc sidebar layouts as examples become available.
+- [ ] **Peek.** Verify successful capture with a user-selected source in the macOS picker.
+- **On hold · Easels.** Resume after redesign and reimplementation. Reassess interaction, accessibility, persistence, editing and sync against the new design.
+- [ ] **Sharing.** Exercise a third-party share-sheet destination. Implement hosted collection links and access controls.
+- [ ] **Extensions and import.** Exercise a registered Safari web extension and track extension-specific API failures in the comparison. Check additional Arc layouts as examples become available.
 - [ ] **Sync and platform support.** Verify cross-device changes across profile switches, DRM playback on a supported signed build, and a real passkey sign-in.
-- [ ] **Beta scope.** Review unresolved comparison rows, distinguish release blockers from proposed deferrals, and record any approved deferrals.
+- [ ] **Beta scope.** Confirm which remaining gaps block beta. The requested deferrals are signed-in Gmail and Calendar checks and the Easels redesign.
 
 ## Milestone 4 · Verify the packaged Mac beta
 

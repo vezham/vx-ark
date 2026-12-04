@@ -560,6 +560,17 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
         return result
     }
 
+    func windowOpened(id: UUID, isPrivate: Bool) {
+        guard !contexts.isEmpty, let info = info(for: id, isPrivate: isPrivate) else { return }
+        _ = announceWindow(info)
+    }
+
+    func windowClosed(id: UUID, isPrivate: Bool) {
+        let key = WindowKey(id: id, isPrivate: isPrivate)
+        announcedWindows.remove(key)
+        if let closed = windows.removeValue(forKey: key), !contexts.isEmpty { controller.didCloseWindow(closed) }
+    }
+
     func windowInfo(containing page: WebKitPage) -> EngineWindowInfo? {
         host?.extensionWindows.first { $0.pages.contains { $0 === page } }
     }

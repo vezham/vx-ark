@@ -759,6 +759,11 @@
       } catch (_) {}
     }
     for (const [name, make] of Object.entries(namespaces)) {
+      // Extensions use the absence of the optional font API to choose built-in fonts.
+      if (name === 'fontSettings' && root[name] === undefined) {
+        const manifest = root.runtime?.getManifest?.();
+        if (![...(manifest?.permissions || []), ...(manifest?.optional_permissions || [])].includes(name)) continue;
+      }
       if (name === 'management') {
         const previous = root[name] || {};
         const ours = keep(make(previous, root));

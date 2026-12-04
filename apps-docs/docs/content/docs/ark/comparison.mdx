@@ -3,11 +3,20 @@ title: Arc vs. Ark
 description: A local feature matrix for comparing Arc with the current Vezham Ark implementation.
 ---
 
-The Arc column uses the [byearc feature matrix](https://byearc.com/compare/) as its reference, with date-sensitive changes from Arc's help center called out where relevant. The Ark columns reflect workspace code and documented checks through November 29, 2026. iPhone, iPad, and iPhone Duo share the iOS app. Duo has its own column because its cover and inner displays use different layouts.
+The Arc column uses the [byearc feature matrix](https://byearc.com/compare/) as its reference, with date-sensitive changes from Arc's help center called out where relevant. The Ark columns reflect workspace code and documented checks through December 5, 2026. iPhone, iPad, and iPhone Duo share the iOS app. Duo has its own column because its cover and inner displays use different layouts.
 
 **Yes** means the feature is implemented. **Partial** means its scope or compatibility is limited. **No** means that platform lacks the feature. **Unverified** means the available evidence did not establish support. **—** means the feature does not apply.
 
 Ark uses [WebKit](/docs/ark/engines) across platforms. The migration counts use byearc’s catalog for Arc and Ark’s local importer for its source count.
+
+## Mac verification · December 5
+
+- **Arc import.** The importer identified 83 pinned and Today split groups across 11 Spaces in an installed Arc sidebar. A separate disposable import carried a four-pane split inside a nested folder through quit and relaunch, preserving tab identities, order and focus even with repeated URLs. On Mac, a four-column strip wraps after the third column. Direct groups of two to six valid pages can be restored as one split. Larger groups import as individual pages. Previously imported Spaces follow the existing duplicate-import policy.
+- **Peek.** A loopback page requested screen sharing from a visible preview. Choosing **Don’t Allow** in Ark’s sheet returned `NotAllowedError` to the page. A separate check verified that the preview’s permission delegate returned both Allow and Deny to the requesting preview. A successful OS capture session remains unverified.
+- **Boosts.** On IANA’s Reserved Domains page, the picker exposed its hide instructions to accessibility, accepted a pointer click on the heading and kept the replacement heading hidden after a DOM mutation. The element screenshot picker now describes its capture action.
+- **Sharing and sync.** A separate local process opened the file representation provided for a folder and for a tab selection. Both preserved link order, and the folder kept its nested hierarchy. Two local device identities converged through the shared-folder transport and kept two scopes separate across process launches. Third-party share-sheet delivery, hosted collection access controls and physical cross-device propagation remain open.
+- **Extensions.** Dark Reader’s settings rendered from both the Chrome Web Store package (4.9.135) and the Firefox Add-ons package (4.9.136). The Firefox popup previously stalled while requesting a list of fonts. Ark now exposes its font settings bridge only to extensions that declare the permission. Ark’s private window was hidden from a local extension until private access was granted. Creating a pin and pinning an existing private tab both returned errors, and the window retained zero pins.
+- **Platform prerequisites.** This Mac had no registered Safari web extension for a live compatibility check. The ad hoc Debug build lacks the restricted browser entitlement for native platform credentials. DRM playback still needs a supported signed build and service. Easels are on hold for redesign and reimplementation.
 
 ## Feature matrix
 

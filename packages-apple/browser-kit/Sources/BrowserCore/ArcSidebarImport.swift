@@ -14,6 +14,12 @@ public struct ArcSidebarImport: Sendable {
         public let isExpanded: Bool?
         public var icon: String? = nil
     }
+    public struct Split: Sendable {
+        public let members: Range<Int>
+        public let focusedOffset: Int
+        public let stacked: Bool
+        public let weights: [Double]
+    }
     public struct ImportedSpace: Sendable {
         public let id: String
         public let name: String
@@ -24,6 +30,8 @@ public struct ArcSidebarImport: Sendable {
         public let pins: [Link]
         public let folders: [Folder]
         public let tabs: [Link]
+        public var pinSplits: [Split] = []
+        public var tabSplits: [Split] = []
     }
     public enum ImportError: LocalizedError {
         case tooLarge, invalidFile
@@ -59,8 +67,9 @@ public struct ArcSidebarImport: Sendable {
         let byID = Dictionary(items.compactMap { item in (item["id"] as? String).map { ($0, item) } },
                               uniquingKeysWith: { first, _ in first })
         var budget = 5_000
-        func contents(_ rootID: String, keepFolders: Bool) throws -> (pins: [Link], folders: [Folder]) {
+        func contents(_ rootID: String, keepFolders: Bool) throws -> (pins: [Link], folders: [Folder], splits: [Split]) {
             var pins: [Link] = [], folders: [Folder] = []
+            var splits: [Split] = []
             var visited = Set<String>()
             func read(_ id: String, parent: String?, depth: Int) throws {
                 guard visited.insert(id).inserted, let item = byID[id] else { return }
@@ -86,12 +95,36 @@ public struct ArcSidebarImport: Sendable {
                                           icon: Self.folderIcon(iconType)))
                     destination = id
                 }
-                for case let child as String in item["childrenIds"] as? [Any] ?? [] {
-                    try read(child, parent: destination, depth: depth + 1)
+                let children = (item["childrenIds"] as? [Any] ?? []).compactMap { $0 as? String }
+                if let split = payload?["splitView"] as? [String: Any],
+                   children.allSatisfy({ (byID[$0]?["data"] as? [String: Any])?["tab"] != nil }) {
+                    let start = pins.count
+                    let factors = split["itemWidthFactors"] as? [Any] ?? []
+                    var weightsByID: [String: Double] = [:]
+                    for index in stride(from: 0, to: max(0, factors.count - 1), by: 2) {
+                        if let key = factors[index] as? String, let weight = factors[index + 1] as? Double,
+                           weight.isFinite, weight > 0 { weightsByID[key] = weight }
+                    }
+                    var weights: [Double] = []
+                    var focused = 0
+                    for child in children {
+                        let offset = pins.count - start
+                        try read(child, parent: destination, depth: depth + 1)
+                        if pins.count > start + offset {
+                            if split["focusItemID"] as? String == child { focused = offset }
+                            weights.append(weightsByID[child] ?? 1)
+                        }
+                    }
+                    if weights.count >= 2 {
+                        splits.append(.init(members: start..<pins.count, focusedOffset: focused,
+                                            stacked: split["layoutOrientation"] as? String == "vertical", weights: weights))
+                    }
+                } else {
+                    for child in children { try read(child, parent: destination, depth: depth + 1) }
                 }
             }
             try read(rootID, parent: nil, depth: 0)
-            return (pins, folders)
+            return (pins, folders, splits)
         }
         func container(_ kind: String, in space: [String: Any]) -> String? {
             for key in ["newContainerIDs", "containerIDs"] {
@@ -108,13 +141,14 @@ public struct ArcSidebarImport: Sendable {
         for item in rawSpaces.compactMap({ $0 as? [String: Any] }) {
             guard item["id"] as? String != nil || item["title"] as? String != nil else { continue }
             let pinned = try container("pinned", in: item).map { try contents($0, keepFolders: true) }
-            let tabs = try container("unpinned", in: item).map { try contents($0, keepFolders: false).pins } ?? []
+            let tabs = try container("unpinned", in: item).map { try contents($0, keepFolders: false) }
             let name = (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Space"
             let icon = (item["customInfo"] as? [String: Any])?["iconType"] as? [String: Any]
             result.append(ImportedSpace(id: item["id"] as? String ?? name, name: name,
                                         symbol: Self.spaceSymbol(icon: icon?["icon"] as? String, emoji: icon?["emoji_v2"] as? String, name: name),
                                         profileKey: profileKey(item["profile"]),
-                                        pins: pinned?.pins ?? [], folders: pinned?.folders ?? [], tabs: tabs))
+                                        pins: pinned?.pins ?? [], folders: pinned?.folders ?? [], tabs: tabs?.pins ?? [],
+                                        pinSplits: pinned?.splits ?? [], tabSplits: tabs?.splits ?? []))
         }
         var top: [Link] = []
         var grouped: [String: [Link]] = [:]

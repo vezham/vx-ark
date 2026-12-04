@@ -123,6 +123,8 @@ struct ImportedData: Sendable {
         var open: [(title: String, url: URL)]
         var favorites: [(title: String, url: URL)] = []
         /// Group membership by open-tab position; absent for ungrouped imports.
+        var pinSplits: [ArcSidebarImport.Split] = []
+        var tabSplits: [ArcSidebarImport.Split] = []
         var openGroups: [Int: TodayTabGroup] = [:]
         var foldedOpenGroupIDs: Set<UUID> = []
         var gradient: SpaceGradient?
@@ -791,6 +793,8 @@ enum BrowserImport {
                                pinned: source.pins.map { .init(title: $0.title, url: $0.url, folderID: $0.folderID) },
                                folders: source.folders.map { .init(sourceID: $0.id, name: $0.name, parentID: $0.parentID, isExpanded: $0.isExpanded, icon: $0.icon) },
                                open: source.tabs.map { (title: $0.title, url: $0.url) })
+            space.pinSplits = source.pinSplits
+            space.tabSplits = source.tabSplits
             space.profileKey = source.profileKey
             space.symbol = source.symbol
             space.favorites = (sidebar.favoritesByProfile[source.profileKey ?? ""] ?? []).map { (title: $0.title, url: $0.url) }
@@ -1073,6 +1077,11 @@ extension Library {
             space.websiteProfileID = destinationProfile(imported.profileKey)
             let window = activeWindow
             imported.populate(space, windowKey: window?.windowKey)
+            if let window {
+                let splits = imported.pinSplits.compactMap { TabSplit(importing: $0, from: space.pinned) }
+                    + imported.tabSplits.compactMap { TabSplit(importing: $0, from: space.today) }
+                window.setSplits(splits, in: space)
+            }
             window?.foldedTodayGroupIDs.formUnion(imported.foldedOpenGroupIDs)
             for favorite in imported.favorites where !isFavorite(favorite.url, profileID: space.websiteProfileID) {
                 addFavorite(url: favorite.url, title: favorite.title, profileID: space.websiteProfileID)

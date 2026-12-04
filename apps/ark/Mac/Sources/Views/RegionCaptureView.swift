@@ -39,9 +39,14 @@ final class RegionCaptureView: NSView {
         self.completion = completion
         super.init(frame: page.frame)
         autoresizingMask = [.width, .height]
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
         switch mode {
         case .area: setAccessibilityLabel("Drag to select a page area. Press Escape to cancel.")
-        case .element: setAccessibilityLabel("Click a page element to hide it. Option-click hides related elements. Press Escape to cancel.")
+        case .element:
+            setAccessibilityLabel(relatedCount == nil
+                ? "Click a page element to capture it. Press Escape to cancel."
+                : "Click a page element to hide it. Option-click hides related elements. Press Escape to cancel.")
         case .shape: setAccessibilityLabel("Drag a page element to move it. Option-drag its right or bottom edge to resize it. Press Escape to cancel.")
         }
     }
