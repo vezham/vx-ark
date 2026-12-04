@@ -123,13 +123,16 @@ struct Sidebar: View {
                 windowButtons
                 sidebarButton
                 Spacer(minLength: 0)
+            } else {
+                progressButton
             }
             backButton
             forwardButton
-            progressButton
             if sidebarPosition == "right" {
                 Spacer(minLength: 0)
                 sidebarButton
+            } else {
+                progressButton
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
