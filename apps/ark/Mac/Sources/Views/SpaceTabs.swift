@@ -78,7 +78,6 @@ struct SpaceTabs: View {
 
     var body: some View {
         let space = browser.currentSpace
-        // Dragging with nothing else pinned: a zone to drop on stands in for the Pinned section.
         let allRootPins = space.pinsCollapsed ? [] : (showPinnedRows ? space.rootPins : space.pinned)
         let pinnedSplit = showPinnedRows ? browser.sidebarSplitGroups(in: allRootPins, space: space) : []
         let rootPins = browser.sidebarRows(allRootPins, groups: pinnedSplit)
@@ -86,8 +85,7 @@ struct SpaceTabs: View {
         let todaySplit = browser.sidebarSplitGroups(in: listedToday, space: space)
         let todayTabs = browser.visibleSidebarTodayTabs(in: space)
         let groupHeaders = firstGroupMembers(in: todayTabs)
-        let pinZone = !space.pinsCollapsed && dragging.lift != nil && !space.isPrivate && !rootPins.contains { !dragging.isLifted($0.id) }
-        let pinned = slots(rootPins, pinned: true, gapAllowed: !space.pinsCollapsed && !pinZone)
+        let pinned = slots(rootPins, pinned: true, gapAllowed: !space.pinsCollapsed && !space.isPrivate)
         let today = slots(todayTabs, pinned: false)
         let hints = shortcutHints
         // The whole list is the unit that slides: its id is the space, and a transition on the list
@@ -213,18 +211,6 @@ struct SpaceTabs: View {
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)
                     } }
-
-                    // Dragging with nothing pinned at the top level: somewhere to pin.
-                    if pinZone {
-                        PinDropZone(targeted: dragging.target?.isPinned == true,
-                                    landing: dragging.settling && dragging.target?.isPinned == true)
-                            // As tall as a pinned row and the air under it, so nothing jumps when it lands.
-                            .frame(height: 44)
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
-                                dragging.pinZoneFrame = $0
-                            }
-                            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-                    }
 
                     if !pinned.isEmpty {
                         let squareLayout = !showPinnedRows || rootPins.contains { $0.pinAsRow == false }
@@ -466,7 +452,10 @@ struct SpaceTabs: View {
             DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count,
                             flatPin: tab.isPinned && !showPinnedRows)
         } else {
-            SunkenSlot(cornerRadius: 9, active: true)
+            Group {
+                if dragging.lift?.isFavourite == true { Color.clear }
+                else { SunkenSlot(cornerRadius: 9, active: true) }
+            }
                 .frame(height: 34)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                     dragging.gapFrame = $0
@@ -584,37 +573,6 @@ private struct DraggableTabRow: View {
             .clipped()
             // Cancels the stack's spacing, so the folded row takes no room at all.
             .padding(.bottom, collapsed ? -2 : 0)
-    }
-}
-
-/// Shown while a tab is dragged and nothing is pinned yet: drop above New Tab to pin.
-private struct PinDropZone: View {
-    var targeted: Bool
-    /// The tab is settling into the zone: the words step aside for it.
-    var landing = false
-
-    var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: "pin.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
-                .frame(width: 24, height: 24)
-                .background(targeted ? AnyShapeStyle(Color.accentColor.opacity(0.14)) : AnyShapeStyle(.primary.opacity(0.06)), in: .circle)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Drop here to pin")
-                    .font(.system(size: 12, weight: .semibold))
-                Text("Pinned tabs are never cleared.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .opacity(landing ? 0 : 1)
-        .padding(.horizontal, 8)
-        .frame(maxHeight: .infinity)
-        .background { SunkenSlot(cornerRadius: 10, active: targeted) }
-        .animation(Motion.snappy, value: targeted)
     }
 }
 

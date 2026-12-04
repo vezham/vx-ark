@@ -117,8 +117,6 @@ final class SidebarDragging {
     /// The switcher's dots, by space.
     @ObservationIgnored var spaceFrames: [UUID: CGRect] = [:]
     @ObservationIgnored var spaceSwitcherFrame: CGRect = .zero
-    /// The "Drop here to pin" zone, while it shows.
-    @ObservationIgnored var pinZoneFrame: CGRect = .zero
     /// The sidebar's top-left corner in the window, for tools that think in window points.
     @ObservationIgnored var originInWindow: CGPoint = .zero
 
@@ -263,21 +261,7 @@ final class SidebarDragging {
             browser.split(favorite: current)
             return
         }
-        if target == nil { withAnimation(Motion.snappy) { target = lift.origin } }
-        settling = true
-        DispatchQueue.main.async { [self] in
-            let firstPin = target?.isPinned == true && rootPins(in: space).isEmpty
-            let landing = target?.folderID.flatMap { folderFrames[$0] } ?? (firstPin ? pinZoneFrame : gapFrame)
-            withAnimation(Motion.snappy) {
-                if target?.isFavourite == true {
-                    location = CGPoint(x: landing.midX, y: landing.midY)
-                } else {
-                    location = CGPoint(x: landing.minX + lift.grab.width, y: landing.minY + lift.grab.height)
-                }
-            } completion: { [self] in
-                commit(fav, in: space, browser: browser)
-            }
-        }
+        commit(fav, in: space, browser: browser)
     }
 
     private func commit(_ dragged: Favorite, in space: Space, browser: Browser) {
@@ -363,7 +347,7 @@ final class SidebarDragging {
             }
             return .favourite(before.count)
         }
-        guard !space.isPrivate, listFrame.contains(location) || pinZoneFrame.contains(location)
+        guard !space.isPrivate, listFrame.contains(location)
                 || newTabFrame.contains(location) else { return nil }
         let pinned = location.y < newTabFrame.midY
         if showPinnedRows, pinned, listFrame.contains(location),
@@ -416,8 +400,7 @@ final class SidebarDragging {
         // Nowhere useful: it goes home.
         if target == nil { withAnimation(Motion.snappy) { target = lift.origin } }
         settling = true
-        // Let the gap find its final place before gliding into it. Pinning the first tab lands at
-        // the top of the pin zone, where its row will be.
+        // Let the insertion gap find its final place before gliding into it.
         if case .space(let id)? = target, let dot = spaceFrames[id] {
             withAnimation(Motion.snappy) {
                 location = CGPoint(x: dot.midX, y: dot.midY)
@@ -429,8 +412,7 @@ final class SidebarDragging {
             return
         }
         DispatchQueue.main.async { [self] in
-            let firstPin = target?.isPinned == true && !rootPins(in: space).contains { $0.id != lift.tabID }
-            var landing = target?.folderID.flatMap { folderFrames[$0] } ?? (firstPin ? pinZoneFrame : gapFrame)
+            var landing = target?.folderID.flatMap { folderFrames[$0] } ?? gapFrame
             if case .folderSlot(let id, let index) = target {
                 let siblings = folderSiblings(id, excluding: tab, in: space, browser: browser)
                 if siblings.indices.contains(index), let frame = rowFrames[siblings[index].id] {
@@ -580,7 +562,7 @@ final class SidebarDragging {
             }
             return .favourite(before.count)
         }
-        guard listFrame.contains(location) || pinZoneFrame.contains(location)
+        guard listFrame.contains(location)
                 || newTabFrame.contains(location) else { return nil }
         let pinned = location.y < newTabFrame.midY && !space.isPrivate && !tab.isPrivate
         if let browser, listFrame.contains(location), foldedGroupMembers(of: tab, in: space).isEmpty {
@@ -688,9 +670,6 @@ struct LiftedTabRow: View {
         .background(SelectedFill(), in: .rect(cornerRadius: asRow ? 9 : 12, style: .continuous))
         .background(PanelFill(), in: .rect(cornerRadius: asRow ? 9 : 12, style: .continuous))
         .clipShape(.rect(cornerRadius: asRow ? 9 : 12, style: .continuous))
-        .shadow(color: .black.opacity(dragging.settling ? 0.06 : 0.16), radius: dragging.settling ? 2 : 10,
-                y: dragging.settling ? 1 : 5)
-        .scaleEffect(dragging.settling ? 1 : 1.04)
         .offset(x: origin.x, y: origin.y)
         .allowsHitTesting(false)
         .transition(.identity)

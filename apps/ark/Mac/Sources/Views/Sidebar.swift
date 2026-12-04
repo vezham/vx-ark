@@ -854,7 +854,7 @@ struct FavoritesGrid: View {
         return dragging.canFavourite(tab, browser: browser)
     }
 
-    /// A favourite being dragged: it stays in the grid as a dashed gap, which moves to where it
+    /// A favourite being dragged: it stays in the grid as an empty gap, which moves to where it
     /// would land while it's over the grid. (Its tile carries the drag, so it never leaves.)
     private var liftedFavouriteEntries: [GridEntry]? {
         guard let lift = dragging.lift, lift.isFavourite,
@@ -1020,7 +1020,6 @@ struct FavoriteTile: View {
                         in: .rect(cornerRadius: 12, style: .continuous))
             .shadow(color: .black.opacity(isCurrent ? 0.08 : 0), radius: 2, y: 1)
             .opacity(isLifted ? 0 : 1)
-            .background { if isLifted { SunkenSlot(cornerRadius: 12, active: dragging.target?.isFavourite == true) } }
             .contentShape(.rect)
             .onTapGesture { browser.clickSidebarFavorite(favorite, modifiers: NSApp.currentEvent?.modifierFlags ?? []) }
             // A tap gesture alone gives VoiceOver nothing to press.
