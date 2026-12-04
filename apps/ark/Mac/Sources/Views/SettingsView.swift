@@ -26,7 +26,7 @@ struct SettingsView: View {
 
         var searchTerms: String {
             switch id {
-            case "app": "account app info version build profile sync updates release notes what’s new"
+            case "app": "membership card stamps account app info version build profile sync updates release notes what’s new"
             case "general": "browser default search downloads tabs archive media updates import appearance sidebar previews settings hover folders pinned thumbnails favorites recent pages linear notion figma confluence"
             case "interface": "appearance color colour scheme auto light dark classic glass theme pages sidebar tab bar layout position top bottom left right split panes headers compact comfortable"
             case "spaces": "spaces profiles color colour theme"
@@ -50,7 +50,7 @@ struct SettingsView: View {
     }
 
     static let panes: [Pane] = [
-        Pane(id: "app", title: "Account & App Info", symbol: "app"),
+        Pane(id: "app", title: "My Ark", symbol: "app"),
         Pane(id: "general", title: "General", symbol: "gearshape"),
         Pane(id: "interface", title: "Interface", symbol: "macwindow"),
         Pane(id: "spaces", title: "Spaces", symbol: "square.stack"),
@@ -219,8 +219,10 @@ private struct AppInfoSettings: View {
         HStack(alignment: .top, spacing: 0) {
             MembershipCard(name: memberName)
                 .padding(.leading, 20).padding(.top, 20)
-            appDetails
+            appDetails.scrollContentBackground(.hidden)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
     }
 
     private var memberName: String {

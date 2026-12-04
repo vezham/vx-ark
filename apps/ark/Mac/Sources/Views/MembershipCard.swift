@@ -6,6 +6,7 @@ struct MembershipCard: View {
     let name: String
     @AppStorage("ark.membership.design") private var design = 0
     @State private var issued = Self.issueDate()
+    @State private var pointer: UnitPoint?
     @State private var back = false
     @State private var exportError: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,7 +40,26 @@ struct MembershipCard: View {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { back.toggle() }
                 } label: {
-                    face(years: years)
+                    let light = reduceMotion ? nil : pointer
+                    face(years: years, light: light)
+                        .rotation3DEffect(.degrees(((light?.y ?? 0.5) - 0.5) * -16), axis: (1, 0, 0))
+                        .rotation3DEffect(.degrees(((light?.x ?? 0.5) - 0.5) * 20), axis: (0, 1, 0))
+                        .shadow(color: .black.opacity(light == nil ? 0.08 : 0.20),
+                                radius: light == nil ? 2 : 7, y: light == nil ? 1 : 4)
+                        .overlay {
+                            GeometryReader { geometry in
+                                Color.clear.contentShape(.rect).onContinuousHover { phase in
+                                    switch phase {
+                                    case .active(let location):
+                                        guard !reduceMotion else { return }
+                                        pointer = UnitPoint(x: min(1, max(0, location.x / geometry.size.width)),
+                                                            y: min(1, max(0, location.y / geometry.size.height)))
+                                    case .ended:
+                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { pointer = nil }
+                                    }
+                                }
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(name)’s Ark membership card")
@@ -63,7 +83,7 @@ struct MembershipCard: View {
         } message: { Text(exportError ?? "") }
     }
 
-    private func face(years: Int) -> some View {
+    private func face(years: Int, light: UnitPoint? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if back {
                 Text("ARK  /  MEMBERSHIP").font(.caption.monospaced().bold())
@@ -74,9 +94,19 @@ struct MembershipCard: View {
                 }
             } else {
                 let colors = palettes[palettes.indices.contains(design) ? design : 0]
-                UnevenRoundedRectangle(topLeadingRadius: 88, bottomLeadingRadius: 3,
+                let artwork = UnevenRoundedRectangle(topLeadingRadius: 88, bottomLeadingRadius: 3,
                                        bottomTrailingRadius: 88, topTrailingRadius: 3)
+                artwork
                     .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay {
+                        if let light {
+                            artwork.fill(LinearGradient(colors: [.clear, .cyan.opacity(0.46), .white.opacity(0.70),
+                                                                 .pink.opacity(0.45), .clear],
+                                                        startPoint: UnitPoint(x: light.x * 1.4 - 0.7, y: light.y - 0.45),
+                                                        endPoint: UnitPoint(x: light.x * 1.4 + 0.3, y: light.y + 0.45)))
+                                .blendMode(.screen)
+                        }
+                    }
                     .frame(height: 162)
                 Text(name).font(.system(size: 23, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.65)
                 Text("ARK MEMBER").font(.caption.monospaced().bold())
