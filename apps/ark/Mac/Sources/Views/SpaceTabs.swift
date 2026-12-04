@@ -442,6 +442,11 @@ struct SpaceTabs: View {
             let count = split.first { $0.contains { $0.id == tab.id } }?.count ?? 1
             DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count,
                             flatPin: tab.isPinned && !showPinnedRows)
+        } else if let lift = dragging.lift, !lift.isFavourite, dragging.target == lift.origin,
+                  let tab = space.allTabs.first(where: { $0.id == lift.tabID }) {
+            TabRow(tab: tab, selected: true, isLifted: true)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         } else {
             Color.clear.frame(height: 34).accessibilityHidden(true)
         }
@@ -838,12 +843,12 @@ struct TabRow: View {
                 if let number = tabNumberHints[tab.id], draft == nil {
                     shortcutNumber(number)
                 }
-                if hovering, !isLifted, paneMembers.isEmpty {
+                if hovering || isLifted, paneMembers.isEmpty {
                     Button { withAnimation(Motion.snappy) { _ = browser.close(tab) } } label: {
                         Image(systemName: tab.isPinned ? "minus" : "xmark")
                             .font(.system(size: 10, weight: .bold))
                             .frame(width: 18, height: 18)
-                            .background(.primary.opacity(0.08), in: .rect(cornerRadius: 5, style: .continuous))
+                            .background(.primary.opacity(isLifted ? 0 : 0.08), in: .rect(cornerRadius: 5, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
@@ -871,12 +876,12 @@ struct TabRow: View {
             }
         }
         .background {
-            let shape = RoundedRectangle(cornerRadius: square ? 9 : 17, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: square ? 9 : isLifted ? 10 : 17, style: .continuous)
             shape.fill(selected ? AnyShapeStyle(SelectedFill())
                     : AnyShapeStyle(bulkSelected ? Color.accentColor.opacity(0.14) : .primary.opacity(hovering || square ? 0.06 : 0)))
         }
         .overlay {
-            if selected && !square {
+            if selected && !square && !isLifted {
                 Capsule().strokeBorder(.primary.opacity(contrast == .increased ? 0.5 : 0.18), lineWidth: 0.75)
                     .allowsHitTesting(false)
             } else if bulkSelected && !selected {

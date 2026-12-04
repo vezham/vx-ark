@@ -78,6 +78,7 @@ final class SidebarDragging {
         /// From the row's top-left corner to the pointer, so the row doesn't jump to the pointer.
         let grab: CGSize
         let size: CGSize
+        var tileGrab: CGSize?
 
         @MainActor func belongs(to space: Space) -> Bool {
             space.id == spaceID && space.websiteProfileRevision == profileRevision
@@ -241,7 +242,8 @@ final class SidebarDragging {
             withAnimation(Motion.snappy) {
                 lift = Lift(tabID: fav.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, isFavourite: true, origin: origin,
                             grab: CGSize(width: min(max(start.x - newTabFrame.minX, 20), rowWidth - 20), height: 17),
-                            size: CGSize(width: rowWidth, height: 34))
+                            size: CGSize(width: rowWidth, height: 34),
+                            tileGrab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY))
                 target = origin
             }
             return
@@ -619,23 +621,19 @@ struct LiftedTabRow: View {
                 ? CGPoint(x: dragging.location.x - size.width / 2,
                           y: dragging.location.y - size.height / 2 - (overSpace || overSplit ? 30 : 0))
                 : dragging.liftedOrigin
-            ZStack {
-                TabRow(tab: tab, selected: true, isLifted: true)
-                    .frame(width: lift.size.width, height: lift.size.height)
-                    .opacity(asTile ? 0 : 1)
-                if let url = tab.url {
-                    FaviconView(url: url, size: overSpace ? 18 : 26, chip: true, letter: tab.displayTitle, isPrivate: tab.isPrivate)
+            Group {
+                if asTile {
+                    TabIcon(tab: tab, size: 16)
                         .frame(width: size.width, height: size.height)
-                        .background(SelectedFill(), in: .rect(cornerRadius: 12, style: .continuous))
-                        .opacity(asTile ? 1 : 0)
+                        .modifier(LiftedTileSurface())
+                } else {
+                    TabRow(tab: tab, selected: true, isLifted: true)
+                        .frame(width: size.width, height: size.height)
                 }
             }
-            .frame(width: size.width, height: size.height)
-            // Solid underneath, so the rows it passes over don't show through.
-            .background(PanelFill(), in: .rect(cornerRadius: asTile ? 12 : 9, style: .continuous))
-            .clipShape(.rect(cornerRadius: asTile ? 12 : 9, style: .continuous))
             .offset(x: origin.x, y: origin.y)
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
             .transition(.identity)
         }
     }
@@ -644,29 +642,39 @@ struct LiftedTabRow: View {
     private func liftedFavourite(_ fav: Favorite, lift: SidebarDragging.Lift) -> some View {
         let asRow = dragging.target?.isPinned == true || dragging.target?.isToday == true || dragging.target?.folderID != nil
         let size = asRow ? lift.size : dragging.tileSize
+        let grab = lift.tileGrab ?? CGSize(width: size.width / 2, height: size.height / 2)
         let origin = asRow ? dragging.liftedOrigin
-            : CGPoint(x: dragging.location.x - size.width / 2, y: dragging.location.y - size.height / 2)
-        let name = fav.customName ?? fav.title
-        return ZStack {
-            HStack(spacing: 10) {
-                FaviconView(url: fav.url, size: 16, letter: name)
-                Text(name).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .font(.system(size: 13))
-            .padding(.horizontal, 8)
-            .frame(width: lift.size.width, height: lift.size.height)
-            .opacity(asRow ? 1 : 0)
-            FavoriteIcon(url: fav.url, name: name, customIcon: fav.customIcon ?? (fav.split == nil ? nil : "symbol:rectangle.split.2x1"))
+            : CGPoint(x: dragging.location.x - grab.width, y: dragging.location.y - grab.height)
+        let name = fav.siteName
+        return Group {
+            if asRow {
+                HStack(spacing: 10) {
+                    FavoriteIcon(url: fav.url, name: name, customIcon: fav.customIcon)
+                    Text(name).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 13))
+                .padding(.horizontal, 8)
                 .frame(width: size.width, height: size.height)
-                .opacity(asRow ? 0 : 1)
+                .background(SelectedFill(), in: .rect(cornerRadius: 10))
+            } else {
+                FavoriteIcon(url: fav.url, name: name, customIcon: fav.customIcon ?? (fav.split == nil ? nil : "symbol:rectangle.split.2x1"))
+                    .frame(width: size.width, height: size.height)
+                    .modifier(LiftedTileSurface())
+            }
         }
-        .frame(width: size.width, height: size.height)
-        .background(SelectedFill(), in: .rect(cornerRadius: asRow ? 9 : 12, style: .continuous))
-        .background(PanelFill(), in: .rect(cornerRadius: asRow ? 9 : 12, style: .continuous))
-        .clipShape(.rect(cornerRadius: asRow ? 9 : 12, style: .continuous))
         .offset(x: origin.x, y: origin.y)
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
         .transition(.identity)
+    }
+}
+
+private struct LiftedTileSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        content
+            .background(.regularMaterial, in: shape)
+            .overlay { shape.strokeBorder(.primary.opacity(0.24), lineWidth: 1.5) }
     }
 }
