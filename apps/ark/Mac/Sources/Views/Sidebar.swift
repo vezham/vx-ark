@@ -404,8 +404,8 @@ private struct SiteMenu: View {
                     connectionFooter(url, host: host)
                 } else {
                     Text("Settings").font(.subheadline.weight(.semibold))
-                    settingRow("Developer Mode", icon: "hammer", value: "Requires a website", isOn: nil) {}
-                    settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "pip", value: "Requires a website", isOn: nil) {}
+                    settingRow("Developer Mode", icon: "hammer.fill", value: "Requires a website", isOn: nil) {}
+                    settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "gearshape.fill", value: "Requires a website", isOn: nil) {}
                     Divider()
                     Button("All Site Settings…") { afterDismiss { browser.library.openSettings(pane: "privacy") } }
                 }
@@ -454,12 +454,12 @@ private struct SiteMenu: View {
 
     @ViewBuilder private func siteSettings(_ host: String) -> some View {
         Text("Settings").font(.subheadline.weight(.semibold))
-        settingRow("Developer Mode", icon: "hammer", value: browser.developerModeForCurrentSite ? "On" : "Off", isOn: browser.developerModeForCurrentSite) {
+        settingRow("Developer Mode", icon: "hammer.fill", value: browser.developerModeForCurrentSite ? "On" : "Off", isOn: browser.developerModeForCurrentSite) {
             browser.toggleDeveloperModeForCurrentSite()
         }
         if browser.currentTab?.isPrivate == false {
             let disabled = browser.settings.automaticPiPDisabledHosts.contains(host)
-            settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "pip", value: disabled ? "Blocked" : "Allowed", isOn: !disabled) {
+            settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "gearshape.fill", value: disabled ? "Blocked" : "Allowed", isOn: !disabled) {
                 if disabled { browser.settings.automaticPiPDisabledHosts.remove(host) }
                 else { browser.settings.automaticPiPDisabledHosts.insert(host) }
             }
@@ -469,16 +469,14 @@ private struct SiteMenu: View {
     private func settingRow(_ name: String, spokenName: String? = nil, icon: String, value: String, isOn: Bool?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .foregroundStyle(isOn == true ? Color.accentColor : .secondary)
-                    .frame(width: 30, height: 30)
-                    .background {
-                        if isOn == true {
-                            Circle().fill(Color.accentColor.opacity(0.24))
-                        } else {
-                            Circle().strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: isOn == nil ? [2, 3] : []))
-                        }
-                    }
+                ZStack {
+                    Circle().fill(.primary.opacity(isOn == true ? 0.95 : 0.34))
+                    Image(systemName: icon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .frame(width: 32, height: 32)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).fontWeight(.medium).lineLimit(1)
                     Text(value).foregroundStyle(.secondary)
