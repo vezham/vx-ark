@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import SecurityInterface
 import WebKit
+import WebKitEngine
 import BrowserCore
 import BrowserEngine
 import Suggest
@@ -376,6 +377,7 @@ extension Browser {
 /// Opens the active page’s controls from the address pill.
 struct SiteMenu: View {
     var extensionsOnly = false
+    @AppStorage("ark.darkPages") private var darkPagesEnabled = false
     @Environment(Browser.self) private var browser
     @State private var anchor = PopupAnchor()
     @State private var extensionsPresented = false
@@ -471,6 +473,13 @@ struct SiteMenu: View {
             settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "gearshape.fill", value: disabled ? "Blocked" : "Allowed", isOn: !disabled) {
                 if disabled { browser.settings.automaticPiPDisabledHosts.remove(host) }
                 else { browser.settings.automaticPiPDisabledHosts.insert(host) }
+            }
+        }
+        if darkPagesEnabled, let page = browser.currentController?.page as? WebKitPage {
+            let choice = page.state.darkPageChoice
+            let allowed = choice != false
+            settingRow("Dark Pages", icon: "moon.fill", value: choice.map { $0 ? "Always Darken" : "Keep Site Appearance" } ?? "Automatic", isOn: allowed) {
+                page.setDarkPageChoice(allowed ? false : nil)
             }
         }
     }

@@ -357,6 +357,7 @@ public final class WebKitPage: NSObject, EnginePage {
     func applyDarkPageChoice(_ choice: Bool?) {
         guard engine?.darkPagesEnabled == true else { return }
         darkPageChoiceApplied = true
+        state.darkPageChoice = choice
         let value = choice.map { $0 ? "true" : "false" } ?? "null"
         webView.evaluateJavaScript("window.__officeDusk && window.__officeDusk.force(\(value))", in: nil,
                                    in: PageActivity.world) { _ in }
@@ -393,7 +394,8 @@ public final class WebKitPage: NSObject, EnginePage {
         for frame in frameInfos.values where !frame.isMainFrame {
             webView.evaluateJavaScript(script, in: frame, in: PageActivity.world) { _ in }
         }
-        if enabled, profile != .ephemeral, let host = darkPageHost, let choice = engine?.darkPageChoice(for: host) {
+        if enabled, let host = darkPageHost,
+           let choice = profile == .ephemeral ? state.darkPageChoice : engine?.darkPageChoice(for: host) {
             applyDarkPageChoice(choice)
         }
         if !enabled { darkPageShown = false }
@@ -893,6 +895,7 @@ extension WebKitPage: WKNavigationDelegate {
         finishDisplayCapture(0)
         awaitingRestore = false
         seenCertificates = [:]
+        state.darkPageChoice = profile == .ephemeral ? nil : darkPageHost.flatMap { engine?.darkPageChoice(for: $0) }
         // A new document: the old one's sound and drafts are gone, and its frames report afresh.
         frameActivity = [:]
         updateActivity()

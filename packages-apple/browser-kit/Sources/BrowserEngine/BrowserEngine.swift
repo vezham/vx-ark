@@ -500,6 +500,8 @@ public final class PageState {
     public var canGoForward = false
     /// Every resource arrived over an encrypted connection.
     public var isSecure = false
+    /// Site preference for Dark Pages: nil follows automatic detection.
+    public var darkPageChoice: Bool?
     /// The colour the page wants around it (`<meta name="theme-color">`), if any.
     public var themeColor: CGColor?
     /// The page has the camera or microphone on right now (a call): closing it, or quitting, ends that.
