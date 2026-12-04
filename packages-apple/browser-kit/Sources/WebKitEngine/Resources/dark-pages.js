@@ -295,13 +295,14 @@
         var list = null;
         try { list = s.cssRules; } catch (e) {}
         if (!list) { unreadable = true; return t; }
-        if (list.length === t.count) return t;
+        var media = s.media && s.media.mediaText;
+        if (list.length === t.count && media === t.media) return t;
+        t.media = media;
         t.count = list.length;
         var start = performance.now();
         var text = rules(list, s.href);
         spent += performance.now() - start;
         took.twins += performance.now() - start;
-        var media = s.media && s.media.mediaText;
         if (text && media && media !== 'all') text = '@media ' + media + '{' + text + '}';
         if (text !== t.text) {
           // Before it is parsed, which is where the memory goes.
@@ -774,12 +775,12 @@
         // A new sheet in the <head> wakes it again, for the page's life.
         if (doc.head) {
           head = new MutationObserver(function (records) {
-            if (records.some(function (r) { return r.target.nodeName === 'STYLE' || [].some.call(r.addedNodes, function (n) { return n.nodeName === 'STYLE' || n.nodeName === 'LINK'; }); })) {
+            if (records.some(function (r) { return r.target.nodeName === 'STYLE' || (r.type === 'attributes' && r.target.nodeName === 'LINK') || [].some.call(r.addedNodes, function (n) { return n.nodeName === 'STYLE' || n.nodeName === 'LINK'; }); })) {
               refresh();
               wake();
             }
           });
-          head.observe(doc.head, { childList: true, subtree: true, characterData: true });
+          head.observe(doc.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['media'] });
         }
         if (doc.readyState !== 'complete') addEventListener('load', function () { wake(); refresh(); if (showing) paint([doc.body]); }, { once: true });
         refresh();
@@ -1241,19 +1242,14 @@
       var step = function () {
         waiting = false;
         if (!ready()) { soon(); return; }
-        if (doc.body !== watchedBody && !paint) {
+        if (doc.body !== watchedBody) {
           watchedBody = doc.body;
           watchTheme(watchedBody);
         }
         if (!config.on || !scheme.matches || framed && !topOn) { apply(); return; }
-        // Once the page shows in its own colours, it isn't measured again.
-        // Measuring sets our sheets aside and back, which has the page's whole
-        // style worked out four times over, and sites change the classes on
-        // <html> all the time. The colours keep a dark part dark and light
-        // writing light, so a site that turns to its own dark look, or an
-        // app that draws itself dark after its first frame, looks as it
-        // should without it; its next page is measured afresh.
-        if (paint && paint.showing()) { apply(); return; }
+        // A real theme change can arrive after first paint. Ordinary DOM updates
+        // do not need the expensive unmodified-page measurement.
+        if (paint && paint.showing() && !themed) { apply(); return; }
         themed = false;
         measure();
         apply();
@@ -1274,9 +1270,7 @@
       var watchTheme = function (el) {
         themes.observe(el, { attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'data-theme', 'data-color-mode', 'data-mode'] });
       };
-      // Only the filter needs it: turned over, a site's own dark look comes
-      // out light.
-      if (!paint) watchTheme(root);
+      watchTheme(root);
       // And a page that draws itself after it loads, as an app does: its
       // look is only there once it has drawn. Watched until a few seconds
       // after the load, when it has.
