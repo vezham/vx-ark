@@ -854,11 +854,11 @@ struct FavoritesGrid: View {
     enum GridEntry: Identifiable, Equatable {
         case favorite(Favorite)
         /// A tab about to become a favourite: its id, address and title.
-        case pending(UUID, URL, String)
+        case pending(UUID)
         var id: String {
             switch self {
             case .favorite(let f): "fav:\(f.id)"
-            case .pending(let id, _, _): "tab:\(id)"
+            case .pending(let id): "tab:\(id)"
             }
         }
     }
@@ -866,12 +866,12 @@ struct FavoritesGrid: View {
     /// A tab dragged from the list, shown where it would join the favourites.
     private var liftedEntries: [GridEntry]? {
         guard case .favourite(let i)? = dragging.target, let lift = dragging.lift,
-              let tab = browser.currentSpace.allTabs.first(where: { $0.id == lift.tabID }), let url = tab.url else { return nil }
+              let tab = browser.currentSpace.allTabs.first(where: { $0.id == lift.tabID }), tab.url != nil else { return nil }
         // Keep the first-favourite drop zone mounted until the drop commits. Replacing it
         // with a pending tile removes its measured frame while the pointer is still over it.
         guard !browser.favorites.isEmpty else { return nil }
         var entries = browser.sortedFavorites.map(GridEntry.favorite)
-        entries.insert(.pending(tab.id, url, tab.displayTitle), at: min(i, entries.count))
+        entries.insert(.pending(tab.id), at: min(i, entries.count))
         return entries
     }
 
@@ -896,13 +896,12 @@ struct FavoritesGrid: View {
     var body: some View {
         let entries = liftedFavouriteEntries ?? liftedEntries ?? browser.sortedFavorites.map(GridEntry.favorite)
         if showsDropZone, entries.isEmpty {
-            FavouriteDropZone()
+            Color.clear
                 .frame(height: FavoritesGrid.tileHeight)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                     dragging.favouritesFrame = $0
-                    dragging.gapFrame = $0
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                .accessibilityHidden(true)
         } else if !entries.isEmpty {
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(entries) { entry in
@@ -910,16 +909,12 @@ struct FavoritesGrid: View {
                         switch entry {
                         case .favorite(let fav):
                             FavoriteTile(favorite: fav, isLifted: dragging.isLiftedFavourite(fav.id))
-                        case .pending(_, let url, let title):
-                            PendingFavoriteTile(url: url, title: title)
+                        case .pending:
+                            Color.clear.frame(height: FavoritesGrid.tileHeight).accessibilityHidden(true)
                         }
                     }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: { r in
-                        switch entry {
-                        case .favorite(let fav):
-                            dragging.tileFrames[fav.id] = r
-                        case .pending: dragging.gapFrame = r
-                        }
+                        if case .favorite(let fav) = entry { dragging.tileFrames[fav.id] = r }
                     }
                 }
             }
@@ -946,46 +941,6 @@ struct FavoritesGrid: View {
         }
     }
 
-}
-
-/// Shown while a tab is dragged and there are no favourites yet.
-private struct FavouriteDropZone: View {
-    @Environment(SidebarDragging.self) private var dragging
-
-    var body: some View {
-        let targeted = dragging.target?.isFavourite == true
-        HStack(spacing: 9) {
-            Image(systemName: "star.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
-                .frame(width: 24, height: 24)
-                .background(targeted ? AnyShapeStyle(Color.accentColor.opacity(0.14)) : AnyShapeStyle(.primary.opacity(0.06)), in: .circle)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Drop here for Favourites")
-                    .font(.system(size: 12, weight: .semibold))
-                Text("One click away in every space.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 8)
-        .frame(maxHeight: .infinity)
-        .background { SunkenSlot(cornerRadius: 12, active: targeted) }
-        .animation(Motion.snappy, value: targeted)
-    }
-}
-
-/// Where a tab dropped on the grid would land: an empty slot pressed into the grid.
-private struct PendingFavoriteTile: View {
-    let url: URL
-    let title: String
-
-    var body: some View {
-        SunkenSlot(cornerRadius: 12, active: true)
-            .frame(maxWidth: .infinity, minHeight: FavoritesGrid.tileHeight)
-    }
 }
 
 struct FavoriteTile: View {

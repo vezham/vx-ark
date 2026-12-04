@@ -103,6 +103,19 @@ struct SpaceTabs: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .accessibilityAddTraits(.isHeader)
+                            if space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty {
+                                let action = space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs"
+                                Button { browser.togglePinnedSection() } label: {
+                                    Image(systemName: space.pinsCollapsed ? "chevron.right" : "chevron.down")
+                                        .font(.caption2)
+                                        .frame(width: 20, height: 20)
+                                        .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel(Text(action))
+                                .help(Text(action))
+                            }
                             Spacer()
                             if space.id != Preferences.agentSpaceID,
                                let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.library.websiteProfileName(for: space)) {
@@ -145,25 +158,9 @@ struct SpaceTabs: View {
                         }
                     }
 
-                    if !space.isPrivate && (space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty) {
-                        Button { browser.togglePinnedSection() } label: {
-                            HStack {
-                                Text("Pinned Tabs")
-                                Spacer()
-                                Image(systemName: space.pinsCollapsed ? "chevron.right" : "chevron.down")
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityValue(space.pinsCollapsed ? "Collapsed" : "Expanded")
-                    }
                     if showPinnedRows && !space.isPrivate && !space.pinsCollapsed { PinFolderList(
                         space: space, save: browser.library.scheduleSave,
-                        dropTarget: dragging.target?.folderID,
+                        dropTarget: dragging.target?.folderHeaderID,
                         coordinateSpace: SidebarDragging.coordinateSpace,
                         folderLayout: { dragging.folderFrames[$0] = $1 },
                         openArticle: { _ = browser.newTab(url: $0, in: space, source: .link) },
@@ -452,15 +449,7 @@ struct SpaceTabs: View {
             DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count,
                             flatPin: tab.isPinned && !showPinnedRows)
         } else {
-            Group {
-                if dragging.lift?.isFavourite == true { Color.clear }
-                else { SunkenSlot(cornerRadius: 9, active: true) }
-            }
-                .frame(height: 34)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
-                    dragging.gapFrame = $0
-                }
-                .transition(.opacity)
+            Color.clear.frame(height: 34).accessibilityHidden(true)
         }
     }
 }

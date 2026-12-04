@@ -57,6 +57,10 @@ final class SidebarDragging {
         var isToday: Bool { if case .today = self { true } else { false } }
         var isFavourite: Bool { if case .favourite = self { true } else { false } }
         var index: Int { switch self { case .pinned(let i), .today(let i), .favourite(let i), .folderSlot(_, let i): i; case .space, .folder, .split: 0 } }
+        var folderHeaderID: UUID? {
+            if case .folder(let id) = self { return id }
+            return nil
+        }
         var folderID: UUID? {
             switch self { case .folder(let id), .folderSlot(let id, _): id; default: nil }
         }
@@ -85,15 +89,11 @@ final class SidebarDragging {
     /// The pointer, in the sidebar's coordinate space.
     private(set) var location: CGPoint = .zero
     private(set) var target: Target?
-    /// Released and gliding into its gap; the list is about to commit the move.
-    private(set) var settling = false
     private var gapBeforeSplit: Target?
     var rowGapTarget: Target? {
         if case .split = target { return gapBeforeSplit }
         return target
     }
-    /// Dropped on another space: shrinking into its dot.
-    private(set) var leaving = false
     /// The size of a favourite tile, which the lifted tab shrinks to over the favourites.
     var tileSize = CGSize(width: 56, height: FavoritesGrid.tileHeight)
     /// The favourites in order, and whether the dragged tab may join them; set as the drag starts.
@@ -109,7 +109,6 @@ final class SidebarDragging {
     @ObservationIgnored var folderFrames: [UUID: CGRect] = [:]
     @ObservationIgnored var listFrame: CGRect = .zero
     @ObservationIgnored var newTabFrame: CGRect = .zero
-    @ObservationIgnored var gapFrame: CGRect = .zero
     /// The favourites grid, or the zone standing in for an empty one. Zero while neither shows.
     @ObservationIgnored var favouritesFrame: CGRect = .zero
     /// Position reserved for the first favourite, measured before a drag begins.
@@ -173,7 +172,6 @@ final class SidebarDragging {
     }
 
     func changed(_ tab: BrowserTab, from start: CGPoint, to point: CGPoint, in space: Space, browser: Browser) {
-        guard !settling else { return }
         self.browser = browser
         if lift == nil {
             guard let frame = rowFrames[tab.id] else { return }
@@ -196,7 +194,7 @@ final class SidebarDragging {
     }
 
     private func update(_ tab: BrowserTab, in space: Space) {
-        guard lift != nil, !settling else { return }
+        guard lift != nil else { return }
         let next = resolveTarget(for: tab, in: space)
         // Keep the current gap while highlighting a split so the target stays under the pointer.
         if case .split = next { gapBeforeSplit = rowGapTarget }
@@ -209,7 +207,7 @@ final class SidebarDragging {
     /// How fast the tab list should scroll, in points per frame, with the pointer near its top or
     /// bottom edge during a drag: faster the closer it gets. Zero elsewhere.
     func autoscrollSpeed(in list: CGRect) -> CGFloat {
-        guard lift != nil, !settling, list.height > 0, list.minX - 20 ... list.maxX + 20 ~= location.x else { return 0 }
+        guard lift != nil, list.height > 0, list.minX - 20 ... list.maxX + 20 ~= location.x else { return 0 }
         let band: CGFloat = 36
         if location.y > list.minY, location.y < list.minY + band { return -8 * (1 - (location.y - list.minY) / band) - 1 }
         if location.y < list.maxY, location.y > list.maxY - band { return 8 * (1 - (list.maxY - location.y) / band) + 1 }
@@ -221,7 +219,6 @@ final class SidebarDragging {
     /// A favourite picked up: it can move among the favourites, or come down into the list as a
     /// tab, pinned or not, and stop being a favourite.
     func changed(_ fav: Favorite, from start: CGPoint, to point: CGPoint, in space: Space, browser: Browser) {
-        guard !settling else { return }
         self.browser = browser
         if lift == nil {
             guard let frame = tileFrames[fav.id] else { return }
@@ -248,7 +245,7 @@ final class SidebarDragging {
         }
         location = point
         retarget = { [weak self] in
-            guard let self, lift != nil, !settling else { return }
+            guard let self, lift != nil else { return }
             let next = resolveFavouriteTarget(in: space)
             if next != target { withAnimation(Motion.snappy) { target = next } }
         }
@@ -263,7 +260,7 @@ final class SidebarDragging {
     }
 
     func ended(_ fav: Favorite, in space: Space, browser: Browser, droppedOnPage: Bool = false) {
-        guard let lift, lift.isFavourite, lift.tabID == fav.id, !settling else { return }
+        guard let lift, lift.isFavourite, lift.tabID == fav.id else { return }
         let point = CGPoint(x: location.x + originInWindow.x, y: location.y + originInWindow.y)
         if droppedOnPage, lift.belongs(to: browser.currentSpace), let current = browser.favorites.first(where: { $0.id == fav.id }),
            target == nil, !(0...max(0, browser.sidebarWidth)).contains(location.x),
@@ -281,7 +278,7 @@ final class SidebarDragging {
         defer {
             var quiet = Transaction()
             quiet.disablesAnimations = true
-            withTransaction(quiet) { lift = nil; target = nil; retarget = nil; settling = false }
+            withTransaction(quiet) { lift = nil; target = nil; retarget = nil }
         }
         guard let lift, lift.belongs(to: space), browser.currentSpace === space,
               let fav = browser.favorites.first(where: { $0.id == dragged.id }),
@@ -400,7 +397,7 @@ final class SidebarDragging {
     // MARK: Ending a tab's drag
 
     func ended(_ tab: BrowserTab, in space: Space, browser: Browser) {
-        guard let lift, !lift.isFavourite, lift.tabID == tab.id, !settling else { return }
+        guard let lift, !lift.isFavourite, lift.tabID == tab.id else { return }
         if case .split(let id, let before) = target {
             self.lift = nil
             target = nil
@@ -410,48 +407,14 @@ final class SidebarDragging {
             browser.openSidebarSelectionInSplit(before ? [tab, other] : [other, tab])
             return
         }
-        // Nowhere useful: it goes home.
-        if target == nil { withAnimation(Motion.snappy) { target = lift.origin } }
-        settling = true
-        // Let the insertion gap find its final place before gliding into it.
-        if case .space(let id)? = target, let dot = spaceFrames[id] {
-            withAnimation(Motion.snappy) {
-                location = CGPoint(x: dot.midX, y: dot.midY)
-                leaving = true
-            } completion: { [self] in
-                commit(tab, in: space, browser: browser)
-                leaving = false
-            }
-            return
-        }
-        DispatchQueue.main.async { [self] in
-            var landing = target?.folderID.flatMap { folderFrames[$0] } ?? gapFrame
-            if case .folderSlot(let id, let index) = target {
-                let siblings = folderSiblings(id, excluding: tab, in: space, browser: browser)
-                if siblings.indices.contains(index), let frame = rowFrames[siblings[index].id] {
-                    landing = frame
-                } else if let last = siblings.last, let frame = rowFrames[last.id] {
-                    landing = frame.offsetBy(dx: 0, dy: frame.height)
-                }
-            }
-            withAnimation(Motion.snappy) {
-                if target?.isFavourite == true {
-                    tileSize = landing.size
-                    location = CGPoint(x: landing.midX, y: landing.midY)
-                } else {
-                    location = CGPoint(x: landing.minX + lift.grab.width, y: landing.minY + lift.grab.height)
-                }
-            } completion: { [self] in
-                commit(tab, in: space, browser: browser)
-            }
-        }
+        commit(tab, in: space, browser: browser)
     }
 
     private func commit(_ tab: BrowserTab, in space: Space, browser: Browser) {
         defer {
             var quiet = Transaction()
             quiet.disablesAnimations = true
-            withTransaction(quiet) { lift = nil; target = nil; retarget = nil; settling = false }
+            withTransaction(quiet) { lift = nil; target = nil; retarget = nil }
         }
         guard let lift, lift.belongs(to: space), browser.currentSpace === space,
               space.allTabs.contains(where: { $0 === tab }), browser.lists(tab),
@@ -630,10 +593,8 @@ struct LiftedTabRow: View {
                 ? CGPoint(x: dragging.location.x - size.width / 2,
                           y: dragging.location.y - size.height / 2 - (overSpace || overSplit ? 30 : 0))
                 : dragging.liftedOrigin
-            // Raised on a card while it moves; settles back to how the row really looks as it lands.
-            let selected = tab.id == browser.selectedTabID(in: browser.currentSpace)
             ZStack {
-                TabRow(tab: tab, selected: selected || !dragging.settling, isLifted: true)
+                TabRow(tab: tab, selected: true, isLifted: true)
                     .frame(width: lift.size.width, height: lift.size.height)
                     .opacity(asTile ? 0 : 1)
                 if let url = tab.url {
@@ -647,11 +608,6 @@ struct LiftedTabRow: View {
             // Solid underneath, so the rows it passes over don't show through.
             .background(PanelFill(), in: .rect(cornerRadius: asTile ? 12 : 9, style: .continuous))
             .clipShape(.rect(cornerRadius: asTile ? 12 : 9, style: .continuous))
-            .shadow(color: .black.opacity(dragging.settling ? 0.06 : 0.16), radius: dragging.settling ? 2 : 10,
-                    y: dragging.settling ? 1 : 5)
-            .scaleEffect(dragging.leaving ? 0.15 : dragging.settling ? 1 : 1.03, anchor: .init(
-                x: lift.grab.width / max(lift.size.width, 1), y: lift.grab.height / max(lift.size.height, 1)))
-            .opacity(dragging.leaving ? 0 : 1)
             .offset(x: origin.x, y: origin.y)
             .allowsHitTesting(false)
             .transition(.identity)
@@ -660,7 +616,7 @@ struct LiftedTabRow: View {
 
     /// A favourite under the pointer: its tile among the favourites, a tab row over the list.
     private func liftedFavourite(_ fav: Favorite, lift: SidebarDragging.Lift) -> some View {
-        let asRow = dragging.target?.isPinned == true || dragging.target?.isToday == true
+        let asRow = dragging.target?.isPinned == true || dragging.target?.isToday == true || dragging.target?.folderID != nil
         let size = asRow ? lift.size : dragging.tileSize
         let origin = asRow ? dragging.liftedOrigin
             : CGPoint(x: dragging.location.x - size.width / 2, y: dragging.location.y - size.height / 2)
