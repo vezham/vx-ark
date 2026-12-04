@@ -236,13 +236,14 @@ struct SnapshotTour {
             return
         }
         if ProcessInfo.processInfo.environment["ARK_FAVORITE_HOVER_CHECK_ONLY"] == "1" {
-            let url = URL(string: "https://preview-fixture.example/")!
-            let pageURL = URL(string: "https://preview-fixture.example/recent")!
+            let checkAddressChange = ProcessInfo.processInfo.environment["ARK_CHANGE_HOVER_ADDRESS"] == "1"
+            let url = URL(string: checkAddressChange ? "https://linear.app/" : "https://preview-fixture.example/")!
+            let pageURL = url.appending(path: "recent")
             browser.addFavorite(url: url, title: "Fixture Favorite")
             await browser.library.profileHistory.store(for: browser.currentSpace.websiteProfileID).recordVisit(url: pageURL, title: "Fixture Recent Page", source: .typed)
             guard let favorite = browser.favorites.first(where: { $0.url == url }) else { note("Favorite preview: favorite missing"); return }
-            if ProcessInfo.processInfo.environment["ARK_CHANGE_HOVER_ADDRESS"] == "1" {
-                let replacement = URL(string: "https://updated-preview.example/")!
+            if checkAddressChange {
+                let replacement = URL(string: "https://figma.com/")!
                 await browser.library.profileHistory.store(for: browser.currentSpace.websiteProfileID).recordVisit(
                     url: replacement.appending(path: "new-page"), title: "Updated Recent Page", source: .typed)
                 func anchor(hovered: Bool) -> some View {

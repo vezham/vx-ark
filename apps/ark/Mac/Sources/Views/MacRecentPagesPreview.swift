@@ -49,12 +49,7 @@ struct MacRecentPageSource: Equatable {
             includingSubdomains = false
             pathPrefix = "/wiki"
         } else {
-            guard kind == .favorite else { return nil }
-            showsEmptyPreview = false
-            name = URLNormalizer.displayHost(url)
-            self.host = host
-            includingSubdomains = false
-            pathPrefix = nil
+            return nil
         }
     }
 
