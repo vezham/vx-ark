@@ -41,21 +41,6 @@ struct BrowserWindow: View {
                     .padding(.top, 7)
             }
         }
-        .overlay(alignment: .bottomTrailing) {
-            if browser.developerModeForCurrentSite, let url = browser.currentTab?.url {
-                HStack(spacing: 10) {
-                    Text(url.absoluteString).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    Button("Inspector") { browser.showWebInspector() }
-                    Button("Reload Without Cache") { browser.reloadFromOrigin() }
-                    Button(browser.reloadWithoutCacheForCurrentSite ? "Cache Off" : "Cache On") { browser.toggleReloadWithoutCacheForCurrentSite() }
-                    Button("Hide") { browser.toggleDeveloperModeForCurrentSite() }
-                }
-                .font(.caption)
-                .padding(8)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                .padding(16)
-            }
-        }
         .overlay(SidebarPeekOverlay(docked: docked && !horizontal, revealAtEdge: !horizontal, onRight: sidebarPosition == "right"),
                  alignment: sidebarPosition == "right" ? .trailing : .leading)
         .overlay(BrowserCommandBarOverlay(browser: browser))

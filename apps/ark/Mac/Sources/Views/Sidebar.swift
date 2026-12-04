@@ -297,12 +297,12 @@ struct AddressPill: View {
             SiteMenu()
             Button { browser.showCommandBar(.editCurrent) } label: {
                 HStack(spacing: 6) {
-                    let devServer = RadarStore.shared.server(for: tab?.url)
+                    let devServer = RadarStore.shared.server(for: browser.currentAddress)
                     if let devServer, devServer.isWorktree {
                         Image(systemName: "arrow.triangle.branch").font(.system(size: 10)).foregroundStyle(.secondary)
                             .help(Text(verbatim: "Worktree of \(devServer.project), on localhost:\(devServer.port)"))
                     }
-                    Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? tab?.url.map(URLNormalizer.displayHost) ?? "Search or enter address")
+                    Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : devServer?.shortName ?? browser.currentAddress.map(URLNormalizer.displayHost) ?? "Search or enter address")
                         .lineLimit(1)
                         .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
                         .foregroundStyle(.primary)

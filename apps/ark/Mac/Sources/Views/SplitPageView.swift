@@ -151,6 +151,7 @@ struct SitePaneHeader: View {
     let reservesWindowButtons: Bool
 
     var body: some View {
+        let developerURL = focused && browser.developerModeForCurrentSite ? browser.currentAddress : nil
         HStack(spacing: 4) {
             if reservesWindowButtons { Color.clear.frame(width: WindowButtons.width + 8) }
             Button {
@@ -158,10 +159,17 @@ struct SitePaneHeader: View {
                 else { browser.showCommandBar(.editCurrent) }
             } label: {
                 HStack(spacing: 6) {
-                    if let tab { TabIcon(tab: tab, size: 15) }
-                    else { Image(systemName: "globe") }
-                    Text(tab?.displayTitle ?? browser.currentSpace.name)
-                        .lineLimit(1).truncationMode(.tail)
+                    if let developerURL {
+                        Image(systemName: developerURL.scheme == "https" ? "lock.fill" : "globe")
+                        Text(verbatim: developerURL.absoluteString)
+                            .font(.system(.caption, design: .monospaced))
+                            .lineLimit(1).truncationMode(.middle)
+                    } else {
+                        if let tab { TabIcon(tab: tab, size: 15) }
+                        else { Image(systemName: "globe") }
+                        Text(tab?.displayTitle ?? browser.currentSpace.name)
+                            .lineLimit(1).truncationMode(.tail)
+                    }
                 }
                 .font(.system(size: 13, weight: focused ? .medium : .regular))
                 .foregroundStyle(focused ? .primary : .secondary)
@@ -170,6 +178,24 @@ struct SitePaneHeader: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(focused ? .isSelected : [])
+            if developerURL != nil {
+                Button { browser.copyCurrentLink() } label: { actionIcon("link") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Copy URL")
+                    .help("Copy URL")
+                Menu {
+                    Button("Inspector") { browser.showWebInspector() }
+                    Button("Reload Without Cache") { browser.reloadFromOrigin() }
+                    Toggle("Disable Cache", isOn: Binding(
+                        get: { browser.reloadWithoutCacheForCurrentSite },
+                        set: { _ in browser.toggleReloadWithoutCacheForCurrentSite() }
+                    ))
+                    Button("Hide Developer Mode") { browser.toggleDeveloperModeForCurrentSite() }
+                } label: { actionIcon("terminal") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Developer Tools")
+                .help("Developer Tools")
+            }
             if let tab {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 2) {
