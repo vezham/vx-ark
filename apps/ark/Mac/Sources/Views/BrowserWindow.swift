@@ -173,6 +173,7 @@ struct BrowserWindow: View {
                     .environment(browser)
             }
         }
+        .environment(\.folderPreviewTabIcon, { AnyView(TabIcon(tab: $0)) })
         .onChange(of: sidebarPosition) { browser.isSidebarPeeking = false }
         .onChange(of: browser.selectedSpaceID) {
             browser.isSidebarPeeking = false

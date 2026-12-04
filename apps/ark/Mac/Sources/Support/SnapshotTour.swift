@@ -581,6 +581,23 @@ struct SnapshotTour {
             await pictureInPictureFrameCheck(browser, base: base)
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_FOLDER_SEARCH_ICONS"] == "1" {
+            let space = browser.currentSpace
+            guard let folder = space.addPinFolder(named: "Field guide"),
+                  let child = space.addPinFolder(named: "Notes", inside: folder.id) else { return }
+            for (name, icon, destination) in [("Field notes", "emoji:🧭", child.id), ("Coastal atlas", "symbol:map.fill", folder.id)] {
+                let url = base.appending(path: name)
+                guard space.addPinnedLink(url, toFolder: destination), let pin = space.pinned.last else { return }
+                pin.customTitle = name
+                pin.customIcon = icon
+            }
+            browser.commandFolderID = folder.id
+            await pause(1)
+            guard let sheet = window.attachedSheet else { note("Folder search sheet missing"); return }
+            saveVisible("folder-search-site-icons", in: sheet)
+            browser.commandFolderID = nil
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_PIN_FOLDER_CHECK_ONLY"] == "1" {
             browser.newTab(url: base.appending(path: "field-notes.html"))
             await pause(0.8)

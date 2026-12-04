@@ -4,6 +4,7 @@ import AppKit
 import Suggest
 
 public extension EnvironmentValues {
+    @Entry var folderPreviewTabIcon: (BrowserTab) -> AnyView = { _ in AnyView(Image(systemName: "globe")) }
     @Entry var sidebarPreviewEdge: Edge = .trailing
 }
 
@@ -760,6 +761,7 @@ public struct FolderPreviewContent: View {
         self.select = select
     }
 
+    @Environment(\.folderPreviewTabIcon) private var tabIcon
     @State private var searchText = ""
 
     private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -792,7 +794,7 @@ public struct FolderPreviewContent: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(tabs) { tab in
                         Button { select(tab) } label: {
-                            Label(tab.displayTitle, systemImage: "globe")
+                            Label { Text(tab.displayTitle) } icon: { tabIcon(tab).accessibilityHidden(true) }
                                 .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(6)
                         }
                         .buttonStyle(.plain)
