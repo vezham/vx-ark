@@ -106,6 +106,7 @@ public struct PinFolderList<TabRow: View>: View {
     #if os(macOS)
     @Environment(\.sidebarPreviewEdge) private var previewEdge
     @AppStorage(PinFolderPreview.enabledKey) private var folderPreviewEnabled = true
+    @State private var creatingInline = false
     @State private var inlineRenameID: UUID?
     @State private var previewFolderID: UUID?
     @State private var hoveredFolderID: UUID?
@@ -203,10 +204,18 @@ public struct PinFolderList<TabRow: View>: View {
     public var body: some View {
         if !space.isPrivate {
             VStack(alignment: .leading, spacing: 2) {
+                #if os(macOS)
+                if creatingInline && parentID == nil { newFolderRow }
+                #endif
                 ForEach(rows) { row in
                     switch row {
                     case .folder(let folder, let depth):
                         measuredFolderRow(folder).padding(.leading, CGFloat(depth) * 12)
+                        #if os(macOS)
+                        if creatingInline && parentID == folder.id {
+                            newFolderRow.padding(.leading, CGFloat(depth + 1) * 12)
+                        }
+                        #endif
                     case .tab(let tab, let depth, let paneCount):
                         pinnedTabRow(tab, depth: depth, paneCount: paneCount)
                     case .article(_, let article, let depth):
@@ -348,7 +357,7 @@ public struct PinFolderList<TabRow: View>: View {
         #if os(macOS)
         if inlineRenameID == folder.id {
             folderLabel(folder) {
-                FolderNameField(name: folder.name) { newName in
+                SidebarNameField("Folder Name", name: folder.name) { newName in
                     guard inlineRenameID == folder.id else { return }
                     inlineRenameID = nil
                     if let newName, !newName.isEmpty, newName != folder.name {
@@ -398,6 +407,9 @@ public struct PinFolderList<TabRow: View>: View {
         } label: {
             folderLabel(folder) {
                 Text(folder.name).lineLimit(1)
+                    #if os(macOS)
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { edit(folder) })
+                    #endif
                 Spacer()
             }
         }
@@ -714,18 +726,42 @@ public struct PinFolderList<TabRow: View>: View {
         }
     }
 
+    #if os(macOS)
+    private var newFolderRow: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "folder")
+            SidebarNameField("Folder Name", name: "") { name in
+                guard creatingInline else { return }
+                creatingInline = false
+                if let name, space.addPinFolder(named: name, inside: parentID) != nil {
+                    if let parent = space.pinFolders.first(where: { $0.id == parentID }), parent.isCollapsed {
+                        space.togglePinFolder(parent.id)
+                    }
+                    save()
+                }
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+    }
+    #endif
+
     private func edit(_ folder: PinFolder? = nil, inside parent: UUID? = nil) {
         #if os(macOS)
         if let folder {
             closeFolderPreview()
             inlineRenameID = folder.id
-            return
+        } else {
+            parentID = parent
+            creatingInline = true
         }
-        #endif
+        #else
         renameID = folder?.id
         parentID = parent
         folderName = folder?.name ?? ""
         editing = true
+        #endif
     }
 
     private func editFeed(inside parent: UUID? = nil) {
@@ -859,19 +895,21 @@ private struct FolderSearchField: NSViewRepresentable {
     }
 }
 
-private struct FolderNameField: View {
+public struct SidebarNameField: View {
+    private let label: String
     @State private var draft: String
     @FocusState private var focused: Bool
     @State private var mouseMonitor: Any?
     let finish: (String?) -> Void
 
-    init(name: String, finish: @escaping (String?) -> Void) {
+    public init(_ label: String, name: String, finish: @escaping (String?) -> Void) {
+        self.label = label
         _draft = State(initialValue: name)
         self.finish = finish
     }
 
-    var body: some View {
-        TextField("Folder Name", text: $draft)
+    public var body: some View {
+        TextField(label, text: $draft)
             .textFieldStyle(.plain)
             .focused($focused)
             .onSubmit(commit)

@@ -32,11 +32,9 @@ struct SpaceTabs: View {
     @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
     @State private var shortcutModifierHeld = false
     @State private var shortcutModifierMonitor: Any?
-    let newFolder: (Space) -> Void
+    @Binding var newFolderSpaceID: UUID?
     @State private var addingRootFeed = false
     @State private var renamingSpace: Space?
-    @State private var spaceName = ""
-    @State private var showingSpaceRename = false
     @State private var editingSpaceTheme: Space?
     @State private var editingSpaceIcon: Space?
     @State private var deletingSpace: Space?
@@ -98,11 +96,25 @@ struct SpaceTabs: View {
                             .padding(.bottom, 4)
                     } else {
                         HStack {
-                            Text(space.name)
+                            if renamingSpace === space {
+                                SidebarNameField("Space Name", name: space.name) { name in
+                                    guard renamingSpace === space else { return }
+                                    renamingSpace = nil
+                                    if let name, !name.isEmpty, name != space.name,
+                                       browser.library.spaces.contains(where: { $0 === space }) {
+                                        space.name = name
+                                        browser.library.scheduleSave()
+                                    }
+                                }
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .accessibilityAddTraits(.isHeader)
+                            } else {
+                                Text(space.name)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .onTapGesture(count: 2) { renamingSpace = space }
+                            }
                             if space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty {
                                 let action = space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs"
                                 Button { browser.togglePinnedSection() } label: {
@@ -158,6 +170,24 @@ struct SpaceTabs: View {
                         }
                     }
 
+                    if newFolderSpaceID == space.id {
+                        HStack(spacing: 7) {
+                            Image(systemName: "folder")
+                            SidebarNameField("Folder Name", name: "") { name in
+                                guard newFolderSpaceID == space.id else { return }
+                                newFolderSpaceID = nil
+                                if let name, browser.currentSpace === space,
+                                   space.addPinFolder(named: name) != nil {
+                                    space.pinsCollapsed = false
+                                    showPinnedRows = true
+                                    browser.library.scheduleSave()
+                                }
+                            }
+                        }
+                        .font(.callout)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                    }
                     if showPinnedRows && !space.isPrivate && !space.pinsCollapsed { PinFolderList(
                         space: space, save: browser.library.scheduleSave,
                         dropTarget: dragging.target?.folderHeaderID,
@@ -285,19 +315,6 @@ struct SpaceTabs: View {
                 }
             }
         }
-        .alert("Rename Space", isPresented: $showingSpaceRename) {
-            TextField("Space Name", text: $spaceName)
-            Button("Cancel", role: .cancel) { renamingSpace = nil }
-            Button("Save") {
-                let name = spaceName.trimmingCharacters(in: .whitespacesAndNewlines)
-                if let renamingSpace, !name.isEmpty, browser.library.spaces.contains(where: { $0 === renamingSpace }) {
-                    renamingSpace.name = name
-                    browser.library.scheduleSave()
-                }
-                renamingSpace = nil
-            }
-            .disabled(spaceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
         .alert("Delete Space?", isPresented: $showingSpaceDelete, presenting: deletingSpace) { space in
             Button("Cancel", role: .cancel) { deletingSpace = nil }
             Button("Delete", role: .destructive) {
@@ -368,8 +385,6 @@ struct SpaceTabs: View {
         Button("Change Space Icon…", systemImage: "face.smiling") { editingSpaceIcon = space }
         Button("Rename Space…", systemImage: "pencil") {
             renamingSpace = space
-            spaceName = space.name
-            showingSpaceRename = true
         }
         Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
         Menu("Set Profile") {
@@ -388,7 +403,7 @@ struct SpaceTabs: View {
             Button("New Profile…") { browser.presentCreation(.profile, assigningProfileTo: space.id) }
         }
         Divider()
-        Button("New Folder", systemImage: "folder.badge.plus") { newFolder(space) }
+        Button("New Folder", systemImage: "folder.badge.plus") { newFolderSpaceID = space.id }
         Menu("Live Folders") {
             Button("Add Feed…") {
                 showPinnedRows = true

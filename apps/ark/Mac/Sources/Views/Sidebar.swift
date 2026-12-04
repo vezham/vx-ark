@@ -19,9 +19,7 @@ struct Sidebar: View {
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @State private var dragging = SidebarDragging()
 
-    @State private var folderName = ""
-    @State private var folderSpace: Space?
-    @State private var creatingFolder = false
+    @State private var newFolderSpaceID: UUID?
 
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
     static let minimumWidth: CGFloat = 12 + WindowButtons.width + 4 * 28 + 4 * 2 + 12
@@ -37,7 +35,7 @@ struct Sidebar: View {
         let favorites = FavoritesGrid()
             .padding(.horizontal, 8)
             .introArrival(2)
-        let tabs = SpaceTabs(newFolder: newFolder).introArrival(3)
+        let tabs = SpaceTabs(newFolderSpaceID: $newFolderSpaceID).introArrival(3)
         let backgroundAudio = BackgroundAudioList().padding(.horizontal, 10)
         let toolSections = ToolSections()
             .padding(.horizontal, 10)
@@ -71,19 +69,6 @@ struct Sidebar: View {
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { dragging.originInWindow = $0 }
         .environment(dragging)
         .environment(\.sidebarPreviewEdge, sidebarPosition == "right" ? .leading : .trailing)
-        .alert("New Folder", isPresented: $creatingFolder) {
-            TextField("Folder Name", text: $folderName)
-            Button("Cancel", role: .cancel) { folderSpace = nil }
-            Button("Create") {
-                if let folderSpace, browser.library.spaces.contains(where: { $0 === folderSpace }),
-                   folderSpace.addPinFolder(named: folderName) != nil {
-                    folderSpace.pinsCollapsed = false
-                    browser.library.scheduleSave()
-                }
-                folderSpace = nil
-            }
-            .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
         #if DEBUG
         .onAppear { browser.sidebarDragging = dragging }
         #endif
@@ -173,17 +158,11 @@ struct Sidebar: View {
         }
     }
 
-    private func newFolder(in space: Space) {
-        folderName = ""
-        folderSpace = space
-        creatingFolder = true
-    }
-
     private var addMenu: some View {
         Menu {
             if !browser.currentSpace.isPrivate {
                 Button("New Space…", systemImage: "plus.rectangle.on.rectangle") { browser.presentCreation(.space) }
-                Button("New Folder…", systemImage: "folder.badge.plus") { newFolder(in: browser.currentSpace) }
+                Button("New Folder…", systemImage: "folder.badge.plus") { newFolderSpaceID = browser.currentSpace.id }
                 Button("New Easel", systemImage: "rectangle.on.rectangle.angled") {
                     guard let board = browser.library.easels.addBoard() else {
                         browser.showToast("Couldn’t create the Easel")
