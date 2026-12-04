@@ -324,8 +324,8 @@ struct AddressPill: View {
                     ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
                     if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                         Divider()
-                        Button("Capture…", systemImage: "viewfinder") { browser.selectPageArea() }
-                        Button("Capture Full Page", systemImage: "doc.viewfinder") { browser.copyFullPageImage() }
+                        Button("Capture…", systemImage: "viewfinder") { browser.selectPageArea(markup: true) }
+                        Button("Capture Full Page", systemImage: "doc.viewfinder") { browser.copyFullPageImage(markup: true) }
                     }
                 }
             }
@@ -436,8 +436,8 @@ struct SiteMenu: View {
             if browser.editableSiteStyleHost != nil {
                 actionButton("Edit Boosts", icon: "paintbrush") { browser.editSiteStyle() }
             }
-            actionButton("Capture a portion of this page", icon: "camera") { browser.selectPageArea() }
-            actionButton("Capture the full page", icon: "doc.viewfinder") { browser.copyFullPageImage() }
+            actionButton("Capture a portion of this page", icon: "camera") { browser.selectPageArea(markup: true) }
+            actionButton("Capture the full page", icon: "doc.viewfinder") { browser.copyFullPageImage(markup: true) }
         }
     }
 

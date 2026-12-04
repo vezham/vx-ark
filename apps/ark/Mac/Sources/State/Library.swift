@@ -852,10 +852,6 @@ final class Library {
             ?? defaultExternalLinkDestination()
         let preview = LinkPreviewWindow(url: url, library: self, popup: popup, parent: parent,
                                         target: target, requestedSize: requestedSize)
-        if requestedSize == nil, let last = linkWindows.values.first(where: { $0.window?.isKeyWindow == true }),
-           let position = last.window?.frame.origin {
-            preview.window?.setFrameOrigin(NSPoint(x: position.x + 20, y: position.y - 20))
-        }
         linkWindows[preview.tab.id] = preview
         preview.showWindow(nil)
         activateForIncomingLink()

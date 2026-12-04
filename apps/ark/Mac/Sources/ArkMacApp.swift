@@ -575,6 +575,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        CaptureEditors.shared.saveOpenCaptures()
         if library.clearDataOnQuit { library.forgetDownloadSources() }
         else { library.saveDownloadHistory() }
         library.saveNow()

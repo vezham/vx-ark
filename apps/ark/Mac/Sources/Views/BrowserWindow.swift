@@ -251,7 +251,7 @@ struct BrowserWindow: View {
 private struct SidebarPeekOverlay: View {
     @Environment(Browser.self) private var browser
     @Environment(\.colorScheme) private var scheme
-    @State private var peekHide: Task<Void, Never>?
+    @State private var peekReveal: Task<Void, Never>?
     let docked: Bool
     let revealAtEdge: Bool
     var onRight = false
@@ -272,9 +272,13 @@ private struct SidebarPeekOverlay: View {
                     .frame(width: 28)
                     .contentShape(.rect)
                     .onHover { inside in
-                        guard inside, NSEvent.pressedMouseButtons & 1 == 0 else { return }
-                        peekHide?.cancel()
-                        if !browser.isSidebarPeeking { withAnimation(Motion.peek) { browser.isSidebarPeeking = true } }
+                        peekReveal?.cancel()
+                        guard inside, !browser.isSidebarPeeking else { return }
+                        peekReveal = Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(SidebarPeek.revealDwell))
+                            guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0, pointerInside(width: 28) else { return }
+                            withAnimation(Motion.peek) { browser.isSidebarPeeking = true }
+                        }
                     }
             }
             if browser.isSidebarPeeking {
@@ -293,31 +297,36 @@ private struct SidebarPeekOverlay: View {
                     .shadow(color: .black.opacity(0.2), radius: 16, x: 4)
                     .padding(6)
                     .contentShape(.rect)
-                    .onHover { inside in
-                        peekHide?.cancel()
-                        guard !inside else { return }
-                        peekHide = Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(250))
-                            // A stale leave event or an open popover should not hide the sidebar.
-                            while !Task.isCancelled, pointerOverPeekingSidebar || sidebarPopoverOpen || browser.creationSheet == .space {
-                                try? await Task.sleep(for: .milliseconds(100))
-                            }
-                            guard !Task.isCancelled else { return }
-                            withAnimation(Motion.peek) { browser.isSidebarPeeking = false }
-                        }
-                    }
                     .transition(.move(edge: onRight ? .trailing : .leading))
             }
         }
         .frame(maxHeight: .infinity)
+        .onDisappear { peekReveal?.cancel() }
+        .task(id: browser.isSidebarPeeking) {
+            guard browser.isSidebarPeeking else { return }
+            var away: TimeInterval = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(SidebarPeek.checkEvery))
+                guard !Task.isCancelled, browser.isSidebarPeeking else { return }
+                let holds = SidebarPeek.Holds(pointerInside: pointerInside(width: browser.sidebarWidth + 12),
+                    popoverOpen: sidebarPopoverOpen || browser.isSidebarSiteMenuPresented,
+                    tracking: RunLoop.main.currentMode == .eventTracking || NSEvent.pressedMouseButtons != 0,
+                    heldOpen: browser.creationSheet == .space || browser.isIntroHoldingSidebar)
+                away = SidebarPeek.away(after: holds, previous: away, step: SidebarPeek.checkEvery)
+                if SidebarPeek.shouldHide(away: away) {
+                    withAnimation(Motion.peek) { browser.isSidebarPeeking = false }
+                    return
+                }
+            }
+        }
     }
 
     /// Where the pointer really is, rather than what the last hover event said.
-    private var pointerOverPeekingSidebar: Bool {
+    private func pointerInside(width: CGFloat) -> Bool {
         guard let window = browser.nsWindow, let content = window.contentView else { return false }
         let p = window.mouseLocationOutsideOfEventStream
-        let inHorizontalRange = onRight ? p.x >= content.bounds.width - browser.sidebarWidth - 12 && p.x <= content.bounds.width + 1
-                                        : p.x >= -1 && p.x <= browser.sidebarWidth + 12
+        let inHorizontalRange = onRight ? p.x >= content.bounds.width - width && p.x <= content.bounds.width + 1
+                                        : p.x >= -1 && p.x <= width
         return inHorizontalRange && p.y >= 0 && p.y <= content.bounds.height
     }
 

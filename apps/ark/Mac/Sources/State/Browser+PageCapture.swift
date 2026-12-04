@@ -45,7 +45,7 @@ extension Browser {
         captureCurrentPage(toEasel: boardID, openAfter: true)
     }
 
-    func captureVisiblePage() {
+    func captureVisiblePage(markup: Bool = false) {
         guard !isCapturingPage, let tab = currentTab, let url = tab.url,
               let web = currentController?.page.view as? WKWebView else { return }
         isCapturingPage = true
@@ -55,12 +55,13 @@ extension Browser {
             guard currentTab === tab, tab.url == url, currentController?.page.view === web else { return }
             guard let image = snapshot?.cgImage(forProposedRect: nil, context: nil, hints: nil),
                   let png = await PageCaptureImage.png(from: image) else { showToast("Couldn’t capture this window"); return }
-            await finishCapture(png, save: false, window: web.window, isPrivate: tab.isPrivate,
+            guard currentTab === tab, tab.url == url, currentController?.page.view === web else { return }
+            await finishCapture(png, markup: markup, save: false, window: web.window, isPrivate: tab.isPrivate,
                                 to: .general, confirmation: "Visible page copied")
         }
     }
 
-    func copyFullPageImage(to clipboard: NSPasteboard = .general, save: Bool = false) {
+    func copyFullPageImage(to clipboard: NSPasteboard = .general, save: Bool = false, markup: Bool = false) {
         guard !isCapturingPage, let tab = currentTab, let url = tab.url else { return }
         guard let webView = currentController?.page.view as? WKWebView, webView.window != nil else {
             showToast("Couldn’t capture this page")
@@ -85,13 +86,13 @@ extension Browser {
                 return
             }
 
-            await finishCapture(png, save: save, window: webView.window, isPrivate: tab.isPrivate, to: clipboard, confirmation: "Full page image copied")
+            await finishCapture(png, markup: markup, save: save, window: webView.window, isPrivate: tab.isPrivate, to: clipboard, confirmation: "Full page image copied")
         }
     }
 
     @discardableResult
-    func selectPageArea(to clipboard: NSPasteboard = .general, save: Bool = false) -> RegionCaptureView? {
-        selectPageCapture(.area, to: clipboard, save: save)
+    func selectPageArea(to clipboard: NSPasteboard = .general, save: Bool = false, markup: Bool = false) -> RegionCaptureView? {
+        selectPageCapture(.area, to: clipboard, save: save, markup: markup)
     }
 
     @discardableResult
@@ -99,7 +100,7 @@ extension Browser {
         selectPageCapture(.element, to: clipboard, save: save)
     }
 
-    private func selectPageCapture(_ mode: RegionCaptureView.Mode, to clipboard: NSPasteboard, save: Bool) -> RegionCaptureView? {
+    private func selectPageCapture(_ mode: RegionCaptureView.Mode, to clipboard: NSPasteboard, save: Bool, markup: Bool = false) -> RegionCaptureView? {
         guard !isCapturingPage, let tab = currentTab, let url = tab.url else { return nil }
         guard let webView = currentController?.page.view as? WKWebView,
               webView.window != nil, webView.superview != nil else {
@@ -145,7 +146,7 @@ extension Browser {
                     return
                 }
                 let confirmation = mode == .area ? "Page area copied" : "Page element copied"
-                await finishCapture(png, save: save, window: webView.window, isPrivate: tab.isPrivate, to: clipboard, confirmation: confirmation)
+                await finishCapture(png, markup: markup, save: save, window: webView.window, isPrivate: tab.isPrivate, to: clipboard, confirmation: confirmation)
             }
         }
         if picker != nil {
@@ -154,7 +155,16 @@ extension Browser {
         return picker
     }
 
-    private func finishCapture(_ png: Data, save: Bool, window: NSWindow?, isPrivate: Bool, to clipboard: NSPasteboard, confirmation: String) async {
+    private func finishCapture(_ png: Data, markup: Bool, save: Bool, window: NSWindow?, isPrivate: Bool, to clipboard: NSPasteboard, confirmation: String) async {
+        if markup {
+            guard let image = NSBitmapImageRep(data: png)?.cgImage else {
+                showToast("Couldn’t open the capture editor")
+                return
+            }
+            CaptureEditors.shared.open(image, scale: window?.backingScaleFactor ?? 1,
+                                       sourceURL: isPrivate ? nil : currentTab?.url, library: library, browser: self)
+            return
+        }
         guard save else {
             guard copyCapture(png, isPrivate: isPrivate, to: clipboard) else {
                 showToast("Couldn’t copy the page image")
@@ -205,5 +215,29 @@ extension Browser {
         }
         clipboard.prepareForNewContents(with: .currentHostOnly)
         return clipboard.writeObjects([item])
+    }
+}
+
+extension Library {
+    func saveScreenshot(_ data: Data, fileExtension: String, sourceURL: URL?, in browser: Browser?) -> Bool {
+        let folder = engine.downloadsDirectory
+        let name = CaptureGeometry.filename(at: Date(), fileExtension: fileExtension) {
+            FileManager.default.fileExists(atPath: folder.appending(path: $0).path)
+        }
+        let file = folder.appending(path: name)
+        do {
+            try data.write(to: file, options: .withoutOverwriting)
+        } catch {
+            browser?.showToast("Couldn’t save the capture")
+            return false
+        }
+        if let sourceURL {
+            let item = EngineDownload(filename: name, sourceURL: sourceURL)
+            item.fileURL = file
+            item.progress = 1
+            item.status = .finished
+            downloads.insert(item, at: 0)
+        }
+        return true
     }
 }

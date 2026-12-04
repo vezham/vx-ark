@@ -145,6 +145,12 @@ struct BrowserCommands: Commands {
                 .disabled(tab == nil)
             Button("Translate Page…") { browser?.translationPresented = true }
                 .disabled(!(browser?.currentController?.page.view is WKWebView) || !["https", "http"].contains(tab?.url?.scheme?.lowercased()))
+            Menu("Capture and Mark Up") {
+                Button("Select Area…") { browser?.selectPageArea(markup: true) }
+                Button("Visible Page") { browser?.captureVisiblePage(markup: true) }
+                Button("Full Page") { browser?.copyFullPageImage(markup: true) }
+            }
+            .disabled(tab?.url == nil)
             Button("Copy Full Page Image") { browser?.copyFullPageImage() }
                 .disabled(!hasPage)
             Button("Capture Page to Easel") { browser?.capturePageToEasel() }

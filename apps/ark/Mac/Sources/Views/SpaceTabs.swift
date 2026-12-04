@@ -1521,6 +1521,16 @@ struct TabMenu: View {
             }
         }
         if !groupRow {
+            let destinations = browser.moveDestinations(for: tab)
+            if !destinations.isEmpty {
+                Menu("Move to Window", systemImage: "macwindow") {
+                    ForEach(destinations, id: \.id) { destination in
+                        Button(destination.currentTab?.displayTitle ?? destination.currentSpace.name) {
+                            browser.move(tab, toWindow: destination)
+                        }
+                    }
+                }
+            }
             Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
         }
         Divider()
@@ -1656,6 +1666,20 @@ struct DownloadsButton: View {
     }
 }
 
+private struct DragsAsCopy: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Marker() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Marker: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            var view = superview
+            while let current = view, !(current is NSTableView) { view = current.superview }
+            (view as? NSTableView)?.setDraggingSourceOperationMask([.copy, .move, .generic], forLocal: true)
+        }
+    }
+}
+
 /// Downloads, as a panel tool beside the page: newest first, full height, with Finder actions.
 struct DownloadsPanel: View {
     @Environment(Browser.self) private var browser
@@ -1688,6 +1712,11 @@ struct DownloadsPanel: View {
                 List(selection: $selection) {
                     ForEach(visible) { item in
                         DownloadRow(item: item).tag(item.id)
+                            .itemProvider {
+                                guard let file = item.availableFile else { return nil }
+                                return NSItemProvider(object: file as NSURL)
+                            }
+                            .background(DragsAsCopy())
                     }
                 }
                 .listStyle(.plain)
@@ -1776,17 +1805,7 @@ private struct DownloadRow: View {
 
     var body: some View {
         if let url = item.availableFile {
-            row(file: url).onDrag {
-                // A file can disappear between rendering the row and starting a drag.
-                guard let current = item.availableFile else { return NSItemProvider() }
-                let provider = NSItemProvider(object: current as NSURL)
-                provider.suggestedName = item.filename
-                return provider
-            } preview: {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
-                    .resizable()
-                    .frame(width: 32, height: 32)
-            }
+            row(file: url)
         } else {
             row(file: nil)
         }

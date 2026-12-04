@@ -10,7 +10,7 @@ Use Arc as the interaction reference and preserve Ark’s Rex sidebar glass, Spa
 - [ ] **Sharing.** Exercise a third-party share-sheet destination. Implement hosted collection links and access controls.
 - [ ] **Extensions and import.** Exercise a registered Safari web extension and track extension-specific API failures in the comparison. Check additional Arc layouts as examples become available.
 - [ ] **Sync and platform support.** Verify cross-device changes across profile switches, DRM playback on a supported signed build, and a real passkey sign-in.
-- [ ] **Beta scope.** Confirm which remaining gaps block beta. The requested deferrals are signed-in Gmail and Calendar checks and the Easels redesign.
+- [ ] **Beta scope.** Confirm which remaining gaps block beta. Hosted account sync, signed-in Gmail and Calendar checks, and the Easels redesign are deferred. Hosted collection sharing is still open.
 
 ## Milestone 4 · Verify the packaged Mac beta
 

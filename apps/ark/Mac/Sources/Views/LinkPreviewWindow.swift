@@ -57,7 +57,15 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             window.setFrame(NSRect(x: bounds.maxX - inset - width,
                                    y: bounds.minY + ((bounds.height - height) * 2 / 3).rounded(.down),
                                    width: width, height: height), display: false)
-            window.setFrameAutosaveName("ArkLinkPreview")
+            if library.linkWindows.isEmpty {
+                window.setFrameAutosaveName("ArkLinkPreview")
+            } else if let previous = NSApp.orderedWindows.first(where: { candidate in
+                library.linkWindows.values.contains { $0.window === candidate } && candidate.screen === screen
+            }) {
+                let frame = previous.frame
+                window.setFrameOrigin(NSPoint(x: min(max(frame.minX + inset, bounds.minX), bounds.maxX - width),
+                                              y: max(min(frame.maxY - height - inset, bounds.maxY - height), bounds.minY)))
+            }
         } else {
             window.center()
         }
@@ -163,6 +171,9 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             address.editing = true
             if let editor = window.firstResponder as? NSTextView, editor.isFieldEditor { editor.selectAll(nil) }
             return true
+        case .back: controller.page.goBack(); return true
+        case .forward: controller.page.goForward(); return true
+        case .reload: controller.page.reload(); return true
         case .nextTab: step(by: 1); return true
         case .previousTab: step(by: -1); return true
         default: break

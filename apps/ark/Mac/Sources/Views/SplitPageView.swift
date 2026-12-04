@@ -203,8 +203,8 @@ struct SitePaneHeader: View {
                             set: { _ in browser.toggleReloadWithoutCacheForCurrentSite() }))
                     }
                 Divider().frame(height: 14)
-                tool("Capture Window", "macwindow") { browser.captureVisiblePage() }
-                tool("Capture", "camera") { browser.selectPageArea() }
+                tool("Capture Window", "macwindow") { browser.captureVisiblePage(markup: true) }
+                tool("Capture", "camera") { browser.selectPageArea(markup: true) }
                 Divider().frame(height: 14)
                 tool("Toggle Console", "terminal") { browser.showWebInspector(.console) }
                 tool("Toggle Network Panel", "network") { browser.showWebInspector(.network) }

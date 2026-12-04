@@ -208,10 +208,118 @@ struct SnapshotTour {
         delegate.browser?.nsWindow ?? NSApp.windows.first { $0.isVisible && $0.contentView != nil && !($0 is NSPanel) }
     }
 
+    private func checkDownloadDrop(_ browser: Browser, base: URL) async {
+        guard let window = browser.nsWindow else { return }
+        let tab = browser.newTab(url: base)
+        let sample = directory.appending(path: "Ark upload check.txt")
+        guard (try? Data("Ark drop fixture".utf8).write(to: sample)) != nil else { return }
+        let download = EngineDownload(filename: sample.lastPathComponent, sourceURL: base)
+        download.fileURL = sample
+        download.status = .finished
+        browser.library.downloads.insert(download, at: 0)
+        browser.showPanel("downloads")
+        await pause(2)
+        guard let page = browser.library.existingController(for: tab)?.page,
+              let web = page.view as? WKWebView else { return }
+        func table(in view: NSView) -> NSTableView? {
+            if let table = view as? NSTableView, table.numberOfRows > 0 { return table }
+            return view.subviews.lazy.compactMap { table(in: $0) }.first
+        }
+        guard let content = window.contentView, let table = table(in: content),
+              let top = NSScreen.screens.first?.frame.maxY else { note("Downloads table unavailable"); return }
+        let js = """
+        window.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+        window.addEventListener('drop', async e => {
+            e.preventDefault();
+            const file = e.dataTransfer.files[0];
+            window.arkDropResult = file ? await file.text() : 'missing';
+        });
+        return true;
+        """
+        guard (try? await page.evaluate(js, inWorld: "page") as? Bool) == true else { return }
+        func point(_ view: NSView, _ rect: CGRect) -> [Double] {
+            let p = window.convertPoint(toScreen: view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil))
+            return [p.x, top - p.y]
+        }
+        let points = [point(table, table.rect(ofRow: 0)), point(web, web.bounds)]
+        if let data = try? JSONEncoder().encode(points) {
+            try? data.write(to: directory.appending(path: "drop-coordinates.json"), options: .atomic)
+        }
+        for _ in 0..<150 {
+            let received = try? await page.evaluate("return window.arkDropResult || ''", inWorld: "page") as? String
+            if received == "Ark drop fixture" { note("Downloads file dropped into WebKit with its original contents: true"); return }
+            await pause(0.1)
+        }
+        note("Downloads file dropped into WebKit with its original contents: false")
+    }
+
+    private func checkBrowsaPort(_ browser: Browser, base: URL) async {
+        let library = browser.library
+        let originalFolder = library.engine.downloadsDirectory
+        library.engine.downloadsDirectory = directory
+        defer { library.engine.downloadsDirectory = originalFolder }
+        let tab = browser.newTab(url: base)
+        await pause(1.5)
+        browser.captureVisiblePage(markup: true)
+        for _ in 0..<50 where !NSApp.windows.contains(where: { $0 is CaptureEditorWindow && $0.isVisible }) {
+            await pause(0.1)
+        }
+        if let editor = NSApp.windows.compactMap({ $0 as? CaptureEditorWindow }).first(where: { $0.isVisible }),
+           let model = editor.model {
+            model.document.add(Annotation(shape: .rectangle(CGRect(x: 4, y: 4, width: 24, height: 24)),
+                                          color: .red, lineWidth: 2))
+            model.undo()
+            let undone = model.document.isEmpty
+            model.redo()
+            let restored = !model.document.isEmpty
+            model.savePDF()
+            let exported = library.downloads.first?.fileURL.flatMap { try? Data(contentsOf: $0) }
+            note("Visible page markup, undo/redo and PDF export: \(undone && restored && exported?.starts(with: Data("%PDF".utf8)) == true)")
+        } else { note("Visible page markup editor: false") }
+
+        library.setTabMirroringEnabled(false)
+        library.openWindow()
+        await pause(1.5)
+        guard let other = browser.moveDestinations(for: tab).first else {
+            note("Existing window destination: false")
+            return
+        }
+        browser.move(tab, toWindow: other)
+        note("Existing window receives live Today tab: \(other.currentTab === tab && !browser.lists(tab) && other.lists(tab))")
+        library.setTabMirroringEnabled(true)
+        note("Mirrored tabs suppress window move: \(other.moveDestinations(for: tab).isEmpty)")
+        let nextURL = base.appending(path: "shared-navigation")
+        other.currentController?.load(nextURL, source: .link)
+        await pause(1.5)
+        let copy = other.currentSpace.today.first { $0.windowKey == browser.windowKey && $0.mirroredTabID != nil && $0.mirroredTabID == tab.mirroredTabID }
+        if let copy {
+            browser.select(copy)
+            await pause(1)
+            note("Live navigation followed in the other window: \(copy !== tab && copy.url == nextURL && browser.currentController?.page.state.url == nextURL)")
+        } else { note("Live navigation followed in the other window: false") }
+        let little = library.showLinkPreview(base, destination: other.currentSpace)
+        let second = library.showLinkPreview(base, destination: other.currentSpace)
+        if let firstFrame = little.window?.frame, let secondFrame = second.window?.frame, let screen = second.window?.screen {
+            note("Little Ark windows cascade within usable screen: \(firstFrame.origin != secondFrame.origin && screen.visibleFrame.contains(secondFrame))")
+        }
+        second.close()
+        await pause(1)
+        little.keep()
+        note("Little Ark promotes the live tab: \(library.windows.contains { $0.currentTab === little.tab })")
+    }
+
     private func featurePreviews(_ browser: Browser, base: URL) async {
         guard let window = browser.nsWindow else { note("missing window"); return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["ARK_DOWNLOAD_DROP_CHECK_ONLY"] == "1" {
+            await checkDownloadDrop(browser, base: base)
+            return
+        }
+        if ProcessInfo.processInfo.environment["ARK_BROWSA_PORT_CHECK_ONLY"] == "1" {
+            await checkBrowsaPort(browser, base: base)
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_PAGE_CLOSE_CHECK_ONLY"] == "1" {
             let tab = browser.newTab(url: URL(string: "about:blank"))
             guard let controller = browser.library.existingController(for: tab),

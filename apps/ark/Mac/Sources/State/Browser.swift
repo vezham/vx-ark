@@ -1630,6 +1630,23 @@ final class Browser {
         library.openWindow(.split(tab, source: windowKey, panes: Set(split.tabs)))
     }
 
+    func moveDestinations(for tab: BrowserTab) -> [Browser] {
+        guard !library.tabMirroringEnabled, !isPrivateWindow, !tab.isPrivate, !tab.isPinned,
+              tab.favoriteID == nil, let space = space(containing: tab), !space.isPrivate,
+              lists(tab), split(containing: tab.id, in: space) == nil else { return [] }
+        return library.windows.filter { $0 !== self && !$0.isPrivateWindow }
+    }
+
+    func move(_ tab: BrowserTab, toWindow destination: Browser) {
+        guard moveDestinations(for: tab).contains(where: { $0 === destination }),
+              let space = space(containing: tab) else { return }
+        moveOff(tab, in: space)
+        destination.takeWindowOwnership(of: tab, in: space)
+        destination.select(tab)
+        destination.nsWindow?.makeKeyAndOrderFront(nil)
+        scheduleSave()
+    }
+
     /// Moves a tab out into a window of its own.
     func openInNewWindow(_ tab: BrowserTab) {
         library.openWindow(.tab(tab))

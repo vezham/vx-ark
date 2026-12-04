@@ -37,7 +37,10 @@ import WebKit
 //   YouTube's page last handed the player (player.updatePlaylist) and hands it back once the video plays;
 //   if it has none for this video, the video is left to wait. That covers Next in a playlist or Mix.
 //   Clicking into one from search hands nothing over (the player fetches the playlist itself), so that
-//   still waits; loading one as a page rarely waits at all. Tried and dropped: restarting with the list
+//   still waits. Loading one as a page does get ads (since December 2026 at least): the page hands the
+//   playlist over about half a second after the video, so the restart waits for it, and it tells the
+//   page by its video and playlist, not its whole address, which YouTube rewrites while it loads (dark
+//   mode's themeRefresh=1). Tried and dropped: restarting with the list
 //   (loadVideoByPlayerVars, loadPlaylist, updatePlaylist() with nothing: each drops or empties it),
 //   turning SABR off in the answer (the adaptive formats carry no URLs, so nothing plays), and zeroing
 //   the backoff in SABR's answers (the server enforces it and answers each early request with the time
@@ -262,10 +265,20 @@ public enum YouTubeAds {
               return plain(item) && item.encrypted_id === id ? g : null;
             } catch (e) { return null; }
           }
-          function giveBack(player, id, list, playlist, href) {
+          // Still the watch page for this video (and this playlist). Not the whole address: YouTube adds
+          // and takes away parameters of its own without leaving the page (a first load in dark mode
+          // reloads with themeRefresh=1, then drops it), which once ended the wait for a Mix's playlist.
+          function still(id, list) {
+            try {
+              if (location.pathname !== '/watch') return false;
+              var query = new URLSearchParams(location.search);
+              return query.get('v') === id && query.get('list') === list;
+            } catch (e) { return false; }
+          }
+          function giveBack(player, id, list, playlist) {
             var until = Date.now() + 20000;
             (function look() {
-              if (location.href !== href || Date.now() > until) return;
+              if (!still(id, list) || Date.now() > until) return;
               try {
                 var video = player.querySelector('video'), data = player.getVideoData();
                 if (video && !video.paused && video.currentTime > 0 && data && data.video_id === id) {
@@ -289,10 +302,10 @@ public enum YouTubeAds {
               var query = new URLSearchParams(location.search), id = query.get('v'), list = query.get('list');
               if (!id || !cutIds[id]) return;
               delete cutIds[id];
-              var at = seconds(query.get('t') || query.get('start')), href = location.href;
+              var at = seconds(query.get('t') || query.get('start'));
               var asked = Date.now(), until = asked + 10000;
               (function look() {
-                if (location.href !== href || Date.now() > until) return;
+                if (!still(id, list) || Date.now() > until) return;
                 var player = document.getElementById('movie_player'), data = null;
                 try { data = player && typeof player.getVideoData === 'function' ? player.getVideoData() : null; } catch (e) {}
                 // After an in-page navigation the player can still hold the last video.
@@ -309,7 +322,7 @@ public enum YouTubeAds {
                     return;
                   }
                   try { player.loadVideoById(id, at); } catch (e) { return; }
-                  if (playlist) giveBack(player, id, list, playlist, href);
+                  if (playlist) giveBack(player, id, list, playlist);
                   return;
                 }
                 setTimeout(look, 100);
