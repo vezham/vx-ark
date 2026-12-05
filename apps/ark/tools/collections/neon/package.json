@@ -1,0 +1,8 @@
+{
+  "name": "ark-collections-neon",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  }
+}
