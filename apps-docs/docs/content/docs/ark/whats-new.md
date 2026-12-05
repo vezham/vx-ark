@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.18 · Space colors on empty pages
+
+Empty pages and empty split panes pick up a subtle tint from your Space color or gradient. Turn off Space tint for a neutral background.
+
 ## 1.1.17 · Reorder Spaces from the sidebar
 
 Drag a Space icon along the bottom of the sidebar to change its position. Your current Space stays selected, and the new order is saved.

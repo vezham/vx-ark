@@ -64,7 +64,7 @@ struct SplitPageView: View {
                 SitePaneHeader(tab: tab, split: split, focused: focused, reservesWindowButtons: inWindowCorner)
             }
             ZStack(alignment: .top) {
-                if tab.url == nil {
+                if tab.url == nil, !tab.isLoading, tab.loadError == nil {
                     VStack(spacing: 10) {
                         SpaceSymbolView(browser.currentSpace.symbol)
                             .font(.system(size: 34, weight: .light))
@@ -76,7 +76,7 @@ struct SplitPageView: View {
                         }.buttonStyle(.bordered).controlSize(.large)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background { if homeTheme != "off" { HomeBackground() } }
+                    .background { if homeTheme != "off" { HomeBackground() } else { EmptySpaceBackground() } }
                     .contentShape(Rectangle())
                     .onTapGesture { browser.focusSplitPane(tab) }
                 } else if ArkReleaseHistory.matches(tab.url) {

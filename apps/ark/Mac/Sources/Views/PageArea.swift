@@ -26,9 +26,9 @@ struct PageArea: View {
                 WelcomePage()
             } else if browser.currentTab.map({ LibraryPage.isLibrary($0.url) }) == true {
                 LibraryView()
-            } else if let tab = browser.currentTab, tab.url == nil, homeTheme != "off" {
+            } else if let tab = browser.currentTab, tab.url == nil, !tab.isLoading, tab.loadError == nil {
                 EmptyPage()
-                    .background(HomeBackground())
+                    .background { if homeTheme != "off" { HomeBackground() } else { EmptySpaceBackground() } }
             } else if let tab = browser.currentTab {
                 let focuses = browser.commandBar == nil && browser.find == nil && browser.glance == nil
                 if browser.isReaderShowing, let reader = browser.reader {
@@ -44,6 +44,7 @@ struct PageArea: View {
                 }
             } else {
                 EmptyPage()
+                    .background { EmptySpaceBackground() }
             }
         }
         .overlay(alignment: .top) {
@@ -523,6 +524,28 @@ private struct EmptyPage: View {
             .controlSize(.large)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct EmptySpaceBackground: View {
+    @Environment(Browser.self) private var browser
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage(SpacePalette.tintEnabledKey) private var tinted = true
+
+    var body: some View {
+        let space = browser.currentSpace
+        Color(nsColor: .textBackgroundColor)
+            .overlay {
+                if tinted && !space.isPrivate {
+                    if let gradient = space.gradient {
+                        gradient.surface.opacity(0.03)
+                    } else {
+                        let surface = SpacePalette.surface(for: space, dark: scheme == .dark)
+                        Color(nsColor: surface.color).opacity(0.04)
+                    }
+                }
+            }
+            .allowsHitTesting(false)
     }
 }
 
