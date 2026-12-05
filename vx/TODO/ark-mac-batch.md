@@ -3,7 +3,7 @@
 ## Mac beta roadmap checkpoint
 
 - [x] Milestones 1 and 2 verified. Ark 1.1.0 passed the Arc import, daily browsing, quit and session-restore path in a disposable installation.
-- [ ] Milestone 3 has three deferred checks: physical cross-device sync, passkey sign-in and DRM playback. Milestone 4 is next for packaged-app verification. Keep Rex’s sidebar glass, Space colors and four tab placements. [Mac sidebar roadmap](../goals/ark-mac-sidebar.md)
+- [ ] Milestone 3 has three deferred checks: physical cross-device sync, passkey sign-in and DRM playback. Milestone 4 packaged-app verification passed for Ark QA 1.1.0 (4) on clean and previously populated profiles. Keep Rex’s sidebar glass, Space colors and four tab placements. [Mac sidebar roadmap](../goals/ark-mac-sidebar.md)
 
 This is the execution queue for the Mac pass. The [comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx) remains the source of feature ratings and evidence. A build or upstream review alone does not establish parity. Group compatible changes and run the existing Mac build and focused runtime tour after each substantial batch; do not add new test files or push commits.
 

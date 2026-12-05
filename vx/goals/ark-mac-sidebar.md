@@ -9,9 +9,10 @@ Use Arc as the interaction reference and preserve Ark’s Rex sidebar glass, Spa
 - **Deferred for later QA.** Resume physical cross-device sync when a second device shares the QA sync folder. Resume passkey sign-in and DRM playback when a suitably signed build is available. These checks remain unverified.
 - **Beta scope.** Proceed to packaged Mac QA with the three deferred checks recorded. Hosted account sync and the Easels redesign remain deferred.
 
-## Milestone 4 · Verify the packaged Mac beta
+## Milestone 4 · Packaged Mac beta verified
 
-Next milestone. Build the DMG on explicit request, then test the app from that package.
+Ark QA 1.1.0 (4), arm64, macOS 26 or later. Built from `96b2c990`, packaged as `dist/ark/qa/Ark-QA-1.1.0-4-arm64-96b2c990.dmg`. SHA-256: `172b3507f647a756f9e24ab8411ab4237da197b307f4c79e7be55c164d6d7bb2`. The disk image checksum and the mounted app’s ad hoc signature passed verification. Developer ID signing and notarization remain open for distribution.
 
-- [ ] Build the versioned DMG and record its version, source commit and any signing or distribution blockers.
-- [ ] Launch the packaged app with both a clean QA profile and an existing QA profile. Repeat the core browsing checks, including Arc import, profile switching, Favorites, folders, splits, Peek, archive and restore, and session recovery after quitting.
+- On December 5, 2026, the read-only mounted app opened a window and quit normally with both a clean home and a copied existing QA profile.
+- The clean profile and a separate previously populated profile passed Arc import, profile switching, opening a Favorite, nested folder and split membership, Peek, archiving and restoring a tab, and split focus. A new process restored their saved sessions.
+- A copy of a prior build’s QA session matched its original saved identities, order and focused page on two launches. Testing used a dedicated QA bundle identifier and isolated homes.
