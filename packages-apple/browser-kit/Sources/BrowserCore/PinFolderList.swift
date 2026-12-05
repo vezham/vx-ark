@@ -50,11 +50,26 @@ public struct SidebarInsertionLine: View {
     }
 }
 
+/// The hollow leading mark shows the hierarchy level of a folder insertion.
+private struct FolderInsertionLine: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            Circle().strokeBorder(lineWidth: 2).frame(width: 8, height: 8)
+            Rectangle().frame(height: 2)
+        }
+        .foregroundStyle(.primary)
+        .padding(.leading, 6)
+        .padding(.trailing, 2)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct FolderDropFeedback: ViewModifier {
     let folder: PinFolder
     let height: CGFloat
     let targeted: Bool
-    @State private var placement = PinFolder.DropPlacement.inside
+    @State private var placement: PinFolder.DropPlacement?
 
     @ViewBuilder func body(content: Content) -> some View {
         if #available(macOS 26, *) {
@@ -62,15 +77,20 @@ private struct FolderDropFeedback: ViewModifier {
                 .onDropSessionUpdated { session in
                     guard let value = NSPasteboard(name: .drag).string(forType: .string),
                           PinFolderDragItem.folderID(value) != nil else {
-                        placement = .inside
+                        placement = nil
                         return
                     }
                     placement = folder.dropPlacement(at: session.location.y / max(1, height))
                 }
-                .background { if targeted && placement == .inside { highlight } }
+                .background {
+                    if targeted {
+                        if placement == .inside { Rectangle().fill(.primary.opacity(0.45)) }
+                        else if placement == nil { highlight }
+                    }
+                }
                 .overlay(alignment: placement == .before ? .top : .bottom) {
-                    if targeted && placement != .inside {
-                        SidebarInsertionLine()
+                    if targeted, let placement, placement != .inside {
+                        FolderInsertionLine().offset(y: placement == .before ? -4 : 4)
                     }
                 }
         } else {
@@ -162,6 +182,9 @@ public struct PinFolderList<TabRow: View>: View {
     @State private var loadingFeed = false
     @State private var feedAddress = ""
     @State private var feedError: String?
+    #if os(macOS)
+    @State private var gutterTarget: (row: UUID, ancestor: UUID, level: Int)?
+    #endif
     @State private var folderDropTarget: UUID?
     @State private var pinDropTarget: UUID?
     @State private var folderRowSizes: [UUID: CGSize] = [:]
@@ -279,6 +302,15 @@ public struct PinFolderList<TabRow: View>: View {
                             if depth > 0 { outdentGutter(for: folder) }
                             measuredFolderRow(folder)
                         }
+                        #if os(macOS)
+                        .overlay(alignment: .bottom) {
+                            if let gutterTarget, gutterTarget.row == folder.id {
+                                FolderInsertionLine()
+                                    .padding(.leading, CGFloat(gutterTarget.level) * 12)
+                                    .offset(y: 4)
+                            }
+                        }
+                        #endif
                         #if os(macOS)
                         if creatingInline && parentID == folder.id {
                             newFolderRow.padding(.leading, CGFloat(depth + 1) * 12)
@@ -428,12 +460,21 @@ public struct PinFolderList<TabRow: View>: View {
             ForEach(ancestors.reversed()) { ancestor in
                 Color.clear.frame(width: 12)
                     .contentShape(Rectangle())
-                    .dropDestination(for: String.self) { items, _ in
+                    .dropDestination(for: String.self, action: { items, _ in
                         guard let value = items.first, let id = PinFolderDragItem.folderID(value),
                               space.movePinFolder(id, relativeTo: ancestor.id, verticalFraction: 1) else { return false }
                         save()
                         return true
-                    }
+                    }, isTargeted: { targeted in
+                        #if os(macOS)
+                        if targeted, let value = NSPasteboard(name: .drag).string(forType: .string),
+                           PinFolderDragItem.folderID(value) != nil, let index = ancestors.firstIndex(of: ancestor) {
+                            gutterTarget = (folder.id, ancestor.id, ancestors.count - index - 1)
+                        } else if gutterTarget?.row == folder.id && gutterTarget?.ancestor == ancestor.id {
+                            gutterTarget = nil
+                        }
+                        #endif
+                    })
             }
         }
     }
