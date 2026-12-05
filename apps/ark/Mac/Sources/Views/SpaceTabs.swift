@@ -46,6 +46,13 @@ struct SpaceTabs: View {
     @State private var sharingCollection: SharedCollection?
 
 
+    private func moveFolderToRoot(_ items: [String], in space: Space) -> Bool {
+        guard let value = items.first, let id = PinFolderDragItem.folderID(value),
+              space.movePinFolder(id, into: nil) else { return false }
+        browser.library.scheduleSave()
+        return true
+    }
+
     /// A row in a section: a tab, or the gap a dragged tab would land in.
     private struct Slot: Identifiable {
         let id: String
@@ -236,6 +243,7 @@ struct SpaceTabs: View {
                     }
 
                     NewTabRow(space: space)
+                        .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                             dragging.newTabFrame = $0
                         }
@@ -265,7 +273,9 @@ struct SpaceTabs: View {
                         row(slot, in: space, split: todaySplit)
                     }
 
-                    Color.clear.frame(height: 40)
+                    Color.clear.frame(maxWidth: .infinity, minHeight: 40)
+                        .contentShape(Rectangle())
+                        .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
                 }
                 .padding(.horizontal, 10)
             }
@@ -451,17 +461,6 @@ struct SpaceTabs: View {
             SidebarInsertionLine()
                 .opacity(dragging.target == dragging.rowGapTarget ? 1 : 0)
         }
-    }
-}
-
-private struct SidebarInsertionLine: View {
-    var body: some View {
-        Capsule()
-            .fill(Color.accentColor)
-            .frame(height: 2)
-            .padding(.horizontal, 2)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }
 

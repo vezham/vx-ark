@@ -13,6 +13,14 @@ public struct PinFolder: Codable, Equatable, Identifiable, Sendable {
     var hiddenGitHubOwners: [String]?
     var hiddenGitHubRepositories: [String]?
 
+    enum DropPlacement { case before, inside, after }
+
+    func dropPlacement(at fraction: Double) -> DropPlacement {
+        if feed != nil { return fraction < 0.5 ? .before : .after }
+        if fraction < 0.30 { return .before }
+        return fraction <= 0.70 ? .inside : .after
+    }
+
     /// Remember owners even when hidden or absent from the latest refresh, so they can be restored.
     public var githubOwners: [String] {
         guard let feed, feed.isGitHubPullRequests else { return [] }
@@ -355,13 +363,10 @@ extension Space {
     @discardableResult
     public func movePinFolder(_ id: UUID, relativeTo targetID: UUID, verticalFraction: Double) -> Bool {
         guard let target = pinFolders.first(where: { $0.id == targetID }), targetID != id else { return false }
-        // A live folder cannot contain children, so its two halves only reorder siblings.
-        let beforeThreshold = target.feed == nil ? 0.30 : 0.50
-        if verticalFraction < beforeThreshold {
-            return movePinFolder(id, into: target.parentID, before: target.id)
-        }
-        if target.feed == nil, verticalFraction <= 0.70 {
-            return movePinFolder(id, into: target.id)
+        switch target.dropPlacement(at: verticalFraction) {
+        case .before: return movePinFolder(id, into: target.parentID, before: target.id)
+        case .inside: return movePinFolder(id, into: target.id)
+        case .after: break
         }
         let siblings = pinFolders.filter { $0.parentID == target.parentID }
         let next = siblings.firstIndex { $0.id == target.id }.flatMap { index in

@@ -71,6 +71,33 @@ struct PinFolderTests {
         #expect(space.pinFolders.filter { $0.parentID == nil }.map(\.name) == ["Third", "First", "Second"])
     }
 
+    @Test @MainActor func nestedDragOutPreservesSubtreeOrderAndCollapsedStateThroughRestore() throws {
+        let pin = BrowserTab(url: nil, title: "Nested pin", isPinned: true)
+        let space = Space(name: "QA", pinned: [pin])
+        let parent = try #require(space.addPinFolder(named: "Parent"))
+        let group = try #require(space.addPinFolder(named: "Group"))
+        let leaf = try #require(space.addPinFolder(named: "Leaf", inside: group.id))
+        let last = try #require(space.addPinFolder(named: "Last"))
+        space.setPinFolder(leaf.id, for: pin)
+        if !parent.isCollapsed { space.togglePinFolder(parent.id) }
+
+        #expect(space.movePinFolder(group.id, relativeTo: parent.id, verticalFraction: 0.5))
+        #expect(space.pinFolders.first { $0.id == parent.id }?.isCollapsed == true)
+        let nested = space.pinFolders
+        #expect(!space.movePinFolder(parent.id, relativeTo: leaf.id, verticalFraction: 0.5))
+        #expect(!space.movePinFolder(last.id, relativeTo: leaf.id, verticalFraction: 0.5))
+        #expect(space.pinFolders == nested)
+        // Drop into the outer gutter beside the ancestor, keeping the leaf with its group.
+        #expect(space.movePinFolder(group.id, relativeTo: parent.id, verticalFraction: 1))
+        #expect(space.pinFolders.filter { $0.parentID == nil }.map(\.id) == [parent.id, group.id, last.id])
+        #expect(space.pinFolders.first { $0.id == leaf.id }?.parentID == group.id)
+        #expect(space.movePinFolder(group.id, relativeTo: parent.id, verticalFraction: 0.1))
+        #expect(PinFolderDragItem.moveToRoot(PinFolderDragItem.folder(leaf.id), in: space))
+        let restored = Space(try JSONDecoder().decode(SpaceRecord.self, from: JSONEncoder().encode(space.record)))
+        #expect(restored.pinFolders.filter { $0.parentID == nil }.map(\.id) == [group.id, parent.id, last.id, leaf.id])
+        #expect(restored.pinned.first?.pinFolderID == leaf.id)
+    }
+
     @Test @MainActor func draggedPinsReorderWithinAndAcrossFolders() throws {
         let first = BrowserTab(url: nil, title: "First", isPinned: true)
         let second = BrowserTab(url: nil, title: "Second", isPinned: true)

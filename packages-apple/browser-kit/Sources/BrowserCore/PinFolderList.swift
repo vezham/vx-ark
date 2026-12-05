@@ -36,6 +36,54 @@ public extension NSPasteboard {
 }
 #endif
 
+#if os(macOS)
+public struct SidebarInsertionLine: View {
+    public init() {}
+
+    public var body: some View {
+        Capsule()
+            .fill(Color.accentColor)
+            .frame(height: 2)
+            .padding(.horizontal, 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct FolderDropFeedback: ViewModifier {
+    let folder: PinFolder
+    let height: CGFloat
+    let targeted: Bool
+    @State private var placement = PinFolder.DropPlacement.inside
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content
+                .onDropSessionUpdated { session in
+                    guard let value = NSPasteboard(name: .drag).string(forType: .string),
+                          PinFolderDragItem.folderID(value) != nil else {
+                        placement = .inside
+                        return
+                    }
+                    placement = folder.dropPlacement(at: session.location.y / max(1, height))
+                }
+                .background { if targeted && placement == .inside { highlight } }
+                .overlay(alignment: placement == .before ? .top : .bottom) {
+                    if targeted && placement != .inside {
+                        SidebarInsertionLine()
+                    }
+                }
+        } else {
+            content.background { if targeted { highlight } }
+        }
+    }
+
+    private var highlight: some View {
+        RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.23))
+    }
+}
+#endif
+
 private struct PinFolderIcon: View {
     let folder: PinFolder
 
@@ -220,21 +268,24 @@ public struct PinFolderList<TabRow: View>: View {
 
     public var body: some View {
         if !space.isPrivate {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 #if os(macOS)
                 if creatingInline && parentID == nil { newFolderRow }
                 #endif
                 ForEach(rows) { row in
                     switch row {
                     case .folder(let folder, let depth):
-                        measuredFolderRow(folder).padding(.leading, CGFloat(depth) * 12)
+                        HStack(spacing: 0) {
+                            if depth > 0 { outdentGutter(for: folder) }
+                            measuredFolderRow(folder)
+                        }
                         #if os(macOS)
                         if creatingInline && parentID == folder.id {
                             newFolderRow.padding(.leading, CGFloat(depth + 1) * 12)
                         }
                         #endif
                     case .tab(let tab, let depth, let paneCount):
-                        pinnedTabRow(tab, depth: depth, paneCount: paneCount)
+                        pinnedTabRow(tab, depth: depth, paneCount: paneCount).padding(.vertical, 1)
                     case .article(_, let article, let depth):
                         Button { openArticle?(article.url) } label: {
                             Label(article.title, systemImage: "doc.text")
@@ -363,6 +414,30 @@ public struct PinFolderList<TabRow: View>: View {
             }
     }
 
+    /// Each indentation step is a drop lane beside the corresponding ancestor.
+    /// Keep the heading's own frame separate for tab and split drop hit testing.
+    private func outdentGutter(for folder: PinFolder) -> some View {
+        var ancestors: [PinFolder] = []
+        var parentID = folder.parentID
+        while let id = parentID, let parent = space.pinFolders.first(where: { $0.id == id }),
+              !ancestors.contains(where: { $0.id == id }) {
+            ancestors.append(parent)
+            parentID = parent.parentID
+        }
+        return HStack(spacing: 0) {
+            ForEach(ancestors.reversed()) { ancestor in
+                Color.clear.frame(width: 12)
+                    .contentShape(Rectangle())
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let value = items.first, let id = PinFolderDragItem.folderID(value),
+                              space.movePinFolder(id, relativeTo: ancestor.id, verticalFraction: 1) else { return false }
+                        save()
+                        return true
+                    }
+            }
+        }
+    }
+
     @ViewBuilder private func measuredFolderRow(_ folder: PinFolder) -> some View {
         if let coordinateSpace, let folderLayout {
             folderRow(folder)
@@ -409,7 +484,12 @@ public struct PinFolderList<TabRow: View>: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .background {
-            if dropTarget == folder.id || folderDropTarget == folder.id {
+            #if os(macOS)
+            let targeted = dropTarget == folder.id
+            #else
+            let targeted = dropTarget == folder.id || folderDropTarget == folder.id
+            #endif
+            if targeted {
                 RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.23))
             }
         }
@@ -436,6 +516,8 @@ public struct PinFolderList<TabRow: View>: View {
             }
         }
         .buttonStyle(.plain)
+        .padding(.vertical, 1)
+        .contentShape(Rectangle())
         #if os(macOS)
         .popover(isPresented: Binding(
             get: { editingIcon && iconFolderID == folder.id },
@@ -510,6 +592,10 @@ public struct PinFolderList<TabRow: View>: View {
                 else if folderDropTarget == folder.id { folderDropTarget = nil }
             }
         )
+        #if os(macOS)
+        .modifier(FolderDropFeedback(folder: folder, height: folderRowSizes[folder.id]?.height ?? 32,
+                                     targeted: folderDropTarget == folder.id))
+        #endif
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             if folderRowSizes[folder.id] != size { folderRowSizes[folder.id] = size }
         }
