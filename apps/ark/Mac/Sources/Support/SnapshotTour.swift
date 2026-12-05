@@ -2310,18 +2310,24 @@ struct SnapshotTour {
         }
     }
 
+    static var measuredSplitPanes: [UUID: CGRect] = [:]
+
     private func pageSplitDrag(_ browser: Browser, window: NSWindow, base: URL) async {
+        let rightSidebar = ProcessInfo.processInfo.environment["ARK_QA_RIGHT_SIDEBAR"] == "1"
+        UserDefaults.standard.set(rightSidebar ? "right" : "left", forKey: "ark.sidebar.position")
         let main = browser.newTab(url: base.appending(path: "main"))
         let left = browser.newTab(url: base.appending(path: "left"))
         let top = browser.newTab(url: base.appending(path: "top"))
         browser.select(main)
         await pause(0.8)
         guard await focusForSidebarClick(window), let dragging = browser.sidebarDragging else { return }
-        func drag(_ tab: BrowserTab, x: CGFloat, y: CGFloat) async {
+        let page = browser.splitDropPageFrame
+        note("Requested sidebar placement active: \(rightSidebar ? dragging.originInWindow.x >= page.maxX - 1 : dragging.originInWindow.x < page.minX)")
+        func drag(_ tab: BrowserTab, to end: CGPoint) async {
             guard let row = dragging.rowFrames[tab.id], let content = window.contentView else { return }
             let page = browser.splitDropPageFrame
             let start = CGPoint(x: dragging.originInWindow.x + row.midX, y: dragging.originInWindow.y + row.midY)
-            let end = CGPoint(x: page.minX + x * page.width, y: page.minY + y * page.height)
+
             func post(_ type: NSEvent.EventType, _ fraction: CGFloat) {
                 let point = CGPoint(x: start.x + fraction * (end.x - start.x),
                                     y: content.bounds.height - start.y - fraction * (end.y - start.y))
@@ -2337,16 +2343,31 @@ struct SnapshotTour {
                 post(.leftMouseDragged, CGFloat(step) / 18)
             }
             await pause(0.15)
-            note("Page split preview appeared before release: \(browser.sidebarPageDrop != nil)")
+            let preview = browser.sidebarPageDrop?.preview.offsetBy(dx: page.minX, dy: page.minY)
             post(.leftMouseUp, 1)
             await pause(0.4)
+            if let preview {
+                let landed = SnapshotTour.measuredSplitPanes[tab.id] ?? .zero
+                let error = [abs(landed.minX - preview.minX), abs(landed.maxX - preview.maxX),
+                             abs(landed.minY - preview.minY), abs(landed.maxY - preview.maxY)].max() ?? .infinity
+                note("Preview matched rendered pane within one point: \(error <= 1), error \(error)")
+            } else { note("Drop finished without page preview") }
         }
-        await drag(left, x: 0.28, y: 0.52)
-        note("Left drop preserved requested order and focused dragged tab: \(browser.activeSplit?.tabs == [left.id, main.id] && browser.currentTab === left)")
-        await drag(top, x: 0.75, y: 0.15)
-        let frames = browser.activeSplit?.layout.placement(in: CGRect(x: 0, y: 0, width: 600, height: 400), gutter: 8).panes
-        let stacked = if let above = frames?[top.id], let below = frames?[main.id] { above.maxY < below.minY && above.minX == below.minX } else { false }
-        note("Top drop split the requested pane and cleared the preview: \(stacked && browser.currentTab === top && browser.sidebarPageDrop == nil)")
+        await drag(left, to: CGPoint(x: page.minX + 0.72 * page.width, y: page.midY))
+        note("Right drop ordered and focused: \(browser.activeSplit?.tabs == [main.id, left.id] && browser.currentTab === left)")
+        await drag(top, to: CGPoint(x: page.minX + 0.25 * page.width, y: page.minY + 0.85 * page.height))
+        let below = SnapshotTour.measuredSplitPanes[top.id] ?? .zero
+        let above = SnapshotTour.measuredSplitPanes[main.id] ?? .zero
+        note("Bottom drop below intended pane: \(below.minY > above.maxY && above.width == below.width && browser.currentTab === top)")
+        let blank = browser.newTab(url: nil)
+        browser.commandBar = nil
+        await pause(0.5)
+        let ids = [main.id, top.id, left.id]
+        guard let representative = browser.visibleSidebarTodayTabs(in: browser.currentSpace).first(where: { ids.contains($0.id) }),
+              let row = dragging.rowFrames[representative.id] else { note("Missing split row"); return }
+        await drag(blank, to: CGPoint(x: dragging.originInWindow.x + row.minX + row.width * 0.92,
+                                      y: dragging.originInWindow.y + row.midY))
+        note("Blank tab extended background split in requested order: \(browser.activeSplit?.tabs == ids + [blank.id] && browser.currentTab === blank)")
     }
 
     private func multiDragRoundTrip(_ browser: Browser, base: URL) async {

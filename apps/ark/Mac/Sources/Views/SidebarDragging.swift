@@ -243,9 +243,10 @@ final class SidebarDragging {
         guard let axis = [preferred, stacked ? .sideBySide : .stacked].first(where: { browser.canSplitPane(pane, on: $0) }) else { return nil }
         let horizontal = axis == .sideBySide
         let before = (horizontal ? x : y) < 0.5
-        let edge: CGRectEdge = horizontal ? (before ? .minXEdge : .maxXEdge) : (before ? .minYEdge : .maxYEdge)
-        let half = rect.divided(atDistance: (horizontal ? rect.width : rect.height) / 2, from: edge).slice
-        return SidebarPageDrop(paneID: id, axis: axis, before: before, preview: half)
+        let layout = browser.activeSplit?.layout ?? .pane(id)
+        guard let proposed = layout.splitting(id, with: tab.id, on: axis, before: before),
+              let preview = proposed.placement(in: bounds, gutter: gutter).panes[tab.id] else { return nil }
+        return SidebarPageDrop(paneID: id, axis: axis, before: before, preview: preview)
     }
 
     /// Picks the slot again with the pointer where it is, after the list scrolled under it.
@@ -469,10 +470,17 @@ final class SidebarDragging {
             target = nil
             retarget = nil
             guard lift.belongs(to: browser.currentSpace), browser.currentSpace === space,
-                  let other = space.allTabs.first(where: { $0.id == id }),
-                  browser.splitForSidebarSelection([tab, other]) != nil else { return }
+                  let other = space.allTabs.first(where: { $0.id == id }) else { return }
+            let extended = browser.extendingSidebarSplit(with: tab, beside: other, before: before)
+            guard extended != nil || browser.splitForSidebarSelection([tab, other]) != nil else { return }
             if tab.isPinned != other.isPinned || tab.pinFolderID != other.pinFolderID {
                 browser.move(tab, before: other, pinned: other.isPinned, folderID: other.pinFolderID)
+            }
+            if let extended {
+                browser.storeSplit(extended, in: space)
+                browser.select(tab)
+                browser.followGlance()
+                return
             }
             browser.openSidebarSelectionInSplit(before ? [tab, other] : [other, tab])
             return
@@ -651,6 +659,16 @@ final class SidebarDragging {
                 guard let frame = rowFrames[other.id], frame.height > 4,
                       frame.insetBy(dx: 0, dy: min(5, frame.height * 0.2)).contains(location) else { continue }
                 let fraction = (location.x - frame.minX) / frame.width
+                if let group = browser.split(containing: other.id, in: space), lift?.isMultiRow != true {
+                    let position = fraction * CGFloat(group.tabs.count)
+                    let index = min(group.tabs.count - 1, max(0, Int(position)))
+                    let before = position - CGFloat(index) < 0.5
+                    if let pane = space.allTabs.first(where: { $0.id == group.tabs[index] }),
+                       browser.extendingSidebarSplit(with: tab, beside: pane, before: before) != nil {
+                        return .split(pane.id, before: before)
+                    }
+                    continue
+                }
                 let center = (0.25...0.75).contains(fraction)
                 if center, pinned, showPinnedRows, other.id != browser.currentTab?.id,
                    other.pinFolderID.map(space.canNestPinFolder(in:)) ?? true,

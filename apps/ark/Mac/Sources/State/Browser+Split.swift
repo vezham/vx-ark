@@ -230,6 +230,21 @@ extension Browser {
         return group
     }
 
+    /// Build the proposed group without activating a background split during hover.
+    func extendingSidebarSplit(with tab: BrowserTab, beside pane: BrowserTab, before: Bool) -> TabSplit? {
+        let space = currentSpace
+        guard var group = split(containing: pane.id, in: space), canSplit(tab),
+              self.space(containing: tab) === space, split(containing: tab.id, in: space) == nil,
+              !library.windows.contains(where: { $0 !== self && $0.isShowing(tab.id) }),
+              let layout = group.layout.splitting(pane.id, with: tab.id, on: .sideBySide, before: before)
+                ?? group.layout.splitting(pane.id, with: tab.id, on: .stacked, before: before) else { return nil }
+        group.layout = layout
+        group.favoriteID = nil
+        group.focused = tab.id
+        group.isOpen = true
+        return canShowSplit(group, in: space) ? group : nil
+    }
+
     func openSidebarSelectionInSplit(_ tabs: [BrowserTab]) {
         guard let group = splitForSidebarSelection(tabs), let focused = tabs.first(where: { $0.id == group.focused }) else { return }
         storeSplit(group, in: currentSpace)

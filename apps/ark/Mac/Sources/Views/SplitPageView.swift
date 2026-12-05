@@ -28,6 +28,13 @@ struct SplitPageView: View {
                     if let rect = placement.panes[tab.id] {
                         pane(tab)
                             .frame(width: rect.width, height: rect.height)
+                            #if DEBUG
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                                if ProcessInfo.processInfo.environment["ARK_PAGE_SPLIT_DRAG_CHECK_ONLY"] == "1" {
+                                    SnapshotTour.measuredSplitPanes[tab.id] = frame
+                                }
+                            }
+                            #endif
                             .position(x: rect.midX, y: rect.midY)
                     }
                 }

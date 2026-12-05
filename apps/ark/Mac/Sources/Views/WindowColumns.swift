@@ -265,6 +265,19 @@ private struct PageColumn: View {
                     }
                     .background(PageCardMarker(browser: browser))
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.splitDropPageFrame = $0 }
+            .overlay(alignment: .topLeading) {
+                if let drop = browser.sidebarPageDrop {
+                    let rect = drop.preview
+                    RoundedRectangle(cornerRadius: PageCard.radius)
+                        .fill(Color.accentColor.opacity(0.16))
+                        .overlay { RoundedRectangle(cornerRadius: PageCard.radius).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 2) }
+                        .frame(width: max(0, rect.width), height: max(0, rect.height))
+                        .offset(x: rect.minX, y: rect.minY)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .allowsHitTesting(browser.draftSpace == nil)
             .accessibilityHidden(browser.draftSpace != nil)
             .overlay {

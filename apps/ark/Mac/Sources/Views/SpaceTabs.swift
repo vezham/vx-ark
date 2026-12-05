@@ -515,11 +515,13 @@ private struct DraggableTabRow: View {
     @GestureState private var held = false
 
     @ViewBuilder private var splitDropIndicator: some View {
-        if case .split(let id, let before) = dragging.target, id == tab.id {
+        let ids = browser.split(containing: tab.id, in: space)?.tabs ?? [tab.id]
+        if case .split(let id, let before) = dragging.target, let index = ids.firstIndex(of: id) {
             GeometryReader { geometry in
+                let width = geometry.size.width / CGFloat(ids.count)
                 RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.28))
-                    .frame(width: geometry.size.width / 2)
-                    .frame(maxWidth: .infinity, alignment: before ? .leading : .trailing)
+                    .frame(width: width / 2)
+                    .offset(x: width * (CGFloat(index) + (before ? 0 : 0.5)))
             }.allowsHitTesting(false)
         }
     }
