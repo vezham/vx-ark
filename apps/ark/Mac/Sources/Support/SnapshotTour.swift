@@ -1652,10 +1652,10 @@ struct SnapshotTour {
         var editDetail = "note was not created"
         if let noteID = browser.library.easels.addNote(to: easelID) {
             let origin = browser.library.easels.boards.first(where: { $0.id == easelID })?.cards.first(where: { $0.id == noteID })
-            browser.library.easels.updateText("A collected page and a note, arranged on one board.", for: noteID, in: easelID)
+            browser.library.easels.updateText("A collected page.\nLiteral text: \\n", for: noteID, in: easelID)
             browser.library.easels.move(noteID, in: easelID, by: CGSize(width: 48, height: 32))
             if let card = browser.library.easels.boards.first(where: { $0.id == easelID })?.cards.first(where: { $0.id == noteID }) {
-                let expectedText = "A collected page and a note, arranged on one board."
+                let expectedText = "A collected page.\nLiteral text: \\n"
                 editedNote = {
                     card.text == expectedText
                         && card.x == min(2200, (origin?.x ?? .infinity) + 48)
@@ -1666,9 +1666,9 @@ struct SnapshotTour {
         }
         var addedDrawing = false
         if let drawingID = browser.library.easels.addDrawing(to: easelID) {
-            browser.library.easels.updateStrokes([[.init(x: 20, y: 28), .init(x: 74, y: 56), .init(x: 142, y: 42)]],
+            browser.library.easels.updateStrokes([[.init(x: 20, y: 28), .init(x: 74, y: 56), .init(x: 142, y: 42)], [.init(x: 30, y: 40)]],
                                                  for: drawingID, in: easelID)
-            addedDrawing = browser.library.easels.boards.first(where: { $0.id == easelID })?.cards.first(where: { $0.id == drawingID })?.strokes?.count == 1
+            addedDrawing = browser.library.easels.boards.first(where: { $0.id == easelID })?.cards.first(where: { $0.id == drawingID })?.strokes?.count == 2
         }
         if let capture = await browser.currentController?.page.snapshot() {
             let pasteboard = NSPasteboard.withUniqueName()
@@ -1725,7 +1725,7 @@ struct SnapshotTour {
                         let preview = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 320, height: 230),
                                                styleMask: [.titled, .closable], backing: .buffered, defer: false)
                         preview.isReleasedWhenClosed = false
-                        preview.contentView = easelAuditCardView(card: annotated, boardID: boardID, store: reopened)
+                        preview.contentView = easelAuditCardView(card: annotated, boardID: boardID, store: reopened, browser: browser)
                         preview.makeKeyAndOrderFront(nil)
                         await pause(0.5)
                         saveVisible("easel-annotated-card", in: preview)
@@ -1756,7 +1756,7 @@ struct SnapshotTour {
                         let cardWindow = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 320, height: 230),
                                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)
                         cardWindow.isReleasedWhenClosed = false
-                        cardWindow.contentView = easelAuditCardView(card: card, boardID: boardID, store: reopened)
+                        cardWindow.contentView = easelAuditCardView(card: card, boardID: boardID, store: reopened, browser: browser)
                         cardWindow.makeKeyAndOrderFront(nil)
                         await pause(0.5)
                         func post(_ type: NSEvent.EventType, _ point: NSPoint, _ number: Int) {

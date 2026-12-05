@@ -407,7 +407,7 @@ final class EaselStore {
                     inner = "<a href=\"\(escapeHTML(url.absoluteString))\">\(escapeHTML(card.title))</a><p>\(escapeHTML(url.absoluteString))</p>"
                 } else { inner = "<p>\(escapeHTML(card.title))</p>" }
             case .note:
-                inner = "<p class=\"note\">\(escapeHTML(card.text).replacingOccurrences(of: "\\n", with: "<br>"))</p>"
+                inner = "<p class=\"note\">\(escapeHTML(card.text))</p>"
             case .image:
                 let imageSize = imageURL(card.imageName).flatMap { NSImage(contentsOf: $0)?.size }
                 let imageWidth = imageSize.map { Double($0.width) }.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 1
@@ -426,7 +426,10 @@ final class EaselStore {
             case .drawing:
                 let paths = (card.strokes ?? []).compactMap { stroke -> String? in
                     guard let first = stroke.first else { return nil }
-                    let points = ([first] + stroke.dropFirst()).enumerated().map { index, point in
+                    if stroke.count == 1 {
+                        return "<circle cx=\"\(first.x)\" cy=\"\(first.y)\" r=\"1.5\" fill=\"#222\" stroke=\"none\"/>"
+                    }
+                    let points = stroke.enumerated().map { index, point in
                         "\(index == 0 ? "M" : "L")\(String(format: "%.1f", point.x)) \(String(format: "%.1f", point.y))"
                     }.joined(separator: " ")
                     return "<path d=\"\(points)\"/>"
@@ -734,15 +737,7 @@ private struct EaselExportCard: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .drawing:
-                Canvas { context, _ in
-                    for stroke in card.strokes ?? [] {
-                        guard let first = stroke.first else { continue }
-                        var path = Path()
-                        path.move(to: CGPoint(x: first.x, y: first.y))
-                        for point in stroke.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
-                        context.stroke(path, with: .color(.primary), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    }
-                }
+                EaselDoodle(strokes: card.strokes ?? [])
             }
         }
         .padding(12)
@@ -750,6 +745,27 @@ private struct EaselExportCard: View {
         .background(card.kind == .note ? card.resolvedNoteColor.tint.opacity(0.2) : Color(nsColor: .textBackgroundColor),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+    }
+}
+
+private struct EaselDoodle: View {
+    let strokes: [[EaselPoint]]
+
+    var body: some View {
+        Canvas { context, _ in
+            for stroke in strokes {
+                guard let first = stroke.first else { continue }
+                if stroke.count == 1 {
+                    let dot = CGRect(x: first.x - 1.5, y: first.y - 1.5, width: 3, height: 3)
+                    context.fill(Path(ellipseIn: dot), with: .color(.primary))
+                    continue
+                }
+                var path = Path()
+                path.move(to: CGPoint(x: first.x, y: first.y))
+                for point in stroke.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
+                context.stroke(path, with: .color(.primary), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            }
+        }
     }
 }
 
@@ -975,15 +991,7 @@ private struct EaselCardView: View {
                 ContentUnavailableView("Image Missing", systemImage: "photo", description: Text("This capture is no longer on this Mac."))
             }
         case .drawing:
-            Canvas { context, _ in
-                for stroke in strokes + (draftStroke.isEmpty ? [] : [draftStroke]) {
-                    guard let first = stroke.first else { continue }
-                    var path = Path()
-                    path.move(to: CGPoint(x: first.x, y: first.y))
-                    for point in stroke.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
-                    context.stroke(path, with: .color(.primary), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                }
-            }
+            EaselDoodle(strokes: strokes + (draftStroke.isEmpty ? [] : [draftStroke]))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { value in
@@ -1012,7 +1020,7 @@ private struct EaselCardView: View {
 
 #if DEBUG
 @MainActor
-func easelAuditCardView(card: EaselCard, boardID: UUID, store: EaselStore) -> NSView {
-    NSHostingView(rootView: EaselCardView(card: card, boardID: boardID, store: store, open: { _ in }))
+func easelAuditCardView(card: EaselCard, boardID: UUID, store: EaselStore, browser: Browser) -> NSView {
+    NSHostingView(rootView: EaselCardView(card: card, boardID: boardID, store: store, open: { _ in }).environment(browser))
 }
 #endif
