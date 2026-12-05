@@ -737,7 +737,7 @@ struct LiftedTabRow: View {
                         }
                     }
                         .frame(width: size.width, height: size.height)
-                        .modifier(LiftedTileSurface())
+                        .background { SidebarDragRowBackground(cornerRadius: 12) }
                 } else {
                     TabRow(tab: tab, selected: true, paneMembers: lift.paneMembers, isLifted: true)
                         .frame(width: size.width, height: size.height)
@@ -769,25 +769,16 @@ struct LiftedTabRow: View {
                 .font(.system(size: 13))
                 .padding(.horizontal, 8)
                 .frame(width: size.width, height: size.height)
-                .background(SelectedFill(), in: .rect(cornerRadius: 10))
+                .background { SidebarDragRowBackground() }
             } else {
                 FavoriteIcon(url: fav.url, name: name, customIcon: icon)
                     .frame(width: size.width, height: size.height)
-                    .modifier(LiftedTileSurface())
+                    .background { SidebarDragRowBackground(cornerRadius: 12) }
             }
         }
         .offset(x: origin.x, y: origin.y)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .transition(.identity)
-    }
-}
-
-private struct LiftedTileSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        content
-            .background(.regularMaterial, in: shape)
-            .overlay { shape.strokeBorder(.primary.opacity(0.24), lineWidth: 1.5) }
     }
 }

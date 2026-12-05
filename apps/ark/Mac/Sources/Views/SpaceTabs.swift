@@ -503,6 +503,7 @@ private struct PinLayout: Layout {
 
 /// A tab row that can be picked up and dragged around the sidebar.
 private struct DraggableTabRow: View {
+    @Environment(\.isSidebarDragPreview) private var nativeDragPreview
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
     let tab: BrowserTab
@@ -545,7 +546,7 @@ private struct DraggableTabRow: View {
         let selection = browser.selectedTabID(in: space)
         TabRow(tab: tab, selected: selection == tab.id || members.contains { $0.id == selection },
                bulkSelected: browser.selectedSidebarPinIDs.contains(tab.id) || browser.selectedSidebarTodayIDs.contains(tab.id),
-               paneMembers: members, isLifted: collapsed)
+               paneMembers: members, isLifted: collapsed || nativeDragPreview)
             .overlay { splitDropIndicator }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                 let rows = UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil
@@ -891,24 +892,24 @@ struct TabRow: View {
         }
         .background {
             let shape = RoundedRectangle(cornerRadius: square ? 9 : isLifted ? 10 : 17, style: .continuous)
-            if isLifted && !square {
-                SidebarDragRowBackground()
+            if isLifted {
+                SidebarDragRowBackground(cornerRadius: square ? 9 : 10)
             } else {
                 shape.fill(selected ? AnyShapeStyle(SelectedFill())
-                        : AnyShapeStyle(bulkSelected ? Color.accentColor.opacity(0.14) : .primary.opacity(hovering || square ? 0.06 : 0)))
+                        : AnyShapeStyle(bulkSelected ? Color.accentColor.opacity(0.14) : (hovering || square ? SidebarDragRowBackground.hoverFill : Color.clear)))
             }
         }
         .overlay {
             if selected && !square && !isLifted {
                 Capsule().strokeBorder(.primary.opacity(contrast == .increased ? 0.5 : 0.18), lineWidth: 0.75)
                     .allowsHitTesting(false)
-            } else if bulkSelected && !selected {
+            } else if bulkSelected && !selected && !isLifted {
                 RoundedRectangle(cornerRadius: square ? 9 : 17, style: .continuous)
                     .strokeBorder(Color.accentColor.opacity(0.42), lineWidth: 1)
                     .allowsHitTesting(false)
             }
         }
-        .shadow(color: .black.opacity(selected && (!isLifted || square) ? 0.08 : 0), radius: 1.5, y: 1)
+        .shadow(color: .black.opacity(selected && !isLifted ? 0.08 : 0), radius: 1.5, y: 1)
         .contentShape(.rect)
         .onTapGesture {
             let modifiers = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []

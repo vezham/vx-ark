@@ -5,19 +5,20 @@ import Suggest
 
 public extension EnvironmentValues {
     @Entry var folderPreviewTabIcon: (BrowserTab) -> AnyView = { _ in AnyView(Image(systemName: "globe")) }
+    @Entry var isSidebarDragPreview = false
     @Entry var sidebarPreviewEdge: Edge = .trailing
 }
 
-/// The opaque, raised row used for Mac sidebar drag previews.
+/// The sidebar hover tint, shared by rows and their drag previews.
 public struct SidebarDragRowBackground: View {
-    @Environment(\.colorScheme) private var scheme
-    public init() {}
+    public static let hoverFill = Color.primary.opacity(0.06)
+    private let cornerRadius: CGFloat
+
+    public init(cornerRadius: CGFloat = 10) { self.cornerRadius = cornerRadius }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        shape.fill(Color(nsColor: .windowBackgroundColor))
-            .overlay { shape.fill(.white.opacity(scheme == .dark ? 0.14 : 0.88)) }
-            .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(Self.hoverFill)
     }
 }
 
@@ -334,7 +335,12 @@ public struct PinFolderList<TabRow: View>: View {
             }
         row
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pinRowHeights[tab.id] = $0 }
-            .draggable(PinFolderDragItem.pin(tab.id)) { tabRow(tab, paneCount) }
+            .draggable(PinFolderDragItem.pin(tab.id)) {
+                tabRow(tab, paneCount)
+                    #if os(macOS)
+                    .environment(\.isSidebarDragPreview, true)
+                    #endif
+            }
             .dropDestination(for: String.self) { items, location in
                 guard let value = items.first else { return false }
                 if let folderID = PinFolderDragItem.folderID(value) {
