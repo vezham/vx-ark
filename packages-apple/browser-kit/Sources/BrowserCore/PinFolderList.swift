@@ -472,12 +472,9 @@ public struct PinFolderList<TabRow: View>: View {
             }
         row
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pinRowHeights[tab.id] = $0 }
-            .draggable(PinFolderDragItem.pin(tab.id)) {
-                tabRow(tab, paneCount)
-                    #if os(macOS)
-                    .environment(\.isSidebarDragPreview, true)
-                    #endif
-            }
+            #if !os(macOS)
+            .draggable(PinFolderDragItem.pin(tab.id)) { tabRow(tab, paneCount) }
+            #endif
             .dropDestination(for: String.self) { items, location in
                 guard let value = items.first else { return false }
                 if let folderID = PinFolderDragItem.folderID(value) {

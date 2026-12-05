@@ -653,6 +653,10 @@ final class SidebarDragging {
         guard listFrame.contains(location)
                 || newTabFrame.contains(location) else { return nil }
         let pinned = location.y < newTabFrame.midY && !space.isPrivate && !tab.isPrivate
+        if showPinnedRows, pinned, listFrame.contains(location),
+           let folder = space.pinFolders.first(where: { folderFrames[$0.id]?.contains(location) == true }) {
+            return folder.feed == nil ? .folder(folder.id) : nil
+        }
         if let browser, listFrame.contains(location), foldedGroupMembers(of: tab, in: space).isEmpty {
             let rows = pinned ? browser.visibleSidebarPinnedTabs(in: space) : listedToday(in: space)
             for other in rows where other.id != tab.id {
@@ -686,10 +690,6 @@ final class SidebarDragging {
                       browser.splitForSidebarSelection([tab, other]) != nil else { continue }
                 return .split(other.id, before: fraction < 0.5)
             }
-        }
-        if showPinnedRows, pinned, listFrame.contains(location),
-           let folder = space.pinFolders.first(where: { folderFrames[$0.id]?.contains(location) == true }) {
-            return folder.feed == nil ? .folder(folder.id) : nil
         }
         if showPinnedRows, pinned, listFrame.contains(location),
            let hovered = browser?.visibleSidebarPinnedTabs(in: space).first(where: {

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.14 · Drag tabs between folders and Today
+
+Drop a Today tab on a sidebar folder’s name to pin it there. Drag a pin back below New Tab to return it to Today.
+
 ## 1.1.13 · A shorter What’s New
 
 My Ark shows the latest five releases. Choose **View all releases** or enter `ark://whats-new` in the address bar to read the complete history offline.

@@ -2323,7 +2323,7 @@ struct SnapshotTour {
         guard await focusForSidebarClick(window), let dragging = browser.sidebarDragging else { return }
         let page = browser.splitDropPageFrame
         note("Requested sidebar placement active: \(rightSidebar ? dragging.originInWindow.x >= page.maxX - 1 : dragging.originInWindow.x < page.minX)")
-        func drag(_ tab: BrowserTab, to end: CGPoint) async {
+        func drag(_ tab: BrowserTab, to end: CGPoint, checksPagePreview: Bool = true) async {
             guard let row = dragging.rowFrames[tab.id], let content = window.contentView else { return }
             let page = browser.splitDropPageFrame
             let start = CGPoint(x: dragging.originInWindow.x + row.midX, y: dragging.originInWindow.y + row.midY)
@@ -2346,12 +2346,33 @@ struct SnapshotTour {
             let preview = browser.sidebarPageDrop?.preview.offsetBy(dx: page.minX, dy: page.minY)
             post(.leftMouseUp, 1)
             await pause(0.4)
+            guard checksPagePreview else { return }
             if let preview {
                 let landed = SnapshotTour.measuredSplitPanes[tab.id] ?? .zero
                 let error = [abs(landed.minX - preview.minX), abs(landed.maxX - preview.maxX),
                              abs(landed.minY - preview.minY), abs(landed.maxY - preview.maxY)].max() ?? .infinity
                 note("Preview matched rendered pane within one point: \(error <= 1), error \(error)")
             } else { note("Drop finished without page preview") }
+        }
+        if ProcessInfo.processInfo.environment["ARK_QA_FOLDER_ROUND_TRIP"] == "1" {
+            let space = browser.currentSpace
+            guard let folder = space.addPinFolder(named: "Folder drop check") else { return }
+            space.togglePinFolder(folder.id)
+            await pause(0.4)
+            func point(_ rect: CGRect, y: CGFloat) -> CGPoint {
+                CGPoint(x: rect.midX + dragging.originInWindow.x,
+                        y: y + dragging.originInWindow.y)
+            }
+            guard let header = dragging.folderFrames[folder.id] else { return }
+            await drag(main, to: point(header, y: header.midY), checksPagePreview: false)
+            note("Today tab dropped into collapsed folder: \(main.isPinned && main.pinFolderID == folder.id && !space.today.contains { $0 === main })")
+            space.togglePinFolder(folder.id)
+            await pause(0.4)
+            // Aim below the listed tabs. Their frames shift upward when the folder pin lifts.
+            guard let last = space.today.compactMap({ dragging.rowFrames[$0.id] }).max(by: { $0.maxY < $1.maxY }) else { return }
+            await drag(main, to: point(last, y: last.maxY + 12), checksPagePreview: false)
+            note("Folder pin returned to Today: \(!main.isPinned && main.pinFolderID == nil && space.today.last === main)")
+            return
         }
         if ProcessInfo.processInfo.environment["ARK_QA_FOLDER_SPLIT"] == "1" {
             let space = browser.currentSpace
