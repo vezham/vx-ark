@@ -891,8 +891,12 @@ struct TabRow: View {
         }
         .background {
             let shape = RoundedRectangle(cornerRadius: square ? 9 : isLifted ? 10 : 17, style: .continuous)
-            shape.fill(selected ? AnyShapeStyle(SelectedFill())
-                    : AnyShapeStyle(bulkSelected ? Color.accentColor.opacity(0.14) : .primary.opacity(hovering || square ? 0.06 : 0)))
+            if isLifted && !square {
+                SidebarDragRowBackground()
+            } else {
+                shape.fill(selected ? AnyShapeStyle(SelectedFill())
+                        : AnyShapeStyle(bulkSelected ? Color.accentColor.opacity(0.14) : .primary.opacity(hovering || square ? 0.06 : 0)))
+            }
         }
         .overlay {
             if selected && !square && !isLifted {
@@ -904,7 +908,7 @@ struct TabRow: View {
                     .allowsHitTesting(false)
             }
         }
-        .shadow(color: .black.opacity(selected ? 0.08 : 0), radius: 1.5, y: 1)
+        .shadow(color: .black.opacity(selected && (!isLifted || square) ? 0.08 : 0), radius: 1.5, y: 1)
         .contentShape(.rect)
         .onTapGesture {
             let modifiers = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []

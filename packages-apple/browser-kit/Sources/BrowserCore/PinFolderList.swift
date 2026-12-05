@@ -8,6 +8,19 @@ public extension EnvironmentValues {
     @Entry var sidebarPreviewEdge: Edge = .trailing
 }
 
+/// The opaque, raised row used for Mac sidebar drag previews.
+public struct SidebarDragRowBackground: View {
+    @Environment(\.colorScheme) private var scheme
+    public init() {}
+
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        shape.fill(Color(nsColor: .windowBackgroundColor))
+            .overlay { shape.fill(.white.opacity(scheme == .dark ? 0.14 : 0.88)) }
+            .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+    }
+}
+
 public extension NSPasteboard {
     var singleWebURL: URL? {
         guard let items = pasteboardItems, items.count == 1,
@@ -102,7 +115,7 @@ public struct PinFolderList<TabRow: View>: View {
     @State private var feedError: String?
     @State private var folderDropTarget: UUID?
     @State private var pinDropTarget: UUID?
-    @State private var folderRowHeights: [UUID: CGFloat] = [:]
+    @State private var folderRowSizes: [UUID: CGSize] = [:]
     @State private var pinRowHeights: [UUID: CGFloat] = [:]
     #if os(macOS)
     @Environment(\.sidebarPreviewEdge) private var previewEdge
@@ -455,9 +468,21 @@ public struct PinFolderList<TabRow: View>: View {
         .accessibilityValue(folder.isCollapsed ? "Collapsed" : "Expanded")
         .accessibilityHint("Drag above or below another folder to reorder, or to the center of a folder to nest.")
         .draggable(PinFolderDragItem.folder(folder.id)) {
+            #if os(macOS)
+            HStack(spacing: 10) {
+                PinFolderIcon(folder: folder).frame(width: 16)
+                Text(folder.name).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 8)
+            .frame(width: folderRowSizes[folder.id]?.width, height: 34)
+            .background { SidebarDragRowBackground() }
+            #else
             Label { Text(folder.name) } icon: { PinFolderIcon(folder: folder) }
                 .padding(10)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            #endif
         }
         .dropDestination(for: String.self, action: { items, location in
             guard let value = items.first else { return false }
@@ -465,7 +490,7 @@ public struct PinFolderList<TabRow: View>: View {
             if let pinID = PinFolderDragItem.pinID(value) {
                 moved = space.movePinnedTab(pinID, into: folder.id)
             } else if let id = PinFolderDragItem.folderID(value) {
-                let fraction = location.y / max(folderRowHeights[folder.id] ?? 32, 1)
+                let fraction = location.y / max(folderRowSizes[folder.id]?.height ?? 32, 1)
                 moved = space.movePinFolder(id, relativeTo: folder.id, verticalFraction: fraction)
             } else if let todayID = UUID(uuidString: value) {
                 moved = moveTodayTab?(todayID, folder.id, nil, false) ?? false
@@ -479,8 +504,8 @@ public struct PinFolderList<TabRow: View>: View {
                 else if folderDropTarget == folder.id { folderDropTarget = nil }
             }
         )
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-            if folderRowHeights[folder.id] != height { folderRowHeights[folder.id] = height }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            if folderRowSizes[folder.id] != size { folderRowSizes[folder.id] = size }
         }
         .contextMenu {
             let tabs = space.pinnedTabs(inFolder: folder.id)

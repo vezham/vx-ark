@@ -741,7 +741,6 @@ struct LiftedTabRow: View {
                 } else {
                     TabRow(tab: tab, selected: true, paneMembers: lift.paneMembers, isLifted: true)
                         .frame(width: size.width, height: size.height)
-                        .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 10))
                 }
             }
             .offset(x: origin.x, y: origin.y)
