@@ -1,5 +1,6 @@
 import SwiftUI
 import BrowserCore
+import Suggest
 
 struct SplitPageView: View {
     @Environment(Browser.self) private var browser
@@ -155,6 +156,7 @@ struct SitePaneHeader: View {
     @AppStorage(SpacePalette.tintEnabledKey) private var tintedHeaders = true
     @AppStorage("ark.panes.compact") private var compact = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var controlsWidth: CGFloat = 0
     @State private var hovering = false
     let tab: BrowserTab?
     let split: TabSplit?
@@ -163,82 +165,44 @@ struct SitePaneHeader: View {
 
     var body: some View {
         let developerURL = focused && browser.developerModeForCurrentSite ? browser.currentAddress : nil
-        HStack(spacing: 4) {
-            if reservesWindowButtons { Color.clear.frame(width: WindowButtons.width + 8) }
-            if developerURL != nil, let tab {
-                Button {
-                    let position = sidebarPosition
-                    if !browser.isSidebarDocked || position == "top" || position == "bottom" {
-                        browser.isSidebarPeeking = true
-                    }
-                    browser.isSidebarSiteMenuPresented = true
-                } label: {
-                    TabIcon(tab: tab, size: 15).frame(width: 18, height: 18).contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open Sidebar Site Controls")
-            }
-            Button {
-                if let tab, split != nil, !focused { browser.focusSplitPane(tab) }
-                else { browser.showCommandBar(.editCurrent) }
-            } label: {
-                HStack(spacing: 6) {
-                    if let developerURL {
-                        Text(verbatim: developerURL.absoluteString)
-                            .font(.system(.caption, design: .monospaced))
-                            .lineLimit(1).truncationMode(.middle)
-                    } else {
-                        if let tab { TabIcon(tab: tab, size: 15) }
-                        else { Image(systemName: "globe") }
-                        Text(tab?.displayTitle ?? browser.currentSpace.name)
-                            .lineLimit(1).truncationMode(.tail)
-                    }
-                }
-                .font(.system(size: 13, weight: focused ? .medium : .regular))
-                .foregroundStyle(focused ? .primary : .secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(focused ? .isSelected : [])
-            if developerURL != nil {
-                Button { browser.copyCurrentLink() } label: { actionIcon("link") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Copy URL")
-                    .help("Copy URL")
-                    .contextMenu {
-                        Button("Reload Without Cache") { browser.reloadFromOrigin() }
-                        Toggle("Disable Cache", isOn: Binding(get: { browser.reloadWithoutCacheForCurrentSite },
-                            set: { _ in browser.toggleReloadWithoutCacheForCurrentSite() }))
-                    }
-                Divider().frame(height: 14)
-                tool("Capture Window", "macwindow") { browser.captureVisiblePage(markup: true) }
-                tool("Capture", "camera") { browser.selectPageArea(markup: true) }
-                Divider().frame(height: 14)
-                tool("Toggle Console", "terminal") { browser.showWebInspector(.console) }
-                tool("Toggle Network Panel", "network") { browser.showWebInspector(.network) }
-                tool("Inspect Element", "scope") { browser.showWebInspector(.element) }
-                Divider().frame(height: 14)
-                SiteMenu(extensionsOnly: true)
-                if let tab { options(tab, split: split, developer: true) }
-            } else if let tab {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 2) {
-                        splitButton(.sideBySide, tab: tab)
-                        splitButton(.stacked, tab: tab)
-                        if let split {
-                            options(tab, split: split)
-                            Button {
-                                browser.removeSplitPane(tab)
-                            } label: { actionIcon("xmark") }
-                            .help("Remove from Split View")
-                            .accessibilityLabel("Remove \(tab.displayTitle) from Split View")
+        Group {
+            if let developerURL {
+                developerHeader(developerURL)
+            } else {
+                GeometryReader { geometry in
+                    let leadingInset = reservesWindowButtons ? WindowButtons.width + 8 : 0
+                    ZStack(alignment: .trailing) {
+                        Button {
+                            if let tab, split != nil, !focused { browser.focusSplitPane(tab) }
+                            else { browser.showCommandBar(.editCurrent) }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Group {
+                                    if let tab { TabIcon(tab: tab, size: 15) }
+                                    else { Image(systemName: "globe") }
+                                }
+                                .frame(width: 15, height: 15)
+                                .offset(y: 1)
+                                .accessibilityHidden(true)
+                                Text(verbatim: normalTitle).lineLimit(1).truncationMode(.middle)
+                                // Balance the leading favicon so the domain itself is centered.
+                                Color.clear.frame(width: 15, height: 1).accessibilityHidden(true)
+                            }
+                            .font(.system(size: 13, weight: focused ? .medium : .regular))
+                            .foregroundStyle(focused ? .primary : .secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
                         }
-                    }.labelStyle(.iconOnly).fixedSize()
-                    options(tab, split: split)
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(focused ? .isSelected : [])
+                        .padding(.horizontal, max(leadingInset, tab == nil ? 0 : controlsWidth) + 4)
+                        if let tab {
+                            normalControls(tab)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { controlsWidth = $0 }
+                                .frame(maxWidth: geometry.size.width / 3, alignment: .trailing)
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(focused || hovering ? .primary : .secondary)
             }
         }
         .frame(height: compact ? 26 : 34)
@@ -259,6 +223,85 @@ struct SitePaneHeader: View {
             }
         }
         .onHover { hovering = $0 }
+    }
+
+    private var normalTitle: String {
+        if let url = tab?.url, let scheme = url.scheme?.lowercased(),
+           ["http", "https"].contains(scheme), url.host != nil {
+            return URLNormalizer.displayHost(url)
+        }
+        return tab?.displayTitle ?? browser.currentSpace.name
+    }
+
+    private func developerHeader(_ developerURL: URL) -> some View {
+        HStack(spacing: 4) {
+            if reservesWindowButtons { Color.clear.frame(width: WindowButtons.width + 8) }
+            if let tab {
+                Button {
+                    let position = sidebarPosition
+                    if !browser.isSidebarDocked || position == "top" || position == "bottom" {
+                        browser.isSidebarPeeking = true
+                    }
+                    browser.isSidebarSiteMenuPresented = true
+                } label: {
+                    TabIcon(tab: tab, size: 15).frame(width: 18, height: 18).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open Sidebar Site Controls")
+            }
+            Button {
+                if let tab, split != nil, !focused { browser.focusSplitPane(tab) }
+                else { browser.showCommandBar(.editCurrent) }
+            } label: {
+                Text(verbatim: developerURL.absoluteString)
+                    .font(.system(.caption, design: .monospaced))
+                    .lineLimit(1).truncationMode(.middle)
+                .foregroundStyle(focused ? .primary : .secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(focused ? .isSelected : [])
+            Button { browser.copyCurrentLink() } label: { actionIcon("link") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Copy URL")
+                .help("Copy URL")
+                .contextMenu {
+                    Button("Reload Without Cache") { browser.reloadFromOrigin() }
+                    Toggle("Disable Cache", isOn: Binding(get: { browser.reloadWithoutCacheForCurrentSite },
+                        set: { _ in browser.toggleReloadWithoutCacheForCurrentSite() }))
+                }
+            Divider().frame(height: 14)
+            tool("Capture Window", "macwindow") { browser.captureVisiblePage(markup: true) }
+            tool("Capture", "camera") { browser.selectPageArea(markup: true) }
+            Divider().frame(height: 14)
+            tool("Toggle Console", "terminal") { browser.showWebInspector(.console) }
+            tool("Toggle Network Panel", "network") { browser.showWebInspector(.network) }
+            tool("Inspect Element", "scope") { browser.showWebInspector(.element) }
+            Divider().frame(height: 14)
+            SiteMenu(extensionsOnly: true)
+            if let tab { options(tab, split: split, developer: true) }
+        }
+    }
+
+    private func normalControls(_ tab: BrowserTab) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 2) {
+                splitButton(.sideBySide, tab: tab)
+                splitButton(.stacked, tab: tab)
+                if let split {
+                    options(tab, split: split)
+                    Button {
+                        browser.removeSplitPane(tab)
+                    } label: { actionIcon("xmark") }
+                    .help("Remove from Split View")
+                    .accessibilityLabel("Remove \(tab.displayTitle) from Split View")
+                }
+            }.labelStyle(.iconOnly).fixedSize()
+            options(tab, split: split)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(focused || hovering ? .primary : .secondary)
     }
 
     private func tool(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
