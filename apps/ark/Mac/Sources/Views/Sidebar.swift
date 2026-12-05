@@ -141,7 +141,7 @@ struct Sidebar: View {
             if sidebarPosition == "right" { addMenu } else { downloadsButton }
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
-                    SpaceSwitcher()
+                    SpaceSwitcher(scrollTo: { proxy.scrollTo($0, anchor: .center) })
                 }
                 .scrollIndicators(.hidden)
                 .defaultScrollAnchor(.center, for: .alignment)
@@ -1122,6 +1122,55 @@ struct SpaceSwitcher: View {
     /// The space whose theme popover is open, from its right-click menu.
     @State private var theming: UUID?
 
+    let scrollTo: (UUID) -> Void
+    @GestureState private var held: UUID?
+    @State private var source: UUID?
+    @State private var destination: UUID?
+    @State private var offset: CGFloat = 0
+    @State private var grabOffset: CGFloat = 0
+
+    private func clearDrag() {
+        source = nil
+        destination = nil
+        offset = 0
+    }
+
+    private func drag(_ space: Space) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
+            .updating($held) { _, state, _ in state = space.id }
+            .onChanged { value in
+                guard !space.isPrivate else { return }
+                if source == nil {
+                    source = space.id
+                    grabOffset = value.startLocation.x - (dragging.spaceFrames[space.id]?.midX ?? value.startLocation.x)
+                }
+                let viewport = dragging.spaceSwitcherFrame
+                let point = value.location
+                offset = dragging.spaceFrames[space.id].map { point.x - $0.midX - grabOffset } ?? value.translation.width
+                guard viewport.insetBy(dx: -2, dy: -4).contains(point) else { destination = nil; return }
+                let visible = browser.shownSpaces.filter { !$0.isPrivate }
+                let nearest = visible.compactMap { s -> (Space, CGRect)? in
+                    dragging.spaceFrames[s.id].map { (s, $0) }
+                }.min { abs($0.1.midX - point.x) < abs($1.1.midX - point.x) }
+                destination = nearest?.0.id
+                if let (item, frame) = nearest, !viewport.contains(frame) { scrollTo(item.id) }
+            }
+            .onEnded { value in
+                if dragging.spaceSwitcherFrame.insetBy(dx: -2, dy: -4).contains(value.location), source == space.id, let destination { browser.library.moveSpace(space.id, to: destination) }
+                clearDrag()
+            }
+    }
+
+    private func shift(_ index: Int) -> CGFloat {
+        let spaces = browser.shownSpaces
+        guard let source, let from = spaces.firstIndex(where: { $0.id == source }) else { return 0 }
+        if index == from { return offset }
+        guard let to = spaces.firstIndex(where: { $0.id == destination }) else { return 0 }
+        if from < index && index <= to { return -24 }
+        if to <= index && index < from { return 24 }
+        return 0
+    }
+
     var body: some View {
         HStack(spacing: 2) {
             ForEach(Array(browser.shownSpaces.enumerated()), id: \.element.id) { i, s in
@@ -1148,6 +1197,10 @@ struct SpaceSwitcher: View {
                     }
                 }
                 .animation(Motion.bouncy, value: dragging.target == .space(s.id))
+                .accessibilityLabel(s.name)
+                .offset(x: shift(i))
+                .zIndex(source == s.id ? 1 : 0)
+                .highPriorityGesture(drag(s))
                 .id(s.id)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                     dragging.spaceFrames[s.id] = $0
@@ -1177,6 +1230,10 @@ struct SpaceSwitcher: View {
                 }
             }
         }
+        .onChange(of: held) { _, id in
+            if id == nil { clearDrag() }
+        }
+        .onDisappear { clearDrag() }
         .animation(Motion.snappy, value: browser.selectedSpaceID)
     }
 }

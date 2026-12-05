@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.17 · Reorder Spaces from the sidebar
+
+Drag a Space icon along the bottom of the sidebar to change its position. Your current Space stays selected, and the new order is saved.
+
 ## 1.1.16 · Clearer drag targets
 
 Folder drop targets have a thin outline, and Space-colored drag indicators use stronger contrast in light and dark appearances.
