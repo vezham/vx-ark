@@ -2,6 +2,13 @@ import SwiftUI
 #if os(macOS)
 import AppKit
 import Suggest
+#endif
+
+public extension EnvironmentValues {
+    @Entry var sidebarDropColor: Color = .accentColor
+}
+
+#if os(macOS)
 
 public extension EnvironmentValues {
     @Entry var folderPreviewTabIcon: (BrowserTab) -> AnyView = { _ in AnyView(Image(systemName: "globe")) }
@@ -11,6 +18,7 @@ public extension EnvironmentValues {
 
 /// The sidebar hover tint, shared by rows and their drag previews.
 public struct SidebarDragRowBackground: View {
+    @Environment(\.sidebarDropColor) private var dropColor
     public static let hoverFill = Color.primary.opacity(0.06)
     private let cornerRadius: CGFloat
 
@@ -18,7 +26,7 @@ public struct SidebarDragRowBackground: View {
 
     public var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(Self.hoverFill)
+            .fill(dropColor.opacity(0.14))
     }
 }
 
@@ -38,11 +46,12 @@ public extension NSPasteboard {
 
 #if os(macOS)
 public struct SidebarInsertionLine: View {
+    @Environment(\.sidebarDropColor) private var dropColor
     public init() {}
 
     public var body: some View {
         Capsule()
-            .fill(Color.accentColor)
+            .fill(dropColor)
             .frame(height: 2)
             .padding(.horizontal, 2)
             .allowsHitTesting(false)
@@ -52,12 +61,13 @@ public struct SidebarInsertionLine: View {
 
 /// The hollow leading mark shows the hierarchy level of a folder insertion.
 private struct FolderInsertionLine: View {
+    @Environment(\.sidebarDropColor) private var dropColor
     var body: some View {
         HStack(spacing: 0) {
             Circle().strokeBorder(lineWidth: 2).frame(width: 8, height: 8)
             Rectangle().frame(height: 2)
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(dropColor)
         .padding(.leading, 6)
         .padding(.trailing, 2)
         .allowsHitTesting(false)
@@ -70,6 +80,7 @@ private extension EnvironmentValues {
 }
 
 private struct FolderDropFeedback: ViewModifier {
+    @Environment(\.sidebarDropColor) private var dropColor
     let space: Space
     let tabTargeted: Bool
     let folder: PinFolder
@@ -100,7 +111,7 @@ private struct FolderDropFeedback: ViewModifier {
                 }
                 .background {
                     if targeted {
-                        if receivingDrop { Rectangle().fill(.primary.opacity(0.45)) }
+                        if receivingDrop { highlight }
                         else if placement == nil { highlight }
                     }
                 }
@@ -115,7 +126,7 @@ private struct FolderDropFeedback: ViewModifier {
     }
 
     private var highlight: some View {
-        RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.23))
+        RoundedRectangle(cornerRadius: 8).fill(dropColor.opacity(0.23))
     }
 }
 /// A tipped-forward cover distinguishes a drop into the folder from a reorder.
@@ -150,12 +161,13 @@ private struct OpenDropFolderIcon: View {
 private struct PinFolderIcon: View {
     let folder: PinFolder
     #if os(macOS)
+    @Environment(\.sidebarDropColor) private var dropColor
     @Environment(\.folderReceivingDrop) private var receivingDrop
     #endif
 
     var body: some View {
         #if os(macOS)
-        if receivingDrop { OpenDropFolderIcon() } else { glyph }
+        if receivingDrop { OpenDropFolderIcon().foregroundStyle(dropColor) } else { glyph }
         #else
         glyph
         #endif
@@ -202,6 +214,7 @@ public enum PinFolderPreview {
 }
 
 public struct PinFolderList<TabRow: View>: View {
+    @Environment(\.sidebarDropColor) private var dropColor
     private let space: Space
     private let save: () -> Void
     private let dropTarget: UUID?
@@ -467,7 +480,7 @@ public struct PinFolderList<TabRow: View>: View {
             .padding(.leading, CGFloat(depth) * 12)
             .background {
                 if isDropTarget {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.18))
+                    RoundedRectangle(cornerRadius: 8).fill(dropColor.opacity(0.18))
                 }
             }
         row
@@ -582,7 +595,7 @@ public struct PinFolderList<TabRow: View>: View {
             let targeted = dropTarget == folder.id || folderDropTarget == folder.id
             #endif
             if targeted {
-                RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.23))
+                RoundedRectangle(cornerRadius: 8).fill(dropColor.opacity(0.23))
             }
         }
     }
@@ -658,6 +671,7 @@ public struct PinFolderList<TabRow: View>: View {
             .padding(.horizontal, 8)
             .frame(width: folderRowSizes[folder.id]?.width, height: 34)
             .background { SidebarDragRowBackground() }
+            .environment(\.sidebarDropColor, dropColor)
             #else
             Label { Text(folder.name) } icon: { PinFolderIcon(folder: folder) }
                 .padding(10)

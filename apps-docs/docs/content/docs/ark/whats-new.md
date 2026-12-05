@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.15 · Drag feedback follows your Space color
+
+Tab and folder drag previews, insertion lines, and split targets use the current Space’s color. Turn off Space tinting to use the Mac accent color instead.
+
 ## 1.1.14 · Drag tabs between folders and Today
 
 Drop a Today tab on a sidebar folder’s name to pin it there. Drag a pin back below New Tab to return it to Today.

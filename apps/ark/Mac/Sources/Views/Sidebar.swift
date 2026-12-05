@@ -71,6 +71,7 @@ struct Sidebar: View {
             dragging.originInWindow = frame.origin
             dragging.sidebarBounds = CGRect(origin: .zero, size: frame.size)
         }
+        .modifier(SpaceDropTint())
         .environment(dragging)
         .environment(\.sidebarPreviewEdge, sidebarPosition == "right" ? .leading : .trailing)
         #if DEBUG
@@ -1114,6 +1115,7 @@ private struct FavoriteRenameSheet: View {
 // MARK: - Space switcher
 
 struct SpaceSwitcher: View {
+    @Environment(\.sidebarDropColor) private var dropColor
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
@@ -1139,9 +1141,9 @@ struct SpaceSwitcher: View {
                     if dragging.target == .space(s.id) {
                         SpaceSymbolView(s.symbol)
                             .font(.system(size: 12))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(dropColor)
                             .frame(width: 26, height: 26)
-                            .background(Color.accentColor.opacity(0.14), in: .circle)
+                            .background(dropColor.opacity(0.14), in: .circle)
                             .transition(.scale.combined(with: .opacity))
                     }
                 }

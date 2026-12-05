@@ -103,6 +103,20 @@ enum SpacePalette {
     ]
 }
 
+/// Supply the same drop color to the sidebar and the separately hosted page column.
+struct SpaceDropTint: ViewModifier {
+    @Environment(Browser.self) private var browser
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage(SpacePalette.tintEnabledKey) private var tintEnabled = true
+
+    func body(content: Content) -> some View {
+        let space = browser.currentSpace
+        let base = (space.isPrivate ? nil : space.gradient?.colors.first) ?? SpacePalette.color(for: space)
+        let color = tintEnabled ? base.mix(with: scheme == .dark ? .white : .black, by: 0.25) : .accentColor
+        content.environment(\.sidebarDropColor, color)
+    }
+}
+
 /// One motion vocabulary, shared with the iPhone app. Reduce Motion turns springs into short eases.
 enum Motion {
     static let instantKey = "ark.motion.instant"

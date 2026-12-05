@@ -43,7 +43,7 @@ final class ColumnsController: NSSplitViewController {
         startsDocked = sidebarDocked
         startsOpen = panelOpen
         sidebarItem = NSSplitViewItem(viewController: Self.host(Sidebar().spaceContrast(), browser))
-        pageItem = NSSplitViewItem(viewController: Self.host(PageColumn(), browser))
+        pageItem = NSSplitViewItem(viewController: Self.host(PageColumn().modifier(SpaceDropTint()), browser))
         panelItem = NSSplitViewItem(viewController: Self.host(PanelColumn(onLeft: sidebarOnRight), browser))
         super.init(nibName: nil, bundle: nil)
 
@@ -228,6 +228,7 @@ final class ColumnsSplitView: NSSplitView {
 
 /// The page, with the gap above and below it. The dividers make the gaps at its sides.
 private struct PageColumn: View {
+    @Environment(\.sidebarDropColor) private var dropColor
     @Environment(Browser.self) private var browser
     @Environment(\.colorScheme) private var colorScheme
 
@@ -270,8 +271,8 @@ private struct PageColumn: View {
                 if let drop = browser.sidebarPageDrop {
                     let rect = drop.preview
                     RoundedRectangle(cornerRadius: PageCard.radius)
-                        .fill(Color.accentColor.opacity(0.16))
-                        .overlay { RoundedRectangle(cornerRadius: PageCard.radius).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 2) }
+                        .fill(dropColor.opacity(0.16))
+                        .overlay { RoundedRectangle(cornerRadius: PageCard.radius).strokeBorder(dropColor.opacity(0.7), lineWidth: 2) }
                         .frame(width: max(0, rect.width), height: max(0, rect.height))
                         .offset(x: rect.minX, y: rect.minY)
                         .allowsHitTesting(false)
@@ -412,6 +413,7 @@ private struct HorizontalTabMenu: ViewModifier {
 }
 
 private struct HorizontalTabReordering: ViewModifier {
+    @Environment(\.sidebarDropColor) private var dropColor
     @Environment(Browser.self) private var browser
     let drag: HorizontalTabDrag
     let rowID: UUID
@@ -444,7 +446,7 @@ private struct HorizontalTabReordering: ViewModifier {
             .onChange(of: held) { if !held, drag.source == rowID { drag.clear() } }
             .overlay(alignment: drag.after ? .trailing : .leading) {
                 if drag.target == rowID {
-                    Capsule().fill(Color.accentColor).frame(width: 2).padding(.vertical, 3).allowsHitTesting(false)
+                    Capsule().fill(dropColor).frame(width: 2).padding(.vertical, 3).allowsHitTesting(false)
                 }
             }
     }

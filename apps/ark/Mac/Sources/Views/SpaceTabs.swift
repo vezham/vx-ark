@@ -502,6 +502,7 @@ private struct PinLayout: Layout {
 
 /// A tab row that can be picked up and dragged around the sidebar.
 private struct DraggableTabRow: View {
+    @Environment(\.sidebarDropColor) private var dropColor
     @Environment(\.isSidebarDragPreview) private var nativeDragPreview
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
@@ -519,7 +520,7 @@ private struct DraggableTabRow: View {
         if case .split(let id, let before) = dragging.target, let index = ids.firstIndex(of: id) {
             GeometryReader { geometry in
                 let width = geometry.size.width / CGFloat(ids.count)
-                RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.28))
+                RoundedRectangle(cornerRadius: 6).fill(dropColor.opacity(0.28))
                     .frame(width: width / 2)
                     .offset(x: width * (CGFloat(index) + (before ? 0 : 0.5)))
             }.allowsHitTesting(false)
