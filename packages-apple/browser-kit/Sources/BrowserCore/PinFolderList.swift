@@ -65,26 +65,42 @@ private struct FolderInsertionLine: View {
     }
 }
 
+private extension EnvironmentValues {
+    @Entry var folderReceivingDrop = false
+}
+
 private struct FolderDropFeedback: ViewModifier {
+    let space: Space
+    let tabTargeted: Bool
     let folder: PinFolder
     let height: CGFloat
     let targeted: Bool
     @State private var placement: PinFolder.DropPlacement?
+    @State private var sourceFolderID: UUID?
+
+    private var receivingDrop: Bool {
+        if tabTargeted { return true }
+        guard targeted, placement == .inside, let sourceFolderID else { return false }
+        return space.canMovePinFolder(sourceFolderID, into: folder.id)
+    }
 
     @ViewBuilder func body(content: Content) -> some View {
         if #available(macOS 26, *) {
             content
+                .environment(\.folderReceivingDrop, receivingDrop)
                 .onDropSessionUpdated { session in
                     guard let value = NSPasteboard(name: .drag).string(forType: .string),
-                          PinFolderDragItem.folderID(value) != nil else {
+                          let source = PinFolderDragItem.folderID(value) else {
+                        sourceFolderID = nil
                         placement = nil
                         return
                     }
+                    sourceFolderID = source
                     placement = folder.dropPlacement(at: session.location.y / max(1, height))
                 }
                 .background {
                     if targeted {
-                        if placement == .inside { Rectangle().fill(.primary.opacity(0.45)) }
+                        if receivingDrop { Rectangle().fill(.primary.opacity(0.45)) }
                         else if placement == nil { highlight }
                     }
                 }
@@ -106,8 +122,22 @@ private struct FolderDropFeedback: ViewModifier {
 
 private struct PinFolderIcon: View {
     let folder: PinFolder
+    #if os(macOS)
+    @Environment(\.folderReceivingDrop) private var receivingDrop
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #else
+    private let receivingDrop = false
+    #endif
 
     var body: some View {
+        glyph
+            #if os(macOS)
+            .scaleEffect(receivingDrop ? 1.15 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: receivingDrop)
+            #endif
+    }
+
+    @ViewBuilder private var glyph: some View {
         if let icon = folder.icon.flatMap(Space.normalizedPinFolderIcon) {
             if icon.hasPrefix("symbol:") {
                 Image(systemName: String(icon.dropFirst(7)))
@@ -115,7 +145,7 @@ private struct PinFolderIcon: View {
                 Text(icon)
             }
         } else {
-            Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
+            Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed && !receivingDrop ? "folder" : "folder.fill")
         }
     }
 }
@@ -634,7 +664,8 @@ public struct PinFolderList<TabRow: View>: View {
             }
         )
         #if os(macOS)
-        .modifier(FolderDropFeedback(folder: folder, height: folderRowSizes[folder.id]?.height ?? 32,
+        .modifier(FolderDropFeedback(space: space, tabTargeted: dropTarget == folder.id,
+                                     folder: folder, height: folderRowSizes[folder.id]?.height ?? 32,
                                      targeted: folderDropTarget == folder.id))
         #endif
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
