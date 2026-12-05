@@ -3,9 +3,17 @@ import BrowserCore
 import BrowserEngine
 import Suggest
 
+/// An insertion into a visible page, with the preview expressed in page-area coordinates.
+struct SidebarPageDrop: Equatable {
+    let paneID: UUID
+    let axis: TabSplit.Axis
+    let before: Bool
+    let preview: CGRect
+}
+
 /// A tab being dragged around the sidebar. The sidebar owns the whole drag rather than handing it
 /// to the system: the row lifts and follows the pointer, the rows around it make room to show
-/// where it will land, and on release it settles into that gap. Everything stays inside the sidebar.
+/// where it will land, and on release it settles into that gap.
 @Observable @MainActor
 final class SidebarDragging {
     /// The window whose sidebar this is, for its own Today tabs. Set as a drag starts.
@@ -123,6 +131,7 @@ final class SidebarDragging {
     @ObservationIgnored var spaceFrames: [UUID: CGRect] = [:]
     @ObservationIgnored var spaceSwitcherFrame: CGRect = .zero
     /// The sidebar's top-left corner in the window, for tools that think in window points.
+    @ObservationIgnored var sidebarBounds: CGRect = .zero
     @ObservationIgnored var originInWindow: CGPoint = .zero
 
     #if SPIKE
@@ -202,11 +211,41 @@ final class SidebarDragging {
 
     private func update(_ tab: BrowserTab, in space: Space) {
         guard lift != nil else { return }
-        let next = resolveTarget(for: tab, in: space)
+        let pageDrop = pageDrop(for: tab, in: space)
+        if browser?.sidebarPageDrop != pageDrop { browser?.sidebarPageDrop = pageDrop }
+        let next = pageDrop == nil ? resolveTarget(for: tab, in: space) : nil
         // Keep the current gap while highlighting a split so the target stays under the pointer.
         if case .split = next { gapBeforeSplit = rowGapTarget }
         if case .groupWith = next { gapBeforeSplit = rowGapTarget }
         if next != target { target = next }
+    }
+
+    private func pageDrop(for tab: BrowserTab, in space: Space) -> SidebarPageDrop? {
+        guard let browser, let lift, lift.belongs(to: space), !lift.isMultiRow,
+              !sidebarBounds.contains(location), foldedGroupMembers(of: tab, in: space).isEmpty,
+              browser.currentSpace === space, browser.glance == nil, browser.commandBar == nil else { return nil }
+        let frame = browser.splitDropPageFrame
+        let windowPoint = CGPoint(x: location.x + originInWindow.x, y: location.y + originInWindow.y)
+        guard frame.contains(windowPoint), browser.splitCandidates.contains(where: { $0 === tab }),
+              let current = browser.currentTab else { return nil }
+        let bounds = CGRect(origin: .zero, size: frame.size)
+        let point = CGPoint(x: windowPoint.x - frame.minX, y: windowPoint.y - frame.minY)
+        let gutter: CGFloat = UserDefaults.standard.bool(forKey: "ark.panes.compact") ? 4 : 8
+        let panes = browser.activeSplit?.layout.placement(in: bounds, gutter: gutter).panes ?? [current.id: bounds]
+        guard let (id, rect) = panes.first(where: { $0.value.contains(point) }),
+              let pane = space.allTabs.first(where: { $0.id == id }) else { return nil }
+        let x = (point.x - rect.minX) / rect.width
+        let y = (point.y - rect.minY) / rect.height
+        // Reserve the top and bottom quarters for stacked splits. The rest of the page
+        // accepts a left/right split, including a drop directly over its content.
+        let stacked = min(y, 1 - y) < min(0.25, min(x, 1 - x))
+        let preferred: TabSplit.Axis = stacked ? .stacked : .sideBySide
+        guard let axis = [preferred, stacked ? .sideBySide : .stacked].first(where: { browser.canSplitPane(pane, on: $0) }) else { return nil }
+        let horizontal = axis == .sideBySide
+        let before = (horizontal ? x : y) < 0.5
+        let edge: CGRectEdge = horizontal ? (before ? .minXEdge : .maxXEdge) : (before ? .minYEdge : .maxYEdge)
+        let half = rect.divided(atDistance: (horizontal ? rect.width : rect.height) / 2, from: edge).slice
+        return SidebarPageDrop(paneID: id, axis: axis, before: before, preview: half)
     }
 
     /// Picks the slot again with the pointer where it is, after the list scrolled under it.
@@ -397,6 +436,7 @@ final class SidebarDragging {
     }
 
     func cancelSplitOrEnd(_ tab: BrowserTab, in space: Space, browser: Browser) {
+        browser.sidebarPageDrop = nil
         if case .split = target { target = lift?.origin }
         if case .groupWith = target { target = lift?.origin }
         ended(tab, in: space, browser: browser)
@@ -406,6 +446,24 @@ final class SidebarDragging {
 
     func ended(_ tab: BrowserTab, in space: Space, browser: Browser) {
         guard let lift, !lift.isFavourite, lift.tabID == tab.id else { return }
+        if let drop = browser.sidebarPageDrop {
+            let valid = pageDrop(for: tab, in: space) == drop
+            browser.sidebarPageDrop = nil
+            self.lift = nil
+            target = nil
+            retarget = nil
+            guard valid, let other = space.allTabs.first(where: { $0.id == drop.paneID }) else { return }
+            if tab.isPinned != other.isPinned || tab.pinFolderID != other.pinFolderID {
+                browser.move(tab, before: other, pinned: other.isPinned, folderID: other.pinFolderID)
+            }
+            if browser.activeSplit != nil {
+                browser.addToSplit(tab, on: drop.axis, beside: other, before: drop.before)
+            } else {
+                browser.splitWith(tab, on: drop.axis, before: drop.before)
+            }
+            browser.focusSplitPane(tab)
+            return
+        }
         if case .split(let id, let before) = target {
             self.lift = nil
             target = nil
@@ -591,7 +649,7 @@ final class SidebarDragging {
             let rows = pinned ? browser.visibleSidebarPinnedTabs(in: space) : listedToday(in: space)
             for other in rows where other.id != tab.id {
                 guard let frame = rowFrames[other.id], frame.height > 4,
-                      frame.insetBy(dx: 0, dy: frame.height * 0.25).contains(location) else { continue }
+                      frame.insetBy(dx: 0, dy: min(5, frame.height * 0.2)).contains(location) else { continue }
                 let fraction = (location.x - frame.minX) / frame.width
                 let center = (0.25...0.75).contains(fraction)
                 if center, pinned, showPinnedRows, other.id != browser.currentTab?.id,
@@ -602,7 +660,7 @@ final class SidebarDragging {
                    browser.canCreateFolder(with: [other, tab], in: space) {
                     return .groupWith(other.id)
                 }
-                guard lift?.isMultiRow != true, !center || other.id == browser.currentTab?.id,
+                guard lift?.isMultiRow != true, !pinned || !center || other.id == browser.currentTab?.id,
                       foldedGroupMembers(of: other, in: space).isEmpty,
                       browser.splitForSidebarSelection([tab, other]) != nil else { continue }
                 return .split(other.id, before: fraction < 0.5)
@@ -641,7 +699,7 @@ struct LiftedTabRow: View {
            let tab = browser.currentSpace.allTabs.first(where: { $0.id == lift.tabID }) {
             // Over the favourites it's a tile; over a space's dot, a small chip that leaves the dot in view.
             let overSpace = if case .space? = dragging.target { true } else { false }
-            let overSplit = if case .split? = dragging.target { true } else { false }
+            let overSplit = if case .split? = dragging.target { true } else { browser.sidebarPageDrop != nil }
             let asTile = dragging.target?.isFavourite == true || overSpace || overSplit
             let size = overSpace || overSplit ? CGSize(width: 34, height: 30) : asTile ? dragging.tileSize : lift.size
             let origin = asTile

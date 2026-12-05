@@ -748,6 +748,10 @@ struct SnapshotTour {
             browser.commandFolderID = nil
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_PAGE_SPLIT_DRAG_CHECK_ONLY"] == "1" {
+            await pageSplitDrag(browser, window: window, base: base)
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_MULTI_DRAG_CHECK_ONLY"] == "1" {
             await multiDragRoundTrip(browser, base: base)
             return
@@ -2304,6 +2308,45 @@ struct SnapshotTour {
         } catch {
             note("live folder fixture error: \(error.localizedDescription)")
         }
+    }
+
+    private func pageSplitDrag(_ browser: Browser, window: NSWindow, base: URL) async {
+        let main = browser.newTab(url: base.appending(path: "main"))
+        let left = browser.newTab(url: base.appending(path: "left"))
+        let top = browser.newTab(url: base.appending(path: "top"))
+        browser.select(main)
+        await pause(0.8)
+        guard await focusForSidebarClick(window), let dragging = browser.sidebarDragging else { return }
+        func drag(_ tab: BrowserTab, x: CGFloat, y: CGFloat) async {
+            guard let row = dragging.rowFrames[tab.id], let content = window.contentView else { return }
+            let page = browser.splitDropPageFrame
+            let start = CGPoint(x: dragging.originInWindow.x + row.midX, y: dragging.originInWindow.y + row.midY)
+            let end = CGPoint(x: page.minX + x * page.width, y: page.minY + y * page.height)
+            func post(_ type: NSEvent.EventType, _ fraction: CGFloat) {
+                let point = CGPoint(x: start.x + fraction * (end.x - start.x),
+                                    y: content.bounds.height - start.y - fraction * (end.y - start.y))
+                if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                  context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
+                    NSApp.postEvent(event, atStart: false)
+                }
+            }
+            post(.leftMouseDown, 0)
+            for step in 1...18 {
+                await pause(0.025)
+                post(.leftMouseDragged, CGFloat(step) / 18)
+            }
+            await pause(0.15)
+            note("Page split preview appeared before release: \(browser.sidebarPageDrop != nil)")
+            post(.leftMouseUp, 1)
+            await pause(0.4)
+        }
+        await drag(left, x: 0.28, y: 0.52)
+        note("Left drop preserved requested order and focused dragged tab: \(browser.activeSplit?.tabs == [left.id, main.id] && browser.currentTab === left)")
+        await drag(top, x: 0.75, y: 0.15)
+        let frames = browser.activeSplit?.layout.placement(in: CGRect(x: 0, y: 0, width: 600, height: 400), gutter: 8).panes
+        let stacked = if let above = frames?[top.id], let below = frames?[main.id] { above.maxY < below.minY && above.minX == below.minX } else { false }
+        note("Top drop split the requested pane and cleared the preview: \(stacked && browser.currentTab === top && browser.sidebarPageDrop == nil)")
     }
 
     private func multiDragRoundTrip(_ browser: Browser, base: URL) async {

@@ -96,6 +96,19 @@ struct PageArea: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.splitDropPageFrame = $0 }
+        .overlay(alignment: .topLeading) {
+            if let drop = browser.sidebarPageDrop {
+                let rect = drop.preview.insetBy(dx: 4, dy: 4)
+                RoundedRectangle(cornerRadius: PageCard.radius)
+                    .fill(Color.accentColor.opacity(0.16))
+                    .overlay { RoundedRectangle(cornerRadius: PageCard.radius).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 2) }
+                    .frame(width: max(0, rect.width), height: max(0, rect.height))
+                    .offset(x: rect.minX, y: rect.minY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .animation(Motion.snappy, value: browser.glance?.id)
         .animation(Motion.snappy, value: browser.toast)
         .animation(Motion.snappy, value: browser.find != nil)

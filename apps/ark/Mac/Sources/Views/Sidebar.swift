@@ -67,7 +67,10 @@ struct Sidebar: View {
         .background { SpaceSwipeArea { browser.selectAdjacentSpace($0) } }
         .overlay(alignment: .topLeading) { LiftedTabRow() }
         .coordinateSpace(.named(SidebarDragging.coordinateSpace))
-        .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { dragging.originInWindow = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            dragging.originInWindow = frame.origin
+            dragging.sidebarBounds = CGRect(origin: .zero, size: frame.size)
+        }
         .environment(dragging)
         .environment(\.sidebarPreviewEdge, sidebarPosition == "right" ? .leading : .trailing)
         #if DEBUG

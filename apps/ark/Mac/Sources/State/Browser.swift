@@ -77,6 +77,8 @@ final class Browser {
     /// Only regular Spaces participate in scene and first-window restoration.
     var splitBySpace: [UUID: SpaceSplitGroups]
     var privateSplitGroups: [TabSplit] = []
+    @ObservationIgnored var splitDropPageFrame: CGRect = .zero
+    var sidebarPageDrop: SidebarPageDrop?
     var isSplitPickerPresented = false
     var isRecentTabsPresented = false
     var isSiteStyleEditorPresented = false

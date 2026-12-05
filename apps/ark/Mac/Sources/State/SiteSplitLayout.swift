@@ -33,9 +33,9 @@ indirect enum SiteSplitLayout: Codable, Equatable {
         }
     }
 
-    func splitting(_ id: UUID, with newID: UUID, on axis: TabSplit.Axis) -> Self? {
+    func splitting(_ id: UUID, with newID: UUID, on axis: TabSplit.Axis, before: Bool = false) -> Self? {
         guard tabs.contains(id),
-              let next = replacing(id, with: .divided(axis, 0.5, .pane(id), .pane(newID))) else { return nil }
+              let next = replacing(id, with: .divided(axis, 0.5, .pane(before ? newID : id), .pane(before ? id : newID))) else { return nil }
         let size = next.dimensions
         return size.columns <= TabSplit.maxColumns && size.rows <= TabSplit.maxRows ? next : nil
     }

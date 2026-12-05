@@ -330,12 +330,12 @@ extension Browser {
         return !library.windows.contains { window in window !== self && shared.contains { window.isShowing($0.id) } }
     }
 
-    func splitWith(_ tab: BrowserTab, on axis: TabSplit.Axis = .sideBySide) {
+    func splitWith(_ tab: BrowserTab, on axis: TabSplit.Axis = .sideBySide, before: Bool = false) {
         guard let active = currentTab, active.id != tab.id,
               let space = space(containing: tab), space.id == currentSpace.id,
               canSplit(active), canSplit(tab), split(containing: active.id, in: space) == nil,
               split(containing: tab.id, in: space) == nil else { return }
-        let pair = TabSplit(first: active.id, second: tab.id, axis: axis, focused: active.id)
+        let pair = TabSplit(first: before ? tab.id : active.id, second: before ? active.id : tab.id, axis: axis, focused: active.id)
         guard canShowSplit(pair, in: space) else { return }
         storeSplit(pair, in: space)
         followGlance()
@@ -343,11 +343,11 @@ extension Browser {
         isSplitPickerPresented = false
     }
 
-    func addToSplit(_ tab: BrowserTab, on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil) {
+    func addToSplit(_ tab: BrowserTab, on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil, before: Bool = false) {
         guard var split = activeSplit, let target = target ?? currentTab,
               !split.contains(tab.id), splitCandidates.contains(where: { $0 === tab }),
               let axis = axis ?? availableAxis(for: target),
-              let layout = split.layout.splitting(target.id, with: tab.id, on: axis) else { return }
+              let layout = split.layout.splitting(target.id, with: tab.id, on: axis, before: before) else { return }
         split.favoriteID = nil
         split.layout = layout
         storeSplit(split, in: currentSpace)
