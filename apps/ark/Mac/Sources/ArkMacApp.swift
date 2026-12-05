@@ -85,7 +85,7 @@ private struct WindowRoot: View {
             }
         }
         .frame(minWidth: 640, minHeight: 420)
-        .sheet(isPresented: $showingUpdateNotes) { ArkReleaseNotes() }
+        .sheet(isPresented: $showingUpdateNotes) { ArkReleaseNotes { browser?.openReleaseNotesTab() } }
         .onAppear {
             if browser == nil, library.startedFresh, !windowKey.isEmpty, !library.windows.isEmpty {
                 dismiss()

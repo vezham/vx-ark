@@ -532,7 +532,17 @@ private struct AppInfoSettings: View {
             Section("About Ark") {
                 Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates).id("Show what’s new after updates")
                 Button("What’s New…") { showingReleaseNotes = true }.id("What’s New…")
-                    .sheet(isPresented: $showingReleaseNotes) { ArkReleaseNotes() }
+                    .sheet(isPresented: $showingReleaseNotes) {
+                        ArkReleaseNotes {
+                            if let browser = library.activeWindow {
+                                browser.openReleaseNotesTab()
+                                browser.nsWindow?.makeKeyAndOrderFront(nil)
+                            } else {
+                                library.openWindow(.releaseNotes)
+                                library.requestFirstWindowIfNeeded()
+                            }
+                        }
+                    }
             }.id("About Ark")
             if Updates.isEnabled {
                 @Bindable var updates = updates
@@ -1516,38 +1526,6 @@ private struct SidebarPreviewSettings: View {
         .padding(20)
         .frame(width: 448)
         .onExitCommand { dismiss() }
-    }
-}
-
-struct ArkReleaseNotes: View {
-    @Environment(\.dismiss) private var dismiss
-
-    private var notes: String {
-        guard let url = Bundle.main.url(forResource: "whats-new", withExtension: "md"),
-              let content = try? String(contentsOf: url, encoding: .utf8) else {
-            return "Release notes are not available in this build."
-        }
-        guard content.hasPrefix("---\n"), let end = content.range(of: "\n---\n", range: content.index(content.startIndex, offsetBy: 4)..<content.endIndex) else {
-            return content
-        }
-        return String(content[end.upperBound...])
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("What’s New in Ark").font(.title2.bold())
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-            }
-            ScrollView {
-                Text(.init(notes))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            }
-        }
-        .padding(20)
-        .frame(minWidth: 550, minHeight: 450)
     }
 }
 

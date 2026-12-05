@@ -239,6 +239,7 @@ final class Browser {
                 storeSplit(split, in: space)
                 select(focused)
             }
+        case .releaseNotes: openReleaseNotesTab()
         case .create(let mode): presentCreation(mode)
         case .externalLink(let url, let spaceID):
             newTab(url: url, in: regularSpaces.first { $0.id == spaceID }, source: .link)
@@ -1949,6 +1950,7 @@ struct FindState: Equatable {
 
 /// What a new window should show first.
 enum WindowRequest {
+    case releaseNotes
     case tab(BrowserTab)
     case split(BrowserTab, source: UUID, panes: Set<UUID>)
     case externalLink(URL, spaceID: UUID)
@@ -2199,6 +2201,10 @@ extension Browser {
         downloadsPopoverVisible = false
         if panel == "downloads" { panel = nil }
         openNativeTab(url: DownloadsPresentation.tabURL, title: "Downloads")
+    }
+
+    func openReleaseNotesTab() {
+        openNativeTab(url: ArkReleaseHistory.url, title: "What’s New")
     }
 
     func openHistoryTab() {

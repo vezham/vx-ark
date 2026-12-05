@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.13 · A shorter What’s New
+
+My Ark shows the latest five releases. Choose **View all releases** or enter `ark://whats-new` in the address bar to read the complete history offline.
+
 ## 1.1.12 · Open-folder preview while dragging
 
 Drag a tab or folder over a collapsed sidebar folder and its icon opens to show it can accept the drop. Move away and the icon closes. Drop inside and the item moves into the folder while it stays collapsed. This works on either side of the window.

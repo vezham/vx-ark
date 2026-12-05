@@ -79,6 +79,8 @@ struct SplitPageView: View {
                     .background { if homeTheme != "off" { HomeBackground() } }
                     .contentShape(Rectangle())
                     .onTapGesture { browser.focusSplitPane(tab) }
+                } else if ArkReleaseHistory.matches(tab.url) {
+                    ArkReleaseHistoryPage()
                 } else if focused, let reader = browser.reader, browser.isReaderShowing {
                     PageHost(view: reader.page.view, focusesPage: browser.commandBar == nil && browser.find == nil)
                 } else {
