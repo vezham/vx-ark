@@ -2353,6 +2353,51 @@ struct SnapshotTour {
                 note("Preview matched rendered pane within one point: \(error <= 1), error \(error)")
             } else { note("Drop finished without page preview") }
         }
+        if ProcessInfo.processInfo.environment["ARK_QA_FOLDER_SPLIT"] == "1" {
+            let space = browser.currentSpace
+            guard let destination = space.addPinFolder(named: "Split destination"),
+                  let source = space.addPinFolder(named: "Source pins") else { return }
+            for tab in [main, left] { browser.move(tab, before: nil, pinned: true, folderID: destination.id) }
+            browser.openSidebarSelectionInSplit([main, left])
+            var expected = [main, left]
+            func checkDrop(_ tab: BrowserTab, onto pane: BrowserTab, before: Bool, allowed: Bool) async -> Bool {
+                await pause(0.5)
+                guard let rowTab = browser.visibleSidebarPinnedTabs(in: space).first(where: { $0.pinFolderID == destination.id }),
+                      let frame = dragging.rowFrames[rowTab.id], let index = expected.firstIndex(where: { $0 === pane }),
+                      let old = browser.split(containing: pane.id, in: space) else { note("Missing target folder row"); return false }
+                let oldPins = space.pinned.map(\.id), oldToday = space.today.map(\.id)
+                let oldFolder = tab.pinFolderID
+                let fraction = (CGFloat(index) + (before ? 0.25 : 0.75)) / CGFloat(expected.count)
+                let point = CGPoint(x: dragging.originInWindow.x + frame.minX + fraction * frame.width,
+                                    y: dragging.originInWindow.y + frame.midY)
+                await drag(tab, to: point)
+                guard let group = browser.split(containing: pane.id, in: space) else { return false }
+                if allowed { expected.insert(tab, at: index + (before ? 0 : 1)) }
+                let orderOK = group.tabs == expected.map(\.id)
+                let pass = allowed ? orderOK && tab.pinFolderID == destination.id && tab.isPinned && browser.currentTab === tab :
+                    group.layout == old.layout && oldPins == space.pinned.map(\.id) && oldToday == space.today.map(\.id) && tab.pinFolderID == oldFolder
+                note("Folder split \(allowed ? "accepted" : "rejected") \(oldFolder == nil ? "Today tab" : "folder pin"), order and membership: \(pass), layout \(group.layout.dimensions)")
+                return pass
+            }
+            func makePin() -> BrowserTab {
+                let tab = browser.newTab(url: base.appending(path: UUID().uuidString))
+                browser.move(tab, before: nil, pinned: true, folderID: source.id)
+                return tab
+            }
+            guard await checkDrop(top, onto: left, before: true, allowed: true) else { return }
+            let firstPin = makePin()
+            guard await checkDrop(firstPin, onto: main, before: false, allowed: true) else { return }
+            let next = browser.newTab(url: base.appending(path: "extra"))
+            guard await checkDrop(next, onto: firstPin, before: true, allowed: false),
+                  await checkDrop(next, onto: top, before: false, allowed: true) else { return }
+            let secondPin = makePin()
+            guard await checkDrop(secondPin, onto: left, before: true, allowed: true) else { return }
+            let overflow = browser.newTab(url: base.appending(path: "overflow"))
+            guard await checkDrop(overflow, onto: main, before: true, allowed: false),
+                  await checkDrop(makePin(), onto: left, before: false, allowed: false) else { return }
+            note("Folder split limit checks complete")
+            return
+        }
         await drag(left, to: CGPoint(x: page.minX + 0.72 * page.width, y: page.midY))
         note("Right drop ordered and focused: \(browser.activeSplit?.tabs == [main.id, left.id] && browser.currentTab === left)")
         await drag(top, to: CGPoint(x: page.minX + 0.25 * page.width, y: page.minY + 0.85 * page.height))

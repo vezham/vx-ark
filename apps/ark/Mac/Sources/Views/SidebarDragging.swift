@@ -667,6 +667,9 @@ final class SidebarDragging {
                        browser.extendingSidebarSplit(with: tab, beside: pane, before: before) != nil {
                         return .split(pane.id, before: before)
                     }
+                    // A single tab dropped on a full pane stays in its original section.
+                    // Its row edges still accept ordinary reordering.
+                    if browser.split(containing: tab.id, in: space) == nil { return nil }
                     continue
                 }
                 let center = (0.25...0.75).contains(fraction)

@@ -234,6 +234,7 @@ extension Browser {
     func extendingSidebarSplit(with tab: BrowserTab, beside pane: BrowserTab, before: Bool) -> TabSplit? {
         let space = currentSpace
         guard var group = split(containing: pane.id, in: space), canSplit(tab),
+              !pane.isPinned || tab.url != nil,
               self.space(containing: tab) === space, split(containing: tab.id, in: space) == nil,
               !library.windows.contains(where: { $0 !== self && $0.isShowing(tab.id) }),
               let layout = group.layout.splitting(pane.id, with: tab.id, on: .sideBySide, before: before)
