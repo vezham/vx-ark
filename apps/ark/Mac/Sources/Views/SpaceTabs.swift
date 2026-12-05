@@ -39,6 +39,11 @@ struct SpaceTabs: View {
     @State private var editingSpaceIcon: Space?
     @State private var deletingSpace: Space?
     @State private var showingSpaceDelete = false
+    private struct SharedCollection: Identifiable {
+        let id: UUID
+        let archive: SpaceLinkArchive
+    }
+    @State private var sharingCollection: SharedCollection?
 
 
     /// A row in a section: a tab, or the gap a dragged tab would land in.
@@ -207,6 +212,7 @@ struct SpaceTabs: View {
                         },
                         deleteFolder: { browser.library.deletePinFolder($0, in: space) },
                         allowsCollectionSharing: space.id != Preferences.agentSpaceID,
+                        shareHostedFolder: { sharingCollection = SharedCollection(id: $0, archive: $1) },
                         rootFeedRequest: $addingRootFeed
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)
@@ -285,6 +291,9 @@ struct SpaceTabs: View {
                     try? await Task.sleep(for: .seconds(refreshInterval))
                 }
             }
+        }
+        .sheet(item: $sharingCollection) { collection in
+            HostedCollectionSheet(collectionID: collection.id, archive: collection.archive)
         }
         .alert("Delete Space?", isPresented: $showingSpaceDelete, presenting: deletingSpace) { space in
             Button("Cancel", role: .cancel) { deletingSpace = nil }
@@ -386,6 +395,7 @@ struct SpaceTabs: View {
         Divider()
         if space.id != Preferences.agentSpaceID,
            let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.library.websiteProfileName(for: space)) {
+            Button("Share Collection Link…", systemImage: "link") { sharingCollection = SharedCollection(id: space.id, archive: archive) }
             ShareLink(item: archive, preview: SharePreview(space.name)) {
                 Label("Share Space…", systemImage: "square.and.arrow.up")
             }

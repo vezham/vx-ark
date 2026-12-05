@@ -4,12 +4,11 @@
 
 Use Arc as the interaction reference and preserve Ark’s Rex sidebar glass, Space colors and four tab placements. The [Mac work queue](../TODO/ark-mac-batch.md) has the individual cases. Record verified behavior, missing behavior and external dependencies in the [feature comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx).
 
-- [ ] **Live Folders and previews.** Verify the Calendar Favorite’s Join action with a visible meeting link.
 - **On hold · Easels.** Resume after redesign and reimplementation. Reassess interaction, accessibility, persistence, editing and sync against the new design.
-- [ ] **Sharing.** Exercise a third-party share-sheet destination. Implement hosted collection links and access controls.
-- [ ] **Extensions and import.** Exercise a registered Safari web extension and track extension-specific API failures in the comparison. Check additional Arc layouts as examples become available.
+- [ ] **Sharing.** Verify the deployed HTTPS collection service once a hosting destination is available.
+- **Arc import follow-up.** Check additional real Arc layouts as examples become available.
 - [ ] **Sync and platform support.** Verify cross-device changes across profile switches, DRM playback on a supported signed build, and a real passkey sign-in.
-- [ ] **Beta scope.** Confirm which remaining gaps block beta. Hosted account sync and the Easels redesign are deferred. Hosted collection sharing is still open.
+- [ ] **Beta scope.** Confirm which remaining gaps block beta. Hosted account sync and the Easels redesign are deferred. The self-hosted collection service passed local access and revocation checks.
 
 ## Milestone 4 · Verify the packaged Mac beta
 

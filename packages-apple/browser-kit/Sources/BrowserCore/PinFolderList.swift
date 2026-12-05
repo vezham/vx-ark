@@ -86,6 +86,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let deleteFolder: ((UUID) -> Void)?
     @State private var folderToDelete: PinFolder?
     private let rootFeedRequest: Binding<Bool>?
+    private let shareHostedFolder: ((UUID, SpaceLinkArchive) -> Void)?
     private let allowsCollectionSharing: Bool
     private let tabRow: (BrowserTab, Int) -> TabRow
     @State private var parentID: UUID?
@@ -132,6 +133,7 @@ public struct PinFolderList<TabRow: View>: View {
         turnFolderIntoSpace: ((PinFolder) -> Void)? = nil,
         deleteFolder: ((UUID) -> Void)? = nil,
         allowsCollectionSharing: Bool = true,
+        shareHostedFolder: ((UUID, SpaceLinkArchive) -> Void)? = nil,
         rootFeedRequest: Binding<Bool>? = nil,
         @ViewBuilder tabRow: @escaping (BrowserTab, Int) -> TabRow
     ) {
@@ -153,6 +155,7 @@ public struct PinFolderList<TabRow: View>: View {
         self.moveFolderToSpace = moveFolderToSpace
         self.moveFolderToNewSpace = moveFolderToNewSpace
         self.turnFolderIntoSpace = turnFolderIntoSpace
+        self.shareHostedFolder = shareHostedFolder
         self.allowsCollectionSharing = allowsCollectionSharing
         self.rootFeedRequest = rootFeedRequest
         self.tabRow = tabRow
@@ -483,6 +486,9 @@ public struct PinFolderList<TabRow: View>: View {
             let tabs = space.pinnedTabs(inFolder: folder.id)
             let archive = allowsCollectionSharing ? SpaceLinkArchive(space: space, folderID: folder.id) : nil
             if let archive {
+                if let shareHostedFolder {
+                    Button("Share Collection Link…", systemImage: "link") { shareHostedFolder(folder.id, archive) }
+                }
                 ShareLink(item: archive, preview: SharePreview(archive.name)) {
                     Label("Share Folder…", systemImage: "square.and.arrow.up")
                 }

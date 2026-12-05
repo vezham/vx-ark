@@ -21,10 +21,18 @@ enum MacAccountPreview: String {
 
     // Calendar event rows may contain unrelated links or nested event rows.
     private static let meetingLink = """
-    function meetingLink(node) {
+    function eventDetailTitle(node) {
+        if (node.matches('[role="dialog"]')) return node.querySelector('[role="heading"], h1, h2')?.textContent?.trim();
+        if (node === document.body && /[/]eventedit[/][^/]+[/]?$/.test(location.pathname))
+            return node.querySelector('input[aria-label="Title"], input[placeholder="Add title"]')?.value?.trim();
+        return null;
+    }
+    function meetingLink(node, detail = false) {
         const links = node.matches('a[href]') ? [node] : node.querySelectorAll('a[href]');
         for (const link of links) {
-            if (link.closest('[data-eventid]') !== node || !link.checkVisibility() || link.closest('[aria-hidden="true"]')) continue;
+            if (!link.checkVisibility() || link.closest('[aria-hidden="true"], [contenteditable="true"]')) continue;
+            if (!detail && link.closest('[data-eventid]') !== node) continue;
+            if (detail && (link.closest('[data-eventid]') || link.closest('[role="dialog"]') !== node.closest('[role="dialog"]'))) continue;
             const url = URL.parse(link.href);
             if (!url || url.username || url.password) continue;
             if (url.origin === 'https://meet.google.com' &&
@@ -52,7 +60,22 @@ enum MacAccountPreview: String {
         const entries = new Map();
         const result = [];
         const seen = new Set();
-        for (const node of document.querySelectorAll(selector)) {
+        if (!mail) {
+            // Calendar renders the conference link in the opened event, outside its schedule row.
+            for (const node of [...document.querySelectorAll('[role="dialog"]'), document.body]) {
+                const title = eventDetailTitle(node);
+                if (!title || !node.checkVisibility() || node.closest('[aria-hidden="true"]')) continue;
+                const meeting = meetingLink(node, true);
+                if (!meeting) continue;
+                const id = crypto.randomUUID();
+                entries.set(id, { node, title, detail: true, url: location.href });
+                result.push({ id, title, meeting });
+                break;
+            }
+        }
+        // While viewing one meeting, the schedule underneath its editor can still be in the DOM.
+        const rows = result.length ? [] : document.querySelectorAll(selector);
+        for (const node of rows) {
             if (!node.checkVisibility() || node.closest('[aria-hidden="true"]')) continue;
             const label = mail ? node.querySelector('.bog, [data-thread-id]')?.textContent
                                : node.getAttribute('aria-label') || node.innerText;
@@ -97,7 +120,12 @@ enum MacAccountPreview: String {
         if (!entry || location.protocol !== 'https:' || location.hostname !== host ||
             entry.url !== location.href || !entry.node.isConnected || !entry.node.checkVisibility()) return false;
         const node = entry.node;
-        if (node.closest('[aria-hidden="true"]') || node.getAttribute('data-eventid') !== entry.eventID) return false;
+        if (node.closest('[aria-hidden="true"]')) return false;
+        if (entry.detail) {
+            return host === 'calendar.google.com' && eventDetailTitle(node) === entry.title &&
+                (!meeting || meetingLink(node, true) === meeting);
+        }
+        if (node.getAttribute('data-eventid') !== entry.eventID) return false;
         const mail = host === 'mail.google.com';
         if (mail && !node.matches('tr.zA.zE, [role="row"].zE')) return false;
         const label = mail ? node.querySelector('.bog, [data-thread-id]')?.textContent : node.getAttribute('aria-label') || node.innerText;

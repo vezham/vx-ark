@@ -1,0 +1,7 @@
+# Ark collection links
+
+Run the service with Node 24 or later. Set `ARK_COLLECTIONS_PUBLISHER_KEY` to a randomly generated secret of at least 32 bytes and keep it in your secret store. Set `ARK_COLLECTIONS_DB` to a persistent SQLite file accessible only to the service account. Run `node apps/ark/tools/collections/server.mjs`. It listens on loopback port 8787, configurable with `PORT`. For remote use, forward a dedicated HTTPS origin to the loopback listener and redact reader paths and Authorization headers from proxy logs.
+
+In Ark for Mac, open a Space or folder menu and choose **Share Collection Link…**. Enter the service origin and publisher key, then choose **Publish Snapshot**. The sheet displays the reader link. Publishing again updates the same link. **Find Link** retrieves an existing link for this collection and origin. **Revoke Link** immediately removes the hosted snapshot. Reissuing it creates a fresh reader link.
+
+Each service instance has one publisher. Anyone who holds its publisher key can manage that instance’s collections. Give readers only the individual collection link. Readers see the ordered pin and open-tab titles and URLs, including any query strings in those URLs. Keep the SQLite file and publisher key in separate backups. Restoring an older database can also restore revoked links.

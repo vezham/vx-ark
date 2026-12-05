@@ -196,7 +196,9 @@ struct MacRecentPagesPreview: ViewModifier {
 
     @ViewBuilder
     private func anchor(_ content: Content) -> some View {
-        if let fallbackHelp, request == nil {
+        if let provider = request?.source.accountProvider {
+            content.accessibilityAction(named: Text(provider.heading)) { load() }
+        } else if let fallbackHelp, request == nil {
             content.help(fallbackHelp)
         } else {
             content
