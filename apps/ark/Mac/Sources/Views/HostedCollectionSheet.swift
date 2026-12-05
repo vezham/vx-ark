@@ -28,7 +28,7 @@ struct HostedCollectionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Share “\(archive.name)”").font(.headline)
-            Text("Anyone with the link can read the titles and URLs of the \(archive.pinned.count + archive.today.count) links in this snapshot.")
+            Text("Anyone with the link can read the page titles and URLs in this snapshot.")
             TextField("Collection service URL", text: $origin)
             SecureField("Publisher key", text: $credential)
             if let readerURL {

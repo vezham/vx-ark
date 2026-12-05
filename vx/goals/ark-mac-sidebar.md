@@ -5,7 +5,7 @@
 Use Arc as the interaction reference and preserve Ark’s Rex sidebar glass, Space colors and four tab placements. The [Mac work queue](../TODO/ark-mac-batch.md) has the individual cases. Record verified behavior, missing behavior and external dependencies in the [feature comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx).
 
 - **On hold · Easels.** Resume after redesign and reimplementation. Reassess interaction, accessibility, persistence, editing and sync against the new design.
-- [ ] **Sharing.** Verify the deployed HTTPS collection service once a hosting destination is available.
+- [ ] **Sharing.** Verify the deployed HTTPS collection service once a hosting destination is available. On the QA Mac, the native sheet published and retrieved a disposable snapshot. Revoking it made the same reader URL return HTTP 404.
 - **Arc import follow-up.** Check additional real Arc layouts as examples become available.
 - [ ] **Sync and platform support.** Verify cross-device changes across profile switches, DRM playback on a supported signed build, and a real passkey sign-in.
 - [ ] **Beta scope.** Confirm which remaining gaps block beta. Hosted account sync and the Easels redesign are deferred. The self-hosted collection service passed local access and revocation checks.
