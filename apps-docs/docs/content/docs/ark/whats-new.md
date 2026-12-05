@@ -3,6 +3,54 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.11 · What’s New is up to date
+
+You can now find the changes for every 1.1 release here and in Settings → My Ark → What’s New.
+
+## 1.1.10 · Folder icons respond to drops
+
+Drag over the center of a sidebar folder to see its icon grow. A collapsed folder’s icon fills while it can receive the drop, then returns to its outline when you move away or let go.
+
+## 1.1.9 · See where a folder will land
+
+A line between folders marks a reorder. A highlight across a folder row marks a drop inside it.
+
+## 1.1.8 · Move folders out of other folders
+
+Drag a nested folder into the sidebar gutter to move it out. Its subfolders move with it.
+
+## 1.1.7 · Keep the sidebar tint while dragging
+
+Tab and folder drag previews keep the sidebar’s translucent hover tint while you move them.
+
+## 1.1.6 · Consistent folder and tab previews
+
+Dragging a folder shows its icon and name in the same row style as a dragged tab.
+
+## 1.1.5 · Arc split import verification
+
+This patch verified split import against 25 saved Arc sidebar snapshots.
+
+## 1.1.4 · Keep tabs in place when a split is full
+
+If a folder split has reached its row or column limit, dropping a tab onto it leaves the tab in its original sidebar section.
+
+## 1.1.3 · Add a tab to an existing split
+
+Drop another tab onto a split pane. The preview shows which side the new pane will occupy.
+
+## 1.1.2 · Split by dragging onto the page
+
+Drag a sidebar tab toward the edge of a browser pane to preview and create a split.
+
+## 1.1.1 · Easel drawing and export fixes
+
+Single-click doodle dots and Easel note exports now work correctly.
+
+## 1.1.0 · Sidebar moves, Arc import and Site Controls
+
+Move selected tabs between Today and folders while preserving their order and keeping split tabs together. Imported Arc splits survive a quit and relaunch. If you use Dark Pages, Site Controls lets you keep an individual site’s original colors. Shared collections support revocable links.
+
 ## 1.0.402 · Choose a folder search result with the keyboard
 
 Use Up or Down in Mac folder search to highlight a pin, then press Return to open it. Typing a new search starts at the first matching pin.

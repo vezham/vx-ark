@@ -5,7 +5,7 @@ options:
   bundleIdPrefix: app.vezham
   xcodeVersion: '27.2'
   createIntermediateGroups: true
-  postGenCommand: bash tools/generate-mac-dev-plist.sh && python3 tools/generate-cloud-entitlements.py
+  postGenCommand: bash tools/check-whats-new.sh && bash tools/generate-mac-dev-plist.sh && python3 tools/generate-cloud-entitlements.py
 settings:
   base:
     SWIFT_VERSION: '6.0'
