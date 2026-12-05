@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.12 · Open-folder preview while dragging
+
+Drag a tab or folder over a collapsed sidebar folder and its icon opens to show it can accept the drop. Move away and the icon closes. Drop inside and the item moves into the folder while it stays collapsed. This works on either side of the window.
+
 ## 1.1.11 · What’s New is up to date
 
 You can now find the changes for every 1.1 release here and in Settings → My Ark → What’s New.

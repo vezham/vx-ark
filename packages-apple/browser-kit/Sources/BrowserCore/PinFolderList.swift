@@ -118,23 +118,47 @@ private struct FolderDropFeedback: ViewModifier {
         RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.23))
     }
 }
+/// A tipped-forward cover distinguishes a drop into the folder from a reorder.
+private struct OpenDropFolderIcon: View {
+    var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 20, y: size.height / 16)
+            var back = Path()
+            back.move(to: CGPoint(x: 3.7, y: 14))
+            back.addLine(to: CGPoint(x: 0.8, y: 2))
+            back.addQuadCurve(to: CGPoint(x: 2, y: 1), control: CGPoint(x: 0.6, y: 1))
+            back.addLine(to: CGPoint(x: 6, y: 1))
+            back.addLine(to: CGPoint(x: 8.2, y: 3))
+            back.addLine(to: CGPoint(x: 14, y: 3))
+            back.addLine(to: CGPoint(x: 15, y: 5))
+            context.stroke(back, with: .foreground, style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+
+            var cover = Path()
+            cover.move(to: CGPoint(x: 4, y: 14.4))
+            cover.addLine(to: CGPoint(x: 7, y: 5))
+            cover.addLine(to: CGPoint(x: 19, y: 5))
+            cover.addLine(to: CGPoint(x: 16.1, y: 14.4))
+            cover.closeSubpath()
+            context.stroke(cover, with: .foreground, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+        }
+        .frame(width: 16, height: 13)
+        .accessibilityHidden(true)
+    }
+}
 #endif
 
 private struct PinFolderIcon: View {
     let folder: PinFolder
     #if os(macOS)
     @Environment(\.folderReceivingDrop) private var receivingDrop
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    #else
-    private let receivingDrop = false
     #endif
 
     var body: some View {
+        #if os(macOS)
+        if receivingDrop { OpenDropFolderIcon() } else { glyph }
+        #else
         glyph
-            #if os(macOS)
-            .scaleEffect(receivingDrop ? 1.15 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: receivingDrop)
-            #endif
+        #endif
     }
 
     @ViewBuilder private var glyph: some View {
@@ -145,7 +169,7 @@ private struct PinFolderIcon: View {
                 Text(icon)
             }
         } else {
-            Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed && !receivingDrop ? "folder" : "folder.fill")
+            Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
         }
     }
 }
