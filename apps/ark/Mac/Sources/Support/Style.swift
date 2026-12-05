@@ -112,7 +112,7 @@ struct SpaceDropTint: ViewModifier {
     func body(content: Content) -> some View {
         let space = browser.currentSpace
         let base = (space.isPrivate ? nil : space.gradient?.colors.first) ?? SpacePalette.color(for: space)
-        let color = tintEnabled ? base.mix(with: scheme == .dark ? .white : .black, by: 0.25) : .accentColor
+        let color = tintEnabled ? base.mix(with: scheme == .dark ? .white : .black, by: scheme == .dark ? 0.35 : 0.45) : .accentColor
         content.environment(\.sidebarDropColor, color)
     }
 }

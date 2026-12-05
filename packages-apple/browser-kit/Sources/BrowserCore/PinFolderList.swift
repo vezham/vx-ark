@@ -79,8 +79,17 @@ private extension EnvironmentValues {
     @Entry var folderReceivingDrop = false
 }
 
+private struct FolderDropHighlight: View {
+    @Environment(\.sidebarDropColor) private var color
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        shape.fill(color.opacity(0.23))
+            .overlay { shape.strokeBorder(color.opacity(0.8), lineWidth: 1) }
+    }
+}
+
 private struct FolderDropFeedback: ViewModifier {
-    @Environment(\.sidebarDropColor) private var dropColor
     let space: Space
     let tabTargeted: Bool
     let folder: PinFolder
@@ -110,9 +119,8 @@ private struct FolderDropFeedback: ViewModifier {
                     placement = folder.dropPlacement(at: session.location.y / max(1, height))
                 }
                 .background {
-                    if targeted {
-                        if receivingDrop { highlight }
-                        else if placement == nil { highlight }
+                    if targeted && (receivingDrop || placement == nil) {
+                        FolderDropHighlight()
                     }
                 }
                 .overlay(alignment: placement == .before ? .top : .bottom) {
@@ -121,14 +129,11 @@ private struct FolderDropFeedback: ViewModifier {
                     }
                 }
         } else {
-            content.background { if targeted { highlight } }
+            content.background { if targeted { FolderDropHighlight() } }
         }
     }
-
-    private var highlight: some View {
-        RoundedRectangle(cornerRadius: 8).fill(dropColor.opacity(0.23))
-    }
 }
+
 /// A tipped-forward cover distinguishes a drop into the folder from a reorder.
 private struct OpenDropFolderIcon: View {
     var body: some View {
@@ -595,7 +600,11 @@ public struct PinFolderList<TabRow: View>: View {
             let targeted = dropTarget == folder.id || folderDropTarget == folder.id
             #endif
             if targeted {
+                #if os(macOS)
+                FolderDropHighlight()
+                #else
                 RoundedRectangle(cornerRadius: 8).fill(dropColor.opacity(0.23))
+                #endif
             }
         }
     }

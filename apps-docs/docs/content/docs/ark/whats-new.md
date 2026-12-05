@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.16 · Clearer drag targets
+
+Folder drop targets have a thin outline, and Space-colored drag indicators use stronger contrast in light and dark appearances.
+
 ## 1.1.15 · Drag feedback follows your Space color
 
 Tab and folder drag previews, insertion lines, and split targets use the current Space’s color. Turn off Space tinting to use the Mac accent color instead.
