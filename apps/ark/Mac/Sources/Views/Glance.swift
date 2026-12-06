@@ -427,6 +427,9 @@ struct GlanceOverlay: View {
                 let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
                 if event.keyCode == 53, flags.isEmpty {
                     browser.dismissGlance()
+                } else if Shortcuts.shared.action(for: event) != nil {
+                    // The owning window handles configured actions; Peek must not consume them.
+                    return false
                 } else if flags == .command, event.keyCode == 36 || event.charactersIgnoringModifiers?.lowercased() == "o" {
                     browser.expandGlance()
                 } else if flags == [.command, .option], event.keyCode == 36, browser.canExpandGlanceInSplit {

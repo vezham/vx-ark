@@ -161,10 +161,6 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             cancelCycle()
             return true
         }
-        if !isPopup, flags == .command, event.charactersIgnoringModifiers?.lowercased() == "o" {
-            keep()
-            return true
-        }
         switch Shortcuts.shared.action(for: event) {
         case .close: close(); return true
         case .openLocation where !isPopup:
@@ -176,7 +172,12 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         case .reload: controller.page.reload(); return true
         case .nextTab: step(by: 1); return true
         case .previousTab: step(by: -1); return true
-        default: break
+        case .some: return false
+        case .none: break
+        }
+        if !isPopup, flags == .command, event.charactersIgnoringModifiers?.lowercased() == "o" {
+            keep()
+            return true
         }
         if event.keyCode == 53 {
             if address.editing, tab.url != nil { address.editing = false } else { close() }
