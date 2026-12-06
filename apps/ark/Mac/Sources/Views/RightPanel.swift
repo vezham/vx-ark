@@ -43,7 +43,7 @@ struct RightPanel: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
+            ZStack(alignment: .trailing) {
                 GeometryReader { geometry in
                     let available = tools
                     let slots = max(1, Int((geometry.size.width + 6) / 32))
@@ -65,10 +65,14 @@ struct RightPanel: View {
                             .accessibilityLabel("More Tools").chromeIconHint("More Tools")
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
+                .padding(.horizontal, 38)
                 .frame(height: 24)
-                Divider().frame(height: 14)
-                SidebarIconButton(symbol: "xmark", help: "Close Panel", shortcut: Shortcuts.shared.display(.panel)) { browser.togglePanel() }
+                HStack(spacing: 6) {
+                    Divider().frame(height: 14)
+                    SidebarIconButton(symbol: "xmark", help: "Close Panel", shortcut: Shortcuts.shared.display(.panel)) { browser.togglePanel() }
+                }
             }
             .frame(height: 38)
             if let tool {
@@ -81,11 +85,11 @@ struct RightPanel: View {
                     }
                 }
                 .lineLimit(1)
+                .padding(.leading, 6)
                 .padding(.bottom, 6)
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 6)
+        .padding(.horizontal, 6)
         .background {
             HorizontalSwipeArea { delta in
                 let available = tools

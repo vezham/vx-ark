@@ -92,16 +92,19 @@ struct ColumnsCheck {
             send(side, .changed, -65)
         }
         await pause(1)
-        guard browser.currentSpace.id != originalSpace else { note("Space switch failed"); exit(1) }
+        guard browser.currentSpace.id != originalSpace, browser.panel == "downloads" else { note("Space switch changed Downloads"); exit(1) }
         browser.showPanel("notes")
         await pause(1)
         checkPlacement(open: true)
         browser.selectAdjacentSpace(-1)
         await pause(1)
-        guard browser.currentSpace.id == originalSpace, browser.panel == "downloads" else { exit(1) }
+        guard browser.currentSpace.id == originalSpace, browser.panel == "notes" else { exit(1) }
         checkPlacement(open: true)
         browser.panel = nil
         await pause(1)
+        browser.selectAdjacentSpace(1)
+        await pause(1)
+        guard browser.panel == nil else { note("Space switch reopened Tools"); exit(1) }
         checkPlacement(open: false)
         if horizontal { exit(0) }
         func checkSidebarDrag() async {

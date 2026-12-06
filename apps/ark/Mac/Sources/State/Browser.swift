@@ -158,9 +158,8 @@ final class Browser {
     var libraryTarget: String?
     /// Bumped with each request, so asking for the same page twice still opens it.
     var libraryRequest = 0
-    /// The right-hand panel each space last showed. It pushes the page over, never covers it.
     var confirmingArchiveClear = false
-    private var panels: [UUID: String] = [:]
+    private var windowPanel: String?
     var panelWidth: CGFloat { didSet { Preferences.panelWidth = panelWidth } }
     /// The first-launch intro's current phase, while it plays.
     var intro: IntroPhase?
@@ -2203,12 +2202,12 @@ enum PinnedLinkAction: String, CaseIterable, Identifiable, Sendable {
 // MARK: - Right panel
 
 extension Browser {
-    /// The tool showing in the right-hand panel, by `Tool.id`, for this space.
+    /// The tool showing in the right-hand panel, by `Tool.id`, for this window.
     var panel: String? {
-        get { panels[selectedSpaceID] }
+        get { windowPanel }
         set {
             guard !isPrivateWindow || newValue == nil || newValue == "downloads" else { return }
-            panels[selectedSpaceID] = newValue
+            windowPanel = newValue
             if let newValue { Preferences.lastPanelTool = newValue }
         }
     }
@@ -2271,12 +2270,6 @@ extension Browser {
     /// Opens a tool in the panel, or hides the panel if that tool is already showing.
     func showPanel(_ id: String, toggles: Bool = false) {
         withAnimation(Motion.dock) { panel = toggles && panel == id ? nil : id }
-    }
-
-    /// Sets the panel a space opens with, without touching the space on screen.
-    func setPanel(_ id: String, for space: Space, ifUnset: Bool) {
-        if ifUnset, panels[space.id] != nil { return }
-        panels[space.id] = id
     }
 
     /// An agent is waiting on you: bring up the Agents panel here, without taking the keyboard.

@@ -168,8 +168,6 @@ final class AgentBridge {
         space.symbol = AgentIdentity.symbol
         Preferences.agentSpaceID = space.id
         library.scheduleSave()
-        // It opens on the Agents panel: what's happening, what's waiting on you, and Stop.
-        library.windows.forEach { $0.setPanel("agents", for: space, ifUnset: true) }
         return space
     }
 
