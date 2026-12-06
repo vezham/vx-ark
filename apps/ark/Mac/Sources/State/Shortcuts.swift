@@ -95,7 +95,7 @@ struct KeyCombo: Codable, Hashable, Sendable {
 
     private static let namedKeyCodes: [UInt16: String] = [
         48: "tab", 123: "left", 124: "right", 125: "down", 126: "up",
-        36: "return", 76: "return", 51: "delete", 49: "space", 53: "escape",
+        36: "return", 76: "return", 51: "delete", 49: "space", 53: "escape", 111: "f12",
     ]
 
     var display: String {
@@ -105,7 +105,7 @@ struct KeyCombo: Codable, Hashable, Sendable {
         if modifiers.contains(.shift) { s += "⇧" }
         if modifiers.contains(.command) { s += "⌘" }
         let glyphs = ["tab": "⇥", "left": "←", "right": "→", "up": "↑", "down": "↓",
-                      "return": "↩", "delete": "⌫", "space": "Space", "escape": "⎋"]
+                      "return": "↩", "delete": "⌫", "space": "Space", "escape": "⎋", "f12": "F12"]
         return s + (glyphs[key] ?? key.uppercased())
     }
 
@@ -113,6 +113,7 @@ struct KeyCombo: Codable, Hashable, Sendable {
         let named: [String: KeyEquivalent] = [
             "tab": .tab, "left": .leftArrow, "right": .rightArrow, "up": .upArrow, "down": .downArrow,
             "return": .return, "delete": .delete, "space": .space, "escape": .escape,
+            "f12": KeyEquivalent(Character(UnicodeScalar(NSF12FunctionKey)!)),
         ]
         var m: EventModifiers = []
         if modifiers.contains(.command) { m.insert(.command) }
@@ -369,6 +370,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.reader, _): return [k("r", shiftCmd)]
         case (.extensionsMenu, .ark): return [k("e")]
         case (.extensionsMenu, _): return []
+        case (.inspector, .ark): return [k("i", optCmd), k("f12", [])]
         case (.inspector, _): return [k("i", optCmd)]
         case (.viewSource, .ark): return [k("u", optCmd)]
         case (.viewSource, _): return []
