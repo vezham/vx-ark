@@ -370,7 +370,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let window = event.window, window.attachedSheet == nil,
               let browser = library.window(for: window) else { return false }
         let isUndo = flags == .command && key.lowercased() == "z"
-        if !isUndo { browser.immediatePeekUndoID = nil }
+        if !isUndo {
+            browser.immediatePeekUndoID = nil
+            browser.immediateClosedTabUndoID = nil
+        }
         let switchFlags = flags.intersection([.control, .shift, .command, .option])
         if event.keyCode == 48, switchFlags == .control || switchFlags == [.control, .shift] {
             if !event.isARepeat { browser.controlTab(switchFlags.contains(.shift) ? -1 : 1) }
@@ -406,6 +409,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         if isUndo, browser.undoPeekDismissal(in: window) { return true }
+        if isUndo, let id = browser.immediateClosedTabUndoID,
+           browser.recentlyClosed.last?.id == id, browser.commandBar == nil, browser.find == nil,
+           window.firstResponder?.undoManager?.canUndo != true, window.undoManager?.canUndo != true,
+           !(window.firstResponder is NSText), !(window.firstResponder is NSTextField) {
+            browser.immediateClosedTabUndoID = nil
+            if !event.isARepeat { browser.reopenClosedTab() }
+            return true
+        }
+        browser.immediateClosedTabUndoID = nil
         browser.immediatePeekUndoID = nil
         browser.clearSidebarMoveUndo()
         if flags == .command, key == "=" { browser.zoom(1); return true }

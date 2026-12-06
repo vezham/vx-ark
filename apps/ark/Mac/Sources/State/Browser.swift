@@ -144,6 +144,7 @@ final class Browser {
     var parkedGlance: GlanceSession?
     var closedPeeks: [ClosedPeek] = []
     @ObservationIgnored var immediatePeekUndoID: UUID?
+    @ObservationIgnored var immediateClosedTabUndoID: UUID?
     /// Set to nil by SwiftUI when a person dismisses a prompt with Escape. The observer below
     /// completes that request so its WebKit or agent continuation never waits forever.
     var activePrompt: Prompt? {
@@ -1687,6 +1688,7 @@ final class Browser {
     func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) -> Bool {
         let closingRegularTab = !tab.isPrivate && !tab.isPinned && currentSpace.today.contains { $0 === tab } && lists(tab)
         guard library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true) else { return false }
+        immediateClosedTabUndoID = library.recentlyClosed.last?.id == tab.id ? tab.id : nil
         if closingRegularTab, !Preferences.keepWindowScope.includes(isPrivate: false), currentTab == nil,
            !(Preferences.newTabAfterLast && !currentSpace.pinned.isEmpty),
            !spaces.contains(where: { $0.today.contains(where: lists) || $0.pinned.contains { library.existingController(for: $0) != nil } }) {
