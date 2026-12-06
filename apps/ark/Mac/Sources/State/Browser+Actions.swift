@@ -127,6 +127,10 @@ extension Browser {
         if let tab = currentTab {
             out.append(BrowserCommand(id: ShortcutAction.revealCurrentTab.rawValue, title: ShortcutAction.revealCurrentTab.title,
                                       keywords: ["sidebar", "locate", "show tab"]))
+            if tab.canReturnToPinnedPage {
+                out.append(BrowserCommand(id: ShortcutAction.resetPinnedTab.rawValue, title: ShortcutAction.resetPinnedTab.title,
+                                          keywords: ["pin", "home", "restore", "address"]))
+            }
             if !tab.isPrivate && !isStandaloneWindow {
                 out.append(BrowserCommand(id: "pin", title: tab.isPinned ? "Unpin Tab" : "Pin Tab", keywords: ["tab"]))
             }
@@ -345,6 +349,7 @@ extension Browser {
         case "favourite": if let t = currentTab { addFavorite(from: t) }
         case "close": if let t = currentTab { close(t) }
         case ShortcutAction.revealCurrentTab.rawValue: revealCurrentTab()
+        case ShortcutAction.resetPinnedTab.rawValue: if let tab = currentTab { returnToPinnedPage(tab) }
         case ShortcutAction.closeWindow.rawValue: nsWindow?.performClose(nil)
         case ShortcutAction.pasteURLAsNewTab.rawValue: pasteURLAsNewTab()
         case "copy-link": copySidebarLinksOrCurrent()
