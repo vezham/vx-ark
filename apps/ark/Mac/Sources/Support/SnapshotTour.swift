@@ -792,6 +792,14 @@ struct SnapshotTour {
             }
             for _ in 0..<50 where tab.url != home { await pause(0.1) }
             note("Custom reset shortcut restores pinned home: \(ready && tab.url == home && !tab.canReturnToPinnedPage)")
+            let absentAtHome = !browser.availableCommands().contains { $0.id == ShortcutAction.resetPinnedTab.rawValue }
+            browser.library.controller(for: tab).load(target, source: .typed)
+            for _ in 0..<50 where tab.url != target { await pause(0.1) }
+            let presentAway = browser.availableCommands().contains { $0.id == ShortcutAction.resetPinnedTab.rawValue }
+            browser.run(command: ShortcutAction.resetPinnedTab.rawValue)
+            for _ in 0..<50 where tab.url != home { await pause(0.1) }
+            let absentAfterReset = !browser.availableCommands().contains { $0.id == ShortcutAction.resetPinnedTab.rawValue }
+            note("Reset command appears away, restores home and disappears: \(absentAtHome && presentAway && tab.url == home && absentAfterReset)")
             return
         }
         if ProcessInfo.processInfo.environment["ARK_REVEAL_TAB_CHECK_ONLY"] == "1" {
