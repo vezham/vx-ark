@@ -530,10 +530,26 @@ struct SiteMenu: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Menu { moreSettings(host: host) } label: { Image(systemName: "ellipsis") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("More Site Settings").chromeIconHint("More Site Settings")
+            HStack(spacing: 2) {
+                footerButton("Clear Cache", icon: "eraser") { clearSiteData(host: host, cookies: false) }
+                footerButton("Clear Cookies", icon: "circle.hexagongrid.fill") { clearSiteData(host: host, cookies: true) }
+            }
+            .disabled(!(browser.currentController?.page.view is WKWebView))
+            footerButton("Site Settings", icon: "gearshape") {
+                afterDismiss { browser.openSiteSettings(for: url) }
+            }
         }
+    }
+
+    private func footerButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .frame(width: 24, height: 26)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .chromeIconHint(title)
     }
 
     private func actionButton(_ label: String, icon: String, perform: @escaping @MainActor () -> Void) -> some View {
@@ -556,27 +572,6 @@ struct SiteMenu: View {
               loaded.scheme?.lowercased() == "https", loaded.host()?.lowercased() == url.host()?.lowercased(),
               (loaded.port ?? 443) == (url.port ?? 443) else { return nil }
         return web.serverTrust
-    }
-
-    @ViewBuilder private func moreSettings(host: String) -> some View {
-        Button("Clear Cache") { clearSiteData(host: host, cookies: false) }
-        Button("Clear Cookies") { clearSiteData(host: host, cookies: true) }
-        Divider()
-        Menu("Manage Boosts…") {
-            Button("Edit Site Boost…") { afterDismiss { browser.editSiteStyle() } }
-            Button("Import Boost…") { afterDismiss { browser.importSiteStyle() } }
-            Button("Export Site Boost…") { afterDismiss { browser.exportSiteStyle(for: host) } }
-        }
-            .disabled(browser.editableSiteStyleHost == nil)
-        Button("New Boost…") { afterDismiss { browser.editSiteStyle() } }
-            .disabled(browser.editableSiteStyleHost == nil)
-        Divider()
-        Button("Manage Extensions…") { afterDismiss { browser.openLibrary() } }.disabled(browser.isPrivateWindow)
-        Button("Add Extension…") { afterDismiss { browser.openLibrary("add-extension") } }.disabled(browser.isPrivateWindow)
-        Divider()
-        if let url = siteURL {
-            Button("All Site Settings…") { afterDismiss { browser.openSiteSettings(for: url) } }
-        }
     }
 
     private func clearSiteData(host: String, cookies: Bool) {
