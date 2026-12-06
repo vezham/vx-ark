@@ -764,6 +764,36 @@ struct SnapshotTour {
             await pinFolderPreview(browser, window: window, base: base)
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_RESET_PIN_SHORTCUT_CHECK"] == "1" {
+            let space = browser.currentSpace
+            guard let folder = space.addPinFolder(named: "Reset fixture"),
+                  space.addPinnedLink(base.appending(path: "field-notes.html"), toFolder: folder.id),
+                  let tab = space.pinned.last else { note("Reset shortcut fixture setup failed"); return }
+            let defaults = UserDefaults.standard
+            let oldOverrides = defaults.data(forKey: "shortcutOverrides")
+            defer {
+                if let oldOverrides { defaults.set(oldOverrides, forKey: "shortcutOverrides") }
+                else { defaults.removeObject(forKey: "shortcutOverrides") }
+            }
+            let keys = Shortcuts.shared
+            keys.set(.resetPinnedTab, to: KeyCombo("b", [.control, .option, .command]))
+            browser.select(tab)
+            let home = base.appending(path: "field-notes.html")
+            let target = base.appending(path: "middle.html")
+            browser.library.controller(for: tab).load(target, source: .typed)
+            for _ in 0..<50 where tab.url != target { await pause(0.1) }
+            let ready = tab.url == target && tab.canReturnToPinnedPage
+            window.makeKeyAndOrderFront(nil)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .option, .command],
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                            context: nil, characters: "b", charactersIgnoringModifiers: "b",
+                                            isARepeat: false, keyCode: 11) {
+                NSApp.postEvent(event, atStart: true)
+            }
+            for _ in 0..<50 where tab.url != home { await pause(0.1) }
+            note("Custom reset shortcut restores pinned home: \(ready && tab.url == home && !tab.canReturnToPinnedPage)")
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_REVEAL_TAB_CHECK_ONLY"] == "1" {
             let space = browser.currentSpace
             guard let parent = space.addPinFolder(named: "Reveal parent"),

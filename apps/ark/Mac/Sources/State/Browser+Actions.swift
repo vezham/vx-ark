@@ -806,6 +806,7 @@ extension Browser {
         case .focusOtherSplitPane: focusOtherSplitPane()
         case .reverseSplitPanes: reverseSplitPanes()
         case .pin: if let t = currentTab, !t.isPrivate { withAnimation(Motion.snappy) { pinTabs(from: t) } }
+        case .resetPinnedTab: if let t = currentTab { returnToPinnedPage(t) }
         case .favourite: toggleFavoriteForCurrentTab()
         case .archive: showPanel("archive")
         case .history: openHistoryTab()

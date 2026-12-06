@@ -182,7 +182,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case focusSplitPane1 = "focus-split-pane-1", focusSplitPane2 = "focus-split-pane-2"
     case focusSplitPane3 = "focus-split-pane-3", focusSplitPane4 = "focus-split-pane-4"
     case focusOtherSplitPane = "focus-other-split-pane", reverseSplitPanes = "reverse-split-panes"
-    case pin, favourite, archive, history, library
+    case pin, favourite, archive, history, library, resetPinnedTab = "reset-pinned-tab"
     // Spaces and window
     case nextSpace = "next-space", previousSpace = "previous-space"
     case nextProfile = "next-profile", previousProfile = "previous-profile"
@@ -208,7 +208,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .newEasel,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
-             .pin, .favourite, .archive, .history, .library: .tabs
+             .pin, .favourite, .archive, .history, .library, .resetPinnedTab: .tabs
         case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads, .revealCurrentTab: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
@@ -245,6 +245,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .focusOtherSplitPane: "Focus Other Split Pane"
         case .reverseSplitPanes: "Reverse Split Panes"
         case .pin: "Pin Tab"
+        case .resetPinnedTab: "Reset Tab to Original URL"
         case .favourite: "Add to Favourites"
         case .archive: "Archived Tabs"
         case .history: "View History"
@@ -330,6 +331,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.lastUsedTab, _): return [k("`", .control)]
         case (.recentTabs, _): return [k("a", shiftCmd)]
         case (.pin, .ark): return [k("d")]
+        case (.resetPinnedTab, _): return []
         case (.pin, _): return [k("d", shiftCmd)]
         case (.favourite, .ark): return [k("d", shiftCmd)]
         case (.favourite, _): return [k("d")]

@@ -488,6 +488,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !event.isARepeat { browser.revealCurrentTab() }
             return true
         }
+        if shortcuts.matches(.resetPinnedTab, event), let tab = browser.currentTab, tab.canReturnToPinnedPage {
+            if !event.isARepeat { browser.returnToPinnedPage(tab) }
+            return true
+        }
         // A menu item shows one key; an action's other keys (⇧⌘] beside ⌥⌘↓) are handled here.
         if let action = shortcuts.isAlternate(event), action != .close {
             browser.perform(action)

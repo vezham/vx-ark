@@ -379,6 +379,11 @@ struct BrowserCommands: Commands {
         }
 
         CommandMenu("Tabs") {
+            Button("Reset Tab to Original URL") {
+                if let browser, let tab = browser.currentTab { browser.returnToPinnedPage(tab) }
+            }
+            .keyboardShortcut(keys.shortcut(.resetPinnedTab))
+            .disabled(tab?.canReturnToPinnedPage != true)
             Button("Add Blank Page to Split View") { browser?.addBlankSplitPane() }
                 .keyboardShortcut(keys.shortcut(.addSplitPane))
                 .disabled(browser?.canAddSplitPane != true)
