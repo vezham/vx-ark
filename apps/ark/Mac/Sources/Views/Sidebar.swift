@@ -11,6 +11,7 @@ import Suggest
 /// tabs, and the space switcher at the bottom.
 @MainActor
 struct Sidebar: View {
+    @Environment(\.controlActiveState) private var controlActiveState
     @Environment(Browser.self) private var browser
     /// Floating over the page (undocked), rather than beside it.
     var isFloating = false
@@ -148,6 +149,7 @@ struct Sidebar: View {
             if sidebarPosition == "right" { downloadsButton } else { addMenu }
         }
         .frame(height: 30)
+        .opacity(controlActiveState == .inactive ? 0.55 : 1)
     }
 
     private var showsDownloadsButton: Bool {
@@ -255,6 +257,7 @@ private struct BackgroundAudioList: View {
 
 /// Small borderless icon button for the sidebar's top and bottom rows.
 struct SidebarIconButton: View {
+    @Environment(\.controlActiveState) private var controlActiveState
     let symbol: String
     let help: String
     var shortcut: String? = nil
@@ -269,6 +272,7 @@ struct SidebarIconButton: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? .secondary : .quaternary)
+        .opacity(controlActiveState == .inactive ? 0.55 : 1)
         .chromeIconHint(help, shortcut: shortcut)
         .accessibilityLabel(Text(verbatim: help))
         .disabled(!enabled)
