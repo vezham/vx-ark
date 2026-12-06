@@ -1877,6 +1877,8 @@ private extension EngineDownload {
 
 private struct DownloadRow: View {
     let item: EngineDownload
+    @State private var hovered = false
+    @FocusState private var actionFocused: Bool
 
     var body: some View {
         if let url = item.availableFile {
@@ -1888,13 +1890,22 @@ private struct DownloadRow: View {
 
     private func row(file: URL?) -> some View {
         HStack(spacing: 10) {
-            Image(nsImage: item.fileURL.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .data))
-                .resizable()
+            if item.status == .running {
+                ZStack {
+                    Circle().stroke(.secondary.opacity(0.25), lineWidth: 2)
+                    Circle().trim(from: 0, to: min(1, max(0, item.progress)))
+                        .stroke(Color.accentColor, lineWidth: 2).rotationEffect(.degrees(-90))
+                    Image(systemName: "arrow.down").font(.caption)
+                }
                 .frame(width: 24, height: 24)
+            } else {
+                Image(nsImage: item.fileURL.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .data))
+                    .resizable().frame(width: 24, height: 24)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.filename).lineLimit(1).truncationMode(.middle).foregroundStyle(.primary)
                 switch item.status {
-                case .running: ProgressView(value: item.progress).controlSize(.small)
+                case .running: Text(transferDetail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 case .finished: Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 case .cancelled: Text("Cancelled").font(.caption).foregroundStyle(.secondary)
                 case .failed(let why): Text(why).font(.caption).foregroundStyle(.red).lineLimit(1)
@@ -1909,9 +1920,21 @@ private struct DownloadRow: View {
                     if let url = item.availableFile { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 } label: { Image(systemName: "magnifyingglass.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).chromeIconHint("Show in Finder")
+                    .accessibilityLabel("Show in Finder")
+                    .focused($actionFocused)
+                    .opacity(hovered || actionFocused ? 1 : 0)
             }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+    }
+
+    private var transferDetail: String {
+        let received = ByteCountFormatter.string(fromByteCount: item.bytesReceived, countStyle: .file)
+        guard item.totalBytes > 0 else { return received }
+        let total = ByteCountFormatter.string(fromByteCount: item.totalBytes, countStyle: .file)
+        return "\(received) of \(total)"
     }
 
     private var detail: String {
