@@ -93,6 +93,7 @@ targets:
       - Shared/SpaceGradientEditor.swift
       - Shared/ReaderAppearanceMenu.swift
       - Shared/TodayGroupMenu.swift
+      - Shared/AddressPrompt.swift
       - Shared/ArkSignupLink.swift
       - Mac/Sources
       - Mac/Resources

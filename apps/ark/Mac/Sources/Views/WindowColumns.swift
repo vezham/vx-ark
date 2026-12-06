@@ -576,7 +576,7 @@ private struct HorizontalBrowserTabs: View {
                 }
             }
             Button { browser.showCommandBar(.editCurrent) } label: { Image(systemName: "magnifyingglass").frame(width: 26, height: 26).contentShape(.rect) }
-                .buttonStyle(.plain).chromeIconHint("Search or enter address", shortcut: Shortcuts.shared.display(.openLocation)).accessibilityLabel("Search or enter address")
+                .buttonStyle(.plain).chromeIconHint(AddressPrompt.placeholder, shortcut: Shortcuts.shared.display(.openLocation)).accessibilityLabel(AddressPrompt.placeholder)
             Button { browser.showCommandBar(.commands) } label: { Image(systemName: "command").frame(width: 26, height: 26).contentShape(.rect) }
                 .buttonStyle(.plain).chromeIconHint("Command Palette", shortcut: Shortcuts.shared.display(.commands)).accessibilityLabel("Command Palette")
             Button { browser.showCommandBar(.newTab) } label: { Image(systemName: "plus").frame(width: 26, height: 26).contentShape(.rect) }

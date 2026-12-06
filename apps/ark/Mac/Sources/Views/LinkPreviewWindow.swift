@@ -219,7 +219,7 @@ private struct LinkPreviewContent: View {
             HStack(spacing: 10) {
                 TabIcon(tab: tab)
                 if address.editing {
-                    CommandField(initialText: tab.url?.absoluteString ?? "", placeholder: "Search or enter address",
+                    CommandField(initialText: tab.url?.absoluteString ?? "", placeholder: AddressPrompt.placeholder,
                                  inline: nil, onChange: { _, _ in }, onMove: { _ in false }, onSubmit: navigate,
                                  onShiftSubmit: { _ in false }, onPasteAndGo: { navigate($0.absoluteString) },
                                  onPreview: { _ in false }, onCancel: { address.editing = false })

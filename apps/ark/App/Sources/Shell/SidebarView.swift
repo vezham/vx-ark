@@ -159,7 +159,7 @@ struct SidebarView: View {
                     Text(URLNormalizer.displayHost(url)).lineLimit(1)
                 } else {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    Text("Search or enter address").lineLimit(1).foregroundStyle(.secondary)
+                    Text(AddressPrompt.placeholder).lineLimit(1).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 if let tab = browser.currentTab, tab.url != nil { ReloadButton(tab: tab) }

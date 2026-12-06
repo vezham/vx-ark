@@ -168,7 +168,7 @@ struct BottomBar: View {
                         .contentTransition(.interpolate)
                 } else {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    Text("Search or enter address").foregroundStyle(.secondary).lineLimit(1)
+                    Text(AddressPrompt.placeholder).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if !compact { Spacer(minLength: 0) }
             }

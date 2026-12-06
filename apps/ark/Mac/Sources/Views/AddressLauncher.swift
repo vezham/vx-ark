@@ -130,7 +130,7 @@ final class AddressLauncher: NSObject, NSSearchFieldDelegate, NSWindowDelegate, 
             panel.delegate = self
             field.frame = NSRect(x: 12, y: 14, width: 456, height: 32)
             field.controlSize = .large
-            field.placeholderString = "Search or enter an address"
+            field.placeholderString = AddressPrompt.placeholder
             field.delegate = self
             field.target = self
             field.action = #selector(submit)

@@ -551,7 +551,7 @@ struct MiniCommandBar: View {
                 Image(systemName: mode == .commands ? "command" : "magnifyingglass")
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 HStack(spacing: 0) {
-                    Text(typed.isEmpty ? (mode == .commands ? "Open a tool or run a command" : "Search or enter address") : typed)
+                    Text(typed.isEmpty ? (mode == .commands ? "Open a tool or run a command" : AddressPrompt.placeholder) : typed)
                         .foregroundStyle(typed.isEmpty ? .tertiary : .primary)
                     Rectangle().fill(Color.accentColor).frame(width: 1.2, height: 13)
                 }

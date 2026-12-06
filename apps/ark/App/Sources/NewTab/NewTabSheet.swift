@@ -102,7 +102,7 @@ struct NewTabSheet: View {
             AddressField(initialText: initialText, inline: model.inline,
                          // Always with the keyboard and the whole address selected, so you can type
                          // straight over it. The page's controls stay in reach above the keyboard.
-                         placeholder: "Search, address or command",
+                         placeholder: AddressPrompt.placeholder,
                          showsClearButton: morphFrom == nil || edited,
                          onTextChange: { text, inserted in
                              if !edited, text != initialText { withAnimation(Motion.snappy) { edited = true } }

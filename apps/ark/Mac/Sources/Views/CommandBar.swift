@@ -383,8 +383,7 @@ struct CommandBar: View {
 
     private var placeholder: String {
         switch mode {
-        case .newTab: "Search or enter address"
-        case .editCurrent: "Search, enter address, or type a command"
+        case .newTab, .editCurrent: AddressPrompt.placeholder
         case .commands: "Open a tool or run a command"
         }
     }

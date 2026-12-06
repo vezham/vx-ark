@@ -309,7 +309,7 @@ struct AddressPill: View {
                             .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
                     } else {
                         Image(systemName: "magnifyingglass").accessibilityHidden(true)
-                        Text("Search or Enter URL…").lineLimit(1)
+                        Text(AddressPrompt.placeholder).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -317,9 +317,9 @@ struct AddressPill: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isEmpty ? "Search or Enter URL…" : "Edit address")
+            .accessibilityLabel(isEmpty ? AddressPrompt.placeholder : "Edit address")
             .accessibilityValue(browser.currentAddress?.absoluteString ?? "")
-            .help(Shortcuts.shared.help("Search or enter address", .openLocation))
+            .help(Shortcuts.shared.help(AddressPrompt.placeholder, .openLocation))
             .contextMenu {
                 if let url = browser.currentAddress {
                     Button("Copy URL", systemImage: "link", action: copyAddress)
