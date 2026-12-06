@@ -12,6 +12,8 @@ struct RightPanel: View {
     @Environment(Browser.self) private var browser
     let toolID: String
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var toolSelection
     @FocusState private var focusedTool: String?
     @State private var hoveredTool: String?
 
@@ -107,6 +109,15 @@ struct RightPanel: View {
                 .font(.system(size: 12, weight: .medium))
                 .opacity(t.id == toolID ? 1 : (t.id == hoveredTool ? 0.75 : 0.45))
                 .frame(width: 26, height: 24)
+                .background {
+                    if t.id == toolID {
+                        Capsule()
+                            .fill(colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.14))
+                            .frame(width: 30, height: 20)
+                            .matchedGeometryEffect(id: "selectedTool", in: toolSelection)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .overlay(alignment: .topTrailing) {
                     // Asks waiting for you, on the Agents button.
                     if t.id == "agents", !browser.library.agents.requests.isEmpty {
