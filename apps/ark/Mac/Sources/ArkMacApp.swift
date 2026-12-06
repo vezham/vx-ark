@@ -467,6 +467,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    private var littleArkWindows: [LinkPreviewWindow] {
+        library.linkWindows.values.filter { !$0.isPopup }
+    }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func add(_ title: String, _ action: Selector, enabled: Bool = true) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = enabled
+        }
+        let previews = littleArkWindows
+        let visible = previews.contains { $0.window?.isVisible == true && $0.window?.isMiniaturized == false }
+        add("New Window", #selector(newDockWindow))
+        add("New Private Window", #selector(newDockPrivateWindow))
+        if visible {
+            add("Hide Little Ark Windows", #selector(hideLittleArkWindows))
+        } else {
+            add("Show Little Ark Windows", #selector(showLittleArkWindows), enabled: !previews.isEmpty)
+        }
+        add("Close Little Ark Windows", #selector(closeLittleArkWindows), enabled: !previews.isEmpty)
+        return menu
+    }
+
+    @objc private func newDockWindow() {
+        NSApp.activate()
+        library.openWindow()
+    }
+
+    @objc private func newDockPrivateWindow() {
+        NSApp.activate()
+        library.openWindow(.privateTab(nil))
+    }
+
+    @objc private func hideLittleArkWindows() {
+        for preview in littleArkWindows { preview.window?.orderOut(nil) }
+    }
+
+    @objc private func showLittleArkWindows() {
+        NSApp.activate()
+        for preview in littleArkWindows.sorted(by: { $0.tab.lastActive < $1.tab.lastActive }) {
+            guard let window = preview.window else { continue }
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    @objc private func closeLittleArkWindows() {
+        for preview in littleArkWindows { preview.window?.performClose(nil) }
+    }
+
     /// A Dock click should restore an Ark browser window even when a Mini Player or Link Preview
     /// is the only visible app window. AppKit's `hasVisibleWindows` includes those auxiliary
     /// windows, so choose based on Ark's registered browser windows instead.

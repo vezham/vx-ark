@@ -15,7 +15,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
     private let openedAt = ContinuousClock.now
     private weak var cycleBrowser: Browser?
     private let address: PreviewAddress
-    private let isPopup: Bool
+    let isPopup: Bool
     private var kept = false
     private var keyMonitor: Any?
 
