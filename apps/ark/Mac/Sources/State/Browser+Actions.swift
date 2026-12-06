@@ -780,6 +780,7 @@ extension Browser {
         case .findNext: findNext()
         case .findPrevious: findNext(backwards: true)
         case .pasteURLAsNewTab: pasteURLAsNewTab()
+        case .pasteMatchStyle: NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
         case .copyLink: copySidebarLinksOrCurrent()
         case .copyMarkdown: copyCurrentLinkAsMarkdown()
         case .copyQuote: copyCurrentLinkAsQuote()

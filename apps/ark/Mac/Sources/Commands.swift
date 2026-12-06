@@ -197,6 +197,10 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(after: .pasteboard) {
+            Button("Paste and Match Style") {
+                NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
+            }
+            .keyboardShortcut(keys.shortcut(.pasteMatchStyle))
             Divider()
             Button(ShortcutAction.pasteURLAsNewTab.title) { browser?.pasteURLAsNewTab() }
                 .keyboardShortcut(keys.shortcut(.pasteURLAsNewTab))
