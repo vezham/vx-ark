@@ -850,6 +850,7 @@ extension Browser {
         case .console: showWebInspector(.console)
         case .inspectElement: showWebInspector(.element)
         case .capture: selectPageArea(markup: true)
+        case .captureFullPage: copyFullPageImage(markup: true)
         case .savePage: saveCurrentPage()
         case .printPage: printCurrentPage()
         case .pictureInPicture:

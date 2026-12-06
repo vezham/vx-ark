@@ -163,6 +163,7 @@ struct BrowserCommands: Commands {
                     .keyboardShortcut(keys.shortcut(.capture))
                 Button("Visible Page") { browser?.captureVisiblePage(markup: true) }
                 Button("Full Page") { browser?.copyFullPageImage(markup: true) }
+                    .keyboardShortcut(keys.shortcut(.captureFullPage))
             }
             .disabled(tab?.url == nil)
             Button("Copy Full Page Image") { browser?.copyFullPageImage() }

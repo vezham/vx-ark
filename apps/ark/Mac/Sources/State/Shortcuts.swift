@@ -193,7 +193,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case pasteURLAsNewTab = "paste-url-as-new-tab", pasteMatchStyle = "paste-match-style"
     case copyLink = "copy-link", copyMarkdown = "copy-markdown", copyQuote = "copy-quote"
     case reader, extensionsMenu = "extensions-menu", inspector, viewSource = "view-source", developerMode = "developer-mode", console, inspectElement = "inspect-element"
-    case capture, savePage = "save-page", printPage = "print-page", pictureInPicture = "picture-in-picture"
+    case capture, captureFullPage = "capture-full-page", savePage = "save-page", printPage = "print-page", pictureInPicture = "picture-in-picture"
 
     var id: String { rawValue }
 
@@ -281,6 +281,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .console: "JavaScript Console"
         case .inspectElement: "Inspect Element"
         case .capture: "Capture Page Area"
+        case .captureFullPage: "Capture Full Page"
         case .savePage: "Save Page As"
         case .printPage: "Print Page"
         case .pictureInPicture: "Picture in Picture"
@@ -385,6 +386,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.console, .ark): return [k("j", optCmd)]
         case (.inspectElement, .ark): return [k("c", optCmd)]
         case (.capture, .ark): return [k("2", shiftCmd)]
+        case (.captureFullPage, _): return []
         case (.savePage, _): return [k("s", shiftCmd)]
         case (.printPage, _): return [k("p")]
         case (.developerMode, _), (.console, _), (.inspectElement, _), (.capture, _): return []

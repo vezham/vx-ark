@@ -764,6 +764,28 @@ struct SnapshotTour {
             await pinFolderPreview(browser, window: window, base: base)
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_FULL_CAPTURE_SHORTCUT_CHECK"] == "1" {
+            let defaults = UserDefaults.standard
+            let oldOverrides = defaults.data(forKey: "shortcutOverrides")
+            defer {
+                if let oldOverrides { defaults.set(oldOverrides, forKey: "shortcutOverrides") }
+                else { defaults.removeObject(forKey: "shortcutOverrides") }
+            }
+            Shortcuts.shared.set(.captureFullPage, to: KeyCombo("b", [.control, .option, .command]))
+            let tab = browser.newTab(url: base.appending(path: "field-notes.html"))
+            for _ in 0..<50 where tab.isLoading || tab.url == nil { await pause(0.1) }
+            await pause(0.5)
+            window.makeKeyAndOrderFront(nil)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .option, .command],
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                            context: nil, characters: "b", charactersIgnoringModifiers: "b",
+                                            isARepeat: false, keyCode: 11) { NSApp.postEvent(event, atStart: true) }
+            for _ in 0..<80 where !NSApp.windows.contains(where: { $0 is CaptureEditorWindow && $0.isVisible }) { await pause(0.1) }
+            let editor = NSApp.windows.compactMap { $0 as? CaptureEditorWindow }.first { $0.isVisible }
+            note("Custom full-page capture shortcut opens editor: \(editor?.model != nil)")
+            editor?.close()
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_SEPARATE_SPLIT_SHORTCUT_CHECK"] == "1" {
             let defaults = UserDefaults.standard
             let oldOverrides = defaults.data(forKey: "shortcutOverrides")

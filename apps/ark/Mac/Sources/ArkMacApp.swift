@@ -496,6 +496,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !event.isARepeat { browser.returnToPinnedPage(tab) }
             return true
         }
+        if browser.commandBar == nil, browser.currentTab?.url != nil, shortcuts.matches(.captureFullPage, event) {
+            if !event.isARepeat { browser.perform(.captureFullPage) }
+            return true
+        }
         // A menu item shows one key; an action's other keys (⇧⌘] beside ⌥⌘↓) are handled here.
         if let action = shortcuts.isAlternate(event), action != .close {
             browser.perform(action)
