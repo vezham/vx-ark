@@ -304,6 +304,9 @@ struct BrowserCommands: Commands {
             Button(browser?.isReaderShowing == true ? "Hide Reader" : "Show Reader") { browser?.toggleReader() }
                 .keyboardShortcut(keys.shortcut(.reader))
                 .disabled(!hasPage)
+            Button(ShortcutAction.extensionsMenu.title) { browser?.openExtensionsMenu() }
+                .keyboardShortcut(keys.shortcut(.extensionsMenu))
+                .disabled(browser?.currentAddress == nil)
             Divider()
             Button("Reload Page") { browser?.reload() }
                 .keyboardShortcut(keys.shortcut(.reload))

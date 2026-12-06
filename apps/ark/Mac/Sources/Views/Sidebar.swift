@@ -406,6 +406,7 @@ struct SiteMenu: View {
         @Bindable var window = browser
         return $window.isSidebarSiteMenuPresented
     }
+    private var showingOnlyExtensions: Bool { extensionsOnly || browser.isSidebarExtensionsOnly }
 
     private var siteURL: URL? {
         guard let url = browser.currentTab?.url, ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
@@ -414,7 +415,10 @@ struct SiteMenu: View {
     }
 
     var body: some View {
-        Button { presentation.wrappedValue.toggle() } label: {
+        Button {
+            if !extensionsOnly { browser.isSidebarExtensionsOnly = false }
+            presentation.wrappedValue.toggle()
+        } label: {
             Image(systemName: extensionsOnly ? "puzzlepiece.extension" : "slider.horizontal.3")
                 .frame(width: 18, height: 18)
             .contentShape(.rect)
@@ -425,15 +429,15 @@ struct SiteMenu: View {
         .chromeIconHint(extensionsOnly ? "Extensions Menu" : "Site Control Center")
         .popover(isPresented: presentation, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                if !extensionsOnly, let url = siteURL {
+                if !showingOnlyExtensions, let url = siteURL {
                     pageActions(url)
                 }
                 extensionsSection
-                if !extensionsOnly, let url = siteURL, let host = url.host()?.lowercased() {
+                if !showingOnlyExtensions, let url = siteURL, let host = url.host()?.lowercased() {
                     siteSettings(url, host: host)
                     Divider()
                     connectionFooter(url, host: host)
-                } else if !extensionsOnly {
+                } else if !showingOnlyExtensions {
                     Text("Settings").font(.subheadline.weight(.semibold))
                     settingRow("Developer Mode", icon: "hammer.fill", value: "Requires a website", isOn: nil) {}
                     settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "gearshape.fill", value: "Requires a website", isOn: nil) {}

@@ -118,6 +118,7 @@ final class Browser {
     /// The undocked sidebar is showing over the page.
     private var sidebarOpenedForSpaceCreation = false
     var isSidebarSiteMenuPresented = false
+    var isSidebarExtensionsOnly = false
     var isSidebarPeeking = false
     var commandFolderID: UUID?
     var commandFolder: PinFolder? {

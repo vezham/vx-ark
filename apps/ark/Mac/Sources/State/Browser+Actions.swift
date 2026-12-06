@@ -212,6 +212,9 @@ extension Browser {
             out.append(BrowserCommand(id: "hide-site-element", title: "Hide Page Element…", keywords: ["boost", "element", "customize"]))
         }
         if shapeableSiteHost != nil { out.append(BrowserCommand(id: "shape-site-element", title: "Move or Resize Page Element…", keywords: ["boost", "element", "customize"])) }
+        if currentAddress != nil {
+            out.append(BrowserCommand(id: ShortcutAction.extensionsMenu.rawValue, title: ShortcutAction.extensionsMenu.title, keywords: ["extension", "toolbar", "add-on"]))
+        }
         if canAddSplitPane {
             out.append(BrowserCommand(id: ShortcutAction.addSplitPane.rawValue, title: ShortcutAction.addSplitPane.title,
                                       keywords: ["new", "pane", "split", "side by side"]))
@@ -362,6 +365,7 @@ extension Browser {
         case "edit-site-style": editSiteStyle()
         case "hide-site-element": selectSiteElementToHide()
         case "shape-site-element": selectSiteElementToShape()
+        case ShortcutAction.extensionsMenu.rawValue: openExtensionsMenu()
         case "split-view": isSplitPickerPresented = true
         case ShortcutAction.addSplitPane.rawValue: addBlankSplitPane()
         case ShortcutAction.focusSplitPane1.rawValue: focusSplitPane(number: 1)
@@ -758,6 +762,15 @@ extension Browser {
         } else { inspector.perform(show) }
     }
 
+    func openExtensionsMenu() {
+        guard currentAddress != nil else { return }
+        let wasOpen = isSidebarSiteMenuPresented && isSidebarExtensionsOnly
+        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if !isSidebarDocked || position == "top" || position == "bottom" { isSidebarPeeking = true }
+        isSidebarExtensionsOnly = true
+        isSidebarSiteMenuPresented = !wasOpen
+    }
+
     /// An action's extra keys (⇧⌘] beside ⌥⌘↓, say), which the menu can't show, land here.
     func perform(_ action: ShortcutAction) {
         switch action {
@@ -816,6 +829,7 @@ extension Browser {
         case .copyMarkdown: copyCurrentLinkAsMarkdown()
         case .copyQuote: copyCurrentLinkAsQuote()
         case .reader: toggleReader()
+        case .extensionsMenu: openExtensionsMenu()
         case .inspector: showWebInspector()
         case .viewSource: viewPageSource()
         case .developerMode: toggleDeveloperModeForCurrentSite()

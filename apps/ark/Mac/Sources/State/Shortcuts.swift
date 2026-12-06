@@ -191,7 +191,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case find, findNext = "find-next", findPrevious = "find-previous"
     case pasteURLAsNewTab = "paste-url-as-new-tab", pasteMatchStyle = "paste-match-style"
     case copyLink = "copy-link", copyMarkdown = "copy-markdown", copyQuote = "copy-quote"
-    case reader, inspector, viewSource = "view-source", developerMode = "developer-mode", console, inspectElement = "inspect-element"
+    case reader, extensionsMenu = "extensions-menu", inspector, viewSource = "view-source", developerMode = "developer-mode", console, inspectElement = "inspect-element"
     case capture, savePage = "save-page", printPage = "print-page", pictureInPicture = "picture-in-picture"
 
     var id: String { rawValue }
@@ -270,6 +270,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .copyMarkdown: "Copy Link as Markdown"
         case .copyQuote: "Copy URL as Quote"
         case .reader: "Show or Hide Reader"
+        case .extensionsMenu: "Open Extensions"
         case .inspector: "Web Inspector"
         case .viewSource: "View Page Source"
         case .developerMode: "Toggle Developer Mode"
@@ -366,6 +367,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.reader, .chrome): return [k("r", optCmd)]
         case (.reader, .ark): return []
         case (.reader, _): return [k("r", shiftCmd)]
+        case (.extensionsMenu, .ark): return [k("e")]
+        case (.extensionsMenu, _): return []
         case (.inspector, _): return [k("i", optCmd)]
         case (.viewSource, .ark): return [k("u", optCmd)]
         case (.viewSource, _): return []

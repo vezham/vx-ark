@@ -443,6 +443,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if shortcuts.matches(.newTab, event) { browser.perform(.newTab); return true }
         if shortcuts.matches(.openLocation, event) { browser.perform(.openLocation); return true }
         if shortcuts.matches(.commands, event) { browser.perform(.commands); return true }
+        if browser.commandBar == nil, browser.currentAddress != nil, shortcuts.matches(.extensionsMenu, event) {
+            if !event.isARepeat { browser.openExtensionsMenu() }
+            return true
+        }
         // Option-N is a dead key on common keyboard layouts and may not reach the menu.
         if shortcuts.matches(.littleArk, event) {
             if !event.isARepeat { browser.perform(.littleArk) }
