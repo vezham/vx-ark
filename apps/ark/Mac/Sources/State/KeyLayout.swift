@@ -35,17 +35,17 @@ enum KeyLayout {
             }
         }
 
-        func underCommand(_ keyCode: UInt16, shift: Bool) -> String? {
+        func underCommand(_ keyCode: UInt16) -> String? {
             guard let plain = type(keyCode, modifiers: 0),
                   let command = type(keyCode, modifiers: cmdKey),
                   plain.lowercased() != command.lowercased()
             else { return nil }
-            return (shift ? type(keyCode, modifiers: cmdKey | shiftKey) : command)?.lowercased()
+            return command.lowercased()
         }
 
     }
 
-    static func shortcut(_ keyCode: UInt16, flags: NSEvent.ModifierFlags, shift: Bool, typed: String?) -> String {
+    static func shortcut(_ keyCode: UInt16, flags: NSEvent.ModifierFlags, typed: String?) -> String {
         let fallback = typed?.lowercased() ?? ""
         guard !flags.isDisjoint(with: [.command, .control, .option]),
               let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
@@ -54,10 +54,10 @@ enum KeyLayout {
         let keyboard = TISCopyCurrentKeyboardLayoutInputSource().flatMap { Layout($0.takeRetainedValue()) }
         let layout = Layout(data: keyboard?.data ?? Data(), isLatin: isLatin(current))
         if !layout.isLatin {
-            return pairedLatin()?.type(keyCode, modifiers: shift ? shiftKey : 0, action: kUCKeyActionDisplay)?
+            return pairedLatin()?.type(keyCode, modifiers: 0, action: kUCKeyActionDisplay)?
                 .lowercased() ?? fallback
         }
-        if flags.contains(.command), let key = layout.underCommand(keyCode, shift: shift) { return key }
+        if flags.contains(.command), let key = layout.underCommand(keyCode) { return key }
         return fallback
     }
 

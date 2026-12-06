@@ -78,7 +78,7 @@ struct KeyCombo: Codable, Hashable, Sendable {
         if flags.contains(.option) { m.insert(.option) }
         if flags.contains(.control) { m.insert(.control) }
         let shortcutCharacters = KeyLayout.shortcut(
-            event.keyCode, flags: flags, shift: flags.contains(.shift),
+            event.keyCode, flags: flags,
             typed: event.characters(byApplyingModifiers: [])
         ).lowercased()
         if let named = Self.namedKeyCodes[event.keyCode] {
