@@ -120,6 +120,9 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.littleArk))
             Button("New Private Window") { library.openWindow(.privateTab(nil)) }
             .keyboardShortcut(keys.shortcut(.privateTab))
+            Button("New Easel") { browser?.createEasel() }
+                .keyboardShortcut(keys.shortcut(.newEasel))
+                .disabled(browser == nil || browser?.currentSpace.isPrivate == true)
             Button("New Profile…") { create(.profile) }
                 .disabled(browser?.currentSpace.isPrivate == true)
             Button("Open Location…") { newTab(.editCurrent) }
@@ -353,6 +356,11 @@ struct BrowserCommands: Commands {
             Button("Add Blank Page to Split View") { browser?.addBlankSplitPane() }
                 .keyboardShortcut(keys.shortcut(.addSplitPane))
                 .disabled(browser?.canAddSplitPane != true)
+            Button("Close Split Pane") {
+                if let browser, let tab = browser.currentTab { browser.close(tab) }
+            }
+                .keyboardShortcut(keys.shortcut(.closeSplitPane))
+                .disabled(browser?.activeSplit == nil)
             Button("Split View With…") { browser?.isSplitPickerPresented = true }
                 .disabled(browser?.canChooseSplitPartner != true)
             Button(ShortcutAction.focusPreviousSplitPane.title) { browser?.focusAdjacentSplitPane(-1) }

@@ -175,7 +175,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case close, reopen, closeOthers = "close-others", clearToday = "clear-today"
     case nextTab = "next-tab", previousTab = "previous-tab", lastUsedTab = "last-used-tab"
     case recentTabs = "recent-tabs"
-    case addSplitPane = "add-split-pane"
+    case addSplitPane = "add-split-pane", closeSplitPane = "close-split-pane"
+    case newEasel = "new-easel"
     case focusPreviousSplitPane = "focus-previous-split-pane", focusNextSplitPane = "focus-next-split-pane"
     case focusOtherSplitPane = "focus-other-split-pane", reverseSplitPanes = "reverse-split-panes"
     case pin, favourite, archive, history, library
@@ -201,7 +202,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     var group: Group {
         switch self {
         case .newTab, .openLocation, .commands, .newWindow, .privateTab, .littleArk, .close, .reopen, .closeOthers,
-             .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane,
+             .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .newEasel,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library: .tabs
         case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads: .spaces
@@ -227,6 +228,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .lastUsedTab: "Switch to Last Used Tab"
         case .recentTabs: "Recent Tabs…"
         case .addSplitPane: "Add Blank Page to Split View"
+        case .closeSplitPane: "Close Split Pane"
+        case .newEasel: "New Easel"
         case .focusPreviousSplitPane: "Focus Previous Split Pane"
         case .focusNextSplitPane: "Focus Next Split Pane"
         case .focusOtherSplitPane: "Focus Other Split Pane"
@@ -282,6 +285,9 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.littleArk, _): return []
         case (.addSplitPane, .ark): return [k("=", [.control, .shift])]
         case (.addSplitPane, _): return []
+        case (.closeSplitPane, .ark): return [k("-", [.control, .shift])]
+        case (.newEasel, .ark): return [k("e", [.control, .shift])]
+        case (.closeSplitPane, _), (.newEasel, _): return []
         case (.focusPreviousSplitPane, .ark): return [k("left", ctrlCmd)]
         case (.focusNextSplitPane, .ark): return [k("right", ctrlCmd)]
         case (.focusPreviousSplitPane, _), (.focusNextSplitPane, _): return []

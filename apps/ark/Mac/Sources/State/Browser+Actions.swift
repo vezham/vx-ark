@@ -698,6 +698,9 @@ extension Browser {
         case .lastUsedTab: selectLastUsedTab()
         case .recentTabs: showRecentTabs()
         case .addSplitPane: addBlankSplitPane()
+        case .closeSplitPane:
+            if activeSplit != nil, let tab = currentTab { close(tab) }
+        case .newEasel: createEasel()
         case .focusPreviousSplitPane: focusAdjacentSplitPane(-1)
         case .focusNextSplitPane: focusAdjacentSplitPane(1)
         case .focusOtherSplitPane: focusOtherSplitPane()
@@ -735,6 +738,16 @@ extension Browser {
         case .pictureInPicture:
             if let tab = currentTab { library.videoPictureInPicture.toggle(for: tab, in: self) }
         }
+    }
+
+    func createEasel() {
+        guard !currentSpace.isPrivate else { return }
+        guard let board = library.easels.addBoard() else {
+            showToast("Couldn’t create the Easel")
+            return
+        }
+        library.easels.rememberSelection(board.id)
+        openLibrary("easels")
     }
 
     func shareCurrentPage() {
