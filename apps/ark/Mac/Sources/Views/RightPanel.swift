@@ -65,6 +65,7 @@ struct RightPanel: View {
                             .accessibilityLabel("More Tools").chromeIconHint("More Tools")
                         }
                     }
+                    .animation(Motion.snappy, value: toolID)
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
                 .padding(.horizontal, 38)
@@ -104,6 +105,7 @@ struct RightPanel: View {
         Button { browser.showPanel(t.id) } label: {
             Image(systemName: t.symbol)
                 .font(.system(size: 12, weight: .medium))
+                .opacity(t.id == toolID ? 1 : (t.id == hoveredTool ? 0.75 : 0.45))
                 .frame(width: 26, height: 24)
                 .overlay(alignment: .topTrailing) {
                     // Asks waiting for you, on the Agents button.
@@ -115,12 +117,10 @@ struct RightPanel: View {
                             .offset(x: 2, y: -1)
                     }
                 }
-                .background(t.id == toolID ? AnyShapeStyle(.primary.opacity(0.08)) : AnyShapeStyle(.clear),
-                            in: .rect(cornerRadius: 6, style: .continuous))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(t.id == toolID || t.id == hoveredTool ? .primary : .secondary)
+        .foregroundStyle(.primary)
         .onHover { inside in
             if inside { hoveredTool = t.id } else if hoveredTool == t.id { hoveredTool = nil }
         }

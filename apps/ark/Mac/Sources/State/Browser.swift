@@ -2269,7 +2269,11 @@ extension Browser {
 
     /// Opens a tool in the panel, or hides the panel if that tool is already showing.
     func showPanel(_ id: String, toggles: Bool = false) {
-        withAnimation(Motion.dock) { panel = toggles && panel == id ? nil : id }
+        if panel == nil || (toggles && panel == id) {
+            withAnimation(Motion.dock) { panel = panel == nil ? id : nil }
+        } else {
+            panel = id
+        }
     }
 
     /// An agent is waiting on you: bring up the Agents panel here, without taking the keyboard.
