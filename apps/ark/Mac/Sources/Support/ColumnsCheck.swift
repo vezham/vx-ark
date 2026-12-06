@@ -50,7 +50,47 @@ struct ColumnsCheck {
         browser.showPanel("downloads")
         await pause(1)
         checkPlacement(open: true)
-        browser.selectAdjacentSpace(1)
+        func probe(in view: NSView) -> HorizontalSwipeArea.Probe? {
+            if let p = view as? HorizontalSwipeArea.Probe { return p }
+            return view.subviews.lazy.compactMap { probe(in: $0) }.first
+        }
+        guard let header = probe(in: panel),
+              let index = browser.library.workbench.panelTools.firstIndex(where: { $0.id == "downloads" }), browser.library.workbench.panelTools.indices.contains(index + 1) else { note("Missing Downloads or next tool"); exit(1) }
+        func send(_ p: HorizontalSwipeArea.Probe, _ phase: NSEvent.Phase, _ dx: CGFloat, inside: Bool = true) {
+            let point = inside ? p.convert(NSPoint(x: p.bounds.midX, y: p.bounds.midY), to: nil) : NSPoint(x: -1, y: -1)
+            let event = LayoutSwipeEvent()
+            event.targetWindow = window
+            event.point = point
+            event.delta = dx
+            event.gesturePhase = phase
+            _ = p.handle(event)
+        }
+        send(header, .began, 0, inside: false)
+        send(header, .changed, -65)
+        guard browser.panel == "downloads" else { exit(1) }
+        send(header, .began, 0)
+        send(header, .changed, -65)
+        send(header, .changed, -65)
+        guard browser.panel == browser.library.workbench.panelTools[index + 1].id,
+              browser.currentSpace.id == originalSpace else { exit(1) }
+        send(header, .began, 0)
+        send(header, .changed, 65)
+        guard browser.panel == "downloads" else { exit(1) }
+        for (edge, delta) in [(browser.library.workbench.panelTools.first, CGFloat(65)),
+                              (browser.library.workbench.panelTools.last, CGFloat(-65))] {
+            guard let edge else { exit(1) }
+            browser.showPanel(edge.id)
+            send(header, .began, 0)
+            send(header, .changed, delta)
+            guard browser.panel == edge.id else { exit(1) }
+        }
+        browser.showPanel("downloads")
+        if horizontal { browser.selectAdjacentSpace(1) }
+        else {
+            guard let side = probe(in: sidebar) else { exit(1) }
+            send(side, .began, 0)
+            send(side, .changed, -65)
+        }
         await pause(1)
         guard browser.currentSpace.id != originalSpace else { note("Space switch failed"); exit(1) }
         browser.showPanel("notes")
@@ -160,5 +200,18 @@ struct ColumnsCheck {
     }
 
     private func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+}
+private final class LayoutSwipeEvent: NSEvent, @unchecked Sendable {
+    weak var targetWindow: NSWindow?
+    var point = NSPoint.zero
+    var delta: CGFloat = 0
+    var gesturePhase: NSEvent.Phase = []
+    override var window: NSWindow? { targetWindow }
+    override var locationInWindow: NSPoint { point }
+    override var phase: NSEvent.Phase { gesturePhase }
+    override var momentumPhase: NSEvent.Phase { [] }
+    override var hasPreciseScrollingDeltas: Bool { true }
+    override var scrollingDeltaX: CGFloat { delta }
+    override var scrollingDeltaY: CGFloat { 0 }
 }
 #endif

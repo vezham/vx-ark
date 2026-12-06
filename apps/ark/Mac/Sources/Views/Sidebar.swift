@@ -64,7 +64,7 @@ struct Sidebar: View {
             bottomRowView
             }
         }
-        .background { SpaceSwipeArea { browser.selectAdjacentSpace($0) } }
+        .background { HorizontalSwipeArea { browser.selectAdjacentSpace($0) } }
         .overlay(alignment: .topLeading) { LiftedTabRow() }
         .coordinateSpace(.named(SidebarDragging.coordinateSpace))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in

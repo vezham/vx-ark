@@ -12,6 +12,9 @@ struct RightPanel: View {
     @Environment(Browser.self) private var browser
     let toolID: String
 
+    @FocusState private var focusedTool: String?
+    @State private var hoveredTool: String?
+
     private var workbench: Workbench { browser.library.workbench }
     private var tool: Tool? { workbench.tool(toolID) }
 
@@ -31,61 +34,96 @@ struct RightPanel: View {
         .clipShape(.rect(cornerRadius: PageCard.radius, style: .continuous))
     }
 
-    /// The tool's name on the left, a rail of the other panel tools on the right.
+    private var tools: [Tool] {
+        workbench.tools.filter {
+            $0.panel != nil && (workbench.isEnabled($0.id) || $0.id == toolID)
+                && (!browser.isPrivateWindow || $0.id == "downloads")
+        }
+    }
+
     private var header: some View {
-        HStack(spacing: 6) {
-            if let tool {
-                Text(tool.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                if tool.stage == .preview { PreviewBadge() }
-            }
-            Spacer(minLength: 4)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { toolButtons }
-                    .fixedSize()
-                Menu {
-                    ForEach(workbench.panelTools) { tool in
-                        Button(tool.title, systemImage: tool.symbol) { browser.showPanel(tool.id) }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                GeometryReader { geometry in
+                    let available = tools
+                    let slots = max(1, Int((geometry.size.width + 6) / 32))
+                    let count = available.count <= slots ? available.count : max(1, slots - 1)
+                    let selected = available.firstIndex { $0.id == toolID } ?? 0
+                    let start = max(0, selected - count + 1)
+                    let visible = available.dropFirst(start).prefix(count)
+                    HStack(spacing: 6) {
+                        ForEach(visible) { toolButton($0) }
+                        if visible.count < available.count {
+                            Menu {
+                                ForEach(available.filter { candidate in !visible.contains { $0.id == candidate.id } }) { tool in
+                                    Button(tool.title, systemImage: tool.symbol) { browser.showPanel(tool.id) }
+                                }
+                            } label: { Image(systemName: "ellipsis").frame(width: 26, height: 24) }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .accessibilityLabel("More Tools").chromeIconHint("More Tools")
+                        }
                     }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .accessibilityLabel("Choose panel").chromeIconHint("Choose Panel")
+                .frame(height: 24)
+                Divider().frame(height: 14)
+                SidebarIconButton(symbol: "xmark", help: "Close Panel", shortcut: Shortcuts.shared.display(.panel)) { browser.togglePanel() }
             }
-            Divider().frame(height: 14)
-            SidebarIconButton(symbol: "xmark", help: "Close Panel", shortcut: Shortcuts.shared.display(.panel)) { browser.togglePanel() }
+            .frame(height: 38)
+            if let tool {
+                HStack {
+                    Text(tool.title).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                    if tool.stage == .preview { PreviewBadge() }
+                    if let focusedTool, focusedTool != toolID, let title = workbench.tool(focusedTool)?.title {
+                        Spacer()
+                        Text(title).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1)
+                .padding(.bottom, 6)
+            }
         }
         .padding(.leading, 12)
         .padding(.trailing, 6)
-        .frame(height: 38)
+        .background {
+            HorizontalSwipeArea { delta in
+                let available = tools
+                guard let current = available.firstIndex(where: { $0.id == browser.panel }),
+                      available.indices.contains(current + delta) else { return }
+                browser.showPanel(available[current + delta].id)
+            }
+        }
     }
 
-    private var toolButtons: some View {
-        ForEach(workbench.panelTools) { t in
-            Button { browser.showPanel(t.id) } label: {
-                Image(systemName: t.symbol)
-                    .font(.system(size: 12, weight: .medium))
-                    .frame(width: 26, height: 24)
-                    .overlay(alignment: .topTrailing) {
-                        // Asks waiting for you, on the Agents button.
-                        if t.id == "agents", !browser.library.agents.requests.isEmpty {
-                            Text(verbatim: "\(browser.library.agents.requests.count)")
-                                .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                                .frame(minWidth: 13, minHeight: 13)
-                                .background(.orange, in: .capsule)
-                                .offset(x: 2, y: -1)
-                        }
+    private func toolButton(_ t: Tool) -> some View {
+        Button { browser.showPanel(t.id) } label: {
+            Image(systemName: t.symbol)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 26, height: 24)
+                .overlay(alignment: .topTrailing) {
+                    // Asks waiting for you, on the Agents button.
+                    if t.id == "agents", !browser.library.agents.requests.isEmpty {
+                        Text(verbatim: "\(browser.library.agents.requests.count)")
+                            .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                            .frame(minWidth: 13, minHeight: 13)
+                            .background(.orange, in: .capsule)
+                            .offset(x: 2, y: -1)
                     }
-                    .background(t.id == toolID ? AnyShapeStyle(.primary.opacity(0.08)) : AnyShapeStyle(.clear),
-                                in: .rect(cornerRadius: 6, style: .continuous))
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(t.id == toolID ? .primary : .secondary)
-            .accessibilityLabel(Text(verbatim: t.title))
-            .chromeIconHint(t.title)
+                }
+                .background(t.id == toolID ? AnyShapeStyle(.primary.opacity(0.08)) : AnyShapeStyle(.clear),
+                            in: .rect(cornerRadius: 6, style: .continuous))
+                .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .foregroundStyle(t.id == toolID || t.id == hoveredTool ? .primary : .secondary)
+        .onHover { inside in
+            if inside { hoveredTool = t.id } else if hoveredTool == t.id { hoveredTool = nil }
+        }
+        .accessibilityLabel(Text(verbatim: t.title))
+        .focused($focusedTool, equals: t.id)
+        .accessibilityAddTraits(t.id == toolID ? .isSelected : [])
+        .chromeIconHint(t.title, showsHoverCircle: false)
     }
 
 }
