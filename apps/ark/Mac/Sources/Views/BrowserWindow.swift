@@ -178,7 +178,12 @@ struct BrowserWindow: View {
 
     private func configure(_ window: NSWindow) {
         if browser.nsWindow !== window {
-            if browser.isPrivateWindow { window.isRestorable = false }
+            if browser.isPrivateWindow {
+                window.isRestorable = false
+                let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Ark"
+                window.title = "🕶︎  " + appName
+                window.setAccessibilityTitle("Private window, " + appName)
+            }
             browser.nsWindow = window
             // SwiftUI may exclude a WindowGroup's first window from the Window menu and Dock
             // window list. Every Ark browser window should be discoverable there.
