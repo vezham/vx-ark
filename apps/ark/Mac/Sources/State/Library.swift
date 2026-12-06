@@ -485,6 +485,9 @@ final class Library {
         // and every window's when quitting, stay put for the next window to pick up.
         if window.isPrivateWindow {
             for tab in privateSpace?.allTabs ?? [] where tab.windowKey == window.windowKey { close(tab) }
+            if privateSpace?.allTabs.isEmpty == true, !windows.contains(where: { $0.isPrivateWindow }) {
+                closePrivateSpace()
+            }
         } else if windows.contains(where: { !$0.isPrivateWindow }), !isTerminating {
             let count = archiveTabs(of: window)
             windowLog.debug("Closed a window: \(count) tabs to the archive")
@@ -1496,9 +1499,12 @@ final class Library {
         } else {
             unload(tab.id, onlyIfClosed: !tab.isPinned)
         }
-        if tab.isPrivate, let owner = windows.first(where: { $0.isPrivateWindow && $0.windowKey == tab.windowKey }),
+        if tab.isPrivate, !Preferences.keepWindowAfterLast, let owner = windows.first(where: { $0.isPrivateWindow && $0.windowKey == tab.windowKey }),
            !space.today.contains(where: { $0.windowKey == owner.windowKey }) { owner.closePrivateWindow() }
-        if let p = privateSpace, p.allTabs.isEmpty { closePrivateSpace() }
+        if tab.isPrivate, privateSpace?.allTabs.isEmpty == true {
+            let keepWindows = Preferences.keepWindowAfterLast && windows.contains { $0.isPrivateWindow }
+            closePrivateSpace(keepingEmptyWindows: keepWindows)
+        }
         scheduleSave()
         tabMirroringDidChange(in: space, from: mirrorOwner)
     }
@@ -1891,15 +1897,17 @@ final class Library {
     }
 
     /// Closes every private tab, which removes the Private space and throws its cookies away.
-    func closePrivateSpace() {
+    func closePrivateSpace(keepingEmptyWindows: Bool = false) {
         guard let space = privateSpace else { return }
         for window in windows where window.isPrivateWindow { window.closedPeeks.removeAll() }
         for tab in space.allTabs {
             for w in windows { w.closeGlanceIfSource(tab.id); w.cancelPrompts(for: tab.id) }
             unload(tab.id)
         }
-        for w in windows where w.selectedSpaceID == space.id { w.leaveSpace() }
-        spaces.removeAll { $0.id == space.id }
+        for w in windows where w.selectedSpaceID == space.id && !(keepingEmptyWindows && w.isPrivateWindow) {
+            w.leaveSpace()
+        }
+        if !keepingEmptyWindows { spaces.removeAll { $0.id == space.id } }
         privateReloadWithoutCacheSites.removeAll()
         privateDeveloperModeSites.removeAll()
         privateSiteShapes.removeAll()
