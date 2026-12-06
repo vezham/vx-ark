@@ -44,7 +44,7 @@ struct BookmarkBar: View {
             }
             Button { browser.showPanel("bookmarks") } label: { Image(systemName: "bookmark") }
                 .buttonStyle(.plain)
-                .help("Open Bookmarks")
+                .chromeIconHint("Open Bookmarks")
                 .accessibilityLabel("Open Bookmarks")
                 .padding(.horizontal, 6)
         }
@@ -82,7 +82,7 @@ struct SidebarBookmarkBar: View {
                 Text("Bookmarks").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
                 Button { browser.showPanel("bookmarks") } label: { Image(systemName: "sidebar.right") }
-                    .buttonStyle(.plain).help("Open Bookmarks")
+                    .buttonStyle(.plain).chromeIconHint("Open Bookmarks")
             }
             if !nodes.isEmpty {
                 ScrollView {

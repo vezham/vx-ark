@@ -1103,15 +1103,13 @@ struct SnapshotTour {
             defaults.set(true, forKey: Preferences.newTabAfterLastKey)
             let another = browser.newTab(url: second)
             browser.close(another)
-            let blank = browser.currentTab
-            note("closing last ordinary tab opens a blank tab when enabled: \(blank != nil && blank !== original && blank?.url == nil && blank?.isPinned == false)")
+            note("closing last ordinary tab shows empty Space: \(browser.currentTab == nil && browser.today(in: browser.currentSpace).isEmpty)")
             browser.select(original)
             _ = browser.library.controller(for: original)
             let openedBlank = browser.newTab(url: nil)
             browser.close(openedBlank)
             note("closing blank tab returns to previously viewed live pin: \(browser.currentTab === original)")
             defaults.set(false, forKey: Preferences.newTabAfterLastKey)
-            if let blank { browser.close(blank) }
             defaults.set(true, forKey: Preferences.newTabAfterLastKey)
             browser.select(original)
             let splitTab = browser.newTab(url: second)
@@ -1127,7 +1125,7 @@ struct SnapshotTour {
                 browser.select(original)
                 let ownTab = browser.newTab(url: first)
                 browser.close(ownTab)
-                note("last-tab replacement keeps another window's tab: \(browser.currentTab?.url == nil && other.currentTab === otherTab && browser.library.space(containing: otherTab) != nil)")
+                note("empty Space keeps another window's tab: \(browser.currentTab == nil && other.currentTab === otherTab && browser.library.space(containing: otherTab) != nil)")
                 other.nsWindow?.performClose(nil)
             } else { note("last-tab second window unavailable") }
             defaults.set(false, forKey: Preferences.newTabAfterLastKey)

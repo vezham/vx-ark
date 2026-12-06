@@ -134,6 +134,7 @@ final class Browser {
     @ObservationIgnored weak var findPage: (any EnginePage)?
     /// Bumped to put the cursor in the find field.
     var findFocusRequest: UUID?
+    var toastSymbol = "info.circle.fill"
     var toast: String?
     /// Buttons on the toast, e.g. "Keep in Personal" after Space Routing moved a tab.
     var toastActions: [ToastAction] = []
@@ -1103,6 +1104,11 @@ final class Browser {
             setSelection(nil, in: space)
             return
         }
+        if closing, list.count == 1, !tab.isPrivate, !Preferences.closeTabGoesBack,
+           Preferences.newTabAfterLast || (Preferences.keepWindowAfterLast && !space.pinned.contains { library.existingController(for: $0) != nil }) {
+            setSelection(nil, in: space)
+            return
+        }
         let elsewhere = Set(library.windows.filter { $0 !== self }.flatMap(\.visibleTabIDs))
         let free = { (t: BrowserTab) in !elsewhere.contains(t.id) && t.id != tab.id }
         let next = list[(i + 1)...].first(where: free)
@@ -1680,16 +1686,7 @@ final class Browser {
 
     @discardableResult
     func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) -> Bool {
-        let space = currentSpace
-        let keepWindow = Preferences.keepWindowAfterLast && currentTab === tab && !tab.isPinned && !tab.isPrivate
-            && today(in: space).count == 1 && activeSplit == nil
-            && !space.pinned.contains { library.existingController(for: $0) != nil }
-        if keepWindow, tab.url == nil, sidebarSplit == nil { return false }
-        guard library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true) else { return false }
-        if keepWindow, library.space(containing: tab) == nil, currentTab == nil {
-            newTab(url: nil, in: space)
-        }
-        return true
+        library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true)
     }
 
     func closeOtherTabs(than keep: BrowserTab) {
@@ -1879,8 +1876,9 @@ final class Browser {
 
     // MARK: Toast
 
-    func showToast(_ text: String, actions: [ToastAction] = []) {
+    func showToast(_ text: String, symbol: String = "info.circle.fill", actions: [ToastAction] = []) {
         toastTask?.cancel()
+        toastSymbol = symbol
         toast = text
         toastActions = actions
         toastTask = Task { [weak self] in
@@ -1892,10 +1890,14 @@ final class Browser {
         }
     }
 
-    func runToastAction(_ action: ToastAction) {
+    func dismissToast() {
         toastTask?.cancel()
         toast = nil
         toastActions = []
+    }
+
+    func runToastAction(_ action: ToastAction) {
+        dismissToast()
         action.run()
     }
 

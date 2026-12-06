@@ -1404,6 +1404,18 @@ final class Library {
         return true
     }
 
+    /// Archive the whole pinned sidebar item after checking every member's close guard.
+    func archivePinnedItem(_ pins: [BrowserTab], split: TabSplit?) {
+        guard let first = pins.first, let space = space(containing: first),
+              pins.allSatisfy({ $0.isPinned && !$0.isPrivate && $0.favoriteID == nil && self.space(containing: $0) === space }),
+              closeGuard.map({ pins.allSatisfy($0) }) ?? true else { return }
+        let batchID = UUID()
+        for pin in pins {
+            togglePinned(pin)
+            closeAfterApproval(pin, batchID: batchID, sidebarSplit: split, archiveOnClose: true)
+        }
+    }
+
     func deletePinFolder(_ id: UUID, in space: Space) {
         guard !space.isPrivate, spaces.contains(where: { $0 === space }) else { return }
         let ids = space.pinFolderTreeIDs(id)
@@ -1447,13 +1459,6 @@ final class Library {
             privateDeveloperModeSites = privateDeveloperModeSites.filter { !$0.key.hasPrefix(prefix) }
         }
         let index = space.today.firstIndex { $0.id == tab.id }
-        let blankWindows = windows.filter { window in
-            Preferences.newTabAfterLast && !Preferences.closeTabGoesBack && !tab.isPrivate && !tab.isPinned
-                && window.currentTab === tab && window.today(in: space).count == 1 && !space.pinned.isEmpty
-                && window.activeSplit?.contains(tab.id) != true
-                && !(tab.url == nil && self.existingController(for: tab) == nil
-                     && window.lastUsedTab.map { $0.isPinned && self.existingController(for: $0) != nil } == true)
-        }
         // Windows showing it move on first, while it's still in the list to measure from.
         for window in windows {
             if tab.isPinned, let sidebarSplit {
@@ -1466,7 +1471,6 @@ final class Library {
         if archiveOnClose, index != nil, !space.isPrivate {
             recordArchived([tab], spaceID: space.id, profileID: space.websiteProfileID)
         }
-        for window in blankWindows { window.newTab(url: nil, in: space) }
         sleepingScrollStates[tab.id] = nil
         if space.selectedTabID == tab.id { space.selectedTabID = nil }
         if index == nil, tab.isPinned {

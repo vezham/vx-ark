@@ -114,6 +114,7 @@ struct SpaceDropTint: ViewModifier {
         let base = (space.isPrivate ? nil : space.gradient?.colors.first) ?? SpacePalette.color(for: space)
         let color = tintEnabled ? base.mix(with: scheme == .dark ? .white : .black, by: scheme == .dark ? 0.35 : 0.45) : .accentColor
         content.environment(\.sidebarDropColor, color)
+            .environment(\.sidebarFolderIconColor, tintEnabled && !space.isPrivate ? color : .primary)
     }
 }
 

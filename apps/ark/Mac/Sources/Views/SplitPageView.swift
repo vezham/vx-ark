@@ -67,10 +67,8 @@ struct SplitPageView: View {
             ZStack(alignment: .top) {
                 if tab.url == nil, !tab.isLoading, tab.loadError == nil {
                     VStack(spacing: 10) {
-                        SpaceSymbolView(browser.currentSpace.symbol)
-                            .font(.system(size: 34, weight: .light))
-                            .foregroundStyle(SpacePalette.color(for: browser.currentSpace).opacity(0.6))
-                        Text(browser.currentSpace.name).font(.title3.weight(.semibold))
+                        EmptySpaceIdentity(space: browser.currentSpace) { browser.focusSplitPane(tab) }
+                            .id(browser.currentSpace.id)
                         Button("New Tab") {
                             browser.focusSplitPane(tab)
                             browser.showCommandBar(.editCurrent)
@@ -205,6 +203,7 @@ struct SitePaneHeader: View {
                 }
             }
         }
+        .environment(\.chromeHoverDiameter, compact ? 20 : 26)
         .frame(height: compact ? 26 : 34)
         .padding(.horizontal, compact ? 6 : 10)
         .background {
@@ -247,7 +246,7 @@ struct SitePaneHeader: View {
                     TabIcon(tab: tab, size: 15).frame(width: 18, height: 18).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open Sidebar Site Controls")
+                .accessibilityLabel("Open Sidebar Site Controls").chromeIconHint("Open Sidebar Site Controls", showsHoverCircle: false)
             }
             Button {
                 if let tab, split != nil, !focused { browser.focusSplitPane(tab) }
@@ -265,7 +264,7 @@ struct SitePaneHeader: View {
             Button { browser.copyCurrentLink() } label: { actionIcon("link") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Copy URL")
-                .help("Copy URL")
+                .chromeIconHint("Copy URL", shortcut: Shortcuts.shared.display(.copyLink))
                 .contextMenu {
                     Button("Reload Without Cache") { browser.reloadFromOrigin() }
                     Toggle("Disable Cache", isOn: Binding(get: { browser.reloadWithoutCacheForCurrentSite },
@@ -296,7 +295,7 @@ struct SitePaneHeader: View {
                     Button {
                         browser.removeSplitPane(tab)
                     } label: { actionIcon("xmark") }
-                    .help("Remove from Split View")
+                    .chromeIconHint("Remove from Split View")
                     .accessibilityLabel("Remove \(tab.displayTitle) from Split View")
                 }
             }.labelStyle(.iconOnly).fixedSize()
@@ -308,8 +307,8 @@ struct SitePaneHeader: View {
 
     private func splitDirections(_ tab: BrowserTab) -> some View {
         HStack(spacing: 2) {
-            splitButton(.sideBySide, tab: tab)
-            splitButton(.stacked, tab: tab)
+            splitButton(.sideBySide, tab: tab).chromeIconHint("Split Right")
+            splitButton(.stacked, tab: tab).chromeIconHint("Split Down")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.plain)
@@ -318,7 +317,7 @@ struct SitePaneHeader: View {
 
     private func tool(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { actionIcon(icon) }
-            .buttonStyle(.plain).help(title).accessibilityLabel(title)
+            .buttonStyle(.plain).chromeIconHint(title).accessibilityLabel(title)
     }
 
     private func options(_ tab: BrowserTab, split: TabSplit?) -> some View {
@@ -354,7 +353,7 @@ struct SitePaneHeader: View {
             }
         } label: { actionIcon("ellipsis") }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel("Split View Options")
+        .accessibilityLabel("Split View Options").chromeIconHint("Split View Options")
     }
 
     private func actionIcon(_ name: String) -> some View {
@@ -372,7 +371,6 @@ struct SitePaneHeader: View {
             Label { Text(title) } icon: { actionIcon(axis == .sideBySide ? "rectangle.split.2x1" : "rectangle.split.1x2") }
         }
         .disabled(!browser.canSplitPane(tab, on: axis))
-        .help(title)
         .accessibilityLabel(title)
     }
 }

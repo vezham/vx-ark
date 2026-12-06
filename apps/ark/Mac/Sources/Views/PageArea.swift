@@ -8,6 +8,7 @@ import Extensibility
 
 /// The page, as a card inset into the window, with its progress line, error page, find bar and toasts.
 struct PageArea: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(Browser.self) private var browser
     @AppStorage("ark.home.theme") private var homeTheme = "off"
 
@@ -44,7 +45,7 @@ struct PageArea: View {
                 }
             } else {
                 EmptyPage()
-                    .background { EmptySpaceBackground() }
+                    .background { if homeTheme != "off" { HomeBackground() } else { EmptySpaceBackground() } }
             }
         }
         .overlay(alignment: .top) {
@@ -71,28 +72,49 @@ struct PageArea: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .overlay(alignment: .bottom) {
-            if let toast = browser.toast {
-                HStack(spacing: 12) {
-                    Text(toast)
-                    ForEach(browser.toastActions) { action in
-                        Button(action.title) { browser.runToastAction(action) }
-                            .buttonStyle(.plain)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color.accentColor)
+        .overlay(alignment: .bottomTrailing) {
+            VStack(alignment: .trailing, spacing: 8) {
+                if let toast = browser.toast {
+                    HStack(spacing: 9) {
+                        Image(systemName: browser.toastSymbol)
+                            .font(.system(size: 17, weight: .semibold))
+                            .accessibilityHidden(true)
+                        Text(toast)
+                        ForEach(browser.toastActions) { action in
+                            Button(action.title) { browser.runToastAction(action) }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Color.accentColor)
+                        }
+                        Button(action: browser.dismissToast) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 24, height: 24)
+                                .background(.primary.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss notification").chromeIconHint("Dismiss notification")
                     }
-                }
-                    .font(.callout)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(PanelFill(), in: .capsule)
-                    .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
-                    .overlay(Capsule().strokeBorder(.primary.opacity(0.1)))
-                    .padding(.bottom, 16)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.leading, 13)
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 7)
+                    .background {
+                        if colorScheme == .light {
+                            Capsule().fill(Color(red: 0.985, green: 0.98, blue: 0.99))
+                        } else {
+                            Capsule().fill(.regularMaterial)
+                        }
+                    }
+                    .overlay(Capsule().strokeBorder(.primary.opacity(0.15), lineWidth: 0.75))
+                    .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .id(toast)
+                }
+                CallCapsule()
             }
+            .padding(12)
         }
-        .overlay(alignment: .bottomTrailing) { CallCapsule().padding(12) }
         .overlay {
             if let glance = browser.glance {
                 GlanceOverlay(glance: glance)
@@ -120,9 +142,9 @@ private struct ReaderControls: View {
     var body: some View {
         HStack(spacing: 12) {
             Button { browser.zoom(-1) } label: { Image(systemName: "textformat.size.smaller") }
-                .help("Smaller Text (⌘-)")
+                .chromeIconHint("Smaller Text", shortcut: "⌘-")
             Button { browser.zoom(1) } label: { Image(systemName: "textformat.size.larger") }
-                .help("Larger Text (⌘+)")
+                .chromeIconHint("Larger Text", shortcut: "⌘+")
             ReaderAppearanceMenu(appearance: $appearance)
                 .labelStyle(.iconOnly)
                 .menuStyle(.borderlessButton)
@@ -132,7 +154,7 @@ private struct ReaderControls: View {
                 }
             Divider().frame(height: 14)
             Button { browser.closeReader() } label: { Image(systemName: "doc.plaintext.fill") }
-                .help(Shortcuts.shared.help("Hide Reader", .reader))
+                .chromeIconHint("Hide Reader", shortcut: Shortcuts.shared.display(.reader))
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
@@ -510,10 +532,8 @@ private struct EmptyPage: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            SpaceSymbolView(browser.currentSpace.symbol)
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(SpacePalette.color(for: browser.currentSpace).opacity(0.6))
-            Text(browser.currentSpace.name).font(.title3.weight(.semibold))
+            EmptySpaceIdentity(space: browser.currentSpace)
+                .id(browser.currentSpace.id)
             Button { browser.showCommandBar(browser.currentTab == nil ? .newTab : .editCurrent) } label: {
                 HStack(spacing: 6) {
                     Text("New Tab")
@@ -524,6 +544,93 @@ private struct EmptyPage: View {
             .controlSize(.large)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct EmptySpaceIdentity: View {
+    @Environment(Browser.self) private var browser
+    let space: Space
+    var focusPane: () -> Void = {}
+    @FocusState private var nameFocused: Bool
+    @State private var draft = ""
+    @State private var selection: TextSelection?
+    @State private var renaming = false
+    @State private var choosingIcon = false
+    private enum Control { case icon, name }
+    @State private var hovered: Control?
+
+    var body: some View {
+        @Bindable var space = space
+        let icon = SpaceSymbolView(space.symbol)
+            .font(.system(size: 34, weight: .light))
+            .foregroundStyle(SpacePalette.color(for: space).opacity(0.6))
+        let name = Text(space.name).font(.title3.weight(.semibold)).lineLimit(1)
+
+        if space.isPrivate {
+            icon
+            name
+        } else {
+            Button {
+                focusPane()
+                choosingIcon = true
+            } label: {
+                icon.padding(4)
+                    .background(.quaternary.opacity(hovered == .icon ? 1 : 0), in: .rect(cornerRadius: 7))
+            }
+            .buttonStyle(.plain)
+            .onHover { hovered = $0 ? .icon : nil }
+            .accessibilityLabel("Change Space Icon")
+            .chromeIconHint("Change Space Icon", showsHoverCircle: false)
+            .popover(isPresented: $choosingIcon) {
+                SpaceIconGrid(symbol: $space.symbol) {
+                    browser.library.scheduleSave()
+                    choosingIcon = false
+                }
+            }
+
+            if renaming {
+                TextField("Space Name", text: $draft, selection: $selection)
+                    .textFieldStyle(.plain)
+                    .focusEffectDisabled()
+                    .font(.title3.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 200)
+                    .focused($nameFocused)
+                    .task {
+                        await Task.yield()
+                        nameFocused = true
+                        selection = TextSelection(range: draft.startIndex..<draft.endIndex)
+                    }
+                    .onSubmit { finishRename() }
+                    .onExitCommand { renaming = false }
+                    .onChange(of: nameFocused) { _, focused in
+                        if !focused { finishRename() }
+                    }
+            } else {
+                Button {
+                    focusPane()
+                    draft = space.name
+                    renaming = true
+                } label: {
+                    name.padding(.horizontal, 6)
+                        .background(.quaternary.opacity(hovered == .name ? 1 : 0), in: .rect(cornerRadius: 4))
+                }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 ? .name : nil }
+                .accessibilityLabel("Rename Space")
+                .accessibilityValue(space.name)
+                .help("Rename Space")
+            }
+        }
+    }
+    private func finishRename() {
+        guard renaming else { return }
+        renaming = false
+        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty && name != space.name {
+            space.name = name
+            browser.library.scheduleSave()
+        }
     }
 }
 
@@ -669,11 +776,11 @@ private struct FindBar: View {
                     .fixedSize()
             }
             Button { browser.findNext(backwards: true) } label: { FindButtonLabel(symbol: "chevron.up") }
-                .buttonStyle(.plain).help(Shortcuts.shared.help("Previous", .findPrevious))
+                .buttonStyle(.plain).chromeIconHint("Previous", shortcut: Shortcuts.shared.display(.findPrevious))
             Button { browser.findNext() } label: { FindButtonLabel(symbol: "chevron.down") }
-                .buttonStyle(.plain).help(Shortcuts.shared.help("Next", .findNext))
+                .buttonStyle(.plain).chromeIconHint("Next", shortcut: Shortcuts.shared.display(.findNext))
             Button { browser.closeFind() } label: { FindButtonLabel(symbol: "xmark") }
-                .buttonStyle(.plain).help("Done (Esc)")
+                .buttonStyle(.plain).chromeIconHint("Done", shortcut: "Esc")
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 12)

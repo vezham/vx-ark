@@ -238,7 +238,7 @@ struct ArchivePanel: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Filter Archived Tabs")
-                    .help("Filter Archived Tabs")
+                    .accessibilityLabel("Filter Archived Tabs").chromeIconHint("Filter Archived Tabs")
                     Button("Clear All") { browser.confirmingArchiveClear = true }
                         .disabled(browser.archive.isEmpty)
                 }
@@ -420,7 +420,7 @@ private struct ProfileVisitList: View {
                 }
                 Button("Delete from history", role: .destructive) { pendingRemoval = [visit.url] }
             } label: { Image(systemName: "ellipsis.circle") }
-            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("History actions")
+            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("History actions").chromeIconHint("History Actions")
         }.accessibilityElement(children: .contain)
     }
 }

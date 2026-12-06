@@ -11,6 +11,7 @@ public extension EnvironmentValues {
 #if os(macOS)
 
 public extension EnvironmentValues {
+    @Entry var sidebarFolderIconColor: Color = .primary
     @Entry var folderPreviewTabIcon: (BrowserTab) -> AnyView = { _ in AnyView(Image(systemName: "globe")) }
     @Entry var isSidebarDragPreview = false
     @Entry var sidebarPreviewEdge: Edge = .trailing
@@ -136,6 +137,7 @@ private struct FolderDropFeedback: ViewModifier {
 
 /// A tipped-forward cover distinguishes a drop into the folder from a reorder.
 private struct OpenDropFolderIcon: View {
+    var fill: Color? = nil
     var body: some View {
         Canvas { context, size in
             context.scaleBy(x: size.width / 20, y: size.height / 16)
@@ -147,6 +149,7 @@ private struct OpenDropFolderIcon: View {
             back.addLine(to: CGPoint(x: 8.2, y: 3))
             back.addLine(to: CGPoint(x: 14, y: 3))
             back.addLine(to: CGPoint(x: 15, y: 5))
+            if let fill { context.fill(back, with: .color(fill.opacity(0.65))) }
             context.stroke(back, with: .foreground, style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
 
             var cover = Path()
@@ -155,6 +158,7 @@ private struct OpenDropFolderIcon: View {
             cover.addLine(to: CGPoint(x: 19, y: 5))
             cover.addLine(to: CGPoint(x: 16.1, y: 14.4))
             cover.closeSubpath()
+            if let fill { context.fill(cover, with: .color(fill)) }
             context.stroke(cover, with: .foreground, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
         }
         .frame(width: 16, height: 13)
@@ -166,13 +170,14 @@ private struct OpenDropFolderIcon: View {
 private struct PinFolderIcon: View {
     let folder: PinFolder
     #if os(macOS)
-    @Environment(\.sidebarDropColor) private var dropColor
+    @Environment(\.sidebarFolderIconColor) private var expandedColor
+    private var iconColor: Color { folder.isCollapsed ? .primary : expandedColor }
     @Environment(\.folderReceivingDrop) private var receivingDrop
     #endif
 
     var body: some View {
         #if os(macOS)
-        if receivingDrop { OpenDropFolderIcon().foregroundStyle(dropColor) } else { glyph }
+        if receivingDrop { OpenDropFolderIcon().foregroundStyle(iconColor) } else { glyph.foregroundStyle(iconColor) }
         #else
         glyph
         #endif
@@ -186,7 +191,20 @@ private struct PinFolderIcon: View {
                 Text(icon)
             }
         } else {
+            #if os(macOS)
+            if folder.feed != nil {
+                Image(systemName: "dot.radiowaves.left.and.right")
+            } else if !folder.isCollapsed {
+                OpenDropFolderIcon(fill: iconColor.opacity(0.65))
+            } else {
+                ZStack {
+                    Image(systemName: "folder.fill").foregroundStyle(iconColor.opacity(0.65))
+                    Image(systemName: "folder")
+                }
+            }
+            #else
             Image(systemName: folder.feed != nil ? "dot.radiowaves.left.and.right" : folder.isCollapsed ? "folder" : "folder.fill")
+            #endif
         }
     }
 }
@@ -263,13 +281,12 @@ public struct PinFolderList<TabRow: View>: View {
     @State private var pinRowHeights: [UUID: CGFloat] = [:]
     #if os(macOS)
     @Environment(\.sidebarPreviewEdge) private var previewEdge
-    @AppStorage(PinFolderPreview.enabledKey) private var folderPreviewEnabled = true
     @State private var creatingInline = false
     @State private var inlineRenameID: UUID?
     @State private var previewFolderID: UUID?
+    @FocusState private var focusedFolderID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hoveredFolderID: UUID?
-    @State private var hoveringPreview = false
-    @State private var previewTask: Task<Void, Never>?
     #endif
 
     public init(
@@ -582,16 +599,34 @@ public struct PinFolderList<TabRow: View>: View {
     }
 
     private func folderLabel<Title: View>(_ folder: PinFolder, @ViewBuilder title: () -> Title) -> some View {
-        HStack(spacing: 7) {
+        #if os(macOS)
+        let highlighted = hoveredFolderID == folder.id || focusedFolderID == folder.id
+        #endif
+        return HStack(spacing: 7) {
+            #if os(macOS)
+            PinFolderIcon(folder: folder)
+                .fixedSize()
+                .frame(width: 22)
+            #else
             Image(systemName: folder.isCollapsed ? "chevron.right" : "chevron.down")
                 .font(.caption2)
                 .frame(width: 10)
             PinFolderIcon(folder: folder).frame(width: 16)
+            #endif
             title()
         }
         .font(.callout)
         .padding(.horizontal, 8)
+        #if os(macOS)
+        .frame(height: 34)
+        .background {
+            if highlighted {
+                RoundedRectangle(cornerRadius: 10).fill(SidebarDragRowBackground.hoverFill)
+            }
+        }
+        #else
         .padding(.vertical, 6)
+        #endif
         .contentShape(Rectangle())
         .background {
             #if os(macOS)
@@ -617,13 +652,18 @@ public struct PinFolderList<TabRow: View>: View {
                 openAllFolderTabs(folder)
                 return
             }
-            #endif
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                space.togglePinFolder(folder.id)
+            }
+            #else
             space.togglePinFolder(folder.id)
+            #endif
             save()
         } label: {
             folderLabel(folder) {
                 Text(folder.name).lineLimit(1)
                     #if os(macOS)
+                    .fontWeight(.semibold)
                     .simultaneousGesture(TapGesture(count: 2).onEnded { edit(folder) })
                     #endif
                 Spacer()
@@ -633,6 +673,8 @@ public struct PinFolderList<TabRow: View>: View {
         .padding(.vertical, 1)
         .contentShape(Rectangle())
         #if os(macOS)
+        .focusable(true, interactions: .activate)
+        .focused($focusedFolderID, equals: folder.id)
         .popover(isPresented: Binding(
             get: { editingIcon && iconFolderID == folder.id },
             set: { if !$0 { editingIcon = false; iconFolderID = nil } }
@@ -644,7 +686,10 @@ public struct PinFolderList<TabRow: View>: View {
                 iconFolderID = nil
             }
         }
-        .onHover { hovered in folderHover(folder, hovered: hovered) }
+        .onHover { hovered in
+            if hovered { hoveredFolderID = folder.id }
+            else if hoveredFolderID == folder.id { hoveredFolderID = nil }
+        }
         .popover(isPresented: Binding(
             get: { previewFolderID == folder.id && folder.isCollapsed },
             set: { if !$0 && previewFolderID == folder.id { closeFolderPreview() } }
@@ -654,17 +699,9 @@ public struct PinFolderList<TabRow: View>: View {
         .onChange(of: folder.isCollapsed) { _, collapsed in
             if !collapsed && previewFolderID == folder.id { closeFolderPreview() }
         }
-        .onChange(of: folderPreviewEnabled) { _, enabled in
-            if enabled {
-                if hoveredFolderID == folder.id { folderHover(folder, hovered: true) }
-            } else if hoveredFolderID == folder.id || previewFolderID == folder.id {
-                let stillHovered = hoveredFolderID == folder.id
-                closeFolderPreview()
-                if stillHovered { hoveredFolderID = folder.id }
-            }
-        }
         .onDisappear {
-            if hoveredFolderID == folder.id || previewFolderID == folder.id { closeFolderPreview() }
+            if hoveredFolderID == folder.id { hoveredFolderID = nil }
+            if previewFolderID == folder.id { closeFolderPreview() }
         }
         #endif
         .accessibilityValue(folder.isCollapsed ? "Collapsed" : "Expanded")
@@ -745,7 +782,6 @@ public struct PinFolderList<TabRow: View>: View {
             }
             if folder.isCollapsed, !tabs.isEmpty, selectFolderTab != nil {
                 Button("Search Folder…", systemImage: "magnifyingglass") {
-                    previewTask?.cancel()
                     previewFolderID = folder.id
                 }
             }
@@ -878,54 +914,14 @@ public struct PinFolderList<TabRow: View>: View {
     #endif
 
     #if os(macOS)
-    private func folderHover(_ folder: PinFolder, hovered: Bool) {
-        previewTask?.cancel()
-        if hovered {
-            if let previewFolderID, previewFolderID != folder.id { closeFolderPreview() }
-            hoveredFolderID = folder.id
-            guard folderPreviewEnabled, selectFolderTab != nil, folder.isCollapsed, folder.feed == nil,
-                  NSEvent.pressedMouseButtons == 0 else { return }
-            previewTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled, folderPreviewEnabled, hoveredFolderID == folder.id,
-                      NSEvent.pressedMouseButtons == 0,
-                      space.pinFolders.contains(where: { $0.id == folder.id && $0.isCollapsed }),
-                      !space.pinnedTabs(inFolder: folder.id).isEmpty else { return }
-                previewFolderID = folder.id
-            }
-        } else {
-            if hoveredFolderID == folder.id { hoveredFolderID = nil }
-            schedulePreviewClose(folder.id)
-        }
-    }
-
-    private func schedulePreviewClose(_ id: UUID) {
-        previewTask?.cancel()
-        previewTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled, hoveredFolderID != id, !hoveringPreview,
-                  previewFolderID == id else { return }
-            closeFolderPreview()
-        }
-    }
-
     private func closeFolderPreview() {
-        previewTask?.cancel()
-        previewTask = nil
         previewFolderID = nil
-        hoveredFolderID = nil
-        hoveringPreview = false
     }
 
     private func folderPreview(_ folder: PinFolder) -> some View {
         FolderPreviewContent(space: space, folder: folder) { tab in
             closeFolderPreview()
             selectFolderTab?(tab)
-        }
-        .onHover { hovering in
-            hoveringPreview = hovering
-            if hovering { previewTask?.cancel() }
-            else { schedulePreviewClose(folder.id) }
         }
     }
     #endif

@@ -567,9 +567,9 @@ struct CommandBar: View {
             let guessedAddress = typedAddress && !text.contains("://")
             browser.perform(action, mode: mode, rememberTypedAddress: typedAddress, guessedAddress: guessedAddress)
         } else if text.isEmpty, mode == .newTab {
-            // Return on an empty field opens a blank tab, like Arc.
+            // An empty Space already displays the New Tab content.
             browser.commandBar = nil
-            browser.newTab(url: nil)
+            if browser.currentTab != nil { browser.newTab(url: nil) }
         }
     }
 

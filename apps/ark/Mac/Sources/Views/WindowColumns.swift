@@ -498,8 +498,10 @@ private struct HorizontalBrowserTabs: View {
                             let tab = row.tab
                             let members = row.members
                             let bulkSelected = selectedIDs.contains(row.id)
-                            let unloadsPins = members?.allSatisfy(\.isPinned) ?? tab.isPinned
-                            let closeLabel = split == nil
+                            let pinned = members?.allSatisfy(\.isPinned) ?? tab.isPinned
+                            let unloadsPins = pinned && (members ?? [tab]).contains { $0.hasLiveMacPage || browser.isShowing($0.id) }
+                            let archivesPins = pinned && !unloadsPins
+                            let closeLabel = archivesPins ? "Archive Item" : split == nil
                                 ? (unloadsPins ? "Unload " : "Close ") + tab.displayTitle
                                 : (unloadsPins ? "Unload Split View" : "Close Split View")
                             let selected = selectedRow == row.id
@@ -521,15 +523,18 @@ private struct HorizontalBrowserTabs: View {
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(highlighted ? .isSelected : [])
                                 Button {
-                                    if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
+                                    if archivesPins { browser.library.archivePinnedItem(members ?? [tab], split: split) }
+                                    else if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
                                 } label: {
                                     Image(systemName: unloadsPins ? "minus" : "xmark")
                                         .font(.system(size: 9, weight: .semibold))
+                                        .frame(width: 18, height: 18).contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
                                 .opacity(hoveredTab == tab.id || selected ? 1 : 0)
                                 .allowsHitTesting(hoveredTab == tab.id || selected)
                                 .accessibilityLabel(closeLabel)
+                                .chromeIconHint(archivesPins ? "Archive Item" : split == nil ? (unloadsPins ? "Unload Tab" : "Close Tab") : (unloadsPins ? "Unload Split View" : "Close Split View"), shortcut: selected && split == nil && !archivesPins ? Shortcuts.shared.display(.close) : nil)
                             }
                             .padding(.horizontal, 10)
                             .frame(height: 30)
@@ -549,7 +554,7 @@ private struct HorizontalBrowserTabs: View {
                                 arrowEdge: above ? .bottom : .top,
                                 onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
                             ))
-                            .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: closeLabel))
+                            .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: archivesPins ? "Close Split View" : closeLabel))
                             .modifier(HorizontalTabReordering(drag: drag, rowID: row.id, draggedRows: bulkSelected ? selectedIDs : [row.id]) { x in
                                 let leading = x < drag.viewport.minX + 16
                                 guard leading || x > drag.viewport.maxX - 16 else { return }
@@ -570,13 +575,13 @@ private struct HorizontalBrowserTabs: View {
                     if let id { proxy.scrollTo(id, anchor: .center) }
                 }
             }
-            Button { browser.showCommandBar(.editCurrent) } label: { Image(systemName: "magnifyingglass") }
-                .buttonStyle(.plain).help("Search or enter address (⌘L)").accessibilityLabel("Search or enter address")
-            Button { browser.showCommandBar(.commands) } label: { Image(systemName: "command") }
-                .buttonStyle(.plain).help("Command bar").accessibilityLabel("Command bar")
-            Button { browser.showCommandBar(.newTab) } label: { Image(systemName: "plus") }
+            Button { browser.showCommandBar(.editCurrent) } label: { Image(systemName: "magnifyingglass").frame(width: 26, height: 26).contentShape(.rect) }
+                .buttonStyle(.plain).chromeIconHint("Search or enter address", shortcut: Shortcuts.shared.display(.openLocation)).accessibilityLabel("Search or enter address")
+            Button { browser.showCommandBar(.commands) } label: { Image(systemName: "command").frame(width: 26, height: 26).contentShape(.rect) }
+                .buttonStyle(.plain).chromeIconHint("Command Palette", shortcut: Shortcuts.shared.display(.commands)).accessibilityLabel("Command Palette")
+            Button { browser.showCommandBar(.newTab) } label: { Image(systemName: "plus").frame(width: 26, height: 26).contentShape(.rect) }
                 .buttonStyle(.plain)
-                .padding(8)
+                .chromeIconHint("New Tab", shortcut: Shortcuts.shared.display(.newTab))
                 .accessibilityLabel("New Tab")
         }
         .padding(.horizontal, 8)

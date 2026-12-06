@@ -209,7 +209,7 @@ struct MarginPanel: View {
             .menuIndicator(.hidden)
             .foregroundStyle(.secondary)
             .fixedSize()
-            .help("More")
+            .accessibilityLabel("More Note Options").chromeIconHint("More Note Options")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -569,7 +569,7 @@ private struct AnchorChip: View {
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             Button(action: clear) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
-                .buttonStyle(.plain).foregroundStyle(.tertiary).help("Don't pin to this")
+                .buttonStyle(.plain).foregroundStyle(.tertiary).chromeIconHint("Don't pin to this")
         }
         .padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 4)
         .background(NoteColor.pin.opacity(0.14), in: .capsule)
@@ -762,7 +762,7 @@ private struct ReplyBar: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("Close (Esc)")
+                .chromeIconHint("Close", shortcut: "Esc")
                 .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
         }

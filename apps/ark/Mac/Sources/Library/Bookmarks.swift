@@ -252,14 +252,14 @@ struct BookmarksPanel: View {
                 Button { addCurrent(to: nil) } label: { Label("Save Page", systemImage: "bookmark.badge.plus") }
                     .disabled(browser.currentSpace.isPrivate || browser.currentTab?.url == nil)
                 Spacer()
-                Button { importBookmarks() } label: { Image(systemName: "square.and.arrow.down") }
-                    .help("Import Bookmarks")
+                Button { importBookmarks() } label: { Image(systemName: "square.and.arrow.down").frame(width: 24, height: 24).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityLabel("Import Bookmarks").chromeIconHint("Import Bookmarks")
                     .disabled(browser.currentSpace.isPrivate)
-                Button { exportBookmarks() } label: { Image(systemName: "square.and.arrow.up") }
-                    .help("Export Bookmarks")
+                Button { exportBookmarks() } label: { Image(systemName: "square.and.arrow.up").frame(width: 24, height: 24).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityLabel("Export Bookmarks").chromeIconHint("Export Bookmarks")
                     .disabled(browser.currentSpace.isPrivate || store.nodes(for: profile).isEmpty)
-                Button { newFolder(in: nil) } label: { Image(systemName: "folder.badge.plus") }
-                    .help("New Folder")
+                Button { newFolder(in: nil) } label: { Image(systemName: "folder.badge.plus").frame(width: 24, height: 24).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityLabel("New Folder").chromeIconHint("New Folder")
                     .disabled(browser.currentSpace.isPrivate)
             }.padding(10)
             if let error = store.error { Text(error).foregroundStyle(.red).padding(8) }

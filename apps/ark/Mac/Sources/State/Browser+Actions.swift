@@ -582,11 +582,11 @@ extension Browser {
     private func copyPageAddress(_ url: URL, preserveURL: Bool) {
         if preserveURL {
             copyLinkExactly(url)
-            showToast("Address copied")
+            showToast("Address copied", symbol: "checkmark.circle.fill")
             return
         }
         copyLink(url)
-        showToast("Link copied")
+        showToast("Link copied", symbol: "checkmark.circle.fill")
     }
 
     func pasteURLAsNewTab(from pasteboard: NSPasteboard = .general) {

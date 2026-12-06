@@ -86,25 +86,21 @@ struct Sidebar: View {
     private var topRow: some View {
         let isFullScreen = browser.isFullScreen
         let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
-        let sidebarHelp = horizontal ? "Close Sidebar" : Shortcuts.shared.help(browser.isSidebarDocked ? "Hide Sidebar" : "Keep Sidebar Open", .sidebar)
+        let sidebarHelp = horizontal ? "Close Sidebar" : (browser.isSidebarDocked ? "Hide Sidebar" : "Keep Sidebar Open")
         let canGoBack = browser.currentTab?.canGoBack == true
         let canGoForward = browser.currentTab?.canGoForward == true
         let isLoading = browser.currentTab?.isLoading == true
         let canReload = browser.currentAddress != nil
-        let backHelp = Shortcuts.shared.help("Back", .back)
-        let forwardHelp = Shortcuts.shared.help("Forward", .forward)
-        let reloadHelp = Shortcuts.shared.help("Reload", .reload)
-        let stopHelp = Shortcuts.shared.help("Stop", .stop)
         let windowButtons = WindowButtons(isFullScreen: isFullScreen)
             .frame(width: WindowButtons.width, height: 28)
-        let sidebarButton = SidebarIconButton(symbol: sidebarPosition == "right" ? "sidebar.right" : "sidebar.left", help: sidebarHelp) {
+        let sidebarButton = SidebarIconButton(symbol: sidebarPosition == "right" ? "sidebar.right" : "sidebar.left", help: sidebarHelp, shortcut: horizontal ? nil : Shortcuts.shared.display(.sidebar)) {
             if horizontal { browser.isSidebarPeeking = false } else { browser.toggleSidebar() }
         }
-        let backButton = SidebarIconButton(symbol: "chevron.left", help: backHelp, enabled: canGoBack) { browser.goBack() }
-        let forwardButton = SidebarIconButton(symbol: "chevron.right", help: forwardHelp, enabled: canGoForward) { browser.goForward() }
+        let backButton = SidebarIconButton(symbol: "chevron.left", help: "Back", shortcut: Shortcuts.shared.display(.back), enabled: canGoBack) { browser.goBack() }
+        let forwardButton = SidebarIconButton(symbol: "chevron.right", help: "Forward", shortcut: Shortcuts.shared.display(.forward), enabled: canGoForward) { browser.goForward() }
         let progressButton = isLoading
-            ? SidebarIconButton(symbol: "xmark", help: stopHelp) { browser.stopLoading() }
-            : SidebarIconButton(symbol: "arrow.clockwise", help: reloadHelp, enabled: canReload) { browser.reload() }
+            ? SidebarIconButton(symbol: "xmark", help: "Stop", shortcut: Shortcuts.shared.display(.stop)) { browser.stopLoading() }
+            : SidebarIconButton(symbol: "arrow.clockwise", help: "Reload", shortcut: Shortcuts.shared.display(.reload), enabled: canReload) { browser.reload() }
 
         return HStack(spacing: 2) {
             // The window's buttons are part of the sidebar, so they come and go with it, docked or
@@ -206,7 +202,7 @@ struct Sidebar: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .accessibilityLabel("Add")
-        .help("Add to Sidebar")
+        .chromeIconHint("Add to Sidebar")
     }
 }
 
@@ -243,7 +239,7 @@ private struct BackgroundAudioList: View {
                                             .font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 20)
                                     }
                                     .buttonStyle(.plain)
-                                    .help(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
+                                    .chromeIconHint(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
                                     .accessibilityLabel(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
                                 }
                                 TabAudioButton(tab: entry.tab)
@@ -264,24 +260,21 @@ private struct BackgroundAudioList: View {
 struct SidebarIconButton: View {
     let symbol: String
     let help: String
+    var shortcut: String? = nil
     var enabled = true
     let action: () -> Void
-    @State private var hovering = false
-
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
                 .frame(width: 28, height: 26)
-                .background(hovering && enabled ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
-                            in: .rect(cornerRadius: 6, style: .continuous))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? .secondary : .quaternary)
+        .chromeIconHint(help, shortcut: shortcut)
+        .accessibilityLabel(Text(verbatim: help))
         .disabled(!enabled)
-        .onHover { hovering = $0 }
-        .help(help)
     }
 }
 
@@ -295,6 +288,13 @@ struct AddressPill: View {
     let showsSiteControls: Bool
     @Environment(Browser.self) private var browser
     @State private var hovering = false
+
+    @State private var copyFeedbackID: UUID?
+
+    private func copyAddress() {
+        browser.copyCurrentLink()
+        copyFeedbackID = UUID()
+    }
 
     var body: some View {
         let tab = browser.currentTab
@@ -325,7 +325,7 @@ struct AddressPill: View {
             .help(Shortcuts.shared.help("Search or enter address", .openLocation))
             .contextMenu {
                 if let url = browser.currentAddress {
-                    Button("Copy URL", systemImage: "link") { browser.copyCurrentLink() }
+                    Button("Copy URL", systemImage: "link", action: copyAddress)
                     ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
                     if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                         Divider()
@@ -335,10 +335,16 @@ struct AddressPill: View {
                 }
             }
             if browser.currentAddress != nil, !isWelcome {
-                Button { browser.copyCurrentLink() } label: { Image(systemName: "link") }
+                Button(action: copyAddress) {
+                    Image(systemName: copyFeedbackID == nil ? "link" : "checkmark")
+                        .frame(width: 18, height: 18)
+                        .contentShape(.rect)
+                }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .help(Shortcuts.shared.help("Copy Link", .copyLink))
+                    .accessibilityLabel("Copy Link")
+                    .accessibilityValue(copyFeedbackID == nil ? "" : "Copied")
+                    .chromeIconHint("Copy Link", shortcut: Shortcuts.shared.display(.copyLink))
                     .transition(.opacity)
             }
             if !isEmpty, abs(zoom - PageZoom.defaultFactor) > 0.01 {
@@ -346,16 +352,23 @@ struct AddressPill: View {
                     .buttonStyle(.plain)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .help("Actual Size (⌘0)")
+                    .chromeIconHint("Actual Size", shortcut: "⌘0")
             }
             if !isEmpty && showsSiteControls { SiteMenu() }
         }
         .font(.system(size: 13))
         .foregroundStyle(isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-        .padding(.horizontal, isEmpty ? 12 : 10)
-        .frame(height: isEmpty ? 36 : 32)
+        .padding(.horizontal, 10)
+        .frame(height: 32)
         .background(.primary.opacity(hovering ? 0.09 : 0.06), in: .rect(cornerRadius: 9, style: .continuous))
         .contentShape(.rect)
+        .task(id: copyFeedbackID) {
+            guard let id = copyFeedbackID else { return }
+            try? await Task.sleep(for: .milliseconds(1200))
+            if !Task.isCancelled, copyFeedbackID == id { copyFeedbackID = nil }
+        }
+        .onChange(of: address) { copyFeedbackID = nil }
+        .onChange(of: tab?.id) { copyFeedbackID = nil }
         .onHover { h in withAnimation(Motion.snappy) { hovering = h } }
     }
 }
@@ -406,7 +419,7 @@ struct SiteMenu: View {
         .buttonStyle(.plain)
         .background(AnchorView(anchor: anchor))
         .accessibilityLabel(extensionsOnly ? "Extensions Menu" : "Site Control Center")
-        .help(extensionsOnly ? "Extensions Menu" : "Site Control Center")
+        .chromeIconHint(extensionsOnly ? "Extensions Menu" : "Site Control Center")
         .popover(isPresented: presentation, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 if !extensionsOnly, let url = siteURL {
@@ -438,7 +451,7 @@ struct SiteMenu: View {
             ShareLink(item: browser.settings.cleanedLinkForSharing(url)) {
                 Image(systemName: "square.and.arrow.up").frame(maxWidth: .infinity, minHeight: 30)
                     .background(.quaternary, in: .rect(cornerRadius: 6))
-            }.accessibilityLabel("Share").help("Share this page")
+            }.accessibilityLabel("Share").chromeIconHint("Share this page", showsHoverCircle: false)
             if browser.editableSiteStyleHost != nil {
                 actionButton("Edit Boosts", icon: "paintbrush") { browser.editSiteStyle() }
             }
@@ -460,7 +473,7 @@ struct SiteMenu: View {
                         .background(.quaternary, in: .rect(cornerRadius: 6))
                 }
                 .disabled(state?.isEnabled == false)
-                .accessibilityLabel(title(ext, state)).help(title(ext, state))
+                .accessibilityLabel(title(ext, state)).chromeIconHint(title(ext, state), showsHoverCircle: false)
             }
             actionButton("Add Extension", icon: "plus") { browser.openLibrary("add-extension") }
                 .disabled(browser.isPrivateWindow)
@@ -540,7 +553,7 @@ struct SiteMenu: View {
             Spacer()
             Menu { moreSettings(host: host) } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("More Site Settings")
+                .accessibilityLabel("More Site Settings").chromeIconHint("More Site Settings")
         }
     }
 
@@ -549,7 +562,7 @@ struct SiteMenu: View {
             Image(systemName: icon).frame(maxWidth: .infinity, minHeight: 28)
                 .background(.quaternary, in: .rect(cornerRadius: 6))
         }
-        .accessibilityLabel(label).help(label)
+        .accessibilityLabel(label).chromeIconHint(label, showsHoverCircle: false)
     }
 
     private func afterDismiss(_ action: @escaping @MainActor () -> Void) {
@@ -1206,7 +1219,7 @@ struct SpaceSwitcher: View {
                     dragging.spaceFrames[s.id] = $0
                 }
                 .onDisappear { dragging.spaceFrames[s.id] = nil }
-                .help(i < 9 ? "\(s.name) (\(spacesOnCommand ? "⌘" : "⌃")\(i + 1))" : s.name)
+                .chromeIconHint(s.name, shortcut: i < 9 ? "\(spacesOnCommand ? "⌘" : "⌃")\(i + 1)" : nil, showsHoverCircle: false)
                 .popover(isPresented: Binding(get: { theming == s.id }, set: { if !$0 { theming = nil } }), arrowEdge: .bottom) {
                     SpaceThemeEditor(space: s) { browser.scheduleSave() }
                 }

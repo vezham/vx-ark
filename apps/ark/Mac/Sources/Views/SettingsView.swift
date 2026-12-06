@@ -296,7 +296,7 @@ struct SettingsView: View {
             "Previews Settings…",
             "Start with a fresh window",
             "Closing a tab goes back to the one before",
-            "Open a new tab when the last tab closes beside pins",
+            "Show New Tab content when the last tab closes beside pins",
             "Keep the window when its last tab closes",
             "Show the same tabs in every window",
             "New tab position",
@@ -1098,7 +1098,7 @@ private struct GeneralSettings: View {
                 Toggle("Closing a tab goes back to the one before", isOn: $closeTabGoesBack).id("Closing a tab goes back to the one before")
                 Text("When off, Ark selects the tab beside the one you closed.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Open a new tab when the last tab closes beside pins", isOn: $newTabAfterLast).id("Open a new tab when the last tab closes beside pins")
+                Toggle("Show New Tab content when the last tab closes beside pins", isOn: $newTabAfterLast).id("Show New Tab content when the last tab closes beside pins")
                 Toggle("Keep the window when its last tab closes", isOn: $keepWindowAfterLast).id("Keep the window when its last tab closes")
                 Toggle("Show the same tabs in every window", isOn: $mirrorTabs).id("Show the same tabs in every window")
                     .onChange(of: mirrorTabs) { _, enabled in browser.setTabMirroringEnabled(enabled) }
@@ -1494,7 +1494,6 @@ private struct GeneralSettings: View {
 
 private struct SidebarPreviewSettings: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(PinFolderPreview.enabledKey) private var folders = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinThumbnails = true
     @AppStorage(MacTabPreviewSettings.accountsKey) private var accountTabs = true
     @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
@@ -1503,13 +1502,11 @@ private struct SidebarPreviewSettings: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Show Ark Previews").font(.title2.bold())
-                Text("Choose what appears when you hover over a folder, pinned tab, or Favorite in the sidebar.")
+                Text("Choose what appears when you hover over a pinned tab or Favorite in the sidebar.")
                     .foregroundStyle(.secondary)
             }
             GroupBox {
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle("Folders", isOn: $folders)
-                        .help("Show pins in a folded folder when you hover over it.")
                     Toggle("Pinned tab thumbnails", isOn: $pinThumbnails)
                     Toggle("Open Gmail and Google Calendar tabs", isOn: $accountTabs)
                     Toggle("Recent pages on Linear, Notion, Figma, and Confluence", isOn: $recentPages)

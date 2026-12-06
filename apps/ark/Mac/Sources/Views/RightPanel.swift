@@ -52,10 +52,10 @@ struct RightPanel: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .accessibilityLabel("Choose panel")
+                .accessibilityLabel("Choose panel").chromeIconHint("Choose Panel")
             }
             Divider().frame(height: 14)
-            SidebarIconButton(symbol: "xmark", help: Shortcuts.shared.help("Close Panel", .panel)) { browser.togglePanel() }
+            SidebarIconButton(symbol: "xmark", help: "Close Panel", shortcut: Shortcuts.shared.display(.panel)) { browser.togglePanel() }
         }
         .padding(.leading, 12)
         .padding(.trailing, 6)
@@ -84,7 +84,8 @@ struct RightPanel: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(t.id == toolID ? .primary : .secondary)
-            .help(t.title)
+            .accessibilityLabel(Text(verbatim: t.title))
+            .chromeIconHint(t.title)
         }
     }
 
@@ -249,6 +250,7 @@ struct AgentsPanel: View {
                 Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).frame(width: 22, height: 22).contentShape(.rect)
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).foregroundStyle(.secondary).fixedSize()
+            .accessibilityLabel("Agent Options").chromeIconHint("Agent Options")
             Button(agents.isPaused ? "Resume" : "Stop") {
                 withAnimation(Motion.snappy) { agents.isPaused ? agents.resume() : agents.stopAll() }
             }
@@ -282,7 +284,7 @@ private struct ConnectAgentCard: View {
                 Text("Connect an Agent").font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button(action: done) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Close")
+                    .buttonStyle(.plain).foregroundStyle(.secondary).chromeIconHint("Close")
             }
             // The same glass switch as Notes' This Page / This Site.
             HStack(spacing: 0) {
@@ -468,7 +470,7 @@ private struct TryItCard: View {
                 Label("Try it", systemImage: "sparkles").font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Hide")
+                    .buttonStyle(.plain).foregroundStyle(.secondary).chromeIconHint("Hide")
             }
             Text("Give your agent this, then watch it plan a dinner party in the Agent space.")
                 .font(.caption).foregroundStyle(.secondary)

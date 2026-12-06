@@ -34,6 +34,9 @@ struct SpaceTabs: View {
     @State private var shortcutModifierMonitor: Any?
     @Binding var newFolderSpaceID: UUID?
     @State private var addingRootFeed = false
+    @State private var spaceHeaderHovered = false
+    @FocusState private var spaceHeaderFocus: HeaderControl?
+    private enum HeaderControl { case disclosure, options }
     @State private var renamingSpace: Space?
     @State private var editingSpaceTheme: Space?
     @State private var editingSpaceIcon: Space?
@@ -99,7 +102,28 @@ struct SpaceTabs: View {
                         SpaceHeader(space: space)
                             .padding(.bottom, 4)
                     } else {
-                        HStack {
+                        let highlighted = spaceHeaderHovered || spaceHeaderFocus != nil
+                        let action = space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs"
+                        HStack(spacing: 3) {
+                            Button { browser.togglePinnedSection() } label: {
+                                Group {
+                                    if space.pinsCollapsed || highlighted {
+                                        Image(systemName: space.pinsCollapsed ? "chevron.right" : "chevron.down")
+                                            .font(.system(size: 12, weight: .bold))
+                                    } else {
+                                        SpaceSymbolView(space.symbol)
+                                            .font(.system(size: 15))
+                                            .fixedSize()
+                                    }
+                                }
+                                .frame(width: 22, height: 28)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .focusable(true, interactions: .activate)
+                            .focused($spaceHeaderFocus, equals: .disclosure)
+                            .accessibilityLabel(Text(action))
+                            .chromeIconHint(action, showsHoverCircle: false)
                             if renamingSpace === space {
                                 SidebarNameField("Space Name", name: space.name) { name in
                                     guard renamingSpace === space else { return }
@@ -113,26 +137,16 @@ struct SpaceTabs: View {
                                 .font(.system(size: 13, weight: .semibold))
                             } else {
                                 Text(space.name)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.secondary)
+                                    .font(.system(size: 13, weight: .bold))
                                     .lineLimit(1)
                                     .accessibilityAddTraits(.isHeader)
-                                    .onTapGesture(count: 2) { renamingSpace = space }
+                                    .gesture(TapGesture(count: 2).onEnded { renamingSpace = space }
+                                        .exclusively(before: TapGesture().onEnded { browser.togglePinnedSection() }))
                             }
-                            if space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty {
-                                let action = space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs"
-                                Button { browser.togglePinnedSection() } label: {
-                                    Image(systemName: space.pinsCollapsed ? "chevron.right" : "chevron.down")
-                                        .font(.caption2)
-                                        .frame(width: 20, height: 20)
-                                        .contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel(Text(action))
-                                .help(Text(action))
-                            }
-                            Spacer()
+                            Spacer(minLength: 0)
+                                .frame(height: 28)
+                                .contentShape(.rect)
+                                .onTapGesture { browser.togglePinnedSection() }
                             Menu { spaceMenu(for: space) } label: {
                                 Image(systemName: "ellipsis")
                                     .frame(width: 24, height: 24)
@@ -141,12 +155,18 @@ struct SpaceTabs: View {
                             .menuStyle(.borderlessButton)
                             .menuIndicator(.hidden)
                             .fixedSize()
+                            .focusable(true, interactions: .activate)
+                            .focused($spaceHeaderFocus, equals: .options)
+                            .opacity(highlighted ? 1 : 0)
                             .accessibilityLabel("Edit \(space.name)")
-                            .help("Space options")
+                            .chromeIconHint("Space Options")
                         }
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
+                        .frame(height: 36)
+                        .background(.primary.opacity(highlighted ? 0.09 : 0), in: .rect(cornerRadius: 10))
+                        .contentShape(.rect)
+                        .onHover { spaceHeaderHovered = $0 }
                         .dropDestination(for: String.self) { items, _ in
                             guard let value = items.first else { return false }
                             let moved = PinFolderDragItem.moveToRoot(value, in: space)
@@ -683,9 +703,9 @@ struct TabRow: View {
     var isLifted = false
     @State private var hovering = false
     @State private var iconHovering = false
+    @State private var hoveringClose = false
     @State private var pinPreview: NSImage?
     @State private var pinPreviewShown = false
-    @State private var pinPreviewSleeping = false
     @State private var pinPreviewTask: Task<Void, Never>?
     /// Renaming in place: double-click the tab, or Rename Tab… in its menu.
     @State private var draft: String?
@@ -699,11 +719,11 @@ struct TabRow: View {
     }
 
     private var previewSuspended: Bool {
-        isLifted || draft != nil || !iconTargets.isEmpty || browser.editingPinnedPage?.id == tab.id || dragging.lift != nil
+        isLifted || hoveringClose || draft != nil || !iconTargets.isEmpty || browser.editingPinnedPage?.id == tab.id || dragging.lift != nil
     }
 
     private var offersThumbnail: Bool {
-        pinPreviews && tab.isPinned && !tab.isPrivate && !previewSuspended && !browser.currentSpace.isPrivate
+        pinPreviews && tab.isPinned && tab.hasLiveMacPage && !tab.isPrivate && !previewSuspended && !browser.currentSpace.isPrivate
             && browser.currentSpace.id != Preferences.agentSpaceID && recentPageSource == nil
     }
 
@@ -793,19 +813,8 @@ struct TabRow: View {
                                 .accessibilityLabel(member.displayTitle)
                                 .accessibilityAddTraits(browser.currentTab?.id == member.id ? .isSelected : [])
                                 .help(member.url?.absoluteString ?? member.displayTitle)
-                                if selected || hovering {
-                                    Button {
-                                        _ = browser.close(member)
-                                    } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .frame(width: 18, height: 18)
-                                            .contentShape(.rect)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityLabel("Close \(member.displayTitle)")
-                                    .help(member.isPinned ? "Unload this pinned tab" : "Close this tab")
+                                if !member.isPinned {
+                                    tabActionButton(for: member, visible: selected || hovering)
                                 }
                             }
                         }
@@ -838,8 +847,7 @@ struct TabRow: View {
                 }
                 let notes = openNoteCount(tab.url, in: browser.library)
                 if notes > 0 {
-                    // Stays put and slides left when the close button comes in on hover. A click opens
-                    // this tab's notes.
+                    // The close button reserves its width so this badge stays put on hover.
                     Button {
                         browser.select(tab)
                         if browser.panel != "notes" { browser.showPanel("notes") }
@@ -852,23 +860,14 @@ struct TabRow: View {
                             .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
-                    .help(notes == 1 ? "1 open note. Click to show it." : "\(notes) open notes. Click to show them.")
+                    .chromeIconHint(notes == 1 ? "Show Note" : "Show \(notes) Notes")
                     .transition(.scale.combined(with: .opacity))
                 }
                 if let number = tabNumberHints[tab.id], draft == nil {
                     shortcutNumber(number)
                 }
-                if hovering || isLifted, paneMembers.isEmpty {
-                    Button { withAnimation(Motion.snappy) { _ = browser.close(tab) } } label: {
-                        Image(systemName: tab.isPinned ? "minus" : "xmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .frame(width: 18, height: 18)
-                            .background(.primary.opacity(isLifted ? 0 : 0.08), in: .rect(cornerRadius: 5, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help(Shortcuts.shared.help(tab.isPinned ? "Unload Tab" : "Close Tab", .close))
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                if paneMembers.isEmpty || tab.isPinned {
+                    tabActionButton(for: tab, visible: hovering || isLifted || (selected && !paneMembers.isEmpty))
                 }
             }
 
@@ -932,10 +931,10 @@ struct TabRow: View {
         // doesn't take focus from the field, so its own focus change never comes).
         .onChange(of: selected) { if !selected { commitRename() } }
         .onHover { h in
-            withAnimation(Motion.snappy) { hovering = h }
+            hovering = h
             updatePinPreview(hovered: h)
         }
-        .onDisappear { pinPreviewTask?.cancel(); pinPreviewShown = false; pinPreview = nil; pinPreviewSleeping = false }
+        .onDisappear { pinPreviewTask?.cancel(); pinPreviewShown = false; pinPreview = nil }
         .onChange(of: offersThumbnail) { _, enabled in
             updatePinPreview(hovered: enabled && hovering)
         }
@@ -950,9 +949,6 @@ struct TabRow: View {
                 }
                 Text(tab.displayTitle).font(.headline).lineLimit(2)
                 if let url = tab.url { Text(URLNormalizer.displayHost(url)).font(.caption).foregroundStyle(.secondary) }
-                if pinPreviewSleeping {
-                    Text("Sleeping").font(.caption).foregroundStyle(.secondary)
-                }
                 if let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
                     Text("\(unread) unread").font(.caption).foregroundStyle(.secondary)
                 }
@@ -1003,12 +999,43 @@ struct TabRow: View {
         return count > 99 ? "99+" : "\(count)\(more ? "+" : "")"
     }
 
+    private func tabActionButton(for target: BrowserTab, visible: Bool) -> some View {
+        let pins = target.isPinned ? (paneMembers.isEmpty ? [target] : paneMembers) : []
+        let unload = pins.contains { $0.hasLiveMacPage || browser.isShowing($0.id) }
+        let archive = !pins.isEmpty && !unload
+        let title = archive ? "Archive Item" : unload ? (pins.count > 1 ? "Unload Split View" : "Unload Tab") : "Close Tab"
+        return Button {
+            withAnimation(Motion.snappy) {
+                if archive {
+                    browser.library.archivePinnedItem(pins, split: browser.split(containing: target.id, in: browser.currentSpace))
+                } else if unload && pins.count > 1 {
+                    browser.closeSidebarRow(target)
+                } else {
+                    _ = browser.close(target)
+                }
+            }
+        } label: {
+            Image(systemName: unload ? "minus" : "xmark")
+                .font(.system(size: 10, weight: .bold))
+                .frame(width: 18, height: 18)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(Text(verbatim: title))
+        .chromeIconHint(title, shortcut: browser.currentTab?.id == target.id && !archive && pins.count <= 1 ? Shortcuts.shared.display(.close) : nil)
+        .onHover { hoveringClose = visible && $0 }
+        .onChange(of: visible) { if !$0 { hoveringClose = false } }
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .accessibilityHidden(!visible)
+    }
+
     private func updatePinPreview(hovered: Bool) {
         pinPreviewTask?.cancel()
         guard hovered, offersThumbnail else {
             pinPreviewShown = false
             pinPreview = nil
-            pinPreviewSleeping = false
             return
         }
         let space = browser.currentSpace
@@ -1020,20 +1047,14 @@ struct TabRow: View {
         pinPreviewTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(650))
             guard !Task.isCancelled, hovering, isCurrent(), let url = tab.url else { return }
-            guard let controller = browser.library.existingController(for: tab) else {
-                pinPreview = nil
-                pinPreviewSleeping = true
-                pinPreviewShown = true
-                return
-            }
-            guard let web = controller.page.view as? WKWebView, !web.bounds.isEmpty else { return }
+            guard let controller = browser.library.existingController(for: tab),
+                  let web = controller.page.view as? WKWebView, !web.bounds.isEmpty else { return }
             let config = WKSnapshotConfiguration()
             config.snapshotWidth = 240
             let image = try? await web.takeSnapshot(configuration: config)
             guard !Task.isCancelled, hovering, isCurrent(), tab.url == url, browser.library.existingController(for: tab)?.page.view === web,
                   let image else { return }
             pinPreview = image
-            pinPreviewSleeping = false
             pinPreviewShown = true
         }
     }
@@ -1106,7 +1127,7 @@ struct TabAudioButton: View {
         .buttonStyle(.plain)
         .disabled(!canToggle)
         .accessibilityLabel(tab.isAudioMuted ? "Unmute Tab" : "Mute Tab")
-        .help(canToggle ? (tab.isAudioMuted ? "Unmute Tab" : "Mute Tab") : "Tab is playing audio")
+        .chromeIconHint(canToggle ? (tab.isAudioMuted ? "Unmute Tab" : "Mute Tab") : "Tab is playing audio")
     }
 }
 
@@ -1646,7 +1667,6 @@ struct SidebarLibraryCommands: View {
 /// The sidebar's downloads button: a ring while files download. Opens Downloads in the right panel.
 struct DownloadsButton: View {
     @Environment(Browser.self) private var browser
-    @State private var hovering = false
 
     var body: some View {
         let running = browser.downloads.filter { $0.status == .running }
@@ -1668,7 +1688,7 @@ struct DownloadsButton: View {
             }
             .frame(width: 20, height: 20)
             .frame(width: 28, height: 26)
-            .background(showing || hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
+            .background(showing ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
                         in: .rect(cornerRadius: 6, style: .continuous))
             .contentShape(.rect)
         }
@@ -1678,8 +1698,7 @@ struct DownloadsButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(showing ? .primary : .secondary)
         .opacity(browser.downloads.isEmpty && !showing ? 0.5 : 1)
-        .onHover { hovering = $0 }
-        .help("Downloads and browser tools")
+        .chromeIconHint("Downloads and Library")
     }
 }
 
@@ -1845,12 +1864,12 @@ private struct DownloadRow: View {
             Spacer(minLength: 0)
             if item.status == .running {
                 Button { item.cancel() } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Cancel")
+                    .buttonStyle(.plain).foregroundStyle(.secondary).chromeIconHint("Cancel")
             } else if file != nil {
                 Button {
                     if let url = item.availableFile { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 } label: { Image(systemName: "magnifyingglass.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Show in Finder")
+                    .buttonStyle(.plain).foregroundStyle(.secondary).chromeIconHint("Show in Finder")
             }
         }
         .padding(.vertical, 4)
