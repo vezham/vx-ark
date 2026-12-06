@@ -570,6 +570,7 @@ private struct HorizontalBrowserTabs: View {
                             .id(row.id)
                         }
                     }
+                    .padding(.trailing, 40)
                 }
                 .coordinateSpace(name: HorizontalTabDrag.coordinateSpace)
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { drag.viewport = CGRect(origin: .zero, size: $0) }
