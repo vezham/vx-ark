@@ -1,3 +1,3 @@
 enum AddressPrompt {
-    static let placeholder = "Search or enter address"
+    static let placeholder = "Search or enter URL"
 }
