@@ -15,15 +15,15 @@ struct WindowColumns: NSViewControllerRepresentable {
     let sidebarDocked: Bool
     let panelOpen: Bool
     var sidebarOnRight = false
-    var downloadsOutsideSidebar = false
+    var panelOutsideSidebar = false
 
     func makeNSViewController(context: Context) -> ColumnsController {
         ColumnsController(browser: browser, sidebarDocked: sidebarDocked, panelOpen: panelOpen,
-                          sidebarOnRight: sidebarOnRight, downloadsOutsideSidebar: downloadsOutsideSidebar)
+                          sidebarOnRight: sidebarOnRight, panelOutsideSidebar: panelOutsideSidebar)
     }
 
     func updateNSViewController(_ controller: ColumnsController, context: Context) {
-        if panelOpen { controller.placeDownloads(outside: downloadsOutsideSidebar) }
+        controller.placePanel(outside: panelOutsideSidebar)
         controller.setSidebar(docked: sidebarDocked)
         controller.setPanel(open: panelOpen)
     }
@@ -38,18 +38,18 @@ final class ColumnsController: NSSplitViewController {
     private var startsOpen: Bool
     private var placed = false
     private let sidebarOnRight: Bool
-    private var downloadsOutsideSidebar: Bool
-    private var panelOnRight: Bool { downloadsOutsideSidebar ? sidebarOnRight : !sidebarOnRight }
+    private var panelOutsideSidebar: Bool
+    private var panelOnRight: Bool { panelOutsideSidebar ? sidebarOnRight : !sidebarOnRight }
 
-    init(browser: Browser, sidebarDocked: Bool, panelOpen: Bool, sidebarOnRight: Bool = false, downloadsOutsideSidebar: Bool = false) {
+    init(browser: Browser, sidebarDocked: Bool, panelOpen: Bool, sidebarOnRight: Bool = false, panelOutsideSidebar: Bool = false) {
         self.browser = browser
         self.sidebarOnRight = sidebarOnRight
-        self.downloadsOutsideSidebar = downloadsOutsideSidebar
+        self.panelOutsideSidebar = panelOutsideSidebar
         startsDocked = sidebarDocked
         startsOpen = panelOpen
         sidebarItem = NSSplitViewItem(viewController: Self.host(Sidebar().spaceContrast(), browser))
         pageItem = NSSplitViewItem(viewController: Self.host(PageColumn().modifier(SpaceDropTint()), browser))
-        panelItem = NSSplitViewItem(viewController: Self.host(PanelColumn(sidebarOnRight: sidebarOnRight), browser))
+        panelItem = NSSplitViewItem(viewController: Self.host(PanelColumn().spaceContrast(), browser))
         super.init(nibName: nil, bundle: nil)
 
         sidebarItem.canCollapse = true
@@ -99,9 +99,9 @@ final class ColumnsController: NSSplitViewController {
         insertSplitViewItem(panelItem, at: panelOnRight ? 2 : 0)
     }
 
-    func placeDownloads(outside: Bool) {
-        guard outside != downloadsOutsideSidebar else { return }
-        downloadsOutsideSidebar = outside
+    func placePanel(outside: Bool) {
+        guard outside != panelOutsideSidebar else { return }
+        panelOutsideSidebar = outside
         guard isViewLoaded else { return }
         removeSplitViewItem(panelItem)
         insertSplitViewItem(panelItem, at: panelOnRight ? 2 : 0)
@@ -148,7 +148,7 @@ final class ColumnsController: NSSplitViewController {
     }
 
     private func setSidebarWidth() {
-        guard downloadsOutsideSidebar else {
+        guard panelOutsideSidebar else {
             setWidth(browser.sidebarWidth, onRight: sidebarOnRight)
             return
         }
@@ -278,7 +278,7 @@ private struct PageColumn: View {
             VStack(spacing: 0) {
                 if browser.activeSplit == nil && (browser.currentTab != nil || horizontal || sidebarPosition == "right") {
                     SitePaneHeader(tab: browser.currentTab, split: nil, focused: true,
-                                   reservesWindowButtons: (sidebarPosition == "right" && (browser.panel == nil || browser.panel == "downloads")) || sidebarPosition == "bottom"
+                                   reservesWindowButtons: sidebarPosition == "right" || sidebarPosition == "bottom"
                                        || (sidebarPosition == "top" && !browser.isSidebarDocked))
                 }
                 PageArea()
@@ -617,19 +617,17 @@ private struct HorizontalBrowserTabs: View {
 
 /// The right panel's column. It keeps showing the last tool while it slides shut.
 private struct PanelColumn: View {
-    let sidebarOnRight: Bool
     @AppStorage("ark.sidebar.position") private var position = "left"
     @Environment(Browser.self) private var browser
     @State private var lastTool = Preferences.lastPanelTool
 
     var body: some View {
         let tool = browser.panel ?? lastTool
-        let onLeft = tool == "downloads" && (position == "left" || position == "right") ? !sidebarOnRight : sidebarOnRight
+        let onLeft = position == "left"
         RightPanel(toolID: tool)
             .frame(minWidth: 0, maxWidth: .infinity)
             .padding(.vertical, PageCard.inset)
             .padding(onLeft ? .leading : .trailing, PageCard.inset)
-            .padding(.top, onLeft && sidebarOnRight ? 35 : 0)
             .onChange(of: browser.panel) { _, new in if let new { lastTool = new } }
     }
 }

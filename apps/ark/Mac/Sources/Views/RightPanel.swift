@@ -28,7 +28,6 @@ struct RightPanel: View {
             .id(toolID)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(PanelFill(), in: .rect(cornerRadius: PageCard.radius, style: .continuous))
         .clipShape(.rect(cornerRadius: PageCard.radius, style: .continuous))
     }
 
