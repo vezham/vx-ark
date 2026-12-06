@@ -1684,7 +1684,7 @@ struct DownloadsButton: View {
                         .stroke(.secondary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
-                Image(systemName: "arrow.down")
+                Image(systemName: "ellipsis")
                     .font(.system(size: 11, weight: .semibold))
             }
             .frame(width: 20, height: 20)
@@ -1695,11 +1695,11 @@ struct DownloadsButton: View {
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .accessibilityLabel("Downloads and Library")
+        .accessibilityLabel("More options")
         .buttonStyle(.plain)
         .foregroundStyle(showing ? .primary : .secondary)
         .opacity(browser.downloads.isEmpty && !showing ? 0.5 : 1)
-        .chromeIconHint("Downloads and Library")
+        .chromeIconHint("More options")
     }
 }
 
