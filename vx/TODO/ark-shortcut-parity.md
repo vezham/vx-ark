@@ -1,0 +1,9 @@
+# Ark macOS shortcut parity: remaining work
+
+This is a working list, not a complete count of Arc shortcuts. Verify behavior in both apps before marking an item complete.
+
+- **Website conflicts:** Arc Shortcuts lets each action prefer the website, use both, or prefer Arc. The Copy URL entry showed all three choices, with Prefer Arc selected on the inspected profile. Ark's shortcut settings expose key recording and reset, but no equivalent priority setting. Define and verify event ordering, page cancellation, settings persistence and custom bindings before adding it; do not silently replace a user's existing binding.
+- **Join Meeting:** Arc lists `⌃⌘J`. Ark's Calendar preview can expose meeting links, but there is no corresponding shortcut action. Establish which meeting Arc chooses and how it behaves when there is no eligible meeting before implementing it.
+- **New Note:** Arc lists New Note (`⌃⇧N`) and New Note (in Split) (`⌃⌥N`). Ark's Notes panel contains page annotations; it is not established as an equivalent to Arc's standalone notes. Verify the intended destination and split behavior before assigning those keys.
+- **MHTML:** Save Page has an unfinished, uncommitted MHTML implementation. WebKit can open a converted WebArchive file with Back/Forward history, but its opaque session state retains the file path. Resolve durable history, session restore, privacy and cleanup, then test the actual Save dialog and offline round trip before shipping it.
+- **Verification:** Complete the remaining Arc shortcut catalog comparison and exercise dispatch in real windows, including saved custom bindings, web and native editors, split view and preview windows. The Russian-layout ⇧⌘] fix has a simulated key-event check; an actual input-source check remains open. Closed shadow-root editor Undo is also unverified.
