@@ -3,6 +3,7 @@ import SwiftUI
 import WebKit
 import BrowserCore
 import BrowserEngine
+import WebKitEngine
 import Suggest
 import UniformTypeIdentifiers
 
@@ -617,13 +618,39 @@ extension Browser {
 
     func copyCurrentLinkAsQuote() {
         guard let link = visibleLinkForCopy,
-              let web = (glance?.page.view ?? currentController?.page.view) as? WKWebView else { return }
+              let page = glance?.page ?? (isReaderShowing ? reader?.page : currentController?.page),
+              let web = page.view as? WKWebView else { return }
+        let originalURL = web.url
         Task { @MainActor [weak self, weak web] in
             guard let self, let web else { return }
-            let selection = (try? await web.evaluateJavaScript("String(window.getSelection())")) as? String ?? ""
+            var selection = (try? await web.evaluateJavaScript("String(window.getSelection())")) as? String ?? ""
+            var frameURL: URL?
+            var selectedInFrame = false
+            if selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               let webKitPage = page as? WebKitPage {
+                // Frame registrations include cross-origin documents. Only inspect a frame with
+                // focus so a stale selection from another frame cannot become the quote.
+                for frame in webKitPage.registeredFrameIDs {
+                    let result = try? await webKitPage.evaluate(
+                        "return document.hasFocus() ? {text: String(window.getSelection() || ''), url: document.URL} : null",
+                        inFrame: frame, inWorld: "ark.activity") as? [String: String]
+                    if let result, let text = result["text"],
+                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        selection = text
+                        selectedInFrame = true
+                        if let rawURL = result["url"], let url = URL(string: rawURL),
+                           ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                           url.host() != nil, url.user == nil, url.password == nil { frameURL = url }
+                        break
+                    }
+                }
+            }
+            let visibleView = self.glance?.page.view ?? (self.isReaderShowing ? self.reader?.page.view : self.currentController?.page.view)
+            guard visibleView === web, web.url == originalURL else { return }
             let text = selection.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { self.showToast("Select text to copy a quote"); return }
-            let cleanURL = link.preserveURL ? link.url : self.linkForCopy(link.url)
+            let cleanURL = frameURL.map { self.linkForCopy($0) }
+                ?? (link.preserveURL ? link.url : self.linkForCopy(link.url))
             guard var parts = URLComponents(url: cleanURL, resolvingAgainstBaseURL: false) else { return }
             var allowed = CharacterSet.urlQueryAllowed
             allowed.remove(charactersIn: "&,+-")
@@ -634,7 +661,9 @@ extension Browser {
                 ? encodedStart + "," + (end.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
                 : (text.addingPercentEncoding(withAllowedCharacters: allowed) ?? encodedStart)
             let previous = parts.percentEncodedFragment?.components(separatedBy: ":~:").first ?? ""
-            parts.percentEncodedFragment = previous + ":~:text=" + fragment
+            if !selectedInFrame || frameURL != nil {
+                parts.percentEncodedFragment = previous + ":~:text=" + fragment
+            }
             guard let quotedURL = parts.url else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString("\"\(text)\"\n\n\(quotedURL.absoluteString)", forType: .string)
