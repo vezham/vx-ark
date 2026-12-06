@@ -72,6 +72,7 @@ extension Browser {
     @discardableResult
     func navigate(to url: URL, replacing: Bool, source: Frecency.VisitSource, rememberTypedAddress: Bool = false,
                   guessedAddress: Bool = false) -> BrowserTab? {
+        if let site = SiteDetailsPage.site(for: url) { openSiteSettings(for: site); return nil }
         if ArkReleaseHistory.matches(url) { openReleaseNotesTab(); return nil }
         if BrowsingHistoryPage.matches(url) { openHistoryTab(); return nil }
         if url == DownloadsPresentation.tabURL { openDownloadsTab(); return nil }

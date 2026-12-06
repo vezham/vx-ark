@@ -17,6 +17,8 @@ struct PageArea: View {
             if let pair = browser.activeSplit,
                let tabs = browser.splitMembers(of: pair, in: browser.currentSpace) {
                 SplitPageView(split: pair, tabs: tabs)
+            } else if let tab = browser.currentTab, let site = SiteDetailsPage.site(for: tab.url) {
+                SiteDetailsPage(tab: tab, site: site).id(site)
             } else if ArkReleaseHistory.matches(browser.currentTab?.url) {
                 ArkReleaseHistoryPage()
             } else if BrowsingHistoryPage.matches(browser.currentTab?.url) {

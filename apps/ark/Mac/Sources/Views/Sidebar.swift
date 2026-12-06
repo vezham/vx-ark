@@ -436,7 +436,7 @@ struct SiteMenu: View {
                     settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "gearshape.fill", value: "Requires a website", isOn: nil) {}
                     settingRow("Reader", icon: "text.justify.left", value: "Unavailable on this page", isOn: nil) {}
                     Divider()
-                    Button("All Site Settings…") { afterDismiss { browser.library.openSettings(pane: "privacy") } }
+                    Button("Privacy Settings…") { afterDismiss { browser.library.openSettings(pane: "privacy") } }
                 }
             }
             .padding(10).frame(width: 240)
@@ -574,42 +574,8 @@ struct SiteMenu: View {
         Button("Manage Extensions…") { afterDismiss { browser.openLibrary() } }.disabled(browser.isPrivateWindow)
         Button("Add Extension…") { afterDismiss { browser.openLibrary("add-extension") } }.disabled(browser.isPrivateWindow)
         Divider()
-        Menu("All Site Settings…") {
-            additionalSiteSettings(host: host)
-            Divider()
-            Button("Privacy Settings…") { afterDismiss { browser.library.openSettings(pane: "privacy") } }
-        }
-    }
-
-    @ViewBuilder private func additionalSiteSettings(host: String) -> some View {
-        Menu("Zoom · \(Int((browser.currentZoom * 100).rounded()))%") {
-            Button("Zoom In") { browser.zoom(1) }
-            Button("Zoom Out") { browser.zoom(-1) }
-            Button(PageZoom.resetTitle) { browser.zoom(0) }
-        }
-        if browser.settings.blockContent {
-            checkedAction("Block Ads and Trackers", selected: !browser.blockingDisabledForCurrentSite) {
-                browser.toggleBlockingForCurrentSite()
-            }
-        }
-        let permission = mediaPermission(host)
-        Menu("Camera and Microphone · \(permission.title)") {
-            if permission == .mixed { Text("Mixed").disabled(true) }
-            ForEach(SiteMediaPermission.choices, id: \.self) { choice in
-                checkedAction(choice.title, selected: permission == choice) { setMediaPermission(host, choice.value) }
-            }
-        }
-        let isPrivate = browser.currentTab?.isPrivate == true
-        let answers = TabController.openAppAnswers(browser.library.sitePermissions(for: host, isPrivate: isPrivate))
-        ForEach(answers.keys.sorted(), id: \.self) { scheme in
-            Menu("Open in \(TabController.appName(forScheme: scheme))") {
-                let choices: [(label: String, value: Bool?)] = [("Ask", nil), ("Always Open", true), ("Don’t Open", false)]
-                ForEach(choices, id: \.label) { choice in
-                    checkedAction(choice.label, selected: answers[scheme] == choice.value) {
-                        TabController.setOpenAppAnswer(choice.value, in: browser.library, host: host, scheme: scheme, isPrivate: isPrivate)
-                    }
-                }
-            }
+        if let url = siteURL {
+            Button("All Site Settings…") { afterDismiss { browser.openSiteSettings(for: url) } }
         }
     }
 
@@ -617,32 +583,7 @@ struct SiteMenu: View {
         guard let web = browser.currentController?.page.view as? WKWebView else { return }
         let store = web.configuration.websiteDataStore
         presentation.wrappedValue = false
-        Task {
-            if cookies {
-                let jar = store.httpCookieStore
-                for cookie in await jar.allCookies() {
-                    let domain = cookie.domain.lowercased()
-                    if host == domain || (domain.hasPrefix(".") && (host == String(domain.dropFirst()) || host.hasSuffix(domain))) {
-                        await jar.deleteCookie(cookie)
-                    }
-                }
-            } else {
-                let types: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
-                let records = await store.dataRecords(ofTypes: types).filter {
-                    let domain = $0.displayName.lowercased()
-                    return host == domain || host.hasSuffix("." + domain)
-                }
-                await store.removeData(ofTypes: types, for: records)
-            }
-        }
-    }
-
-    private func checkedAction(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            if selected { Label(title, systemImage: "checkmark") }
-            else { Text(title) }
-        }
-        .accessibilityValue(selected ? "Selected" : "")
+        Task { await SiteDetailsPage.clearData(in: store, host: host, cookies: cookies) }
     }
 
     /// "Fill with 1Password" for a password manager, the extension's name otherwise, with its badge.
@@ -652,20 +593,6 @@ struct SiteMenu: View {
         let base = managers.contains { ext.name.lowercased().contains($0) } ? "Fill with \(name)" : name
         guard let badge = state?.badgeText, !badge.isEmpty else { return base }
         return "\(base) (\(badge))"
-    }
-
-    /// Saved answers for camera and microphone on this site: nil means Ark asks.
-    private func mediaPermission(_ host: String) -> SiteMediaPermission {
-        let isPrivate = browser.currentTab?.isPrivate == true
-        let saved = browser.library.sitePermissions(for: host, isPrivate: isPrivate)
-        return SiteMediaPermission(saved: saved)
-    }
-
-    private func setMediaPermission(_ host: String, _ value: Bool?) {
-        let isPrivate = browser.currentTab?.isPrivate == true
-        for p in [EnginePermission.camera, .microphone, .cameraAndMicrophone] {
-            browser.library.setSitePermission(p.rawValue, value, for: host, isPrivate: isPrivate)
-        }
     }
 }
 

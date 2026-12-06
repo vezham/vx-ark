@@ -657,6 +657,10 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
 
     // MARK: Data
 
+    public func websiteDataStore(for profile: BrowsingProfile) -> WKWebsiteDataStore {
+        configuration(for: profile).websiteDataStore
+    }
+
     public func clearCache(for profile: BrowsingProfile) async {
         await configuration(for: profile).websiteDataStore.clearCachedResources()
     }

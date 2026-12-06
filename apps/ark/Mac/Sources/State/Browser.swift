@@ -1912,6 +1912,10 @@ final class Browser {
 
     func toggleBlocking(for tab: BrowserTab) {
         guard let host = tab.url?.host()?.lowercased() else { return }
+        toggleBlocking(forHost: host, reload: [tab])
+    }
+
+    func toggleBlocking(forHost host: String, reload tabs: [BrowserTab]) {
         let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         if settings.blockingDisabled(for: host) {
             settings.blockingDisabledHosts = settings.blockingDisabledHosts.filter { host != $0 && !host.hasSuffix("." + $0) }
@@ -1922,7 +1926,9 @@ final class Browser {
         }
         Task { @MainActor in
             await library.blockingApplied()
-            controller(for: tab).page.reload()
+            for tab in tabs where tab.url?.host?.lowercased() == host {
+                library.existingController(for: tab)?.page.reload()
+            }
         }
     }
 
@@ -2207,6 +2213,11 @@ extension Browser {
 
     func openReleaseNotesTab() {
         openNativeTab(url: ArkReleaseHistory.url, title: "What’s New")
+    }
+
+    func openSiteSettings(for url: URL) {
+        guard let address = SiteDetailsPage.address(for: url), let host = url.host else { return }
+        openNativeTab(url: address, title: "Site settings for \(host)")
     }
 
     func openHistoryTab() {
