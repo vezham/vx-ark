@@ -375,7 +375,7 @@ struct CommandBar: View {
 
     private var icon: String {
         switch mode {
-        case .newTab: "plus.magnifyingglass"
+        case .newTab: "magnifyingglass"
         case .editCurrent: "magnifyingglass"
         case .commands: "command"
         }
