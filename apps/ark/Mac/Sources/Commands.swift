@@ -116,6 +116,8 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.newTab))
             Button("New Window") { library.openWindow() }
                 .keyboardShortcut(keys.shortcut(.newWindow))
+            Button("Blank Window") { library.openWindow(.blank(browser?.currentSpace.id)) }
+                .keyboardShortcut(keys.shortcut(.blankWindow))
             Button("New Little Ark Window") { library.showLinkPreview(nil, destination: browser?.currentSpace) }
                 .keyboardShortcut(keys.shortcut(.littleArk))
             Button("New Private Window") { library.openWindow(.privateTab(nil)) }

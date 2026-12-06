@@ -212,7 +212,7 @@ struct DeferredTabPage: View {
 }
 
 struct PageHost: NSViewRepresentable {
-    @Environment(Browser.self) private var browser
+    @Environment(Browser.self) private var browser: Browser?
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(SpacePalette.tintEnabledKey) private var tintEnabled = true
     let view: NSView
@@ -236,9 +236,12 @@ struct PageHost: NSViewRepresentable {
         let dark = colorScheme == .dark
         let base = dark ? NSColor(srgbRed: 0.12, green: 0.12, blue: 0.13, alpha: 1)
                         : NSColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1)
-        let space = browser.displayedThemeSpace
-        let tint = space.gradient?.colors.first.map { NSColor($0) } ?? NSColor(SpacePalette.color(for: space))
-        container.linkHintColor = tintEnabled && !space.isPrivate ? (base.blended(withFraction: dark ? 0.3 : 0.16, of: tint) ?? base) : base
+        if let space = browser?.displayedThemeSpace, tintEnabled, !space.isPrivate {
+            let tint = space.gradient?.colors.first.map { NSColor($0) } ?? NSColor(SpacePalette.color(for: space))
+            container.linkHintColor = base.blended(withFraction: dark ? 0.3 : 0.16, of: tint) ?? base
+        } else {
+            container.linkHintColor = base
+        }
     }
 
     static func focusClickedPane(_ event: NSEvent) {
@@ -768,7 +771,7 @@ struct EmptySpaceIdentity: View {
             .foregroundStyle(SpacePalette.color(for: space).opacity(0.6))
         let name = Text(space.name).font(.title3.weight(.semibold)).lineLimit(1)
 
-        if space.isPrivate {
+        if space.isPrivate || browser.isStandaloneWindow {
             icon
             name
         } else {

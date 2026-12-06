@@ -171,7 +171,7 @@ enum ShortcutPreset: String, CaseIterable, Identifiable, Sendable {
 enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     // Tabs and windows
     case newTab = "new-tab", openLocation = "open-location", commands = "commands"
-    case newWindow = "new-window", privateTab = "private", littleArk = "little-ark"
+    case newWindow = "new-window", blankWindow = "blank-window", privateTab = "private", littleArk = "little-ark"
     case close, reopen, closeOthers = "close-others", clearToday = "clear-today"
     case nextTab = "next-tab", previousTab = "previous-tab", lastUsedTab = "last-used-tab"
     case recentTabs = "recent-tabs"
@@ -201,7 +201,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var group: Group {
         switch self {
-        case .newTab, .openLocation, .commands, .newWindow, .privateTab, .littleArk, .close, .reopen, .closeOthers,
+        case .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .reopen, .closeOthers,
              .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .newEasel,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library: .tabs
@@ -217,6 +217,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .openLocation: "Open Location"
         case .commands: "Commands and Tools"
         case .newWindow: "New Window"
+        case .blankWindow: "Blank Window"
         case .littleArk: "New Little Ark Window"
         case .privateTab: "New Private Window"
         case .close: "Close Tab"
@@ -283,6 +284,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.openLocation, _): return [k("l")]
         case (.commands, _): return [k("k")]
         case (.newWindow, _): return [k("n")]
+        case (.blankWindow, .ark): return [k("n", [.control, .command])]
+        case (.blankWindow, _): return []
         case (.privateTab, _): return [k("n", shiftCmd)]
         case (.littleArk, .ark): return [k("n", optCmd)]
         case (.littleArk, _): return []

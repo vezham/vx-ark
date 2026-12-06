@@ -476,7 +476,7 @@ private struct HorizontalBrowserTabs: View {
                     Button { browser.selectSpace(space) } label: { Label { Text(space.name) } icon: { SpaceSymbolView(space.symbol) } }
                 }
                 Divider()
-                if !browser.currentSpace.isPrivate {
+                if !browser.currentSpace.isPrivate && !browser.isStandaloneWindow {
                     if space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty {
                         Button(space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs") { browser.togglePinnedSection() }
                     }

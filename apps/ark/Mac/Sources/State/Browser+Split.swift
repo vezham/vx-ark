@@ -94,7 +94,7 @@ extension Browser {
 
     @discardableResult
     func favoriteSplit(_ requested: TabSplit) -> Favorite? {
-        guard let split = split(containing: requested.first, in: currentSpace),
+        guard !isStandaloneWindow, let split = split(containing: requested.first, in: currentSpace),
               Set(split.tabs) == Set(requested.tabs) else { return nil }
         if let existing = favorites.first(where: { $0.id == split.favoriteID }) { return existing }
         guard let saved = savedFavoriteSplit(split), let first = saved.layout.urls.first,

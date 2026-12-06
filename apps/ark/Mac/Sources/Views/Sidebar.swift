@@ -56,7 +56,7 @@ struct Sidebar: View {
             agentDrivingPill
             addressPill
             favorites
-            if bookmarksBar && bookmarksSidebar && !browser.currentSpace.isPrivate && browser.currentTab?.isPrivate != true {
+            if bookmarksBar && bookmarksSidebar && !browser.isStandaloneWindow && !browser.currentSpace.isPrivate && browser.currentTab?.isPrivate != true {
                 SidebarBookmarkBar().padding(.horizontal, 10)
             }
             tabs
@@ -133,7 +133,9 @@ struct Sidebar: View {
     private var bottomRow: some View {
         HStack(spacing: 4) {
             if sidebarPosition == "right" { addMenu } else { downloadsButton }
-            ScrollViewReader { proxy in
+            if browser.isStandaloneWindow {
+                Spacer(minLength: 0)
+            } else { ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
                     SpaceSwitcher(scrollTo: { proxy.scrollTo($0, anchor: .center) })
                 }
@@ -145,7 +147,7 @@ struct Sidebar: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                     dragging.spaceSwitcherFrame = $0
                 }
-            }
+            } }
             if sidebarPosition == "right" { downloadsButton } else { addMenu }
         }
         .frame(height: 30)
@@ -164,7 +166,7 @@ struct Sidebar: View {
 
     private var addMenu: some View {
         Menu {
-            if !browser.currentSpace.isPrivate {
+            if !browser.currentSpace.isPrivate && !browser.isStandaloneWindow {
                 Button("New Space…", systemImage: "plus.rectangle.on.rectangle") { browser.presentCreation(.space) }
                 Button("New Folder…", systemImage: "folder.badge.plus") { newFolderSpaceID = browser.currentSpace.id }
                 Button("New Easel", systemImage: "rectangle.on.rectangle.angled") {

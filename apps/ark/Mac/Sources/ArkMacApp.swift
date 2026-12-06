@@ -61,6 +61,8 @@ private struct WindowRoot: View {
     @SceneStorage("splitView") private var savedSplits = Data()
     @SceneStorage("splitViewSpace") private var splitSpace = ""
     @SceneStorage("foldedTodayGroups") private var savedFoldedGroups = Data()
+    @SceneStorage("standaloneWindow") private var standaloneWindow = false
+    @SceneStorage("standaloneSpace") private var standaloneSpace = ""
     /// macOS does not always restore a scene after Quit. Keep the first window's state as a
     /// fallback for the next normal launch; restored scenes still use their own state.
     private struct SplitSession: Codable {
@@ -107,7 +109,11 @@ private struct WindowRoot: View {
                 let folded = (try? JSONDecoder().decode(Set<UUID>.self, from: foldedData)) ?? []
                 browser = Browser(library: library, windowKey: key, isNewWindow: saved == nil,
                                   splits: mirror?.splits ?? splits, splitSpace: mirror?.space ?? fallback?.space ?? UUID(uuidString: splitSpace),
-                                  foldedGroups: mirror?.folded ?? folded, restoredWindow: mirror)
+                                  foldedGroups: mirror?.folded ?? folded, restoredWindow: mirror,
+                                  restoredStandalone: saved != nil && library.persistsSession && standaloneWindow,
+                                  standaloneSpaceID: UUID(uuidString: standaloneSpace))
+                standaloneWindow = browser?.isStandaloneWindow == true
+                standaloneSpace = browser?.isStandaloneWindow == true ? browser?.currentSpace.id.uuidString ?? "" : ""
                 library.reopenMissingMirroredWindows()
                 showNotesAfterUpdateIfNeeded()
             }
@@ -122,6 +128,7 @@ private struct WindowRoot: View {
         }
         .onChange(of: browser?.selectedSpaceID) { _, id in
             splitSpace = browser?.currentSpace.isPrivate == false ? id?.uuidString ?? "" : ""
+            if browser?.isStandaloneWindow == true { standaloneSpace = id?.uuidString ?? "" }
             saveFirstSplitSession()
         }
         .onDisappear {
@@ -426,6 +433,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if shortcuts.matches(.newTab, event) { browser.perform(.newTab); return true }
         if shortcuts.matches(.openLocation, event) { browser.perform(.openLocation); return true }
         if shortcuts.matches(.commands, event) { browser.perform(.commands); return true }
+        // Option-N is a dead key on common keyboard layouts and may not reach the menu.
+        if shortcuts.matches(.littleArk, event) {
+            if !event.isARepeat { browser.perform(.littleArk) }
+            return true
+        }
         // WebKit and AppKit can consume the element-picker key as a text/style command before
         // SwiftUI's menu sees it. Respect the configured shortcut when a page is active.
         if browser.commandBar == nil, browser.currentTab?.url != nil,

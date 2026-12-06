@@ -123,10 +123,10 @@ extension Browser {
             out.append(BrowserCommand(id: "copy-markdown", title: "Copy Link as Markdown", keywords: ["url", "md", "share"]))
         }
         if let tab = currentTab {
-            if !tab.isPrivate {
+            if !tab.isPrivate && !isStandaloneWindow {
                 out.append(BrowserCommand(id: "pin", title: tab.isPinned ? "Unpin Tab" : "Pin Tab", keywords: ["tab"]))
             }
-            if let group = activeSplit {
+            if let group = activeSplit, !isStandaloneWindow {
                 if savedFavoriteSplit(group) != nil && !favorites.contains(where: { $0.id == group.favoriteID }) {
                     out.append(BrowserCommand(id: "favorite-split", title: "Add Split to Favourites", keywords: ["favorite", "star"]))
                 }
@@ -194,7 +194,7 @@ extension Browser {
             out.append(BrowserCommand(id: "export-space-links", title: "Export Space Links…", keywords: ["save", "tabs", "bookmarks", "json"]))
         }
         out.append(BrowserCommand(id: "export-all-spaces", title: "Export All Spaces as Bookmarks…", keywords: ["save", "tabs", "bookmarks", "html"]))
-        if !currentSpace.isPrivate {
+        if !currentSpace.isPrivate && !isStandaloneWindow {
             for folder in currentSpace.pinFolders where folder.feed == nil {
                 let path = currentSpace.pinFolderName(folder)
                 out.append(BrowserCommand(id: "open-folder:" + folder.id.uuidString, title: "Open " + folder.name,
@@ -229,6 +229,7 @@ extension Browser {
         }
         out.append(BrowserCommand(id: "sidebar", title: isSidebarDocked ? "Hide Sidebar" : "Show Sidebar", keywords: ["toggle"]))
         out.append(BrowserCommand(id: "new-window", title: "New Window", keywords: ["window"]))
+        out.append(BrowserCommand(id: "blank-window", title: "Blank Window", keywords: ["window", "standalone"]))
         out.append(BrowserCommand(id: "little-ark", title: "New Little Ark Window", keywords: ["mini", "quick lookup"]))
         out.append(BrowserCommand(id: "private", title: "New Private Window", keywords: ["incognito", "private tab"]))
         if let p = privateSpace {
@@ -287,7 +288,7 @@ extension Browser {
     private static let commandSymbols: [String: String] = [
         "pin": "pin", "favourite": "star", "close": "xmark", "copy-link": "link", "copy-text": "equal.circle", "reload": "arrow.clockwise",
         "find": "text.magnifyingglass", "reader": "doc.plaintext", "tab-window": "macwindow.badge.plus",
-        "new-window": "macwindow", "zoom-in": "plus.magnifyingglass", "zoom-out": "minus.magnifyingglass",
+        "new-window": "macwindow", "blank-window": "macwindow", "zoom-in": "plus.magnifyingglass", "zoom-out": "minus.magnifyingglass",
         "zoom-reset": "1.magnifyingglass", "blockers": "shield", "share": "square.and.arrow.up",
         "close-others": "xmark.square", "reopen": "arrow.uturn.backward", "sidebar": "sidebar.left",
         "panel": "sidebar.right", "private": "eye.slash", "close-private": "eye.slash", "new-space": "plus.rectangle.on.rectangle",
@@ -363,6 +364,7 @@ extension Browser {
         case "reader": toggleReader()
         case "tab-window": if let t = currentTab { openInNewWindow(t) }
         case "new-window": library.openWindow()
+        case "blank-window": library.openWindow(.blank(currentSpace.id))
         case "zoom-in": zoom(1)
         case "zoom-out": zoom(-1)
         case "zoom-reset": zoom(0)
@@ -731,6 +733,7 @@ extension Browser {
         case .openLocation: showCommandBar(.editCurrent)
         case .commands: showCommandBar(.commands)
         case .newWindow: library.openWindow()
+        case .blankWindow: library.openWindow(.blank(currentSpace.id))
         case .privateTab: run(command: "private")
         case .littleArk: run(command: "little-ark")
         case .close: if let t = currentTab { withAnimation(Motion.snappy) { close(t) } }

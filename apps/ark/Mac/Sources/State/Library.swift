@@ -400,7 +400,7 @@ final class Library {
             defaults.removeObject(forKey: Self.mirrorSessionKey)
             return
         }
-        let sessions = windowsByAge.filter { !$0.isPrivateWindow && !$0.currentSpace.isPrivate }.map { window in
+        let sessions = windowsByAge.filter { !$0.isPrivateWindow && !$0.isStandaloneWindow && !$0.currentSpace.isPrivate }.map { window in
             MirroredWindowSession(key: window.windowKey, space: window.currentSpace.id,
                                   selectedTab: window.currentTab?.id,
                                   splits: window.splitBySpace.filter { id, _ in regularSpaces.contains { $0.id == id } },
@@ -448,7 +448,7 @@ final class Library {
             windowsByAge.append(window)
             (engine as? WebKitEngine)?.extensionWindowDidOpen(id: window.id, isPrivate: window.isPrivateWindow)
         }
-        if tabMirroringEnabled, !window.isPrivateWindow {
+        if tabMirroringEnabled, !window.isPrivateWindow, !window.isStandaloneWindow {
             if firstWindow && !regularSpaces.contains(where: { space in
                 space.today.contains { $0.windowKey == window.windowKey }
             }) {
@@ -474,6 +474,7 @@ final class Library {
         window.closeGlance()
         window.closedPeeks.removeAll()
         window.closedPrivateTabs.removeAll()
+        window.closedStandaloneTabs.removeAll()
         pageSourceSnapshots = pageSourceSnapshots.filter { $0.value.privateWindowKey != window.windowKey }
         videoPictureInPicture.unregisterWindow(window)
         windows.removeAll { $0 === window }
@@ -565,7 +566,8 @@ final class Library {
     /// one isn't open (or the tab predates per-window tabs). Pinned and favourite tabs show in every window.
     func owner(of tab: BrowserTab) -> Browser? {
         if let key = tab.windowKey, let w = windowsByAge.first(where: { $0.windowKey == key }) { return w }
-        return windowsByAge.first { !$0.isPrivateWindow }
+        return windowsByAge.first { !$0.isPrivateWindow && !$0.isStandaloneWindow }
+            ?? windowsByAge.first { !$0.isPrivateWindow }
     }
 
     /// Whether a tab belongs to another window that's open right now.
@@ -591,7 +593,7 @@ final class Library {
 
     /// Changes must be published from their owner, not whichever window is currently focused.
     func tabMirroringDidChange(in space: Space, from window: Browser?) {
-        guard tabMirroringEnabled, !space.isPrivate, let window else { return }
+        guard tabMirroringEnabled, !space.isPrivate, let window, !window.isStandaloneWindow else { return }
         if !tabMirrorCoordinator.hasJoined(window: window.windowKey, space: space.id) {
             joinTabMirroring(in: space, for: window)
             for other in windowsByAge where other !== window { joinTabMirroring(in: space, for: other) }
@@ -654,7 +656,7 @@ final class Library {
 
     /// Join and publish are separate so a new empty window cannot close other windows' tabs.
     func joinTabMirroring(in space: Space, for window: Browser) {
-        guard !window.isPrivateWindow, !space.isPrivate, windowsByAge.contains(where: { $0 === window }),
+        guard !window.isPrivateWindow, !window.isStandaloneWindow, !space.isPrivate, windowsByAge.contains(where: { $0 === window }),
               let row = tabMirrorCoordinator.join(window: window.windowKey, space: space.id,
                                                    tabs: mirrorDefinitions(in: space, for: window)) else { return }
         applyMirroredRow(row, in: space)
@@ -662,7 +664,7 @@ final class Library {
     }
 
     func publishTabMirroring(in space: Space, from window: Browser) {
-        guard !space.isPrivate, windowsByAge.contains(where: { $0 === window }),
+        guard !window.isStandaloneWindow, !space.isPrivate, windowsByAge.contains(where: { $0 === window }),
               tabMirrorCoordinator.hasJoined(window: window.windowKey, space: space.id),
               let row = tabMirrorCoordinator.publish(window: window.windowKey, space: space.id,
                                                       tabs: mirrorDefinitions(in: space, for: window)) else { return }
@@ -1532,7 +1534,21 @@ final class Library {
         return (restored, batch != nil)
     }
 
-    private func popRecentlyClosed(_ id: UUID) -> (tab: BrowserTab, spaceID: UUID?, index: Int?)? {
+    func popRecentlyClosedStep(containing id: UUID) -> (tabs: [(tab: BrowserTab, spaceID: UUID?, index: Int?, split: TabSplit?)], isBatch: Bool)? {
+        guard recentlyClosed.contains(where: { $0.id == id }) else { return nil }
+        let batch = recentlyClosedPositions[id]?.batchID
+        let ids = recentlyClosed.filter { tab in
+            batch.map { recentlyClosedPositions[tab.id]?.batchID == $0 } ?? (tab.id == id)
+        }.map(\.id).reversed()
+        var restored: [(tab: BrowserTab, spaceID: UUID?, index: Int?, split: TabSplit?)] = []
+        for tabID in ids {
+            if let entry = popRecentlyClosed(tabID) { restored.append(entry) }
+        }
+        guard !restored.isEmpty else { return nil }
+        return (tabs: restored, isBatch: batch != nil)
+    }
+
+    private func popRecentlyClosed(_ id: UUID) -> (tab: BrowserTab, spaceID: UUID?, index: Int?, split: TabSplit?)? {
         guard let index = recentlyClosed.firstIndex(where: { $0.id == id }) else { return nil }
         let tab = recentlyClosed.remove(at: index)
         archive.removeAll { $0.id == id }
@@ -1542,7 +1558,7 @@ final class Library {
         if position?.batchID == nil || !recentlyClosed.contains(where: { recentlyClosedPositions[$0.id]?.batchID == position?.batchID }) {
             recentlyClosedStepCount -= 1
         }
-        return (tab, position?.spaceID, position?.index)
+        return (tab, position?.spaceID, position?.index, position?.split)
     }
 
     // MARK: Organising
@@ -1881,6 +1897,11 @@ final class Library {
     func deleteSpace(_ space: Space) {
         if space.isPrivate { closePrivateSpace(); return }
         guard regularSpaces.count > 1, let i = spaces.firstIndex(where: { $0.id == space.id }) else { return }
+        let remaining = regularSpaces.filter { $0 !== space }
+        let destination = remaining.first { $0.websiteProfileID == space.websiteProfileID } ?? remaining[0]
+        for window in windows where window.isStandaloneWindow && window.selectedSpaceID == space.id {
+            window.relocateStandaloneTabs(from: space, to: destination)
+        }
         for window in windows { window.closedPeeks.removeAll { $0.spaceID == space.id } }
         space.allTabs.forEach { tab in
             for window in windows { window.closeGlanceIfSource(tab.id) }

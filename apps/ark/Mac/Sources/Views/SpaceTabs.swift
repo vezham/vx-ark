@@ -51,7 +51,7 @@ struct SpaceTabs: View {
 
 
     private func moveFolderToRoot(_ items: [String], in space: Space) -> Bool {
-        guard let value = items.first, let id = PinFolderDragItem.folderID(value),
+        guard !browser.isStandaloneWindow, let value = items.first, let id = PinFolderDragItem.folderID(value),
               space.movePinFolder(id, into: nil) else { return false }
         browser.library.scheduleSave()
         return true
@@ -86,7 +86,7 @@ struct SpaceTabs: View {
 
     var body: some View {
         let space = browser.currentSpace
-        let allRootPins = space.pinsCollapsed ? [] : (showPinnedRows ? space.rootPins : space.pinned)
+        let allRootPins = space.pinsCollapsed || browser.isStandaloneWindow ? [] : (showPinnedRows ? space.rootPins : space.pinned)
         let pinnedSplit = showPinnedRows ? browser.sidebarSplitGroups(in: allRootPins, space: space) : []
         let rootPins = browser.sidebarRows(allRootPins, groups: pinnedSplit)
         let listedToday = browser.listedToday(in: space)
@@ -99,7 +99,14 @@ struct SpaceTabs: View {
         ZStack {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if space.isPrivate {
+                    if browser.isStandaloneWindow {
+                        Text(space.name)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .frame(height: 36, alignment: .leading)
+                            .accessibilityAddTraits(.isHeader)
+                    } else if space.isPrivate {
                         SpaceHeader(space: space)
                             .padding(.bottom, 4)
                     } else {
@@ -194,7 +201,7 @@ struct SpaceTabs: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
                     }
-                    if showPinnedRows && !space.isPrivate && !space.pinsCollapsed { PinFolderList(
+                    if showPinnedRows && !browser.isStandaloneWindow && !space.isPrivate && !space.pinsCollapsed { PinFolderList(
                         space: space, save: browser.library.scheduleSave,
                         dropTarget: dragging.target?.folderHeaderID,
                         coordinateSpace: SidebarDragging.coordinateSpace,
@@ -301,7 +308,7 @@ struct SpaceTabs: View {
                 .padding(.horizontal, 10)
             }
             .contextMenu {
-                if !space.isPrivate { spaceMenu(for: space) }
+                if !space.isPrivate && !browser.isStandaloneWindow { spaceMenu(for: space) }
             }
             .scrollIndicators(.never)
             .scrollPosition($scroll)
@@ -1329,14 +1336,19 @@ struct TabMenu: View {
 
     private func moveMenu(_ moving: [BrowserTab], from source: Space) -> some View {
         Menu("Move to") {
-            if browser.canCreateFolder(with: moving, in: source) {
+            if !browser.isStandaloneWindow && browser.canCreateFolder(with: moving, in: source) {
                 ForEach(source.pinFolders.filter { $0.feed == nil }) { folder in
                     Button(source.pinFolderName(folder), systemImage: "folder") {
                         browser.moveSelection(moving, toFolder: folder.id, in: source)
                     }
                 }
             }
-            Picker("Space", selection: Binding(
+            if browser.isStandaloneWindow {
+                ForEach(browser.regularSpaces) { destination in
+                    Button(destination.name) { browser.moveSidebarTabs(moving, to: destination) }
+                        .disabled(!browser.canMoveSidebarRow(tab, to: destination))
+                }
+            } else { Picker("Space", selection: Binding(
                 get: { source.id },
                 set: { id in
                     guard id != source.id, let destination = browser.regularSpaces.first(where: { $0.id == id }) else { return }
@@ -1352,6 +1364,7 @@ struct TabMenu: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
+            }
             Divider()
             Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab, movingTabs: moving) }
         }
@@ -1461,7 +1474,7 @@ struct TabMenu: View {
                 browser.library.tabMirroringDidChange(tab)
             }
         }
-        if !tab.isPrivate {
+        if !tab.isPrivate && !browser.isStandaloneWindow {
             let pinTargets = browser.pinTargets(for: tab)
             let rowTargets: [BrowserTab] = {
                 guard groupRow, let space = browser.space(containing: tab) else { return pinTargets }
@@ -1518,7 +1531,7 @@ struct TabMenu: View {
                 }
             }
             PreviewLinkButton(url: url, tab: tab)
-            if groupRow, let split = browser.split(containing: tab.id, in: browser.currentSpace) {
+            if groupRow, !browser.isStandaloneWindow, let split = browser.split(containing: tab.id, in: browser.currentSpace) {
                 Button("Add Split to Favourites", systemImage: "star") { browser.favoriteSplit(split) }
                     .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
             } else if browser.canManageFavorite(for: tab) {

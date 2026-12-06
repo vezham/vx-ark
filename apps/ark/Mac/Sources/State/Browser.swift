@@ -17,6 +17,8 @@ final class Browser {
     /// Retain the private Space through AppKit teardown, even after the library removes its last tab.
     private let privateWindowSpace: Space?
     var isPrivateWindow: Bool { privateWindowSpace != nil }
+    /// A standalone window uses the selected profile but owns an independent Today list.
+    let isStandaloneWindow: Bool
     /// Names the window across launches so each window gets its own Today tabs back.
     let windowKey: UUID
     /// Opened just now rather than restored from the last launch, so it takes its size from the
@@ -152,6 +154,8 @@ final class Browser {
         let closedAt: Date
     }
     var closedPrivateTabs: [ClosedPrivateTab] = []
+    /// IDs only: the tab data stays in the regular archive, scoped here for Undo.
+    var closedStandaloneTabs: [(id: UUID, closedAt: Date)] = []
     @ObservationIgnored var immediatePeekUndoID: UUID?
     @ObservationIgnored var immediateClosedTabUndoID: UUID?
     /// Set to nil by SwiftUI when a person dismisses a prompt with Escape. The observer below
@@ -184,7 +188,8 @@ final class Browser {
     @ObservationIgnored var lastCookieToastURL: URL?
 
     init(library: Library, windowKey: UUID = UUID(), isNewWindow: Bool = true, splits: [UUID: SpaceSplitGroups] = [:],
-         splitSpace: UUID? = nil, foldedGroups: Set<UUID> = [], restoredWindow: Library.MirroredWindowSession? = nil) {
+         splitSpace: UUID? = nil, foldedGroups: Set<UUID> = [], restoredWindow: Library.MirroredWindowSession? = nil,
+         restoredStandalone: Bool = false, standaloneSpaceID: UUID? = nil) {
         self.library = library
         self.windowKey = windowKey
         self.isNewWindow = isNewWindow
@@ -195,6 +200,18 @@ final class Browser {
         sidebarWidth = max(Preferences.sidebarWidth, Sidebar.minimumWidth)
         panelWidth = Preferences.panelWidth
         let request = library.takeWindowRequest()
+        let requestedStandaloneSpace: UUID?
+        switch request {
+        case .blank(let id):
+            isStandaloneWindow = true
+            requestedStandaloneSpace = id
+        case nil:
+            isStandaloneWindow = restoredStandalone
+            requestedStandaloneSpace = restoredStandalone ? standaloneSpaceID : nil
+        default:
+            isStandaloneWindow = false
+            requestedStandaloneSpace = nil
+        }
         switch request {
         case .privateTab:
             privateWindowSpace = library.openPrivateSpace()
@@ -208,7 +225,8 @@ final class Browser {
         let launch = library.regularSpaces.first { $0.id == library.launchSpaceID } ?? library.regularSpaces[0]
         let nearby = library.activeWindow.map { $0.currentSpace }.flatMap { $0.isPrivate ? nil : $0 }
         let restored = splitSpace.flatMap { id in splits[id] == nil && restoredWindow == nil ? nil : library.regularSpaces.first { $0.id == id } }
-        selectedSpaceID = privateWindowSpace?.id ?? (fresh ? launch.id : (restored ?? (isFirst ? launch : nearby ?? launch)).id)
+        let standalone = requestedStandaloneSpace.flatMap { id in library.regularSpaces.first { $0.id == id } }
+        selectedSpaceID = privateWindowSpace?.id ?? standalone?.id ?? (fresh ? launch.id : (restored ?? (isFirst ? launch : nearby ?? launch)).id)
         library.register(self)
         if let id = restoredWindow?.selectedTab, currentSpace.allTabs.contains(where: { $0.id == id && lists($0) }) {
             tabSelection[selectedSpaceID] = id
@@ -256,8 +274,18 @@ final class Browser {
         case .privateTab(let url):
             newTab(url: url, isPrivate: true, source: url == nil ? .typed : .link)
             if url == nil { showCommandBar(.editCurrent) }
+        case .blank:
+            commandBar = .newTab
+        case .receiveStandalone(let tabs, let destinationID, let sourceKey):
+            if let source = library.windows.first(where: { $0.windowKey == sourceKey }),
+               let destination = library.regularSpaces.first(where: { $0.id == destinationID }) {
+                source.transferStandaloneTabs(tabs, to: destination, receiver: self, selectDestination: true)
+            }
         case nil:
-            if isFirst {
+            if isStandaloneWindow {
+                resolveSelection(in: currentSpace)
+                if currentTab == nil { commandBar = .newTab }
+            } else if isFirst {
                 // The first window picks up where Ark left off. The very first launch says hello.
                 if !fresh { resolveSelection(in: currentSpace) }
                 let env = ProcessInfo.processInfo.environment
@@ -280,12 +308,15 @@ final class Browser {
 
     var spaces: [Space] {
         if let privateWindowSpace { return [privateWindowSpace] }
+        if isStandaloneWindow {
+            return [library.regularSpaces.first { $0.id == selectedSpaceID } ?? library.regularSpaces[0]]
+        }
         return library.spaces.filter { !$0.isPrivate || $0.today.contains { $0.windowKey == windowKey } }
     }
     var regularSpaces: [Space] { isPrivateWindow ? [] : library.regularSpaces }
     var privateSpace: Space? { spaces.first { $0.isPrivate } }
-    var favorites: [Favorite] { currentSpace.isPrivate ? [] : library.favorites(for: currentSpace.websiteProfileID) }
-    var sortedFavorites: [Favorite] { currentSpace.isPrivate ? [] : library.sortedFavorites(for: currentSpace.websiteProfileID) }
+    var favorites: [Favorite] { currentSpace.isPrivate || isStandaloneWindow ? [] : library.favorites(for: currentSpace.websiteProfileID) }
+    var sortedFavorites: [Favorite] { currentSpace.isPrivate || isStandaloneWindow ? [] : library.sortedFavorites(for: currentSpace.websiteProfileID) }
     var archive: [BrowserTab] { isPrivateWindow ? [] : library.archive }
     var settings: BrowserSettings {
         get { library.settings }
@@ -295,8 +326,12 @@ final class Browser {
     var downloads: [EngineDownload] { library.downloads }
     var filterStatus: FilterStatus { library.filterStatus }
     var recentlyClosed: [BrowserTab] {
-        isPrivateWindow || currentSpace.isPrivate || currentTab?.isPrivate == true
-            ? closedPrivateTabs.map(\.tab) : library.recentlyClosed
+        if isPrivateWindow || currentSpace.isPrivate || currentTab?.isPrivate == true { return closedPrivateTabs.map(\.tab) }
+        if isStandaloneWindow {
+            let ids = Set(closedStandaloneTabs.map(\.id))
+            return library.recentlyClosed.filter { ids.contains($0.id) }
+        }
+        return library.recentlyClosed
     }
     var engine: any BrowserEngine { library.engine }
     var history: HistoryStore { library.history }
@@ -323,7 +358,7 @@ final class Browser {
     func controller(for tab: BrowserTab) -> TabController { library.controller(for: tab) }
     func canManageFavorite(for tab: BrowserTab?) -> Bool {
         guard let tab else { return false }
-        return !currentSpace.isPrivate && !tab.isPrivate && tab.url != nil
+        return !isStandaloneWindow && !currentSpace.isPrivate && !tab.isPrivate && tab.url != nil
     }
 
     func isFavorite(_ url: URL) -> Bool {
@@ -345,11 +380,14 @@ final class Browser {
     func removeFavorite(_ fav: Favorite) { library.removeFavorite(fav, profileID: currentSpace.websiteProfileID) }
     func moveFavorite(_ fav: Favorite, before target: Favorite?) { library.moveFavorite(fav, before: target, profileID: currentSpace.websiteProfileID) }
     func togglePinned(_ tab: BrowserTab) { library.togglePinned(tab) }
-    func move(_ tab: BrowserTab, to space: Space) { library.move(tab, to: space) }
+    func move(_ tab: BrowserTab, to space: Space) {
+        if isStandaloneWindow { moveSidebarTabs([tab], to: space) }
+        else { library.move(tab, to: space) }
+    }
 
     func canMoveSidebarRow(_ tab: BrowserTab, to destination: Space) -> Bool {
         guard let source = space(containing: tab) else { return false }
-        return source.id != destination.id && !source.isPrivate && !destination.isPrivate && !tab.isPrivate
+        return (isStandaloneWindow || source.id != destination.id) && !source.isPrivate && !destination.isPrivate && !tab.isPrivate
     }
 
     func moveSidebarRow(_ tab: BrowserTab, to destination: Space) {
@@ -367,6 +405,15 @@ final class Browser {
         guard let first = tabs.first, let source = space(containing: first),
               tabs.allSatisfy({ !$0.isPrivate && space(containing: $0) === source }),
               canMoveSidebarRow(first, to: destination) else { return }
+        if isStandaloneWindow {
+            guard tabs.allSatisfy({ lists($0) && !$0.isPinned && $0.favoriteID == nil }) else { return }
+            if let receiver = library.windows.first(where: { !$0.isPrivateWindow && !$0.isStandaloneWindow }) {
+                transferStandaloneTabs(tabs, to: destination, receiver: receiver, selectDestination: false)
+            } else {
+                library.openWindow(.receiveStandalone(tabs, destination.id, windowKey))
+            }
+            return
+        }
         let ids = Set(tabs.map(\.id))
         let groups = splits(in: source).filter { $0.tabs.allSatisfy(ids.contains) }
         // Pins append to the destination. Today tabs insert at the front.
@@ -376,6 +423,31 @@ final class Browser {
         selectedSidebarPinIDs.subtract(ids)
         selectedSidebarTodayIDs.subtract(ids)
         if let anchor = sidebarSelectionAnchor, ids.contains(anchor) { sidebarSelectionAnchor = nil }
+        library.scheduleSave()
+    }
+
+    func transferStandaloneTabs(_ tabs: [BrowserTab], to destination: Space, receiver: Browser,
+                                selectDestination: Bool) {
+        guard isStandaloneWindow, !receiver.isStandaloneWindow, !receiver.isPrivateWindow,
+              let first = tabs.first, let source = space(containing: first),
+              tabs.allSatisfy({ lists($0) && space(containing: $0) === source }) else { return }
+        let active = currentTab
+        let ids = Set(tabs.map(\.id))
+        let groups = splits(in: source).filter { $0.tabs.allSatisfy(ids.contains) }
+        for tab in tabs.reversed() {
+            if source === destination { moveOff(tab, in: source) }
+            else { library.move(tab, to: destination) }
+            tab.windowKey = receiver.windowKey
+        }
+        setSplits(splits(in: source).filter { group in !group.tabs.contains(where: ids.contains) }, in: source)
+        for group in groups { receiver.storeMovedSplit(group, from: source, to: destination) }
+        selectedSidebarPinIDs.subtract(ids)
+        selectedSidebarTodayIDs.subtract(ids)
+        library.tabMirroringDidChange(in: destination, from: receiver)
+        if selectDestination {
+            receiver.selectSpace(destination)
+            if let tab = active.flatMap({ ids.contains($0.id) ? $0 : nil }) ?? tabs.first { receiver.select(tab) }
+        }
         library.scheduleSave()
     }
     func move(_ tab: BrowserTab, before target: BrowserTab?, pinned: Bool, folderID: UUID? = nil) {
@@ -597,7 +669,7 @@ final class Browser {
     }
 
     func pinTargets(for tab: BrowserTab) -> [BrowserTab] {
-        guard !tab.isPrivate else { return [] }
+        guard !isStandaloneWindow, !tab.isPrivate else { return [] }
         let selection = selectedSidebarTabs
         guard selection.count > 1, selection.contains(where: { $0 === tab }) else { return [tab] }
         return selection.allSatisfy { $0.isPinned == tab.isPinned } && canCreateFolder(with: selection, in: currentSpace)
@@ -616,7 +688,7 @@ final class Browser {
 
     func setSidebarPins(_ tabs: [BrowserTab], pinned: Bool, asRows: Bool = false) {
         let space = currentSpace
-        guard !space.isPrivate, !tabs.isEmpty, tabs.allSatisfy({
+        guard !isStandaloneWindow, !space.isPrivate, !tabs.isEmpty, tabs.allSatisfy({
             !$0.isPrivate && $0.isPinned != pinned && lists($0) && self.space(containing: $0) === space
         }) else { return }
         // Today inserts at the front, so unpin in reverse display order.
@@ -706,7 +778,7 @@ final class Browser {
     }
 
     func canCreateFolder(with tabs: [BrowserTab], in space: Space) -> Bool {
-        tabs.count > 1 && Set(tabs.map(\.id)).count == tabs.count && !space.isPrivate && tabs.allSatisfy { tab in
+        !isStandaloneWindow && tabs.count > 1 && Set(tabs.map(\.id)).count == tabs.count && !space.isPrivate && tabs.allSatisfy { tab in
             !tab.isPrivate && lists(tab) && self.space(containing: tab) === space && tab.favoriteID == nil
         }
     }
@@ -864,6 +936,7 @@ final class Browser {
     /// Today tabs only in the window they belong to (see `Library.owner(of:)`).
     func lists(_ tab: BrowserTab) -> Bool {
         if isPrivateWindow { return tab.isPrivate && tab.windowKey == windowKey }
+        if isStandaloneWindow { return !tab.isPrivate && !tab.isPinned && tab.favoriteID == nil && tab.windowKey == windowKey }
         if library.tabMirroringEnabled, !tab.isPinned, tab.favoriteID == nil,
            tab.windowKey != windowKey, let mirrorID = tab.mirroredTabID,
            let space = space(containing: tab),
@@ -948,6 +1021,13 @@ final class Browser {
     /// Shows a tab. If another window already shows it, that window comes forward instead, like Arc.
     func select(_ tab: BrowserTab) {
         guard !isPrivateWindow || lists(tab) else { return }
+        if isStandaloneWindow && !lists(tab) {
+            if let owner = library.owner(of: tab), owner !== self {
+                owner.select(tab)
+                owner.nsWindow?.makeKeyAndOrderFront(nil)
+            }
+            return
+        }
         if recentTabCycle != nil { cancelRecentTabCycle() }
         if currentTab?.id == tab.id, frontFullscreenVideo(for: tab) { return }
         if currentTab?.id != tab.id { library.catchUpMirroredTab(tab) }
@@ -988,8 +1068,26 @@ final class Browser {
 
     func selectSpace(_ space: Space) { selectSpace(space, resolving: true) }
 
+    /// If the originating Space is deleted elsewhere, preserve this window's tabs in a
+    /// remaining Space rather than deleting them along with the Space's pinned content.
+    func relocateStandaloneTabs(from source: Space, to destination: Space) {
+        guard isStandaloneWindow, selectedSpaceID == source.id, source !== destination else { return }
+        let active = currentTab
+        let tabs = source.today.filter { $0.windowKey == windowKey && !$0.isPrivate }
+        let ids = Set(tabs.map(\.id))
+        let groups = splits(in: source).filter { $0.tabs.allSatisfy(ids.contains) }
+        for tab in tabs.reversed() {
+            library.move(tab, to: destination)
+            tab.windowKey = windowKey
+        }
+        selectedSpaceID = destination.id
+        for group in groups { storeMovedSplit(group, from: source, to: destination) }
+        if let active, destination.today.contains(where: { $0 === active }) { select(active) }
+        library.scheduleSave()
+    }
+
     private func selectSpace(_ space: Space, resolving: Bool) {
-        guard !isPrivateWindow, space.id != selectedSpaceID, spaces.contains(where: { $0 === space }) else { return }
+        guard !isPrivateWindow, !isStandaloneWindow, space.id != selectedSpaceID, spaces.contains(where: { $0 === space }) else { return }
         backgroundLinkRun = nil
         if recentTabCycle != nil { cancelRecentTabCycle() }
         let previouslyVisible = currentTab
@@ -1152,7 +1250,7 @@ final class Browser {
     }
 
     /// Pinned then today: the order the sidebar shows and Cmd-1…9 count.
-    var orderedTabs: [BrowserTab] { (currentSpace.pinsCollapsed ? [] : currentSpace.pinned) + today(in: currentSpace) }
+    var orderedTabs: [BrowserTab] { (isStandaloneWindow || currentSpace.pinsCollapsed ? [] : currentSpace.pinned) + today(in: currentSpace) }
 
     struct HorizontalTabRow: Identifiable {
         let first: BrowserTab
@@ -1708,10 +1806,14 @@ final class Browser {
                                                       split: sidebarSplit, closedAt: .now))
             if closedPrivateTabs.count > 100 { closedPrivateTabs.removeFirst(closedPrivateTabs.count - 100) }
         }
+        if isStandaloneWindow, library.recentlyClosed.last?.id == tab.id {
+            closedStandaloneTabs.append((tab.id, .now))
+            if closedStandaloneTabs.count > 100 { closedStandaloneTabs.removeFirst(closedStandaloneTabs.count - 100) }
+        }
         immediateClosedTabUndoID = recentlyClosed.last?.id == tab.id ? tab.id : nil
         if closingRegularTab, !Preferences.keepWindowScope.includes(isPrivate: false), currentTab == nil,
-           !(Preferences.newTabAfterLast && !currentSpace.pinned.isEmpty),
-           !spaces.contains(where: { $0.today.contains(where: lists) || $0.pinned.contains { library.existingController(for: $0) != nil } }) {
+           !(Preferences.newTabAfterLast && !isStandaloneWindow && !currentSpace.pinned.isEmpty),
+           !spaces.contains(where: { $0.today.contains(where: lists) || (!isStandaloneWindow && $0.pinned.contains { library.existingController(for: $0) != nil }) }) {
             nsWindow?.performClose(nil)
         }
         return true
@@ -1826,10 +1928,17 @@ final class Browser {
             }
             return
         }
-        guard let closed = library.popRecentlyClosed() else { return }
+        let closed = isStandaloneWindow
+            ? recentlyClosed.last.flatMap { library.popRecentlyClosedStep(containing: $0.id) }
+            : library.popRecentlyClosed()
+        guard let closed else { return }
+        if isStandaloneWindow {
+            let ids = Set(closed.tabs.map { $0.tab.id })
+            closedStandaloneTabs.removeAll { ids.contains($0.id) }
+        }
         for entry in closed.tabs {
             let tab = entry.tab
-            let target = regularSpaces.first { $0.id == entry.spaceID }
+            let target = (isStandaloneWindow ? currentSpace : regularSpaces.first { $0.id == entry.spaceID })
                 ?? (currentSpace.isPrivate ? regularSpaces[0] : currentSpace)
             tab.windowKey = windowKey
             target.today.insert(tab, at: min(max(0, entry.index ?? 0), target.today.count))
@@ -2015,6 +2124,8 @@ enum WindowRequest {
     case split(BrowserTab, source: UUID, panes: Set<UUID>)
     case externalLink(URL, spaceID: UUID)
     case privateTab(URL?)
+    case blank(UUID?)
+    case receiveStandalone([BrowserTab], UUID, UUID)
     case create(SpaceCreationMode)
 }
 
