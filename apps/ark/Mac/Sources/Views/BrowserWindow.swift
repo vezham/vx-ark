@@ -26,7 +26,7 @@ struct BrowserWindow: View {
             presentation: docked && !browser.isSidebarPeeking ? .docked : .plain
         )
         return WindowColumns(browser: browser, sidebarDocked: docked && !horizontal, panelOpen: browser.panel != nil,
-                      sidebarOnRight: sidebarPosition == "right", panelOutsideSidebar: !horizontal)
+                      sidebarOnRight: sidebarPosition == "right")
         // Only the left/right column order requires a new split controller. Moving the tab bar
         // above or below the page should not tear down the page's hosting view.
         .id(sidebarPosition == "right")

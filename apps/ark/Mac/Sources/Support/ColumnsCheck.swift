@@ -14,12 +14,14 @@ struct ColumnsCheck {
         var waited = 0.0
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
-        let right = UserDefaults.standard.string(forKey: "ark.sidebar.position") == "right"
-        let sidebarIndex = 1
-        let panelIndex = right ? 2 : 0
+        let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        let right = layout == "right"
+        let horizontal = layout == "top" || layout == "bottom"
+        let sidebarIndex = right ? 2 : 0
+        let panelIndex = right ? 0 : 2
         func dividerX(_ split: NSSplitView, for index: Int) -> CGFloat {
             let frame = split.subviews[index].frame
-            let dividerOnRight = index == sidebarIndex ? !right : index == 0
+            let dividerOnRight = index == 0
             return dividerOnRight ? frame.maxX + split.dividerThickness / 2 : frame.minX - split.dividerThickness / 2
         }
         browser.newTab(url: URL(string: "about:blank")!)
@@ -28,6 +30,40 @@ struct ColumnsCheck {
         if !browser.isSidebarDocked { browser.toggleSidebar() }
         browser.panel = nil
         await pause(1)
+        let sidebar = split.subviews[sidebarIndex]
+        let page = split.subviews[1]
+        let panel = split.subviews[panelIndex]
+        let originalSidebar = sidebar.frame
+        let originalPage = page.frame
+        let originalSpace = browser.currentSpace.id
+        func checkPlacement(open: Bool) {
+            note("\(layout) panel open=\(open): \(frames(split))")
+            guard split.isSubviewCollapsed(panel) != open,
+                  split.isSubviewCollapsed(sidebar) == horizontal else { exit(1) }
+            if !horizontal && abs(sidebar.frame.minX - originalSidebar.minX) > 1 { exit(1) }
+            if open {
+                guard page.frame.width < originalPage.width,
+                      right ? panel.frame.maxX <= page.frame.minX + 1 : panel.frame.minX >= page.frame.maxX - 1
+                else { exit(1) }
+            }
+        }
+        browser.showPanel("downloads")
+        await pause(1)
+        checkPlacement(open: true)
+        browser.selectAdjacentSpace(1)
+        await pause(1)
+        guard browser.currentSpace.id != originalSpace else { note("Space switch failed"); exit(1) }
+        browser.showPanel("notes")
+        await pause(1)
+        checkPlacement(open: true)
+        browser.selectAdjacentSpace(-1)
+        await pause(1)
+        guard browser.currentSpace.id == originalSpace, browser.panel == "downloads" else { exit(1) }
+        checkPlacement(open: true)
+        browser.panel = nil
+        await pause(1)
+        checkPlacement(open: false)
+        if horizontal { exit(0) }
         func checkSidebarDrag() async {
             let before = split.subviews[sidebarIndex].frame.width
             let delta: CGFloat = before > 320 ? -40 : 40
@@ -53,7 +89,7 @@ struct ColumnsCheck {
         for (name, dx) in [("wider", -120.0), ("wider-again", -60.0), ("narrower", 200.0), ("past-minimum", 400.0)] {
             guard split.subviews.count >= 3 else { break }
             let x = dividerX(split, for: panelIndex)
-            await drag(window, split, from: NSPoint(x: x, y: split.bounds.midY), by: right ? dx : -dx, label: name)
+            await drag(window, split, from: NSPoint(x: x, y: split.bounds.midY), by: right ? -dx : dx, label: name)
             await pause(0.8)
             note("after \(name): \(frames(split)) panelWidth=\(Int(browser.panelWidth)) panel=\(browser.panel ?? "nil")")
             save(window, "1-\(name)")
@@ -63,7 +99,7 @@ struct ColumnsCheck {
         for round in ["panel open", "after a drag", "quick double"] {
             if round == "after a drag", split.subviews.count >= 3 {
                 let x = dividerX(split, for: panelIndex)
-                await drag(window, split, from: NSPoint(x: x, y: split.bounds.midY), by: right ? -40 : 40, label: "pre-toggle drag")
+                await drag(window, split, from: NSPoint(x: x, y: split.bounds.midY), by: right ? 40 : -40, label: "pre-toggle drag")
                 await pause(0.5)
             }
             browser.toggleSidebar()
