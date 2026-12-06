@@ -146,6 +146,9 @@ struct BrowserCommands: Commands {
                 .disabled(browser?.reopenCommand == nil)
             Button("Move Tab to New Window") { if let tab { browser?.openInNewWindow(tab) } }
                 .disabled(tab == nil)
+            Button("Print…") { browser?.printCurrentPage() }
+                .keyboardShortcut(keys.shortcut(.printPage))
+                .disabled(browser?.currentController?.page.view is WKWebView == false)
             Button("Translate Page…") { browser?.translationPresented = true }
                 .disabled(!(browser?.currentController?.page.view is WKWebView) || !["https", "http"].contains(tab?.url?.scheme?.lowercased()))
             Menu("Capture and Mark Up") {

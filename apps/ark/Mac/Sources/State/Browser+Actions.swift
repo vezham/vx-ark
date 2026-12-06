@@ -763,9 +763,17 @@ extension Browser {
         case .console: showWebInspector(.console)
         case .inspectElement: showWebInspector(.element)
         case .capture: selectPageArea(markup: true)
+        case .printPage: printCurrentPage()
         case .pictureInPicture:
             if let tab = currentTab { library.videoPictureInPicture.toggle(for: tab, in: self) }
         }
+    }
+
+    func printCurrentPage() {
+        let view = glance?.page.view ?? (isReaderShowing ? reader?.page.view : currentController?.page.view)
+        guard let web = view as? WKWebView, let window = web.window else { return }
+        let operation = web.printOperation(with: NSPrintInfo.shared.copy() as! NSPrintInfo)
+        operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
     }
 
     func createEasel() {
