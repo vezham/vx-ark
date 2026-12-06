@@ -1695,11 +1695,11 @@ struct DownloadsButton: View {
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .accessibilityLabel("More options")
+        .accessibilityLabel("Library & settings")
         .buttonStyle(.plain)
         .foregroundStyle(showing ? .primary : .secondary)
         .opacity(browser.downloads.isEmpty && !showing ? 0.5 : 1)
-        .chromeIconHint("More options")
+        .chromeIconHint("Library & settings")
     }
 }
 
