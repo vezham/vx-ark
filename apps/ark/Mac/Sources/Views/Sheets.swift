@@ -154,6 +154,13 @@ private struct OpenAppSheet: View {
     }
 }
 
+func archiveDayLabel(_ day: Date) -> String {
+    if Calendar.current.isDateInToday(day) { return "Today" }
+    if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+    return day.formatted(date: .abbreviated, time: .omitted)
+}
+
+
 struct ArchivePanel: View {
     @Environment(Browser.self) private var browser
     @State private var search = ""
@@ -237,7 +244,6 @@ struct ArchivePanel: View {
                               ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Filter Archived Tabs")
                     .accessibilityLabel("Filter Archived Tabs").chromeIconHint("Filter Archived Tabs")
                     Button("Clear All") { browser.confirmingArchiveClear = true }
                         .disabled(browser.archive.isEmpty)
@@ -259,7 +265,7 @@ struct ArchivePanel: View {
                 }
                 List {
                     ForEach(days.keys.compactMap { $0 }.sorted(by: >), id: \.self) { day in
-                        Section(dayLabel(day)) {
+                        Section(archiveDayLabel(day)) {
                             archiveRows(days[day] ?? [])
                         }
                     }
@@ -273,12 +279,6 @@ struct ArchivePanel: View {
         .confirmationDialog("Clear all archived tabs?", isPresented: $browser.confirmingArchiveClear, titleVisibility: .visible) {
             Button("Clear Archive", role: .destructive) { browser.library.clearArchive() }
         }
-    }
-
-    private func dayLabel(_ day: Date) -> String {
-        if Calendar.current.isDateInToday(day) { return "Today" }
-        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
-        return day.formatted(date: .abbreviated, time: .omitted)
     }
 
     private func archiveRows(_ tabs: [BrowserTab]) -> some View {

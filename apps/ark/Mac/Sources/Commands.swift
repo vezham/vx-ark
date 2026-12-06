@@ -165,7 +165,7 @@ struct BrowserCommands: Commands {
                 .disabled(!hasPage)
             Button("Save Page Element…") { browser?.selectPageElement(save: true) }
                 .disabled(!hasPage)
-            Button("Save or Remove Page for Later") { browser?.toggleSavedSite() }
+            Button(browser?.currentPageInReadingList == true ? "Remove from Reading List" : "Save for Later") { browser?.toggleSavedSite() }
                 .disabled(browser?.currentSpace.isPrivate != false || tab?.isPrivate != false
                           || !["http", "https"].contains(tab?.url?.scheme?.lowercased() ?? ""))
             Button("Export Space Links…") { browser?.exportSpaceLinks() }
