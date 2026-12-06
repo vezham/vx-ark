@@ -15,6 +15,32 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if ProcessInfo.processInfo.environment["ARK_CHECK_FULLSCREEN_CONTROLS"] == "1" {
+            func hasVisibleControls(_ view: NSView) -> Bool {
+                guard !view.isHiddenOrHasHiddenAncestor else { return false }
+                return view is WindowButtonsView || view.subviews.contains(where: hasVisibleControls)
+            }
+            await pause(1)
+            if !browser.isSidebarDocked { browser.toggleSidebar(); await pause(1) }
+            for full in [false, true, false] {
+                if window.styleMask.contains(.fullScreen) != full { window.toggleFullScreen(nil) }
+                var matched = false
+                for _ in 0..<50 {
+                    await pause(0.2)
+                    if let content = window.contentView, browser.isFullScreen == full,
+                       window.styleMask.contains(.fullScreen) == full,
+                       hasVisibleControls(content) == !full,
+                       browser.titleBarButtons.count == 3,
+                       browser.titleBarButtons.allSatisfy({ $0.isHidden == !full }) {
+                        matched = true; break
+                    }
+                }
+                note("\(layout) fullscreen=\(full) controls matched=\(matched)")
+                guard matched else { exit(1) }
+                await pause(1)
+            }
+            exit(0)
+        }
         let right = layout == "right"
         let horizontal = layout == "top" || layout == "bottom"
         let sidebarIndex = right ? 2 : 0

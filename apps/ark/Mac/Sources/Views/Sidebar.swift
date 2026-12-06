@@ -84,15 +84,12 @@ struct Sidebar: View {
 
     /// Place the sidebar toggle at the window edge and navigation beside the page.
     private var topRow: some View {
-        let isFullScreen = browser.isFullScreen
         let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
         let sidebarHelp = horizontal ? "Close Sidebar" : (browser.isSidebarDocked ? "Hide Sidebar" : "Keep Sidebar Open")
         let canGoBack = browser.currentTab?.canGoBack == true
         let canGoForward = browser.currentTab?.canGoForward == true
         let isLoading = browser.currentTab?.isLoading == true
         let canReload = browser.currentAddress != nil
-        let windowButtons = WindowButtons(isFullScreen: isFullScreen)
-            .frame(width: WindowButtons.width, height: 28)
         let sidebarButton = SidebarIconButton(symbol: sidebarPosition == "right" ? "sidebar.right" : "sidebar.left", help: sidebarHelp, shortcut: horizontal ? nil : Shortcuts.shared.display(.sidebar)) {
             if horizontal { browser.isSidebarPeeking = false } else { browser.toggleSidebar() }
         }
@@ -103,10 +100,10 @@ struct Sidebar: View {
             : SidebarIconButton(symbol: "arrow.clockwise", help: "Reload", shortcut: Shortcuts.shared.display(.reload), enabled: canReload) { browser.reload() }
 
         return HStack(spacing: 2) {
-            // The window's buttons are part of the sidebar, so they come and go with it, docked or
-            // floating. In full screen they're here too, as well as dropping down with the menu bar.
             if sidebarPosition != "right" {
-                windowButtons
+                if !browser.isFullScreen {
+                    WindowButtons().frame(width: WindowButtons.width, height: 28)
+                }
                 sidebarButton
                 Spacer(minLength: 0)
             } else {

@@ -34,8 +34,8 @@ struct BrowserWindow: View {
         .background(windowBackground.ignoresSafeArea())
         .containerBackground(.clear, for: .window)
         .overlay(alignment: .topLeading) {
-            if sidebarPosition == "right" || (horizontal && !browser.isSidebarPeeking) {
-                WindowButtons(isFullScreen: browser.isFullScreen)
+            if !browser.isFullScreen && (sidebarPosition == "right" || (horizontal && !browser.isSidebarPeeking)) {
+                WindowButtons()
                     .frame(width: WindowButtons.width, height: 28)
                     .padding(.leading, 12)
                     .padding(.top, 7)

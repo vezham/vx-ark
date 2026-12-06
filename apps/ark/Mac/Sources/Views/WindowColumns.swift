@@ -254,8 +254,8 @@ private struct PageColumn: View {
             VStack(spacing: 0) {
                 if browser.activeSplit == nil && (browser.currentTab != nil || horizontal || sidebarPosition == "right") {
                     SitePaneHeader(tab: browser.currentTab, split: nil, focused: true,
-                                   reservesWindowButtons: (sidebarPosition == "right" && browser.panel == nil) || sidebarPosition == "bottom"
-                                       || (sidebarPosition == "top" && !browser.isSidebarDocked))
+                                   reservesWindowButtons: !browser.isFullScreen && ((sidebarPosition == "right" && browser.panel == nil) || sidebarPosition == "bottom"
+                                       || (sidebarPosition == "top" && !browser.isSidebarDocked)))
                 }
                 PageArea()
                     .overlay {
@@ -470,7 +470,7 @@ private struct HorizontalBrowserTabs: View {
         let hasBulkSelection = !selectedIDs.isEmpty
         let selectedRow = browser.currentTab.flatMap { current in rows.first { $0.contains(current.id) }?.id }
         HStack(spacing: 6) {
-            if above { Color.clear.frame(width: WindowButtons.width + 8) }
+            if above && !browser.isFullScreen { Color.clear.frame(width: WindowButtons.width + 8) }
             Menu {
                 ForEach(browser.shownSpaces) { space in
                     Button { browser.selectSpace(space) } label: { Label { Text(space.name) } icon: { SpaceSymbolView(space.symbol) } }
