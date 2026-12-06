@@ -80,6 +80,8 @@ struct SplitPageView: View {
                     .onTapGesture { browser.focusSplitPane(tab) }
                 } else if let site = SiteDetailsPage.site(for: tab.url) {
                     SiteDetailsPage(tab: tab, site: site).id(site)
+                } else if PageSourceView.matches(tab.url) {
+                    PageSourceView(tab: tab)
                 } else if ArkReleaseHistory.matches(tab.url) {
                     ArkReleaseHistoryPage()
                 } else if focused, let reader = browser.reader, browser.isReaderShowing {

@@ -319,6 +319,9 @@ struct BrowserCommands: Commands {
                 browser?.toggleBlockingForCurrentSite()
             }
             .disabled(!hasPage)
+            Button("View Page Source") { browser?.viewPageSource() }
+                .keyboardShortcut(keys.shortcut(.viewSource))
+                .disabled(!hasPage)
             Button("Web Inspector") { browser?.showWebInspector() }
                 .keyboardShortcut(keys.shortcut(.inspector))
                 .disabled(!hasPage)

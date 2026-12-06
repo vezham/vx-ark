@@ -21,6 +21,8 @@ struct PageArea: View {
                 SiteDetailsPage(tab: tab, site: site).id(site)
             } else if ArkReleaseHistory.matches(browser.currentTab?.url) {
                 ArkReleaseHistoryPage()
+            } else if let tab = browser.currentTab, PageSourceView.matches(tab.url) {
+                PageSourceView(tab: tab)
             } else if BrowsingHistoryPage.matches(browser.currentTab?.url) {
                 BrowsingHistoryPage()
             } else if browser.currentTab?.url == DownloadsPresentation.tabURL {
@@ -1091,5 +1093,43 @@ private struct VerifiedLine: View {
                 .foregroundStyle(isVerified ? Color.green : Color.secondary)
         }
         .font(.caption)
+    }
+}
+
+struct PageSourceSnapshot {
+    let url: URL
+    let text: String
+    let privateWindowKey: UUID?
+}
+
+struct PageSourceView: View {
+    @Environment(Browser.self) private var browser
+    let tab: BrowserTab
+
+    static func matches(_ url: URL?) -> Bool {
+        url?.scheme == "ark" && url?.host() == "page-source"
+    }
+
+    private var snapshot: PageSourceSnapshot? {
+        guard let value = tab.url?.pathComponents.last, let id = UUID(uuidString: value),
+              let snapshot = browser.library.pageSourceSnapshots[id],
+              snapshot.privateWindowKey == (tab.isPrivate ? browser.windowKey : nil) else { return nil }
+        return snapshot
+    }
+
+    var body: some View {
+        if let snapshot {
+            ScrollView([.horizontal, .vertical]) {
+                Text(snapshot.text)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(16)
+            }
+            .background(Color(nsColor: .textBackgroundColor))
+        } else {
+            ContentUnavailableView("Source Unavailable", systemImage: "doc.text",
+                                   description: Text("Open the page and choose View Page Source again."))
+        }
     }
 }

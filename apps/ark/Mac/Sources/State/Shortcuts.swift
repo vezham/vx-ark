@@ -189,7 +189,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case find, findNext = "find-next", findPrevious = "find-previous"
     case pasteURLAsNewTab = "paste-url-as-new-tab"
     case copyLink = "copy-link", copyMarkdown = "copy-markdown", copyQuote = "copy-quote"
-    case reader, inspector, developerMode = "developer-mode", console, inspectElement = "inspect-element"
+    case reader, inspector, viewSource = "view-source", developerMode = "developer-mode", console, inspectElement = "inspect-element"
     case capture, printPage = "print-page", pictureInPicture = "picture-in-picture"
 
     var id: String { rawValue }
@@ -261,6 +261,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .copyQuote: "Copy URL as Quote"
         case .reader: "Show or Hide Reader"
         case .inspector: "Web Inspector"
+        case .viewSource: "View Page Source"
         case .developerMode: "Toggle Developer Mode"
         case .console: "JavaScript Console"
         case .inspectElement: "Inspect Element"
@@ -346,6 +347,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.reader, .ark): return []
         case (.reader, _): return [k("r", shiftCmd)]
         case (.inspector, _): return [k("i", optCmd)]
+        case (.viewSource, .ark): return [k("u", optCmd)]
+        case (.viewSource, _): return []
         case (.developerMode, .ark): return [k("d", .control)]
         case (.console, .ark): return [k("j", optCmd)]
         case (.inspectElement, .ark): return [k("c", optCmd)]

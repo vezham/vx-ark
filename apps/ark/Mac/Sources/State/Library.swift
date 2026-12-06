@@ -25,6 +25,8 @@ private struct DownloadHistoryEntry: Codable {
 /// Engine-neutral: pages come from `engine`, and nothing here knows it's WebKit.
 @MainActor @Observable
 final class Library {
+    /// Source snapshots stay in memory and are never included in persisted tab data.
+    var pageSourceSnapshots: [UUID: PageSourceSnapshot] = [:]
     let pageTyping = PageTyping()
     static let openDownloadsOnFinishKey = "ark.openDownloadsOnFinish"
     @ObservationIgnored lazy var screenshotMonitor = ScreenshotMonitor(library: self)
@@ -472,6 +474,7 @@ final class Library {
         window.closeGlance()
         window.closedPeeks.removeAll()
         window.closedPrivateTabs.removeAll()
+        pageSourceSnapshots = pageSourceSnapshots.filter { $0.value.privateWindowKey != window.windowKey }
         videoPictureInPicture.unregisterWindow(window)
         windows.removeAll { $0 === window }
         windowsByAge.removeAll { $0 === window }
@@ -1113,7 +1116,7 @@ final class Library {
         _ = pageSwaps
         touch(tab.id)
         if let c = controllers[tab.id] { return c }
-        let native = SiteDetailsPage.site(for: tab.url) != nil || ArkReleaseHistory.matches(tab.url) || BrowsingHistoryPage.matches(tab.url) || Welcome.isWelcome(tab.url) || LibraryPage.isLibrary(tab.url) || tab.url == DownloadsPresentation.tabURL
+        let native = SiteDetailsPage.site(for: tab.url) != nil || ArkReleaseHistory.matches(tab.url) || BrowsingHistoryPage.matches(tab.url) || PageSourceView.matches(tab.url) || Welcome.isWelcome(tab.url) || LibraryPage.isLibrary(tab.url) || tab.url == DownloadsPresentation.tabURL
         let pageEngine = native ? engine : engine(for: tab, url: tab.url)
         if tab.websiteSessionProfileID != space(containing: tab)?.websiteProfileID {
             tab.interactionState = nil
@@ -1900,6 +1903,7 @@ final class Library {
     /// Closes every private tab, which removes the Private space and throws its cookies away.
     func closePrivateSpace(keepingEmptyWindows: Bool = false) {
         guard let space = privateSpace else { return }
+        pageSourceSnapshots = pageSourceSnapshots.filter { $0.value.privateWindowKey == nil }
         for window in windows {
             window.closedPrivateTabs.removeAll()
             if window.isPrivateWindow { window.closedPeeks.removeAll() }

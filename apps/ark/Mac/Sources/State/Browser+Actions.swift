@@ -759,6 +759,7 @@ extension Browser {
         case .copyQuote: copyCurrentLinkAsQuote()
         case .reader: toggleReader()
         case .inspector: showWebInspector()
+        case .viewSource: viewPageSource()
         case .developerMode: toggleDeveloperModeForCurrentSite()
         case .console: showWebInspector(.console)
         case .inspectElement: showWebInspector(.element)
@@ -766,6 +767,47 @@ extension Browser {
         case .printPage: printCurrentPage()
         case .pictureInPicture:
             if let tab = currentTab { library.videoPictureInPicture.toggle(for: tab, in: self) }
+        }
+    }
+
+    func viewPageSource() {
+        let view = glance?.page.view ?? currentController?.page.view
+        guard let web = view as? WKWebView, let url = web.url else { return }
+        // WKWebArchive serializes the modified DOM. WebKit's main-resource SPI returns the
+        // response bytes already loaded by this view, without repeating an authenticated request.
+        let selector = NSSelectorFromString("_getMainResourceDataWithCompletionHandler:")
+        guard web.responds(to: selector) else { showToast("Page source is unavailable"); return }
+        let sourceSpace = currentSpace
+        web.evaluateJavaScript("document.characterSet") { [weak self, weak web] charset, _ in
+            guard let self, let web, web.url == url else { return }
+            let encodingName = charset as? String ?? "UTF-8"
+            typealias Completion = @convention(block) (NSData?, NSError?) -> Void
+            typealias Method = @convention(c) (AnyObject, Selector, Completion) -> Void
+            let method = unsafeBitCast(web.method(for: selector), to: Method.self)
+            let completion: Completion = { [weak self, weak web] bytes, _ in
+                guard let self, let web, web.url == url, self.currentSpace === sourceSpace,
+                      (self.glance?.page.view ?? self.currentController?.page.view) === web else { return }
+                let cfEncoding = CFStringConvertIANACharSetNameToEncoding(encodingName as CFString)
+                let encoding = cfEncoding == kCFStringEncodingInvalidId ? String.Encoding.utf8
+                    : String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEncoding))
+                guard let bytes = bytes as Data?, let text = String(data: bytes, encoding: encoding) else {
+                    self.showToast("Couldn’t read page source")
+                    return
+                }
+                let id = UUID()
+                let address = URL(string: "ark://page-source/\(id.uuidString)")!
+                let retained = self.library.spaces.flatMap(\.allTabs).map(\.url)
+                    + self.library.recentlyClosed.map(\.url)
+                    + self.library.windows.flatMap { $0.closedPrivateTabs.map(\.tab.url) }
+                let ids = Set(retained.compactMap { $0 }.filter(PageSourceView.matches).compactMap { UUID(uuidString: $0.lastPathComponent) })
+                self.library.pageSourceSnapshots = self.library.pageSourceSnapshots.filter { ids.contains($0.key) }
+                self.library.pageSourceSnapshots[id] = PageSourceSnapshot(url: url, text: text,
+                                                                         privateWindowKey: sourceSpace.isPrivate ? self.windowKey : nil)
+                let tab = self.library.insertTab(url: address, in: sourceSpace, for: self, deferLoad: true)
+                tab.title = "Source: \(url.host() ?? url.absoluteString)"
+                self.select(tab)
+            }
+            method(web, selector, completion)
         }
     }
 
