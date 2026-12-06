@@ -95,18 +95,26 @@ extension Browser {
     /// Shift-Cmd-R: Reader on, or off again.
     func toggleReader() {
         if reader != nil { closeReader(); return }
-        guard let tab = currentTab, let url = tab.url, let script = ReaderArticle.extractionScript else { return }
-        let page = controller(for: tab).page!
+        guard let tab = currentTab, let url = tab.url else { return }
         Task { @MainActor in
-            let raw = try? await page.evaluate(script, inWorld: "ark.reader")
-            guard currentTab?.id == tab.id else { return }
-            guard let article = ReaderArticle(extraction: raw, url: url, fallbackTitle: tab.displayTitle) else {
-                showToast("Reader isn't available for this page")
-                return
-            }
-            find = nil
-            reader = ReaderSession(article: article, tabID: tab.id, browser: self)
+            let article = await readerArticle(for: tab, at: url)
+            guard currentTab === tab, tab.url == url else { return }
+            if let article { openReader(article, for: tab) }
+            else { showToast("Reader isn't available for this page") }
         }
+    }
+
+    func readerArticle(for tab: BrowserTab, at url: URL) async -> ReaderArticle? {
+        guard currentTab === tab, tab.url == url, let script = ReaderArticle.extractionScript else { return nil }
+        let raw = try? await controller(for: tab).page.evaluate(script, inWorld: "ark.reader")
+        guard !Task.isCancelled, currentTab === tab, tab.url == url else { return nil }
+        return ReaderArticle(extraction: raw, url: url, fallbackTitle: tab.displayTitle)
+    }
+
+    func openReader(_ article: ReaderArticle, for tab: BrowserTab) {
+        guard currentTab === tab, tab.url == article.url, !isReaderShowing else { return }
+        find = nil
+        reader = ReaderSession(article: article, tabID: tab.id, browser: self)
     }
 
     func closeReader() {

@@ -434,6 +434,7 @@ struct SiteMenu: View {
                     Text("Settings").font(.subheadline.weight(.semibold))
                     settingRow("Developer Mode", icon: "hammer.fill", value: "Requires a website", isOn: nil) {}
                     settingRow("Auto PiP", spokenName: "Automatic Picture-in-Picture", icon: "gearshape.fill", value: "Requires a website", isOn: nil) {}
+                    settingRow("Reader", icon: "text.justify.left", value: "Unavailable on this page", isOn: nil) {}
                     Divider()
                     Button("All Site Settings…") { afterDismiss { browser.library.openSettings(pane: "privacy") } }
                 }
@@ -492,6 +493,11 @@ struct SiteMenu: View {
                 else { browser.settings.automaticPiPDisabledHosts.insert(host) }
             }
         }
+        if let tab = browser.currentTab {
+            ReaderSetting(tab: tab, url: url)
+                .id(tab.id)
+                .id(url)
+        }
         if darkPagesEnabled, let page = browser.currentController?.page as? WebKitPage {
             let choice = page.state.darkPageChoice
             let allowed = choice != false
@@ -499,33 +505,6 @@ struct SiteMenu: View {
                 page.setDarkPageChoice(allowed ? false : nil)
             }
         }
-    }
-
-    private func settingRow(_ name: String, spokenName: String? = nil, icon: String, value: String, isOn: Bool?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                ZStack {
-                    Circle().fill(.primary.opacity(isOn == true ? 0.95 : 0.34))
-                    Image(systemName: icon)
-                        .font(.system(size: 15, weight: .semibold))
-                        .blendMode(.destinationOut)
-                }
-                .compositingGroup()
-                .frame(width: 32, height: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name).fontWeight(.medium).lineLimit(1)
-                    Text(value).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }.contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityRepresentation {
-            Toggle(spokenName ?? name, isOn: Binding(get: { isOn == true }, set: { _ in action() }))
-                .toggleStyle(.switch)
-                .accessibilityValue(value)
-        }
-        .disabled(isOn == nil)
     }
 
     private func connectionFooter(_ url: URL, host: String) -> some View {
@@ -608,8 +587,6 @@ struct SiteMenu: View {
             Button("Zoom Out") { browser.zoom(-1) }
             Button(PageZoom.resetTitle) { browser.zoom(0) }
         }
-        Button(browser.isReaderShowing ? "Hide Reader" : "Reader") { afterDismiss { browser.toggleReader() } }
-            .keyboardShortcut("r", modifiers: [.command, .shift])
         if browser.settings.blockContent {
             checkedAction("Block Ads and Trackers", selected: !browser.blockingDisabledForCurrentSite) {
                 browser.toggleBlockingForCurrentSite()
@@ -1330,4 +1307,58 @@ private struct ToolCard: View {
         .clipShape(.rect(cornerRadius: 12, style: .continuous))
         .onHover { h in withAnimation(Motion.snappy) { hovering = h } }
     }
+}
+
+private struct ReaderSetting: View {
+    @Environment(Browser.self) private var browser
+    let tab: BrowserTab
+    let url: URL
+    @State private var article: ReaderArticle?
+    @State private var checking = true
+
+    var body: some View {
+        let active = browser.isReaderShowing
+        let enabled = active || (!tab.isLoading && article != nil)
+        let value = active ? "On" : enabled ? "Off" : checking || tab.isLoading ? "Checking…" : "Unavailable on this page"
+        settingRow("Reader", icon: "text.justify.left", value: value, isOn: enabled ? active : nil) {
+            if active { browser.closeReader() }
+            else if let article { browser.openReader(article, for: tab) }
+        }
+        .task(id: tab.isLoading) {
+            checking = true
+            article = nil
+            guard !tab.isLoading else { return }
+            let extracted = browser.isReaderShowing ? browser.reader?.article : await browser.readerArticle(for: tab, at: url)
+            guard !Task.isCancelled else { return }
+            article = extracted
+            checking = false
+        }
+    }
+}
+
+private func settingRow(_ name: String, spokenName: String? = nil, icon: String, value: String, isOn: Bool?, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        HStack(spacing: 8) {
+            ZStack {
+                Circle().fill(.primary.opacity(isOn == true ? 0.95 : 0.34))
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .blendMode(.destinationOut)
+            }
+            .compositingGroup()
+            .frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).fontWeight(.medium).lineLimit(1)
+                Text(value).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }.contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityRepresentation {
+        Toggle(spokenName ?? name, isOn: Binding(get: { isOn == true }, set: { _ in action() }))
+            .toggleStyle(.switch)
+            .accessibilityValue(value)
+    }
+    .disabled(isOn == nil)
 }
