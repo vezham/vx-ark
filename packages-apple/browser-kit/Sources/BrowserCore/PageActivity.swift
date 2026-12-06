@@ -126,10 +126,18 @@ package enum PageActivity {
       function reportEditing(value) {
         try { webkit.messageHandlers.\(messageName).postMessage({ frame: frame, editing: value }); } catch (e) {}
       }
-      document.addEventListener('focusin', function (e) { reportEditing(editing(e.target)); }, true);
+      function focusedElement() {
+        var el = document.activeElement;
+        while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+        return el;
+      }
+      document.addEventListener('focusin', function (e) {
+        var path = e.composedPath ? e.composedPath() : [];
+        reportEditing(editing(path[0] || focusedElement() || e.target));
+      }, true);
       document.addEventListener('focusout', function () { reportEditing(false); }, true);
       window.addEventListener('blur', function () { reportEditing(false); });
-      window.addEventListener('focus', function () { reportEditing(editing(document.activeElement)); });
+      window.addEventListener('focus', function () { reportEditing(editing(focusedElement())); });
 
       // Coalesce repeated media events so a feed is scanned once per burst.
       var pending = 0;

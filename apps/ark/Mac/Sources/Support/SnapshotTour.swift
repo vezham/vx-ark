@@ -2649,6 +2649,28 @@ struct SnapshotTour {
                 let frameAfter = (try? await web.evaluateJavaScript("document.getElementById('ark-undo-frame')?.contentDocument?.getElementById('field')?.value")) as? String ?? "<failed>"
                 note("Embedded web text Undo preserves sidebar move: \(frameInserted == "frame undo fixture" && frameAfter.isEmpty && browser.canUndoSidebarPinMove)")
                 _ = try? await web.evaluateJavaScript("document.getElementById('ark-undo-frame')?.remove()")
+                let shadowInserted = (try? await web.evaluateJavaScript("""
+                    (() => { const host = document.createElement('div'); host.id = 'ark-undo-shadow';
+                    document.body.appendChild(host);
+                    const field = host.attachShadow({mode: 'open'}).appendChild(document.createElement('input'));
+                    field.focus(); document.execCommand('insertText', false, 'shadow undo fixture');
+                    return field.value; })();
+                    """)) as? String ?? "<failed>"
+                await pause(0.2)
+                let shadowEditing = browser.currentController?.page.state.isEditingText ?? false
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: "z", charactersIgnoringModifiers: "z",
+                                                isARepeat: false, keyCode: 6) {
+                    NSApp.postEvent(event, atStart: true)
+                    await pause(0.3)
+                }
+                let shadowAfter = (try? await web.evaluateJavaScript("document.getElementById('ark-undo-shadow')?.shadowRoot?.querySelector('input')?.value")) as? String ?? "<failed>"
+                _ = try? await web.evaluateJavaScript("document.getElementById('ark-undo-shadow')?.shadowRoot?.querySelector('input')?.blur()")
+                await pause(0.2)
+                let shadowBlurred = !(browser.currentController?.page.state.isEditingText ?? true)
+                note("Shadow DOM text Undo preserves sidebar move and tracks focus: \(shadowInserted == "shadow undo fixture" && shadowAfter.isEmpty && shadowEditing && shadowBlurred && browser.canUndoSidebarPinMove)")
+                _ = try? await web.evaluateJavaScript("document.getElementById('ark-undo-shadow')?.remove()")
                 window.makeFirstResponder(nil)
             }
             if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
