@@ -703,7 +703,24 @@ extension Browser {
                 } else { showToast("Network panel unavailable in this WebKit version") }
             }
         } else if tool == .element, inspector.responds(to: NSSelectorFromString("toggleElementSelection")) {
-            inspector.perform(NSSelectorFromString("toggleElementSelection"))
+            inspector.perform(show)
+            // The picker cannot activate until the inspector frontend has connected.
+            Task { @MainActor in
+                let frontend = NSSelectorFromString("inspectorWebView")
+                for _ in 0..<50 {
+                    guard currentController?.page.view === view else { return }
+                    if inspector.responds(to: frontend),
+                       let panel = inspector.perform(frontend)?.takeUnretainedValue() as? WKWebView,
+                       (try? await panel.evaluateJavaScript("!!window.WI?.tabBrowser")) as? Bool == true {
+                        inspector.perform(NSSelectorFromString("toggleElementSelection"))
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(80))
+                }
+                showToast("Inspect Element is unavailable")
+            }
+        } else if tool == .inspector, (inspector.value(forKey: "visible") as? Bool) == true {
+            inspector.perform(NSSelectorFromString("hide"))
         } else { inspector.perform(show) }
     }
 

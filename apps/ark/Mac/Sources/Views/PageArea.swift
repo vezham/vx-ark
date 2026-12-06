@@ -223,6 +223,10 @@ struct PageHost: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Container { Container() }
 
+    static func dismantleNSView(_ container: Container, coordinator: ()) {
+        container.prepareForRemoval()
+    }
+
     func updateNSView(_ container: Container, context: Context) {
         // A disappearing preview can still update after its page has moved into a tab.
         guard shouldHost() else { return }
@@ -366,7 +370,10 @@ struct PageHost: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
         func show(_ page: NSView, focus: Bool) {
-            if wantedPage !== page { hideLinkHint() }
+            if wantedPage !== page {
+                if let wantedPage { closeAttachedInspector(for: wantedPage) }
+                hideLinkHint()
+            }
             if UserDefaults.standard.bool(forKey: "ark.fullscreen.keepBrowserWindow") || awayPage != nil {
                 showKeepingFullscreen(page, focus: focus)
                 return
@@ -385,6 +392,31 @@ struct PageHost: NSViewRepresentable {
 
         private static func isFullscreenPlaceholder(_ view: NSView) -> Bool {
             String(describing: type(of: view)).contains("FullScreenPlaceholder")
+        }
+
+        /// WebKit installs its docked inspector as a sibling of the inspected web view and
+        /// adjusts both frames. Do not stretch the page over that inspector on the next layout.
+        private func attachedInspector(for page: NSView) -> NSView? {
+            guard let web = page as? WKWebView else { return nil }
+            let getter = NSSelectorFromString("_inspector")
+            let frontend = NSSelectorFromString("inspectorWebView")
+            guard web.responds(to: getter),
+                  let inspector = web.perform(getter)?.takeUnretainedValue() as? NSObject,
+                  inspector.responds(to: frontend),
+                  let view = inspector.perform(frontend)?.takeUnretainedValue() as? NSView,
+                  view.superview === self else { return nil }
+            return view
+        }
+
+        private func closeAttachedInspector(for page: NSView) {
+            guard attachedInspector(for: page) != nil, let web = page as? WKWebView else { return }
+            let getter = NSSelectorFromString("_inspector")
+            guard let inspector = web.perform(getter)?.takeUnretainedValue() as? NSObject else { return }
+            inspector.perform(NSSelectorFromString("hide"))
+        }
+
+        func prepareForRemoval() {
+            if let wantedPage { closeAttachedInspector(for: wantedPage) }
         }
 
         private func showKeepingFullscreen(_ page: NSView, focus: Bool) {
@@ -432,6 +464,7 @@ struct PageHost: NSViewRepresentable {
             let awayFullscreen = awayPage.map { $0.fullscreenState != .notInFullscreen } ?? false
             let waitingForPaint = landingDeadline.map { Date() < $0 } ?? false
             for view in subviews where view !== wantedPage {
+                if let wantedPage, view === attachedInspector(for: wantedPage) { continue }
                 if Self.isFullscreenPlaceholder(view), awayFullscreen || (awayPage?.superview === self && waitingForPaint) { continue }
                 if let web = view as? WKWebView, web === awayPage, placeholderPresent, waitingForPaint {
                     web.alphaValue = 0
@@ -452,6 +485,7 @@ struct PageHost: NSViewRepresentable {
             if subview === awayPage, subview !== wantedPage {
                 DispatchQueue.main.async { [weak self] in self?.settleFullscreenViews() }
             }
+            if let wantedPage, subview === attachedInspector(for: wantedPage) { needsLayout = true }
         }
 
         override func willRemoveSubview(_ subview: NSView) {
@@ -475,7 +509,20 @@ struct PageHost: NSViewRepresentable {
             }
             let frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
             for page in subviews where page === wantedPage || Self.isFullscreenPlaceholder(page) || page === awayPage || wantedPage == nil {
-                if page.frame != frame { page.frame = frame }
+                var pageFrame = frame
+                if let inspector = attachedInspector(for: page) {
+                    let panel = inspector.frame.intersection(frame)
+                    if !panel.isNull, panel.width >= frame.width - 1 {
+                        pageFrame.origin.y = panel.maxY
+                        pageFrame.size.height = max(0, frame.maxY - panel.maxY)
+                    } else if !panel.isNull, panel.minX <= frame.minX + 1 {
+                        pageFrame.origin.x = panel.maxX
+                        pageFrame.size.width = max(0, frame.maxX - panel.maxX)
+                    } else if !panel.isNull {
+                        pageFrame.size.width = max(0, panel.minX - frame.minX)
+                    }
+                }
+                if page.frame != pageFrame { page.frame = pageFrame }
             }
         }
 

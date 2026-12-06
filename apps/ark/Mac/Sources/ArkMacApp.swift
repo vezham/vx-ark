@@ -426,6 +426,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if shortcuts.matches(.newTab, event) { browser.perform(.newTab); return true }
         if shortcuts.matches(.openLocation, event) { browser.perform(.openLocation); return true }
         if shortcuts.matches(.commands, event) { browser.perform(.commands); return true }
+        // WebKit and AppKit can consume the element-picker key as a text/style command before
+        // SwiftUI's menu sees it. Respect the configured shortcut when a page is active.
+        if browser.commandBar == nil, browser.currentTab?.url != nil,
+           shortcuts.matches(.inspectElement, event) {
+            if !event.isARepeat { browser.perform(.inspectElement) }
+            return true
+        }
         // Repeated reopen commands can move from a just-restored batch to a Peek
         // before SwiftUI has revalidated its native menu items.
         if shortcuts.matches(.reopen, event), browser.reopenCommand != nil {
