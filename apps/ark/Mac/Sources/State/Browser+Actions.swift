@@ -4,6 +4,7 @@ import WebKit
 import BrowserCore
 import BrowserEngine
 import Suggest
+import UniformTypeIdentifiers
 
 extension Browser {
     // MARK: Command bar
@@ -136,6 +137,7 @@ extension Browser {
             }
             out.append(BrowserCommand(id: "close", title: "Close Tab", keywords: ["tab"]))
             if let url = tab.url {
+                out.append(BrowserCommand(id: ShortcutAction.savePage.rawValue, title: "Save Page As…", keywords: ["archive", "offline", "webarchive"]))
                 out.append(BrowserCommand(id: "copy-page-image", title: "Copy Full Page Image", keywords: ["capture", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "copy-page-area", title: "Copy Page Area…", keywords: ["capture", "region", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "copy-page-element", title: "Copy Page Element…", keywords: ["capture", "element", "screenshot", "png"]))
@@ -230,6 +232,7 @@ extension Browser {
         out.append(BrowserCommand(id: "sidebar", title: isSidebarDocked ? "Hide Sidebar" : "Show Sidebar", keywords: ["toggle"]))
         out.append(BrowserCommand(id: "new-window", title: "New Window", keywords: ["window"]))
         out.append(BrowserCommand(id: "blank-window", title: "Blank Window", keywords: ["window", "standalone"]))
+        out.append(BrowserCommand(id: ShortcutAction.closeWindow.rawValue, title: "Close Window", keywords: ["window"]))
         out.append(BrowserCommand(id: "little-ark", title: "New Little Ark Window", keywords: ["mini", "quick lookup"]))
         out.append(BrowserCommand(id: "private", title: "New Private Window", keywords: ["incognito", "private tab"]))
         if let p = privateSpace {
@@ -331,6 +334,7 @@ extension Browser {
         case "pin": if let t = currentTab { pinTabs(from: t) }
         case "favourite": if let t = currentTab { addFavorite(from: t) }
         case "close": if let t = currentTab { close(t) }
+        case ShortcutAction.closeWindow.rawValue: nsWindow?.performClose(nil)
         case ShortcutAction.pasteURLAsNewTab.rawValue: pasteURLAsNewTab()
         case "copy-link": copySidebarLinksOrCurrent()
         case "copy-markdown": copyCurrentLinkAsMarkdown()
@@ -340,6 +344,7 @@ extension Browser {
         case "copy-page-element": selectPageElement()
         case "toggle-reload-cache": toggleReloadWithoutCacheForVisiblePage()
         case "save-page-image": copyFullPageImage(save: true)
+        case ShortcutAction.savePage.rawValue: saveCurrentPage()
         case "save-page-area": selectPageArea(save: true)
         case "save-page-element": selectPageElement(save: true)
         case ShortcutAction.lastUsedTab.rawValue: selectLastUsedTab()
@@ -737,6 +742,7 @@ extension Browser {
         case .privateTab: run(command: "private")
         case .littleArk: run(command: "little-ark")
         case .close: if let t = currentTab { withAnimation(Motion.snappy) { close(t) } }
+        case .closeWindow: nsWindow?.performClose(nil)
         case .reopen: reopenClosedTab()
         case .closeOthers: if let t = currentTab { closeOtherTabs(than: t) }
         case .clearToday: withAnimation(Motion.snappy) { clearToday() }
@@ -784,6 +790,7 @@ extension Browser {
         case .console: showWebInspector(.console)
         case .inspectElement: showWebInspector(.element)
         case .capture: selectPageArea(markup: true)
+        case .savePage: saveCurrentPage()
         case .printPage: printCurrentPage()
         case .pictureInPicture:
             if let tab = currentTab { library.videoPictureInPicture.toggle(for: tab, in: self) }
@@ -828,6 +835,39 @@ extension Browser {
                 self.select(tab)
             }
             method(web, selector, completion)
+        }
+    }
+
+    func saveCurrentPage() {
+        let view = glance?.page.view ?? (isReaderShowing ? reader?.page.view : currentController?.page.view)
+        guard let web = view as? WKWebView, let window = web.window else { return }
+        let name = (web.title?.isEmpty == false ? web.title : web.url?.host()) ?? "Page"
+        web.createWebArchiveData { [weak self, weak window] result in
+            guard let self, let window else { return }
+            switch result {
+            case .failure:
+                self.showToast("Couldn’t save the page")
+            case .success(let data):
+                let archive = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
+                let resource = archive?["WebMainResource"] as? [String: Any]
+                let mime = (resource?["WebResourceMIMEType"] as? String)?.lowercased()
+                let html = ["text/html", "application/xhtml+xml"].contains(mime ?? "")
+                    ? resource?["WebResourceData"] as? Data : nil
+                let panel = NSSavePanel()
+                let formats = PageSaveFormats(panel: panel, allowsHTML: html != nil)
+                panel.nameFieldStringValue = name + ".webarchive"
+                panel.accessoryView = formats
+                panel.beginSheetModal(for: window) { [weak self] response in
+                    guard response == .OK, let url = panel.url, let self else { return }
+                    do {
+                        let contents = formats.savesHTML ? (html ?? data) : data
+                        try contents.write(to: url, options: .atomic)
+                        self.showToast("Page saved")
+                    } catch {
+                        self.showToast("Couldn’t save the page")
+                    }
+                }
+            }
         }
     }
 
@@ -923,6 +963,35 @@ extension Browser {
         guard find != nil else { return }
         findPage?.clearFind()
         find = nil
+    }
+}
+
+/// The archive is a single-file WebKit format; HTML omits dependent resources.
+@MainActor
+private final class PageSaveFormats: NSView {
+    private weak var panel: NSSavePanel?
+    private let selector = NSPopUpButton(frame: .zero, pullsDown: false)
+    var savesHTML: Bool { selector.indexOfSelectedItem == 1 }
+
+    init(panel: NSSavePanel, allowsHTML: Bool) {
+        self.panel = panel
+        super.init(frame: NSRect(x: 0, y: 0, width: 320, height: 28))
+        let label = NSTextField(labelWithString: "Format:")
+        label.frame = NSRect(x: 0, y: 4, width: 55, height: 20)
+        selector.frame = NSRect(x: 60, y: 1, width: 250, height: 26)
+        selector.addItem(withTitle: "Web Archive (single file)")
+        if allowsHTML { selector.addItem(withTitle: "HTML only") }
+        selector.target = self
+        selector.action = #selector(changeFormat)
+        addSubview(label)
+        addSubview(selector)
+        changeFormat()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    @objc private func changeFormat() {
+        panel?.allowedContentTypes = [savesHTML ? .html : (UTType(filenameExtension: "webarchive") ?? .data)]
     }
 }
 

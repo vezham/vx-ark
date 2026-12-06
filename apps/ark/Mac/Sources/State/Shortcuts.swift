@@ -172,7 +172,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     // Tabs and windows
     case newTab = "new-tab", openLocation = "open-location", commands = "commands"
     case newWindow = "new-window", blankWindow = "blank-window", privateTab = "private", littleArk = "little-ark"
-    case close, reopen, closeOthers = "close-others", clearToday = "clear-today"
+    case close, closeWindow = "close-window", reopen, closeOthers = "close-others", clearToday = "clear-today"
     case nextTab = "next-tab", previousTab = "previous-tab", lastUsedTab = "last-used-tab"
     case recentTabs = "recent-tabs"
     case addSplitPane = "add-split-pane", closeSplitPane = "close-split-pane"
@@ -190,7 +190,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case pasteURLAsNewTab = "paste-url-as-new-tab"
     case copyLink = "copy-link", copyMarkdown = "copy-markdown", copyQuote = "copy-quote"
     case reader, inspector, viewSource = "view-source", developerMode = "developer-mode", console, inspectElement = "inspect-element"
-    case capture, printPage = "print-page", pictureInPicture = "picture-in-picture"
+    case capture, savePage = "save-page", printPage = "print-page", pictureInPicture = "picture-in-picture"
 
     var id: String { rawValue }
 
@@ -201,7 +201,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var group: Group {
         switch self {
-        case .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .reopen, .closeOthers,
+        case .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .closeWindow, .reopen, .closeOthers,
              .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .newEasel,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library: .tabs
@@ -221,6 +221,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .littleArk: "New Little Ark Window"
         case .privateTab: "New Private Window"
         case .close: "Close Tab"
+        case .closeWindow: "Close Window"
         case .reopen: "Reopen Closed Tab"
         case .closeOthers: "Close Other Tabs"
         case .clearToday: "Clear Today's Tabs"
@@ -267,6 +268,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .console: "JavaScript Console"
         case .inspectElement: "Inspect Element"
         case .capture: "Capture Page Area"
+        case .savePage: "Save Page As"
         case .printPage: "Print Page"
         case .pictureInPicture: "Picture in Picture"
         }
@@ -299,6 +301,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.focusPreviousSplitPane, _), (.focusNextSplitPane, _): return []
         case (.focusOtherSplitPane, _), (.reverseSplitPanes, _): return []
         case (.close, _): return [k("w")]
+        case (.closeWindow, _): return [k("w", shiftCmd)]
         case (.reopen, _): return [k("t", shiftCmd)]
         case (.closeOthers, _): return [k("w", optCmd)]
         case (.clearToday, _): return [k("k", shiftCmd)]
@@ -356,6 +359,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.console, .ark): return [k("j", optCmd)]
         case (.inspectElement, .ark): return [k("c", optCmd)]
         case (.capture, .ark): return [k("2", shiftCmd)]
+        case (.savePage, _): return [k("s", shiftCmd)]
         case (.printPage, _): return [k("p")]
         case (.developerMode, _), (.console, _), (.inspectElement, _), (.capture, _): return []
         case (.pictureInPicture, _): return [k("p", shiftCmd)]

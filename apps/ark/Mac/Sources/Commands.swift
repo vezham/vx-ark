@@ -143,11 +143,16 @@ struct BrowserCommands: Commands {
                 }
             }
             .keyboardShortcut(keys.shortcut(.close))
+            Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
+                .keyboardShortcut(keys.shortcut(.closeWindow))
             Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }
                 .keyboardShortcut(keys.shortcut(.reopen))
                 .disabled(browser?.reopenCommand == nil)
             Button("Move Tab to New Window") { if let tab { browser?.openInNewWindow(tab) } }
                 .disabled(tab == nil)
+            Button("Save Page As…") { browser?.saveCurrentPage() }
+                .keyboardShortcut(keys.shortcut(.savePage))
+                .disabled(browser?.currentController?.page.view is WKWebView == false)
             Button("Print…") { browser?.printCurrentPage() }
                 .keyboardShortcut(keys.shortcut(.printPage))
                 .disabled(browser?.currentController?.page.view is WKWebView == false)
