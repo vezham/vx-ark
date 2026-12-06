@@ -451,6 +451,11 @@ final class Shortcuts {
         return keys(for: action).contains(combo)
     }
 
+    /// Whether a context-specific key is free for its fallback action.
+    func isAvailable(_ combo: KeyCombo) -> Bool {
+        !ShortcutAction.allCases.contains { keys(for: $0).contains(combo) }
+    }
+
     /// True when the key press is one of the action's extra keys, which the menu doesn't show.
     func isAlternate(_ event: NSEvent) -> ShortcutAction? {
         guard let combo = KeyCombo(event: event) else { return nil }

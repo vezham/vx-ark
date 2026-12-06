@@ -342,9 +342,9 @@ struct GlanceOverlay: View {
                         .padding(.vertical, 12)
                     VStack(spacing: 10) {
                         action("Close", symbol: "xmark", shortcut: "Esc", perform: browser.dismissGlance)
-                        action("Open as a Tab", symbol: "arrow.up.left.and.arrow.down.right", shortcut: "⌘O", perform: browser.expandGlance)
+                        action("Open as a Tab", symbol: "arrow.up.left.and.arrow.down.right", shortcut: Shortcuts.shared.isAvailable(KeyCombo("o")) ? "⌘O" : (Shortcuts.shared.isAvailable(KeyCombo("return")) ? "⌘Return" : nil), perform: browser.expandGlance)
                         if browser.canExpandGlanceInSplit {
-                            action("Open in Split View", symbol: "rectangle.split.2x1", shortcut: "⌥⌘Return", perform: browser.expandGlanceInSplit)
+                            action("Open in Split View", symbol: "rectangle.split.2x1", shortcut: Shortcuts.shared.isAvailable(KeyCombo("return", [.option, .command])) ? "⌥⌘Return" : nil, perform: browser.expandGlanceInSplit)
                         }
                     }
                     .padding(.top, 19)
@@ -379,7 +379,7 @@ struct GlanceOverlay: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(0.08)))
     }
 
-    private func action(_ title: String, symbol: String, shortcut: String, perform: @escaping () -> Void) -> some View {
+    private func action(_ title: String, symbol: String, shortcut: String?, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
@@ -390,7 +390,7 @@ struct GlanceOverlay: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .help("\(title) (\(shortcut))")
+        .help(shortcut.map { "\(title) (\($0))" } ?? title)
     }
 
     private var header: some View {

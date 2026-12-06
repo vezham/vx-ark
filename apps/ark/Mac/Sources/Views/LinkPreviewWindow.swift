@@ -234,13 +234,13 @@ private struct LinkPreviewContent: View {
                 Spacer(minLength: 0)
                 if isPopup {
                     Button("Open as Tab", systemImage: "arrow.up.right") { keep(nil) }
-                        .help("Open as Tab (⌘Return)")
+                    .help(Shortcuts.shared.isAvailable(KeyCombo("return")) ? "Open as Tab (⌘Return)" : "Open as Tab")
                 } else {
                     HStack(spacing: 2) {
                         Button { keep(nil) } label: {
                             Text("Open in \(destination()?.name ?? "Space")").lineLimit(1)
                         }
-                        .help("Open in Space (⌘O)")
+                        .help(Shortcuts.shared.isAvailable(KeyCombo("o")) ? "Open in Space (⌘O)" : "Open in Space")
                         if !spaces().isEmpty {
                             Button { choosingSpace.toggle() } label: {
                                 Image(systemName: "chevron.down")
