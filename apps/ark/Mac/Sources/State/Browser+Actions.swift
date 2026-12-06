@@ -235,6 +235,7 @@ extension Browser {
             }
             out.append(BrowserCommand(id: ShortcutAction.focusOtherSplitPane.rawValue, title: ShortcutAction.focusOtherSplitPane.title, keywords: ["next", "cycle", "pane"]))
             out.append(BrowserCommand(id: ShortcutAction.reverseSplitPanes.rawValue, title: ShortcutAction.reverseSplitPanes.title, keywords: ["swap", "order", "pane"]))
+            out.append(BrowserCommand(id: ShortcutAction.separateSplitPane.rawValue, title: ShortcutAction.separateSplitPane.title, keywords: ["detach", "pane", "unsplit"]))
             out.append(BrowserCommand(id: "separate-split", title: "Separate Split Tabs", keywords: ["pane", "unsplit"]))
         }
         if !clearableTodayTabs(in: currentSpace).isEmpty {
@@ -375,6 +376,7 @@ extension Browser {
         case "shape-site-element": selectSiteElementToShape()
         case ShortcutAction.extensionsMenu.rawValue: openExtensionsMenu()
         case "split-view": isSplitPickerPresented = true
+        case ShortcutAction.separateSplitPane.rawValue: if let tab = currentTab { removeSplitPane(tab) }
         case ShortcutAction.addSplitPane.rawValue: addBlankSplitPane()
         case ShortcutAction.focusSplitPane1.rawValue: focusSplitPane(number: 1)
         case ShortcutAction.focusSplitPane2.rawValue: focusSplitPane(number: 2)
