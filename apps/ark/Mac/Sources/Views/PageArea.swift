@@ -247,6 +247,96 @@ struct PageHost: NSViewRepresentable {
         private weak var awayPage: WKWebView?
         private var fullscreenWatch: NSKeyValueObservation?
         private var landingDeadline: Date?
+        private var linkMonitor: Any?
+        private var linkWindowObserver: NSObjectProtocol?
+        private var linkQueryID = 0
+        private var linkDestination: String?
+        private let linkHint = LinkHintView()
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let linkMonitor { NSEvent.removeMonitor(linkMonitor); self.linkMonitor = nil }
+            if let linkWindowObserver { NotificationCenter.default.removeObserver(linkWindowObserver); self.linkWindowObserver = nil }
+            hideLinkHint()
+            guard let window else { return }
+            linkWindowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hideLinkHint() }
+            }
+            linkMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .flagsChanged, .leftMouseDown, .scrollWheel]) { [weak self] event in
+                guard let self else { return event }
+                if event.type == .leftMouseDown || event.type == .scrollWheel {
+                    self.hideLinkHint()
+                } else if event.type == .flagsChanged {
+                    self.updateLinkHint()
+                } else {
+                    self.queryLink(at: event)
+                }
+                return event
+            }
+        }
+
+        private func hideLinkHint() {
+            linkQueryID += 1
+            linkDestination = nil
+            linkHint.isHidden = true
+        }
+
+        private func queryLink(at event: NSEvent) {
+            guard let window, window.isKeyWindow, event.window === window,
+                  let web = wantedPage as? WKWebView, web.superview === self else {
+                hideLinkHint()
+                return
+            }
+            let point = web.convert(event.locationInWindow, from: nil)
+            guard web.bounds.contains(point), pageUnderPointer(event) === web else {
+                hideLinkHint()
+                return
+            }
+            linkQueryID += 1
+            let queryID = linkQueryID
+            let y = web.isFlipped ? point.y : web.bounds.height - point.y
+            let script = """
+            (() => {
+              let x = \(point.x), y = \(y), doc = document, el;
+              for (let i = 0; i < 8; i++) {
+                el = doc.elementFromPoint(x, y);
+                if (!el) return null;
+                while (el.shadowRoot) {
+                  const inner = el.shadowRoot.elementFromPoint(x, y);
+                  if (!inner || inner === el) break;
+                  el = inner;
+                }
+                const link = el.closest('a[href], area[href]');
+                if (link) return link.href;
+                if (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME') return null;
+                try {
+                  const r = el.getBoundingClientRect();
+                  x -= r.left + el.clientLeft; y -= r.top + el.clientTop;
+                  doc = el.contentDocument;
+                  if (!doc) return null;
+                } catch (_) { return null; }
+              }
+              return null;
+            })()
+            """
+            web.evaluateJavaScript(script) { [weak self, weak web] result, _ in
+                guard let self, let web, self.wantedPage === web, self.linkQueryID == queryID else { return }
+                guard let value = result as? String, !value.isEmpty else { self.hideLinkHint(); return }
+                self.linkDestination = value
+                self.updateLinkHint()
+            }
+        }
+
+        private func updateLinkHint() {
+            guard let destination = linkDestination else { return }
+            let flags = NSEvent.modifierFlags.intersection([.command, .shift, .option, .control])
+            let suffix: String
+            if flags == .command { suffix = " — Open in a background tab" }
+            else if flags == [.command, .shift] { suffix = " — Open in a new tab and focus it" }
+            else { suffix = "" }
+            linkHint.show(destination + suffix, in: self)
+        }
+
         var holdsWidth = false {
             didSet { if holdsWidth != oldValue { needsLayout = true } }
         }
@@ -262,6 +352,7 @@ struct PageHost: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
         func show(_ page: NSView, focus: Bool) {
+            if wantedPage !== page { hideLinkHint() }
             if UserDefaults.standard.bool(forKey: "ark.fullscreen.keepBrowserWindow") || awayPage != nil {
                 showKeepingFullscreen(page, focus: focus)
                 return
@@ -397,7 +488,7 @@ struct PageHost: NSViewRepresentable {
 
         override func mouseMoved(with event: NSEvent) { forwardHover(event) }
         override func mouseEntered(with event: NSEvent) { forwardHover(event) }
-        override func mouseExited(with event: NSEvent) { leaveHover() }
+        override func mouseExited(with event: NSEvent) { hideLinkHint(); leaveHover() }
 
         /// Set while handing an event to the page. A web view that doesn't take an event passes it back up the
         /// responder chain to this view, which mustn't hand it on again.
@@ -456,6 +547,38 @@ struct PageHost: NSViewRepresentable {
                 if !(window.firstResponder is NSTextView) { window.makeFirstResponder(page) }
             }
         }
+    }
+}
+
+/// A passive link destination label, kept within the page pane.
+private final class LinkHintView: NSTextField {
+    init() {
+        super.init(frame: .zero)
+        isEditable = false
+        isSelectable = false
+        isBordered = false
+        drawsBackground = false
+        font = .systemFont(ofSize: 12, weight: .medium)
+        lineBreakMode = .byTruncatingMiddle
+        maximumNumberOfLines = 1
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.borderWidth = 0.5
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func show(_ value: String, in container: NSView) {
+        stringValue = value
+        textColor = .labelColor
+        layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.96).cgColor
+        layer?.borderColor = NSColor.separatorColor.cgColor
+        if superview !== container { removeFromSuperview(); container.addSubview(self) }
+        let width = min(max(70, fittingSize.width + 16), max(0, container.bounds.width - 20))
+        frame = NSRect(x: 10, y: 10, width: width, height: 22)
+        isHidden = false
     }
 }
 
