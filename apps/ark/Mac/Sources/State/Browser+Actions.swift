@@ -608,6 +608,33 @@ extension Browser {
         pasteboard.setString(linkForCopy(url).absoluteString, forType: .string)
     }
 
+    func copyCurrentLinkAsQuote() {
+        guard let link = visibleLinkForCopy,
+              let web = (glance?.page.view ?? currentController?.page.view) as? WKWebView else { return }
+        Task { @MainActor [weak self, weak web] in
+            guard let self, let web else { return }
+            let selection = (try? await web.evaluateJavaScript("String(window.getSelection())")) as? String ?? ""
+            let text = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { self.showToast("Select text to copy a quote"); return }
+            let cleanURL = link.preserveURL ? link.url : self.linkForCopy(link.url)
+            guard var parts = URLComponents(url: cleanURL, resolvingAgainstBaseURL: false) else { return }
+            var allowed = CharacterSet.urlQueryAllowed
+            allowed.remove(charactersIn: "&,+-")
+            let start = String(text.prefix(100))
+            let end = String(text.suffix(100))
+            guard let encodedStart = start.addingPercentEncoding(withAllowedCharacters: allowed) else { return }
+            let fragment = text.count > 200
+                ? encodedStart + "," + (end.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+                : (text.addingPercentEncoding(withAllowedCharacters: allowed) ?? encodedStart)
+            let previous = parts.percentEncodedFragment?.components(separatedBy: ":~:").first ?? ""
+            parts.percentEncodedFragment = previous + ":~:text=" + fragment
+            guard let quotedURL = parts.url else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("\"\(text)\"\n\n\(quotedURL.absoluteString)", forType: .string)
+            self.showToast("Quote link copied")
+        }
+    }
+
     /// `[Title](url)`, like Arc's ⌥⇧⌘C.
     func copyCurrentLinkAsMarkdown() {
         guard let link = visibleLinkForCopy else { return }
@@ -729,6 +756,7 @@ extension Browser {
         case .pasteURLAsNewTab: pasteURLAsNewTab()
         case .copyLink: copySidebarLinksOrCurrent()
         case .copyMarkdown: copyCurrentLinkAsMarkdown()
+        case .copyQuote: copyCurrentLinkAsQuote()
         case .reader: toggleReader()
         case .inspector: showWebInspector()
         case .developerMode: toggleDeveloperModeForCurrentSite()

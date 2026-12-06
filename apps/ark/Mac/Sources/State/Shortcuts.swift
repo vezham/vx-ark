@@ -188,7 +188,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case back, forward, reload, hardReload = "hard-reload", stop
     case find, findNext = "find-next", findPrevious = "find-previous"
     case pasteURLAsNewTab = "paste-url-as-new-tab"
-    case copyLink = "copy-link", copyMarkdown = "copy-markdown"
+    case copyLink = "copy-link", copyMarkdown = "copy-markdown", copyQuote = "copy-quote"
     case reader, inspector, developerMode = "developer-mode", console, inspectElement = "inspect-element"
     case capture, pictureInPicture = "picture-in-picture"
 
@@ -258,6 +258,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .pasteURLAsNewTab: "Paste URL as New Tab"
         case .copyLink: "Copy Link"
         case .copyMarkdown: "Copy Link as Markdown"
+        case .copyQuote: "Copy URL as Quote"
         case .reader: "Show or Hide Reader"
         case .inspector: "Web Inspector"
         case .developerMode: "Toggle Developer Mode"
@@ -338,6 +339,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.pasteURLAsNewTab, _): return []
         case (.copyLink, _): return [k("c", shiftCmd)]
         case (.copyMarkdown, _): return [k("c", [.option, .shift, .command])]
+        case (.copyQuote, .ark): return [k("c", [.control, .shift, .command])]
+        case (.copyQuote, _): return []
         case (.reader, .chrome): return [k("r", optCmd)]
         case (.reader, .ark): return []
         case (.reader, _): return [k("r", shiftCmd)]

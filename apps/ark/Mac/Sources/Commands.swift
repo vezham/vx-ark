@@ -195,6 +195,9 @@ struct BrowserCommands: Commands {
             Button((copy?.selectionCount ?? 0) > 1 ? "Copy Links" : "Copy Link") { browser?.copySidebarLinksOrCurrent() }
                 .keyboardShortcut(keys.shortcut(.copyLink))
                 .disabled(copy?.canCopyLink != true)
+            Button("Copy URL as Quote") { browser?.copyCurrentLinkAsQuote() }
+                .keyboardShortcut(keys.shortcut(.copyQuote))
+                .disabled(copy?.canCopyLink != true)
             Button("Copy Link as Markdown") { browser?.copyCurrentLinkAsMarkdown() }
                 .keyboardShortcut(keys.shortcut(.copyMarkdown))
                 .disabled(copy?.canCopyMarkdown != true)
