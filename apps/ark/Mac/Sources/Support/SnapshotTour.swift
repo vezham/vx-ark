@@ -241,7 +241,9 @@ struct SnapshotTour {
             let p = window.convertPoint(toScreen: view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil))
             return [p.x, top - p.y]
         }
-        let points = [point(table, table.rect(ofRow: 0)), point(web, web.bounds)]
+        // The fixture is the first download under the Today section heading.
+        guard table.numberOfRows >= 2 else { note("Downloads file row unavailable"); return }
+        let points = [point(table, table.rect(ofRow: 1)), point(web, web.bounds)]
         if let data = try? JSONEncoder().encode(points) {
             try? data.write(to: directory.appending(path: "drop-coordinates.json"), options: .atomic)
         }

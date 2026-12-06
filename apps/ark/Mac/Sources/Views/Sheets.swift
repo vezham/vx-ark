@@ -154,12 +154,39 @@ private struct OpenAppSheet: View {
     }
 }
 
-func archiveDayLabel(_ day: Date) -> String {
-    if Calendar.current.isDateInToday(day) { return "Today" }
-    if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
-    return day.formatted(date: .abbreviated, time: .omitted)
+/// Recent entries get a day heading; older entries share a rolling week.
+struct LibraryListPeriod: Hashable, Comparable {
+    let daysAgo: Int
+
+    init(_ date: Date, today: Date) {
+        let calendar = Calendar.current
+        let days = max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
+                                                   to: calendar.startOfDay(for: today)).day ?? 0)
+        daysAgo = days < 7 ? days : days / 7 * 7
+    }
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.daysAgo < rhs.daysAgo }
+
+    var title: String {
+        switch daysAgo {
+        case 0: "Today"
+        case 1: "Yesterday"
+        case 2..<7: "\(daysAgo) days ago"
+        case 7: "1 week ago"
+        default: "\(daysAgo / 7) weeks ago"
+        }
+    }
 }
 
+extension View {
+    func libraryPanelRow() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minHeight: 46)
+            .contentShape(Rectangle())
+            .listRowInsets(EdgeInsets(top: 1, leading: 10, bottom: 1, trailing: 8))
+            .listRowSeparator(.hidden)
+    }
+}
 
 struct ArchivePanel: View {
     @Environment(Browser.self) private var browser
@@ -260,12 +287,13 @@ struct ArchivePanel: View {
             } else if matches.isEmpty {
                 ContentUnavailableView("No Matching Tabs", systemImage: "archivebox")
             } else {
+                let today = Date.now
                 let days = Dictionary(grouping: matches) { tab in
-                    tab.archiveInfo.map { Calendar.current.startOfDay(for: $0.date) }
+                    tab.archiveInfo.map { LibraryListPeriod($0.date, today: today) }
                 }
                 List {
-                    ForEach(days.keys.compactMap { $0 }.sorted(by: >), id: \.self) { day in
-                        Section(archiveDayLabel(day)) {
+                    ForEach(days.keys.compactMap { $0 }.sorted(), id: \.self) { day in
+                        Section(day.title) {
                             archiveRows(days[day] ?? [])
                         }
                     }
@@ -273,6 +301,8 @@ struct ArchivePanel: View {
                         Section("Earlier Archive") { archiveRows(older) }
                     }
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -300,12 +330,13 @@ struct ArchivePanel: View {
                         }
                     }
                     Spacer()
-                    Text("Restore").foregroundStyle(.secondary)
+
                 }
                 .padding(.vertical, 4)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .libraryPanelRow()
             .accessibilityLabel("Restore \(tab.displayTitle)")
             .accessibilityValue(Text(address ?? ""))
         }

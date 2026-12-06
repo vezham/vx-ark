@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLook
+import UniformTypeIdentifiers
 import AppKit
 import BrowserCore
 import BrowserEngine
@@ -1723,19 +1724,33 @@ struct DownloadsPanel: View {
     @State private var preview: URL?
 
     @State private var query = ""
+    @State private var fileKind: DownloadKind?
+
 
     var body: some View {
         let downloads = browser.downloads
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let visible = downloads.filter {
-            term.isEmpty || $0.filename.localizedCaseInsensitiveContains(term)
-                || $0.sourceURL?.host()?.localizedCaseInsensitiveContains(term) == true
+            (fileKind == nil || fileKind == $0.kind) && (term.isEmpty || $0.filename.localizedCaseInsensitiveContains(term)
+                || $0.sourceURL?.host()?.localizedCaseInsensitiveContains(term) == true)
         }
         VStack(spacing: 0) {
             if !downloads.isEmpty {
-                TextField("Find a download", text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .padding(8)
+                HStack {
+                    TextField("Search Downloads…", text: $query).textFieldStyle(.roundedBorder)
+                    Menu {
+                        Picker("File type", selection: $fileKind) {
+                            Text("All files").tag(nil as DownloadKind?)
+                            ForEach(DownloadKind.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                        }
+                    } label: {
+                        Label("Filter", systemImage: fileKind == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    }
+                    .fixedSize()
+                    .accessibilityLabel("Filter Downloads")
+                    .accessibilityValue(fileKind?.rawValue ?? "All files")
+                }
+                .padding(8)
             }
             if downloads.isEmpty {
                 PanelEmptyState(title: "No Downloads", symbol: "arrow.down.circle",
@@ -1743,16 +1758,23 @@ struct DownloadsPanel: View {
                     Button("Open Downloads Folder", action: openFolder)
                 }
             } else if visible.isEmpty {
-                ContentUnavailableView.search(text: term)
+                ContentUnavailableView("No Matching Downloads", systemImage: "magnifyingglass")
             } else {
+                let today = Date.now
+                let groups = Dictionary(grouping: visible) { LibraryListPeriod($0.startedAt, today: today) }
                 List(selection: $selection) {
-                    ForEach(visible) { item in
-                        DownloadRow(item: item).tag(item.id)
-                            .itemProvider {
-                                guard let file = item.availableFile else { return nil }
-                                return NSItemProvider(object: file as NSURL)
+                    ForEach(groups.keys.sorted(), id: \.self) { period in
+                        Section(period.title) {
+                            ForEach(groups[period] ?? []) { item in
+                                DownloadRow(item: item).tag(item.id)
+                                    .itemProvider {
+                                        guard let file = item.availableFile else { return nil }
+                                        return NSItemProvider(object: file as NSURL)
+                                    }
+                                    .background(DragsAsCopy())
+                                    .libraryPanelRow()
                             }
-                            .background(DragsAsCopy())
+                        }
                     }
                 }
                 .listStyle(.plain)
@@ -1774,7 +1796,7 @@ struct DownloadsPanel: View {
                 HStack {
                     Button("Open Downloads Folder", systemImage: "folder", action: openFolder)
                     Spacer()
-                    Button(term.isEmpty ? "Clear" : "Clear Matches") {
+                    Button(term.isEmpty && fileKind == nil ? "Clear" : "Clear Matches") {
                         let finished = Set(visible.filter { $0.status != .running }.map(\.id))
                         browser.library.downloads.removeAll { finished.contains($0.id) }
                     }
@@ -1828,7 +1850,24 @@ struct DownloadsPanel: View {
     }
 }
 
+private enum DownloadKind: String, CaseIterable {
+    case image = "Images", video = "Videos", audio = "Audio", document = "Documents"
+    case archive = "Archives", diskImage = "Disk images", other = "Other"
+}
+
 private extension EngineDownload {
+    var kind: DownloadKind {
+        let ext = (filename as NSString).pathExtension
+        guard let type = UTType(filenameExtension: ext) else { return .other }
+        if type.conforms(to: .diskImage) { return .diskImage }
+        if type.conforms(to: .image) { return .image }
+        if type.conforms(to: .movie) { return .video }
+        if type.conforms(to: .audio) { return .audio }
+        if type.conforms(to: .archive) { return .archive }
+        if type.conforms(to: .text) || type.conforms(to: .compositeContent) { return .document }
+        return .other
+    }
+
     var availableFile: URL? {
         guard status == .finished, let url = fileURL, url.isFileURL,
               FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -1851,7 +1890,7 @@ private struct DownloadRow: View {
         HStack(spacing: 10) {
             Image(nsImage: item.fileURL.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .data))
                 .resizable()
-                .frame(width: 32, height: 32)
+                .frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.filename).lineLimit(1).truncationMode(.middle).foregroundStyle(.primary)
                 switch item.status {
@@ -1875,11 +1914,10 @@ private struct DownloadRow: View {
         .padding(.vertical, 4)
     }
 
-    /// "example.com · 2:14 PM", where the file came from and when.
     private var detail: String {
-        let time = item.startedAt.formatted(date: .omitted, time: .shortened)
-        guard let host = item.sourceURL?.host() else { return time }
-        let short = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        return "\(short) · \(time)"
+        let ext = (item.filename as NSString).pathExtension
+        let type = UTType(filenameExtension: ext)?.localizedDescription ?? "Download"
+        guard let host = item.sourceURL?.host() else { return type }
+        return "\(type) from \(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)"
     }
 }

@@ -79,12 +79,13 @@ struct SavedSitesPanel: View {
                     if matches.isEmpty {
                         ContentUnavailableView("No Matching Pages", systemImage: "magnifyingglass")
                     } else {
-                        let days = Dictionary(grouping: matches) { Calendar.current.startOfDay(for: $0.savedAt) }
+                        let today = Date.now
+                        let days = Dictionary(grouping: matches) { LibraryListPeriod($0.savedAt, today: today) }
                         List {
-                            ForEach(days.keys.sorted(by: >), id: \.self) { day in
-                                Section(archiveDayLabel(day)) {
+                            ForEach(days.keys.sorted(), id: \.self) { day in
+                                Section(day.title) {
                                     ForEach((days[day] ?? []).sorted { $0.savedAt > $1.savedAt }) { site in
-                                        row(site)
+                                        row(site).libraryPanelRow()
                                     }
                                 }
                             }
@@ -108,7 +109,7 @@ struct SavedSitesPanel: View {
                         FaviconView(url: site.url, size: 18, chip: true, letter: site.title, cacheOnly: true)
                     }
                 }
-                .frame(width: 32, height: 32).clipShape(.rect(cornerRadius: 6))
+                .frame(width: 24, height: 24).clipShape(.rect(cornerRadius: 6))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(site.title.isEmpty ? URLNormalizer.displayHost(site.url) : site.title).lineLimit(1)
                     HStack(spacing: 5) {
@@ -123,6 +124,8 @@ struct SavedSitesPanel: View {
         .buttonStyle(.plain)
         .task(id: site.id) { await browser.library.loadSavedPreview(site.id) }
         .contextMenu {
+            Button("Open in New Tab") { browser.newTab(url: site.url, in: browser.currentSpace, source: .bookmark) }
+            Divider()
             Button(site.isRead == true ? "Mark Unread" : "Mark Read") {
                 browser.library.setSavedRead(site.id, read: site.isRead != true)
             }
