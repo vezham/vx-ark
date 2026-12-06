@@ -33,6 +33,7 @@ final class Browser {
     var foldedTodayGroupIDs: Set<UUID> = []
     /// Changes on every reveal request, including repeated requests for the same tab.
     var revealCurrentTabRequest = 0
+    var sidebarRevealHoldUntil: Date = .distantPast
     /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []
     @ObservationIgnored private var pinMoveUndo: PinMoveUndo?
@@ -2038,7 +2039,10 @@ final class Browser {
         }
         if let group = tab.todayGroup { foldedTodayGroupIDs.remove(group.id) }
         let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
-        if !isSidebarDocked, position != "top", position != "bottom" { isSidebarPeeking = true }
+        if !isSidebarDocked, position != "top", position != "bottom" {
+            sidebarRevealHoldUntil = Date().addingTimeInterval(2)
+            isSidebarPeeking = true
+        }
         revealCurrentTabRequest &+= 1
     }
 

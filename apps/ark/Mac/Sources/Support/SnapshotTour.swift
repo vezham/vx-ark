@@ -799,6 +799,29 @@ struct SnapshotTour {
                 note("Revealed pin row in sidebar viewport: unavailable")
             }
             saveVisible("reveal-current-tab", in: window)
+            guard space.addPinnedLink(base.appending(path: "middle.html"), toFolder: child.id),
+                  let partner = space.pinned.last else { note("Reveal split fixture could not create partner"); return }
+            browser.select(tab)
+            browser.splitWith(partner)
+            browser.select(partner)
+            await pause(0.5)
+            let splitReady = browser.activeSplit?.tabs.contains(partner.id) == true
+            space.togglePinFolder(child.id)
+            space.togglePinFolder(parent.id)
+            space.pinsCollapsed = true
+            if browser.isSidebarDocked { browser.toggleSidebar() }
+            await pause(0.4)
+            browser.revealCurrentTab()
+            await pause(0.7)
+            let splitFoldersOpen = space.pinFolders.filter { $0.id == parent.id || $0.id == child.id }.allSatisfy { !$0.isCollapsed }
+            let representative = browser.visibleSidebarPinnedTabs(in: space).first { row in
+                browser.sidebarSplitMembers(containing: partner, in: space.pinned, space: space).contains { $0.id == row.id }
+            }
+            let rowVisible = representative.flatMap { browser.sidebarDragging?.rowFrames[$0.id] }.map {
+                browser.sidebarDragging?.listFrame.intersects($0) == true
+            } ?? false
+            note("Reveal hidden sidebar for selected split pane: \(splitReady && splitFoldersOpen && browser.isSidebarPeeking && rowVisible); split=\(splitReady), folders=\(splitFoldersOpen), peeking=\(browser.isSidebarPeeking), visible=\(rowVisible)")
+            saveVisible("reveal-split-hidden-sidebar", in: window)
             return
         }
         let first = base.appending(path: "atlas.html")

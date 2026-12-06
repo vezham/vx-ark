@@ -316,7 +316,7 @@ private struct SidebarPeekOverlay: View {
                 let holds = SidebarPeek.Holds(pointerInside: pointerInside(width: browser.sidebarWidth + 12),
                     popoverOpen: sidebarPopoverOpen || browser.isSidebarSiteMenuPresented,
                     tracking: RunLoop.main.currentMode == .eventTracking || NSEvent.pressedMouseButtons != 0,
-                    heldOpen: browser.creationSheet == .space || browser.isIntroHoldingSidebar)
+                    heldOpen: browser.creationSheet == .space || browser.isIntroHoldingSidebar || Date() < browser.sidebarRevealHoldUntil)
                 away = SidebarPeek.away(after: holds, previous: away, step: SidebarPeek.checkEvery)
                 if SidebarPeek.shouldHide(away: away) {
                     withAnimation(Motion.peek) { browser.isSidebarPeeking = false }
