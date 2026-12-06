@@ -210,6 +210,9 @@ struct DeferredTabPage: View {
 }
 
 struct PageHost: NSViewRepresentable {
+    @Environment(Browser.self) private var browser
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(SpacePalette.tintEnabledKey) private var tintEnabled = true
     let view: NSView
     let focusesPage: Bool
     var holdsWidth = false
@@ -224,6 +227,12 @@ struct PageHost: NSViewRepresentable {
         container.show(view, focus: focusesPage)
         container.holdsWidth = holdsWidth
         container.onClick = onClick
+        let dark = colorScheme == .dark
+        let base = dark ? NSColor(srgbRed: 0.12, green: 0.12, blue: 0.13, alpha: 1)
+                        : NSColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1)
+        let space = browser.displayedThemeSpace
+        let tint = space.gradient?.colors.first.map { NSColor($0) } ?? NSColor(SpacePalette.color(for: space))
+        container.linkHintColor = tintEnabled && !space.isPrivate ? (base.blended(withFraction: dark ? 0.3 : 0.16, of: tint) ?? base) : base
     }
 
     static func focusClickedPane(_ event: NSEvent) {
@@ -252,6 +261,9 @@ struct PageHost: NSViewRepresentable {
         private var linkQueryID = 0
         private var linkDestination: String?
         private let linkHint = LinkHintView()
+        var linkHintColor: NSColor = .darkGray {
+            didSet { linkHint.applyColors(linkHintColor) }
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -334,7 +346,7 @@ struct PageHost: NSViewRepresentable {
             if flags == .command { suffix = " — Open in a background tab" }
             else if flags == [.command, .shift] { suffix = " — Open in a new tab and focus it" }
             else { suffix = "" }
-            linkHint.show(destination + suffix, in: self)
+            linkHint.show(destination + suffix, in: self, color: linkHintColor)
         }
 
         var holdsWidth = false {
@@ -570,11 +582,16 @@ private final class LinkHintView: NSTextField {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func show(_ value: String, in container: NSView) {
+    func applyColors(_ color: NSColor) {
+        let dark = SpacePalette.luminance(color) < 0.4
+        textColor = dark ? .white : .black
+        layer?.backgroundColor = color.cgColor
+        layer?.borderColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.2).cgColor
+    }
+
+    func show(_ value: String, in container: NSView, color: NSColor) {
         stringValue = value
-        textColor = .labelColor
-        layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.96).cgColor
-        layer?.borderColor = NSColor.separatorColor.cgColor
+        applyColors(color)
         if superview !== container { removeFromSuperview(); container.addSubview(self) }
         let width = min(max(70, fittingSize.width + 16), max(0, container.bounds.width - 20))
         frame = NSRect(x: 10, y: 10, width: width, height: 22)
