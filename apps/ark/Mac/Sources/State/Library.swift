@@ -471,6 +471,7 @@ final class Library {
         guard windowsByAge.contains(where: { $0 === window }) else { return }
         window.closeGlance()
         window.closedPeeks.removeAll()
+        window.closedPrivateTabs.removeAll()
         videoPictureInPicture.unregisterWindow(window)
         windows.removeAll { $0 === window }
         windowsByAge.removeAll { $0 === window }
@@ -1899,7 +1900,10 @@ final class Library {
     /// Closes every private tab, which removes the Private space and throws its cookies away.
     func closePrivateSpace(keepingEmptyWindows: Bool = false) {
         guard let space = privateSpace else { return }
-        for window in windows where window.isPrivateWindow { window.closedPeeks.removeAll() }
+        for window in windows {
+            window.closedPrivateTabs.removeAll()
+            if window.isPrivateWindow { window.closedPeeks.removeAll() }
+        }
         for tab in space.allTabs {
             for w in windows { w.closeGlanceIfSource(tab.id); w.cancelPrompts(for: tab.id) }
             unload(tab.id)

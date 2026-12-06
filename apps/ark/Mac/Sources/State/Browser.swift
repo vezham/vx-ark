@@ -143,6 +143,15 @@ final class Browser {
     var glance: GlanceSession?
     var parkedGlance: GlanceSession?
     var closedPeeks: [ClosedPeek] = []
+    /// Private tab undo is scoped to this window and never enters history or session storage.
+    struct ClosedPrivateTab {
+        let tab: BrowserTab
+        let index: Int
+        let batchID: UUID?
+        let split: TabSplit?
+        let closedAt: Date
+    }
+    var closedPrivateTabs: [ClosedPrivateTab] = []
     @ObservationIgnored var immediatePeekUndoID: UUID?
     @ObservationIgnored var immediateClosedTabUndoID: UUID?
     /// Set to nil by SwiftUI when a person dismisses a prompt with Escape. The observer below
@@ -286,7 +295,8 @@ final class Browser {
     var downloads: [EngineDownload] { library.downloads }
     var filterStatus: FilterStatus { library.filterStatus }
     var recentlyClosed: [BrowserTab] {
-        isPrivateWindow || currentSpace.isPrivate || currentTab?.isPrivate == true ? [] : library.recentlyClosed
+        isPrivateWindow || currentSpace.isPrivate || currentTab?.isPrivate == true
+            ? closedPrivateTabs.map(\.tab) : library.recentlyClosed
     }
     var engine: any BrowserEngine { library.engine }
     var history: HistoryStore { library.history }
@@ -1687,8 +1697,18 @@ final class Browser {
     @discardableResult
     func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) -> Bool {
         let closingRegularTab = !tab.isPrivate && !tab.isPinned && currentSpace.today.contains { $0 === tab } && lists(tab)
+        let privatePosition = tab.isPrivate && !tab.isPinned && lists(tab)
+            ? currentSpace.today.firstIndex(where: { $0 === tab }) : nil
         guard library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true) else { return false }
-        immediateClosedTabUndoID = library.recentlyClosed.last?.id == tab.id ? tab.id : nil
+        // When the last private tab closes, the ephemeral browsing session is destroyed.
+        // Do not retain its tab or session state past that privacy boundary.
+        if let privatePosition, library.privateSpace?.allTabs.isEmpty == false,
+           tab.url != nil || sidebarSplit != nil {
+            closedPrivateTabs.append(ClosedPrivateTab(tab: tab, index: privatePosition, batchID: batchID,
+                                                      split: sidebarSplit, closedAt: .now))
+            if closedPrivateTabs.count > 100 { closedPrivateTabs.removeFirst(closedPrivateTabs.count - 100) }
+        }
+        immediateClosedTabUndoID = recentlyClosed.last?.id == tab.id ? tab.id : nil
         if closingRegularTab, !Preferences.keepWindowScope.includes(isPrivate: false), currentTab == nil,
            !(Preferences.newTabAfterLast && !currentSpace.pinned.isEmpty),
            !spaces.contains(where: { $0.today.contains(where: lists) || $0.pinned.contains { library.existingController(for: $0) != nil } }) {
@@ -1781,7 +1801,31 @@ final class Browser {
 
     func reopenClosedTab() {
         if let peek = nextClosedPeek, reopen(peek) { return }
-        guard !isPrivateWindow, !currentSpace.isPrivate, currentTab?.isPrivate != true else { return }
+        if isPrivateWindow || currentSpace.isPrivate || currentTab?.isPrivate == true {
+            guard let latest = closedPrivateTabs.last, currentSpace.isPrivate else { return }
+            var entries: [ClosedPrivateTab] = []
+            while let next = closedPrivateTabs.last {
+                if !entries.isEmpty, latest.batchID == nil || latest.batchID != next.batchID { break }
+                entries.append(closedPrivateTabs.removeLast())
+            }
+            for entry in entries {
+                entry.tab.windowKey = windowKey
+                currentSpace.today.insert(entry.tab, at: min(max(0, entry.index), currentSpace.today.count))
+            }
+            let restoredIDs = Set(entries.map { $0.tab.id })
+            if let entry = entries.first(where: { entry in
+                guard let split = entry.split else { return false }
+                return entry.tab.id == split.focused && split.tabs.allSatisfy(restoredIDs.contains)
+                    && canShowSplit(split, in: currentSpace)
+            }), let split = entry.split {
+                storeSplit(split, in: currentSpace)
+                if split.isOpen { select(entry.tab) }
+            } else if latest.batchID == nil {
+                latest.tab.lastActive = .now
+                select(latest.tab)
+            }
+            return
+        }
         guard let closed = library.popRecentlyClosed() else { return }
         for entry in closed.tabs {
             let tab = entry.tab

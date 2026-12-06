@@ -194,7 +194,8 @@ extension Browser {
     var nextClosedPeek: ClosedPeek? {
         guard glance == nil, parkedGlance == nil, isPrivateWindow || currentTab?.isPrivate != true,
               let peek = closedPeeks.last(where: { anchor(for: $0) != nil }) else { return nil }
-        if !isPrivateWindow, let tabDate = library.latestTabCloseDate, tabDate > peek.closedAt { return nil }
+        let tabDate = isPrivateWindow || currentSpace.isPrivate ? closedPrivateTabs.last?.closedAt : library.latestTabCloseDate
+        if let tabDate, tabDate > peek.closedAt { return nil }
         return peek
     }
 
