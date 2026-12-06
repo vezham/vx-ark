@@ -764,6 +764,31 @@ struct SnapshotTour {
             await pinFolderPreview(browser, window: window, base: base)
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_REVEAL_TAB_CHECK_ONLY"] == "1" {
+            let space = browser.currentSpace
+            guard let parent = space.addPinFolder(named: "Reveal parent"),
+                  let child = space.addPinFolder(named: "Reveal child", inside: parent.id),
+                  space.addPinnedLink(base.appending(path: "field-notes.html"), toFolder: child.id),
+                  let tab = space.pinned.last else { note("Reveal fixture could not create its pin"); return }
+            browser.select(tab)
+            await pause(0.5)
+            space.togglePinFolder(child.id)
+            space.togglePinFolder(parent.id)
+            space.pinsCollapsed = true
+            let before = browser.revealCurrentTabRequest
+            window.makeKeyAndOrderFront(nil)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .control,
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                            context: nil, characters: " ", charactersIgnoringModifiers: " ",
+                                            isARepeat: false, keyCode: 49) {
+                NSApp.postEvent(event, atStart: true)
+                await pause(0.5)
+            }
+            let foldersOpen = space.pinFolders.filter { $0.id == parent.id || $0.id == child.id }.allSatisfy { !$0.isCollapsed }
+            note("Reveal Current Tab shortcut opens nested folders and pinned section: \(browser.revealCurrentTabRequest == before + 1 && !space.pinsCollapsed && foldersOpen)")
+            note("Reveal diagnostic: requests=\(before)->\(browser.revealCurrentTabRequest), pinnedCollapsed=\(space.pinsCollapsed), foldersOpen=\(foldersOpen), selected=\(browser.currentTab?.id == tab.id), shortcut=\(Shortcuts.shared.display(.revealCurrentTab) ?? "none")")
+            return
+        }
         let first = base.appending(path: "atlas.html")
         let second = base.appending(path: "field-notes.html")
         if ProcessInfo.processInfo.environment["ARK_IMPORT_SOURCES_CHECK_ONLY"] == "1" {

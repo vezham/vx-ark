@@ -125,6 +125,8 @@ extension Browser {
             out.append(BrowserCommand(id: "copy-markdown", title: "Copy Link as Markdown", keywords: ["url", "md", "share"]))
         }
         if let tab = currentTab {
+            out.append(BrowserCommand(id: ShortcutAction.revealCurrentTab.rawValue, title: ShortcutAction.revealCurrentTab.title,
+                                      keywords: ["sidebar", "locate", "show tab"]))
             if !tab.isPrivate && !isStandaloneWindow {
                 out.append(BrowserCommand(id: "pin", title: tab.isPinned ? "Unpin Tab" : "Pin Tab", keywords: ["tab"]))
             }
@@ -342,6 +344,7 @@ extension Browser {
         case "pin": if let t = currentTab { pinTabs(from: t) }
         case "favourite": if let t = currentTab { addFavorite(from: t) }
         case "close": if let t = currentTab { close(t) }
+        case ShortcutAction.revealCurrentTab.rawValue: revealCurrentTab()
         case ShortcutAction.closeWindow.rawValue: nsWindow?.performClose(nil)
         case ShortcutAction.pasteURLAsNewTab.rawValue: pasteURLAsNewTab()
         case "copy-link": copySidebarLinksOrCurrent()
@@ -812,6 +815,7 @@ extension Browser {
         case .nextProfile: selectAdjacentWebsiteProfile(1)
         case .previousProfile: selectAdjacentWebsiteProfile(-1)
         case .sidebar: toggleSidebar()
+        case .revealCurrentTab: revealCurrentTab()
         case .panel: togglePanel()
         case .notes: showPanel("notes", toggles: true)
         case .downloads: openDownloads(toggles: true)

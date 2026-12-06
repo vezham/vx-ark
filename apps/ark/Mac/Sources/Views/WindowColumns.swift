@@ -322,6 +322,9 @@ private struct PageColumn: View {
         }
         .onChange(of: sidebarPosition) { revealingTabs = false; previewHoldingBar = nil; browser.clearSidebarPinSelection() }
         .onChange(of: browser.isSidebarDocked) { previewHoldingBar = nil }
+        .onChange(of: browser.revealCurrentTabRequest) {
+            if horizontal && !browser.isSidebarDocked { revealingTabs = true }
+        }
     }
 }
 
@@ -573,6 +576,9 @@ private struct HorizontalBrowserTabs: View {
                 .onChange(of: space.id) { drag.clear() }
                 .onChange(of: selectedRow, initial: true) { _, id in
                     if let id { proxy.scrollTo(id, anchor: .center) }
+                }
+                .onChange(of: browser.revealCurrentTabRequest) {
+                    if let selectedRow { proxy.scrollTo(selectedRow, anchor: .center) }
                 }
             }
             Button { browser.showCommandBar(.editCurrent) } label: { Image(systemName: "magnifyingglass").frame(width: 26, height: 26).contentShape(.rect) }

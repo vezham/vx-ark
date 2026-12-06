@@ -407,6 +407,7 @@ public struct PinFolderList<TabRow: View>: View {
                         #endif
                     case .tab(let tab, let depth, let paneCount):
                         pinnedTabRow(tab, depth: depth, paneCount: paneCount).padding(.vertical, 1)
+                            .id("reveal-\(tab.id)")
                     case .article(_, let article, let depth):
                         Button { openArticle?(article.url) } label: {
                             Label(article.title, systemImage: "doc.text")

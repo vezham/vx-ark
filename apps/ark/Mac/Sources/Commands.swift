@@ -263,6 +263,9 @@ struct BrowserCommands: Commands {
             Button("Notes") { browser?.showPanel("notes", toggles: true) }
                 .keyboardShortcut(keys.shortcut(.notes))
                 .disabled(browser == nil)
+            Button("Reveal Current Tab") { browser?.revealCurrentTab() }
+                .keyboardShortcut(keys.shortcut(.revealCurrentTab))
+                .disabled(tab == nil)
             Button("Fold All Groups") { browser?.setAllTodayGroupsFolded(true) }
                 .disabled(browser?.canFoldAllTodayGroups != true)
             Button("Unfold All Groups") { browser?.setAllTodayGroupsFolded(false) }

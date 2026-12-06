@@ -484,6 +484,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             browser.togglePanel()
             return true
         }
+        if shortcuts.matches(.revealCurrentTab, event) {
+            if !event.isARepeat { browser.revealCurrentTab() }
+            return true
+        }
         // A menu item shows one key; an action's other keys (⇧⌘] beside ⌥⌘↓) are handled here.
         if let action = shortcuts.isAlternate(event), action != .close {
             browser.perform(action)

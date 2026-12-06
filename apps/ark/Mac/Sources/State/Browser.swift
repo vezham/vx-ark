@@ -31,6 +31,8 @@ final class Browser {
     private var selectionUsesHorizontalRows = false
     /// Today group fold state belongs to this window; private groups are never restored.
     var foldedTodayGroupIDs: Set<UUID> = []
+    /// Changes on every reveal request, including repeated requests for the same tab.
+    var revealCurrentTabRequest = 0
     /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []
     @ObservationIgnored private var pinMoveUndo: PinMoveUndo?
@@ -2019,6 +2021,26 @@ final class Browser {
     }
 
     // MARK: Sidebar
+
+    func revealCurrentTab() {
+        guard let tab = currentTab else { return }
+        let space = currentSpace
+        if tab.isPinned {
+            space.pinsCollapsed = false
+            var folderID = tab.pinFolderID
+            var visited = Set<UUID>()
+            while let id = folderID, visited.insert(id).inserted,
+                  let folder = space.pinFolders.first(where: { $0.id == id }) {
+                if folder.isCollapsed { space.togglePinFolder(id) }
+                folderID = folder.parentID
+            }
+            scheduleSave()
+        }
+        if let group = tab.todayGroup { foldedTodayGroupIDs.remove(group.id) }
+        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
+        if !isSidebarDocked, position != "top", position != "bottom" { isSidebarPeeking = true }
+        revealCurrentTabRequest &+= 1
+    }
 
     /// Call it without `withAnimation`: the split view animates the column itself, and the window's
     /// `.animation(value:)` covers the rest. `withAnimation` first flushes any pending SwiftUI update,

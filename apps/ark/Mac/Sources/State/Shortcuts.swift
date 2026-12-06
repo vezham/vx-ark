@@ -186,7 +186,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     // Spaces and window
     case nextSpace = "next-space", previousSpace = "previous-space"
     case nextProfile = "next-profile", previousProfile = "previous-profile"
-    case sidebar, panel, notes, downloads
+    case sidebar, panel, notes, downloads, revealCurrentTab = "reveal-current-tab"
     // Page
     case back, forward, reload, hardReload = "hard-reload", stop
     case find, findNext = "find-next", findPrevious = "find-previous"
@@ -209,7 +209,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library: .tabs
-        case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads: .spaces
+        case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads, .revealCurrentTab: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
         }
@@ -254,6 +254,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .nextProfile: "Next Profile"
         case .previousProfile: "Previous Profile"
         case .sidebar: "Show or Hide Sidebar"
+        case .revealCurrentTab: "Reveal Current Tab"
         case .panel: "Show or Hide Panel"
         case .notes: "Notes"
         case .downloads: "Downloads"
@@ -345,6 +346,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.nextProfile, _), (.previousProfile, _): return []
         case (.sidebar, .safari): return [k("l", shiftCmd)]
         case (.sidebar, _): return [k("s")]
+        case (.revealCurrentTab, .ark): return [k("space", .control)]
+        case (.revealCurrentTab, _): return []
         case (.panel, _): return [k("s", optCmd)]
         case (.notes, _): return [k("m", shiftCmd)]
         case (.downloads, .safari): return [k("l", optCmd)]

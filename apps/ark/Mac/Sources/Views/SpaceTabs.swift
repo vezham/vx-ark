@@ -97,6 +97,7 @@ struct SpaceTabs: View {
         let today = slots(todayTabs, pinned: false)
         let hints = shortcutHints
         ZStack {
+          ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 2) {
                     if browser.isStandaloneWindow {
@@ -315,6 +316,15 @@ struct SpaceTabs: View {
             .onScrollGeometryChange(for: [CGFloat].self) { g in
                 [g.contentOffset.y, max(0, g.contentSize.height - g.containerSize.height)]
             } action: { _, v in offset = v[0]; maxOffset = v[1] }
+            .onChange(of: browser.revealCurrentTabRequest, initial: true) {
+                guard browser.revealCurrentTabRequest != 0, let tab = browser.currentTab else { return }
+                let rows = browser.visibleSidebarPinnedTabs(in: space) + browser.visibleSidebarTodayTabs(in: space)
+                let members = browser.sidebarSplitGroups(in: space.allTabs, space: space)
+                    .first { $0.contains { $0.id == tab.id } } ?? []
+                let target = rows.first { $0.id == tab.id } ?? rows.first { row in members.contains { $0.id == row.id } }
+                guard let target else { return }
+                DispatchQueue.main.async { proxy.scrollTo("reveal-\(target.id)", anchor: .center) }
+            }
             .id(space.id)
             .transition(.identity)
             .task(id: space.automaticGitHubFolderIDs) {
@@ -329,6 +339,7 @@ struct SpaceTabs: View {
                     try? await Task.sleep(for: .seconds(refreshInterval))
                 }
             }
+          }
         }
         .sheet(item: $sharingCollection) { collection in
             HostedCollectionSheet(collectionID: collection.id, archive: collection.archive)
@@ -480,6 +491,7 @@ struct SpaceTabs: View {
             let count = split.first { $0.contains { $0.id == tab.id } }?.count ?? 1
             DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count,
                             flatPin: tab.isPinned && !showPinnedRows)
+                .id("reveal-\(tab.id)")
         } else if let lift = dragging.lift, !lift.isFavourite, dragging.rowGapTarget == lift.origin,
                   let tab = space.allTabs.first(where: { $0.id == lift.tabID }) {
             TabRow(tab: tab, selected: true, paneMembers: lift.paneMembers, isLifted: true)
