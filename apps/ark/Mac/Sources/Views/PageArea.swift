@@ -562,10 +562,21 @@ struct PageHost: NSViewRepresentable {
     }
 }
 
+private final class LinkHintCell: NSTextFieldCell {
+    override func drawingRect(forBounds rect: NSRect) -> NSRect {
+        let padded = rect.insetBy(dx: 8, dy: 0)
+        let height = min(padded.height, super.cellSize(forBounds: padded).height)
+        return NSRect(x: padded.minX, y: padded.minY + (padded.height - height) / 2,
+                      width: padded.width, height: height)
+    }
+}
+
 /// A passive link destination label, kept within the page pane.
 private final class LinkHintView: NSTextField {
     init() {
         super.init(frame: .zero)
+        cell = LinkHintCell(textCell: "")
+        alignment = .center
         isEditable = false
         isSelectable = false
         isBordered = false
