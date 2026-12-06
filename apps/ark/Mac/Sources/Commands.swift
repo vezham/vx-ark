@@ -147,6 +147,7 @@ struct BrowserCommands: Commands {
                 .disabled(!(browser?.currentController?.page.view is WKWebView) || !["https", "http"].contains(tab?.url?.scheme?.lowercased()))
             Menu("Capture and Mark Up") {
                 Button("Select Area…") { browser?.selectPageArea(markup: true) }
+                    .keyboardShortcut(keys.shortcut(.capture))
                 Button("Visible Page") { browser?.captureVisiblePage(markup: true) }
                 Button("Full Page") { browser?.copyFullPageImage(markup: true) }
             }
@@ -312,9 +313,16 @@ struct BrowserCommands: Commands {
             Button("Web Inspector") { browser?.showWebInspector() }
                 .keyboardShortcut(keys.shortcut(.inspector))
                 .disabled(!hasPage)
+            Button("JavaScript Console") { browser?.showWebInspector(.console) }
+                .keyboardShortcut(keys.shortcut(.console))
+                .disabled(!hasPage)
+            Button("Inspect Element") { browser?.showWebInspector(.element) }
+                .keyboardShortcut(keys.shortcut(.inspectElement))
+                .disabled(!hasPage)
             Button(browser?.developerModeForCurrentSite == true ? "Hide Developer Controls for This Site" : "Show Developer Controls for This Site") {
                 browser?.toggleDeveloperModeForCurrentSite()
             }
+            .keyboardShortcut(keys.shortcut(.developerMode))
             .disabled(!hasPage)
             Divider()
         }
@@ -330,6 +338,7 @@ struct BrowserCommands: Commands {
             Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }
                 .disabled(browser?.reopenCommand == nil)
             Button("View History") { browser?.openHistoryTab() }
+                .keyboardShortcut(keys.shortcut(.history))
                 .disabled(browser?.isPrivateWindow != false)
             Button("View Archive…") { browser?.showPanel("archive") }
                 .keyboardShortcut(keys.shortcut(.archive))
@@ -439,6 +448,9 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(before: .windowList) {
+            Button("Library") { browser?.openLibrary() }
+                .keyboardShortcut(keys.shortcut(.library))
+                .disabled(browser == nil)
             Button("Downloads") { browser?.openDownloads(toggles: true) }
                 .keyboardShortcut(keys.shortcut(.downloads))
                 .disabled(browser == nil)

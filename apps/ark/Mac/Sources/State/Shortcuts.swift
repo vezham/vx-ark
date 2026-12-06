@@ -178,7 +178,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case addSplitPane = "add-split-pane"
     case focusPreviousSplitPane = "focus-previous-split-pane", focusNextSplitPane = "focus-next-split-pane"
     case focusOtherSplitPane = "focus-other-split-pane", reverseSplitPanes = "reverse-split-panes"
-    case pin, favourite, archive
+    case pin, favourite, archive, history, library
     // Spaces and window
     case nextSpace = "next-space", previousSpace = "previous-space"
     case nextProfile = "next-profile", previousProfile = "previous-profile"
@@ -188,7 +188,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case find, findNext = "find-next", findPrevious = "find-previous"
     case pasteURLAsNewTab = "paste-url-as-new-tab"
     case copyLink = "copy-link", copyMarkdown = "copy-markdown"
-    case reader, inspector, pictureInPicture = "picture-in-picture"
+    case reader, inspector, developerMode = "developer-mode", console, inspectElement = "inspect-element"
+    case capture, pictureInPicture = "picture-in-picture"
 
     var id: String { rawValue }
 
@@ -202,7 +203,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .newTab, .openLocation, .commands, .newWindow, .privateTab, .littleArk, .close, .reopen, .closeOthers,
              .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusOtherSplitPane, .reverseSplitPanes,
-             .pin, .favourite, .archive: .tabs
+             .pin, .favourite, .archive, .history, .library: .tabs
         case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
@@ -233,6 +234,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .pin: "Pin Tab"
         case .favourite: "Add to Favourites"
         case .archive: "Archived Tabs"
+        case .history: "View History"
+        case .library: "View Library"
         case .nextSpace: "Next Space"
         case .previousSpace: "Previous Space"
         case .nextProfile: "Next Profile"
@@ -254,6 +257,10 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .copyMarkdown: "Copy Link as Markdown"
         case .reader: "Show or Hide Reader"
         case .inspector: "Web Inspector"
+        case .developerMode: "Toggle Developer Mode"
+        case .console: "JavaScript Console"
+        case .inspectElement: "Inspect Element"
+        case .capture: "Capture Page Area"
         case .pictureInPicture: "Picture in Picture"
         }
     }
@@ -295,7 +302,12 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.pin, _): return [k("d", shiftCmd)]
         case (.favourite, .ark): return [k("d", shiftCmd)]
         case (.favourite, _): return [k("d")]
+        case (.archive, .ark): return []
         case (.archive, _): return [k("y")]
+        case (.history, .ark): return [k("y")]
+        case (.history, _): return []
+        case (.library, .ark): return [k("l", shiftCmd)]
+        case (.library, _): return []
         case (.nextSpace, .chrome): return [k("right", ctrlCmd)]
         case (.nextSpace, _): return [k("right", optCmd)]
         case (.previousSpace, .chrome): return [k("left", ctrlCmd)]
@@ -324,6 +336,11 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.reader, .ark): return []
         case (.reader, _): return [k("r", shiftCmd)]
         case (.inspector, _): return [k("i", optCmd)]
+        case (.developerMode, .ark): return [k("d", .control)]
+        case (.console, .ark): return [k("j", optCmd)]
+        case (.inspectElement, .ark): return [k("c", optCmd)]
+        case (.capture, .ark): return [k("2", shiftCmd)]
+        case (.developerMode, _), (.console, _), (.inspectElement, _), (.capture, _): return []
         case (.pictureInPicture, _): return [k("p", shiftCmd)]
         }
     }
@@ -356,7 +373,10 @@ final class Shortcuts {
     }
 
     func keys(for action: ShortcutAction) -> [KeyCombo] {
-        overrides[action] ?? action.keys(in: preset)
+        if let custom = overrides[action] { return custom }
+        return action.keys(in: preset).filter { candidate in
+            !overrides.contains { other, keys in other != action && keys.contains(candidate) }
+        }
     }
 
     /// For the menu: the first key, if there is one.

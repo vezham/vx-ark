@@ -705,6 +705,8 @@ extension Browser {
         case .pin: if let t = currentTab, !t.isPrivate { withAnimation(Motion.snappy) { pinTabs(from: t) } }
         case .favourite: toggleFavoriteForCurrentTab()
         case .archive: showPanel("archive")
+        case .history: openHistoryTab()
+        case .library: openLibrary()
         case .nextSpace: selectAdjacentSpace(1)
         case .previousSpace: selectAdjacentSpace(-1)
         case .nextProfile: selectAdjacentWebsiteProfile(1)
@@ -726,6 +728,10 @@ extension Browser {
         case .copyMarkdown: copyCurrentLinkAsMarkdown()
         case .reader: toggleReader()
         case .inspector: showWebInspector()
+        case .developerMode: toggleDeveloperModeForCurrentSite()
+        case .console: showWebInspector(.console)
+        case .inspectElement: showWebInspector(.element)
+        case .capture: selectPageArea(markup: true)
         case .pictureInPicture:
             if let tab = currentTab { library.videoPictureInPicture.toggle(for: tab, in: self) }
         }
