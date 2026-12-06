@@ -413,6 +413,11 @@ struct BrowserCommands: Commands {
                 .disabled(browser?.activeSplit == nil)
             Button("Separate Split Tabs") { browser?.separateSplit() }
                 .disabled(browser?.activeSplit == nil)
+            Button(ShortcutAction.separateSplitPane.title) {
+                if let browser, let tab = browser.currentTab { browser.removeSplitPane(tab) }
+            }
+            .keyboardShortcut(keys.shortcut(.separateSplitPane))
+            .disabled(browser?.activeSplit == nil)
             Divider()
             Button("Switch Tab") { browser?.controlTab(1) }
                 .keyboardShortcut(.tab, modifiers: .control)

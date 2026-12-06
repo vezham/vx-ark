@@ -764,6 +764,35 @@ struct SnapshotTour {
             await pinFolderPreview(browser, window: window, base: base)
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_SEPARATE_SPLIT_SHORTCUT_CHECK"] == "1" {
+            let defaults = UserDefaults.standard
+            let oldOverrides = defaults.data(forKey: "shortcutOverrides")
+            defer {
+                if let oldOverrides { defaults.set(oldOverrides, forKey: "shortcutOverrides") }
+                else { defaults.removeObject(forKey: "shortcutOverrides") }
+            }
+            Shortcuts.shared.set(.separateSplitPane, to: KeyCombo("b", [.control, .option, .command]))
+            let first = browser.newTab(url: base.appending(path: "field-notes.html"))
+            browser.addBlankSplitPane(on: .sideBySide, beside: first)
+            guard let middle = browser.currentTab, middle.id != first.id else { note("Separate fixture could not add second pane"); return }
+            browser.commandBar = nil
+            browser.addBlankSplitPane(on: .sideBySide, beside: middle)
+            guard let selected = browser.currentTab, selected.id != middle.id else { note("Separate fixture could not add third pane"); return }
+            browser.commandBar = nil
+            let before = browser.activeSplit?.tabs.count == 3
+            window.makeKeyAndOrderFront(nil)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .option, .command],
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                            context: nil, characters: "b", charactersIgnoringModifiers: "b",
+                                            isARepeat: false, keyCode: 11) { NSApp.postEvent(event, atStart: true) }
+            await pause(0.5)
+            let remaining = browser.split(containing: first.id, in: browser.currentSpace)
+            let intact = Set(remaining?.tabs ?? []) == Set([first.id, middle.id])
+            let detached = browser.split(containing: selected.id, in: browser.currentSpace) == nil
+            let retained = browser.currentSpace.allTabs.contains { $0.id == selected.id }
+            note("Custom shortcut separates selected pane and preserves other panes: \(before && intact && detached && retained)")
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_RESET_PIN_SHORTCUT_CHECK"] == "1" {
             let space = browser.currentSpace
             guard let folder = space.addPinFolder(named: "Reset fixture"),

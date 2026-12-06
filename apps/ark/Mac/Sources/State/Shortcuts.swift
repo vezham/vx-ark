@@ -176,7 +176,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case close, closeWindow = "close-window", reopen, closeOthers = "close-others", clearToday = "clear-today"
     case nextTab = "next-tab", previousTab = "previous-tab", lastUsedTab = "last-used-tab"
     case recentTabs = "recent-tabs"
-    case addSplitPane = "add-split-pane", closeSplitPane = "close-split-pane"
+    case addSplitPane = "add-split-pane", closeSplitPane = "close-split-pane", separateSplitPane = "separate-split-pane"
     case newEasel = "new-easel"
     case focusPreviousSplitPane = "focus-previous-split-pane", focusNextSplitPane = "focus-next-split-pane"
     case focusSplitPane1 = "focus-split-pane-1", focusSplitPane2 = "focus-split-pane-2"
@@ -205,7 +205,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     var group: Group {
         switch self {
         case .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .closeWindow, .reopen, .closeOthers,
-             .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .newEasel,
+             .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .separateSplitPane, .newEasel,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library, .resetPinnedTab: .tabs
@@ -235,6 +235,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .recentTabs: "Recent Tabs…"
         case .addSplitPane: "Add Blank Page to Split View"
         case .closeSplitPane: "Close Split Pane"
+        case .separateSplitPane: "Separate Page from Split View"
         case .newEasel: "New Easel"
         case .focusPreviousSplitPane: "Focus Previous Split Pane"
         case .focusNextSplitPane: "Focus Next Split Pane"
@@ -306,6 +307,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.addSplitPane, .ark): return [k("=", [.control, .shift])]
         case (.addSplitPane, _): return []
         case (.closeSplitPane, .ark): return [k("-", [.control, .shift])]
+        case (.separateSplitPane, _): return []
         case (.newEasel, .ark): return [k("e", [.control, .shift])]
         case (.closeSplitPane, _), (.newEasel, _): return []
         case (.focusPreviousSplitPane, .ark): return [k("[", [.control, .shift]), k("left", ctrlCmd)]

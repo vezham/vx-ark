@@ -801,6 +801,8 @@ extension Browser {
         case .addSplitPane: addBlankSplitPane()
         case .closeSplitPane:
             if activeSplit != nil, let tab = currentTab { close(tab) }
+        case .separateSplitPane:
+            if let tab = currentTab { removeSplitPane(tab) }
         case .newEasel: createEasel()
         case .focusPreviousSplitPane: focusAdjacentSplitPane(-1)
         case .focusNextSplitPane: focusAdjacentSplitPane(1)
