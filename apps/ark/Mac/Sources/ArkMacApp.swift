@@ -377,6 +377,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let window = event.window, window.attachedSheet == nil,
               let browser = library.window(for: window) else { return false }
         let isUndo = flags == .command && key.lowercased() == "z"
+        // An active native text editor owns Undo, even when a sidebar move or Peek
+        // dismissal is still eligible for Ark's immediate undo action.
+        if isUndo, window.firstResponder is NSText || window.firstResponder is NSTextField {
+            return false
+        }
         if !isUndo {
             browser.immediatePeekUndoID = nil
             browser.immediateClosedTabUndoID = nil

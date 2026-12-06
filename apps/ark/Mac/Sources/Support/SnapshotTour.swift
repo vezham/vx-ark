@@ -2573,6 +2573,25 @@ struct SnapshotTour {
                 && browser.canUndoSidebarPinMove
             let movedOrder = space.pinned.filter { $0.pinFolderID == bulkFolder.id }.map(\.id)
             let moveUndoAvailable = browser.canUndoSidebarPinMove
+            // Keep a real native editor focused while the sidebar move is undoable.
+            // Its Undo must not consume the pending sidebar operation.
+            if let content = window.contentView {
+                let editor = NSTextView(frame: NSRect(x: 20, y: 20, width: 180, height: 30))
+                editor.allowsUndo = true
+                content.addSubview(editor)
+                window.makeFirstResponder(editor)
+                editor.insertText("undo fixture", replacementRange: editor.selectedRange())
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: "z", charactersIgnoringModifiers: "z",
+                                                isARepeat: false, keyCode: 6) {
+                    NSApp.postEvent(event, atStart: true)
+                    await pause(0.25)
+                }
+                note("Native text Undo takes priority over pending sidebar move: \(editor.string.isEmpty && browser.canUndoSidebarPinMove)")
+                window.makeFirstResponder(nil)
+                editor.removeFromSuperview()
+            }
             if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                             context: nil, characters: "z", charactersIgnoringModifiers: "z",
