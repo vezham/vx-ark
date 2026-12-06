@@ -415,6 +415,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             browser.reload()
             return true
         }
+        if isUndo, responder is WKWebView,
+           browser.currentController?.page.state.isEditingText == true,
+           window.firstResponder?.undoManager?.canUndo == true {
+            return false
+        }
         if isUndo, browser.undoHorizontalTabMove() { return true }
         if isUndo, browser.canUndoSidebarPinMove {
             browser.undoSidebarPinMove()

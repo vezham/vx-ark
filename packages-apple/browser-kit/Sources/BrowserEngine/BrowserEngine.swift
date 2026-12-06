@@ -518,6 +518,8 @@ public final class PageState {
     public var isBackgroundPlaybackPaused = false
     /// Someone typed into a field on the page and it still holds text.
     public var hasUnsavedInput = false
+    /// A text-editable element currently has focus in this page or one of its frames.
+    public var isEditingText = false
 
     /// Unloading the page now would cut off a call, the music or a draft.
     public var isBusy: Bool { isCapturing || isPlayingAudio || isBackgroundPlaybackPaused || hasUnsavedInput }

@@ -2592,6 +2592,65 @@ struct SnapshotTour {
                 window.makeFirstResponder(nil)
                 editor.removeFromSuperview()
             }
+            if let web = browser.currentController?.page.view as? WKWebView {
+                window.makeFirstResponder(web)
+                let inserted = (try? await web.evaluateJavaScript("""
+                    const field = document.createElement('textarea');
+                    field.id = 'ark-undo-fixture';
+                    document.body.appendChild(field);
+                    field.focus();
+                    document.execCommand('insertText', false, 'web undo fixture');
+                    field.value;
+                    """)) as? String ?? "<failed>"
+                _ = try? await web.evaluateJavaScript("document.getElementById('ark-undo-fixture')?.blur()")
+                await pause(0.1)
+                let canUndoWhenBlurred = window.firstResponder?.undoManager?.canUndo ?? false
+                let editingWhenBlurred = browser.currentController?.page.state.isEditingText ?? false
+                _ = try? await web.evaluateJavaScript("document.getElementById('ark-undo-fixture')?.focus()")
+                await pause(0.1)
+                let editingWhenFocused = browser.currentController?.page.state.isEditingText ?? false
+                let responderBeforeUndo = String(describing: window.firstResponder)
+                let canUndoBefore = window.firstResponder?.undoManager?.canUndo ?? false
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: "z", charactersIgnoringModifiers: "z",
+                                                isARepeat: false, keyCode: 6) {
+                    NSApp.postEvent(event, atStart: true)
+                    await pause(0.3)
+                }
+                let afterUndo = (try? await web.evaluateJavaScript("document.getElementById('ark-undo-fixture')?.value")) as? String ?? "<failed>"
+                let undone = inserted == "web undo fixture" && afterUndo.isEmpty
+                note("Web text Undo takes priority over pending sidebar move: \(undone && browser.canUndoSidebarPinMove); inserted=\(inserted), after=\(afterUndo), responder=\(responderBeforeUndo), canUndo=\(canUndoBefore), canUndoWhenBlurred=\(canUndoWhenBlurred), sidebarPending=\(browser.canUndoSidebarPinMove)")
+                note("Web text focus tracks focus and blur: \(editingWhenFocused && !editingWhenBlurred)")
+                _ = try? await web.evaluateJavaScript("document.getElementById('ark-undo-fixture')?.remove()")
+                _ = try? await web.evaluateJavaScript("""
+                    (() => { const frame = document.createElement('iframe');
+                    frame.id = 'ark-undo-frame';
+                    frame.srcdoc = '<textarea id="field"></textarea>';
+                    document.body.appendChild(frame);
+                    return true; })();
+                    """)
+                await pause(0.3)
+                let frameInserted = (try? await web.evaluateJavaScript("""
+                    (() => { const frame = document.getElementById('ark-undo-frame');
+                    const field = frame.contentDocument.getElementById('field');
+                    frame.contentWindow.focus(); field.focus();
+                    frame.contentDocument.execCommand('insertText', false, 'frame undo fixture');
+                    return field.value; })();
+                    """)) as? String ?? "<failed>"
+                await pause(0.2)
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: "z", charactersIgnoringModifiers: "z",
+                                                isARepeat: false, keyCode: 6) {
+                    NSApp.postEvent(event, atStart: true)
+                    await pause(0.3)
+                }
+                let frameAfter = (try? await web.evaluateJavaScript("document.getElementById('ark-undo-frame')?.contentDocument?.getElementById('field')?.value")) as? String ?? "<failed>"
+                note("Embedded web text Undo preserves sidebar move: \(frameInserted == "frame undo fixture" && frameAfter.isEmpty && browser.canUndoSidebarPinMove)")
+                _ = try? await web.evaluateJavaScript("document.getElementById('ark-undo-frame')?.remove()")
+                window.makeFirstResponder(nil)
+            }
             if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                             context: nil, characters: "z", charactersIgnoringModifiers: "z",

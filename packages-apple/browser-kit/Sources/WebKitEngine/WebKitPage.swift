@@ -323,6 +323,7 @@ public final class WebKitPage: NSObject, EnginePage {
 
     /// What each frame last said about sound and typing, by the frame's own token.
     private var frameActivity: [String: PageActivity.Report] = [:]
+    private var editingFrame: String?
     private var frameInfos: [String: WKFrameInfo] = [:]
     private var passwordFrameID: String?
     private var passwordFrame: WKFrameInfo?
@@ -425,6 +426,12 @@ public final class WebKitPage: NSObject, EnginePage {
 
     /// A frame's activity script reported in.
     func activityChanged(_ report: PageActivity.Report, in frameInfo: WKFrameInfo) {
+        if let editing = report.editing {
+            if editing { editingFrame = report.frame }
+            else if editingFrame == report.frame { editingFrame = nil }
+            state.isEditingText = editingFrame != nil
+            return
+        }
         if report.interaction {
             guard !frameInfo.securityOrigin.host.isEmpty else { return }
             pointerGesture = ProcessInfo.processInfo.systemUptime
@@ -437,6 +444,7 @@ public final class WebKitPage: NSObject, EnginePage {
             return
         }
         if report.unregistered {
+            if editingFrame == report.frame { editingFrame = nil; state.isEditingText = false }
             darkPageFrames.removeValue(forKey: report.frame)
             frameInfos.removeValue(forKey: report.frame)
             frameActivity.removeValue(forKey: report.frame)
@@ -745,6 +753,8 @@ public final class WebKitPage: NSObject, EnginePage {
 
 extension WebKitPage: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        editingFrame = nil
+        state.isEditingText = false
         mainDocumentHTTPStatus = nil
         handoffBackgroundPlayback()
         // User scripts register each new document at document start, before didCommit arrives.

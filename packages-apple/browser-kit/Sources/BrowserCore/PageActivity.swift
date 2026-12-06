@@ -17,6 +17,8 @@ package enum PageActivity {
         package let registered: Bool
         package let unregistered: Bool
         package let interaction: Bool
+        /// A focus transition, separate from media and draft reports.
+        package let editing: Bool?
     }
 
     @MainActor package static var script: WKUserScript {
@@ -37,7 +39,8 @@ package enum PageActivity {
                                 audible: body["audible"] as? Bool ?? false,
                                 typed: body["typed"] as? Bool ?? false, registered: body["registered"] as? Bool ?? false,
                                 unregistered: body["unregistered"] as? Bool ?? false,
-                                interaction: body["interaction"] as? Bool ?? false)
+                                interaction: body["interaction"] as? Bool ?? false,
+                                editing: body["editing"] as? Bool)
             let frameInfo = message.frameInfo
             MainActor.assumeIsolated { onReport(webView, frameInfo, report) }
         }
@@ -111,6 +114,22 @@ package enum PageActivity {
           return !/^(search|checkbox|radio|range|color|file|submit|button|reset|image|hidden)$/i.test(el.type);
         return false;
       }
+
+      // Report only focus, never field contents. Each frame reports its own transitions.
+      function editing(el) {
+        if (!el) return false;
+        if (el.isContentEditable || document.designMode === 'on') return true;
+        if (el.disabled || el.readOnly) return false;
+        if (el instanceof HTMLTextAreaElement) return true;
+        return el instanceof HTMLInputElement && !/^(checkbox|radio|range|color|file|submit|button|reset|image|hidden)$/i.test(el.type);
+      }
+      function reportEditing(value) {
+        try { webkit.messageHandlers.\(messageName).postMessage({ frame: frame, editing: value }); } catch (e) {}
+      }
+      document.addEventListener('focusin', function (e) { reportEditing(editing(e.target)); }, true);
+      document.addEventListener('focusout', function () { reportEditing(false); }, true);
+      window.addEventListener('blur', function () { reportEditing(false); });
+      window.addEventListener('focus', function () { reportEditing(editing(document.activeElement)); });
 
       // Coalesce repeated media events so a feed is scanned once per burst.
       var pending = 0;
