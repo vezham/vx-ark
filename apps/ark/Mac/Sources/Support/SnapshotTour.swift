@@ -791,6 +791,13 @@ struct SnapshotTour {
             let detached = browser.split(containing: selected.id, in: browser.currentSpace) == nil
             let retained = browser.currentSpace.allTabs.contains { $0.id == selected.id }
             note("Custom shortcut separates selected pane and preserves other panes: \(before && intact && detached && retained)")
+            let commandAvailable = browser.availableCommands().contains { $0.id == ShortcutAction.separateSplitPane.rawValue }
+            let selectedBeforeCommand = browser.currentTab?.id
+            browser.run(command: ShortcutAction.separateSplitPane.rawValue)
+            let splitRemoved = browser.split(containing: first.id, in: browser.currentSpace) == nil
+            let allRetained = [first.id, middle.id, selected.id].allSatisfy { id in browser.currentSpace.allTabs.contains { $0.id == id } }
+            let absent = !browser.availableCommands().contains { $0.id == ShortcutAction.separateSplitPane.rawValue }
+            note("Separate pane command available in split and preserves tabs: \(commandAvailable && selectedBeforeCommand != nil && splitRemoved && allRetained && absent)")
             return
         }
         if ProcessInfo.processInfo.environment["ARK_RESET_PIN_SHORTCUT_CHECK"] == "1" {
