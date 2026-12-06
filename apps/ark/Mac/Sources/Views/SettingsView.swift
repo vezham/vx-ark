@@ -234,6 +234,7 @@ struct SettingsView: View {
         "Color scheme": "appearance colour light dark auto",
         "Interface style": "classic glass",
         "Ctrl-Tab switches to recently used tabs": "keyboard shortcuts",
+        "Keep the window when its last tab closes": "closing tabs private window incognito",
         "Show Inspect Element": "developer inspector",
     ]
 
@@ -1048,7 +1049,7 @@ private struct GeneralSettings: View {
     var body: some View {
         @Bindable var browser = browser
         Form {
-            Section {
+            Section("Startup and quitting") {
                 LabeledContent("Default browser") {
                     if isDefault {
                         Label("Ark is your default browser", systemImage: "checkmark.circle.fill")
@@ -1057,6 +1058,61 @@ private struct GeneralSettings: View {
                         Button("Make Default") { makeDefault() }.id("Make Default")
                     }
                 }.id("Default browser")
+                Toggle("Start with a fresh window", isOn: $startsFresh).id("Start with a fresh window")
+                Text("On launch, keep pins, favourites, groups and named tabs. Other Today tabs close.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Confirm before quitting Ark", isOn: $confirmQuit).id("Confirm before quitting Ark")
+                LabeledContent("Import") {
+                    Button("Import from Another Browser…") { importing = true }.id("Import from Another Browser…")
+                        .sheet(isPresented: $importing) { ImportSheet().environment(browser) }
+                }.id("Import")
+            }
+            Section("Closing tabs") {
+                Toggle("Closing a tab goes back to the one before", isOn: $closeTabGoesBack).id("Closing a tab goes back to the one before")
+                Text("When off, Ark selects the tab beside the one you closed.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Keep the window when its last tab closes", isOn: $keepWindowAfterLast).id("Keep the window when its last tab closes")
+                Text("Applies to regular and private windows.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Show New Tab content when the last tab closes beside pins", isOn: $newTabAfterLast).id("Show New Tab content when the last tab closes beside pins")
+            }
+            Section("Opening and switching tabs") {
+                Toggle("Show the same tabs in every window", isOn: $mirrorTabs).id("Show the same tabs in every window")
+                    .onChange(of: mirrorTabs) { _, enabled in browser.setTabMirroringEnabled(enabled) }
+                Picker("New tab position", selection: $newTabPosition) {
+                    Text("Top of Today").tag("top")
+                    Text("Bottom of Today").tag("bottom")
+                }.id("New tab position")
+                Toggle("Open links in front beside their source tab", isOn: $foregroundLinksBeside).id("Open links in front beside their source tab")
+                Text("Background links appear beside their source. When this is off, links opened in front use the new tab position.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Ctrl-Tab switches to recently used tabs", isOn: $controlTabRecentOrder).id("Ctrl-Tab switches to recently used tabs")
+                Text("Turn it off to move through tabs in sidebar order instead.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Skip pinned tabs in the recent-tab switcher", isOn: $switcherSkipPins).id("Skip pinned tabs in the recent-tab switcher")
+                Toggle("Show background links first in the recent-tab switcher", isOn: $switcherBackgroundFirst).id("Show background links first in the recent-tab switcher")
+                Toggle("Load links opened in background tabs when selected", isOn: $lazyBackgroundLinks).id("Load links opened in background tabs when selected")
+            }
+            Section("Archive and memory") {
+                Picker("Archive Today tabs after", selection: $browser.settings.archiveAfterHours) {
+                    Text("Never").tag(Double.greatestFiniteMagnitude)
+                    Text("6 hours").tag(6.0)
+                    Text("12 hours").tag(12.0)
+                    Text("24 hours").tag(24.0)
+                    Text("48 hours").tag(48.0)
+                    Text("7 days").tag(168.0)
+                    Text("30 days").tag(720.0)
+                }.id("Archive Today tabs after")
+                Picker("Unload idle pages after", selection: $browser.settings.unloadIdlePagesAfterMinutes) {
+                    Text("Never").tag(0.0)
+                    Text("10 minutes").tag(10.0)
+                    Text("30 minutes").tag(30.0)
+                    Text("2 hours").tag(120.0)
+                }.id("Unload idle pages after")
+                Text("Releases inactive page memory and restores the tab when you return. Pages loading, playing media, on calls, or holding unsaved text stay open.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Address launcher") {
                 Toggle("Open Ark’s address field from any app", isOn: $addressLauncher).id("Open Ark’s address field from any app")
                     .onChange(of: addressLauncher) { _, enabled in
                         if !AddressLauncher.shared.setEnabled(enabled) {
@@ -1074,13 +1130,33 @@ private struct GeneralSettings: View {
                 if launcherShortcutUnavailable {
                     Text("The shortcut is already in use.").foregroundStyle(.secondary)
                 }
-                Toggle("Open links from other apps in Little Ark", isOn: $externalLinksInPreview).id("Open links from other apps in Little Ark")
-                Toggle("Press Escape twice to leave full screen", isOn: $fullscreenEscapeTwice).id("Press Escape twice to leave full screen")
-                Toggle("Keep the browser window usable during full-screen video", isOn: $keepBrowserWindowInFullscreen).id("Keep the browser window usable during full-screen video")
+            }
+            Section("Links from other apps") {
+                Picker("Open links from other apps in", selection: $browser.settings.externalLinksSpaceID) {
+                    Text("Current space").tag(UUID?.none)
+                    ForEach(browser.regularSpaces) { s in Text(s.name).tag(UUID?.some(s.id)) }
+                }.id("Open links from other apps in")
                 Toggle("Ask which Space opens links from other apps", isOn: $askExternalLinkSpace).id("Ask which Space opens links from other apps")
                 Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab).id("Go to a tab that's already open")
                 Text("For links from other apps, reuse an open tab or Little Ark window in the destination’s browsing profile. Links with a Space routing rule open in that Space.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Open links from other apps in Little Ark", isOn: $externalLinksInPreview).id("Open links from other apps in Little Ark")
+                Toggle("Offer the current page with Handoff", isOn: $webpageHandoff).id("Offer the current page with Handoff")
+                Picker("Email links open in", selection: $webmail) {
+                    ForEach(Webmail.allCases) { Text($0.title).tag($0) }
+                }.id("Email links open in")
+                if webmail != .none && MailLinkHandler.canRegister {
+                    Button("Use Ark for email links from other apps…") {
+                        NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "mailto") { error in
+                            Task { @MainActor in
+                                mailHandlerStatus = error?.localizedDescription ?? "Ark is your default email link handler."
+                            }
+                        }
+                    }.id("Use Ark for email links from other apps…")
+                    if !mailHandlerStatus.isEmpty { Text(mailHandlerStatus).font(.caption) }
+                }
+            }
+            Section("Pins and link previews") {
                 Picker("Links from pinned tabs", selection: $pinnedLinkAction) {
                     ForEach(PinnedLinkAction.allCases) { action in
                         Text(action.title).tag(action.rawValue)
@@ -1088,147 +1164,9 @@ private struct GeneralSettings: View {
                 }.id("Links from pinned tabs")
                 Text("Preview in Glance opens links to other sites from pins and Favorites. Same-page and sign-in links stay in the page.")
                     .font(.caption).foregroundStyle(.secondary)
-                LabeledContent("Sidebar previews") {
-                    Button("Previews Settings…") { showingPreviewSettings = true }.id("Previews Settings…")
-                        .sheet(isPresented: $showingPreviewSettings) { SidebarPreviewSettings() }
-                }.id("Sidebar previews")
-                Toggle("Start with a fresh window", isOn: $startsFresh).id("Start with a fresh window")
-                Text("On launch, keep pins, favourites, groups and named tabs. Other Today tabs close.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Closing a tab goes back to the one before", isOn: $closeTabGoesBack).id("Closing a tab goes back to the one before")
-                Text("When off, Ark selects the tab beside the one you closed.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Show New Tab content when the last tab closes beside pins", isOn: $newTabAfterLast).id("Show New Tab content when the last tab closes beside pins")
-                Toggle("Keep the window when its last tab closes", isOn: $keepWindowAfterLast).id("Keep the window when its last tab closes")
-                Toggle("Show the same tabs in every window", isOn: $mirrorTabs).id("Show the same tabs in every window")
-                    .onChange(of: mirrorTabs) { _, enabled in browser.setTabMirroringEnabled(enabled) }
-                Picker("New tab position", selection: $newTabPosition) {
-                    Text("Top of Today").tag("top")
-                    Text("Bottom of Today").tag("bottom")
-                }.id("New tab position")
-                Toggle("Open links in front beside their source tab", isOn: $foregroundLinksBeside).id("Open links in front beside their source tab")
-                Text("Background links appear beside their source. When this is off, links opened in front use the new tab position.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Reduce Ark animations", isOn: $instantMotion).id("Reduce Ark animations")
-                    .onChange(of: instantMotion) { _, enabled in Motion.instant = enabled }
-                Toggle("Smooth scrolling with a mouse wheel", isOn: $smoothMouseWheel).id("Smooth scrolling with a mouse wheel")
-                Toggle("Fade scrollbars when scrolling stops", isOn: $fadeScrollbars).id("Fade scrollbars when scrolling stops")
-                    .onChange(of: fadeScrollbars) { _, enabled in Scrollbars.apply(enabled) }
-                Picker("High-refresh pages", selection: $pageFrameRate) {
-                    Text("Off").tag("never")
-                    Text("On power").tag("onPower")
-                    Text("Always").tag("always")
-                }.id("High-refresh pages")
-                .onChange(of: pageFrameRate) { WebKitEngine.refreshPageFrameRate() }
-                Text("When supported by WebKit and the display. Higher refresh rates can use more power.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Scroll with the middle mouse button", isOn: $autoScroll).id("Scroll with the middle mouse button")
-                    .onChange(of: autoScroll) { _, enabled in
-                        (browser.engine as? WebKitEngine)?.autoScrollEnabled = enabled
-                    }
-                Toggle("Require a click before videos play", isOn: $videosWaitForClick).id("Require a click before videos play")
-                    .onChange(of: videosWaitForClick) { _, enabled in
-                        (browser.engine as? WebKitEngine)?.videosWaitForClick = enabled
-                    }
-                Text("Applies to newly opened pages and, where supported, after the next navigation.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Conserve power when on low power or running hot", isOn: $conservePower).id("Conserve power when on low power or running hot")
-                    .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
-                Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled).id("Show site tiles in New Tab")
-                Toggle("Show bookmarks bar above the page", isOn: $bookmarksBar).id("Show bookmarks bar above the page")
-                if bookmarksBar {
-                    Toggle("Show bookmarks in the sidebar", isOn: $bookmarksSidebar).id("Show bookmarks in the sidebar")
-                    Toggle("Show bookmark icons without titles", isOn: $bookmarksIconsOnly).id("Show bookmark icons without titles")
-                    Toggle("Show bookmarks bar only on new tabs", isOn: $bookmarksNewTabOnly).id("Show bookmarks bar only on new tabs")
-                        .disabled(bookmarksSidebar)
-                }
-                Button("Import Search Home Sites…") { importSearchHomeSites() }.id("Import Search Home Sites…")
-                    .disabled(browser.activeWindow?.currentSpace.isPrivate != false)
-                if !homeImportStatus.isEmpty {
-                    Text(homeImportStatus).font(.caption).foregroundStyle(.secondary)
-                }
-                Toggle("Open sized site pop-ups in small windows", isOn: $sizedPopupWindows).id("Open sized site pop-ups in small windows")
-                Toggle("Show recent places in New Tab", isOn: $recentPlacesInNewTab).id("Show recent places in New Tab")
-                Text("Shows recently visited pages that are not already open. Private Spaces do not show history.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Find open tabs in New Tab", isOn: $newTabFindTabs).id("Find open tabs in New Tab")
-                Text("Matching tabs appear first. Press Return to switch, or Up Arrow to open what you typed.")
-                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Command-click a pin to open a new tab", isOn: $commandClickPinOpensTab).id("Command-click a pin to open a new tab")
                 Text("A pin away from its saved page keeps its current page in Today and returns the pin home.")
                     .font(.caption).foregroundStyle(.secondary)
-                if let engine = browser.engine as? WebKitEngine {
-                    LabeledContent("Download folder") {
-                        Button(URL(fileURLWithPath: downloadsFolder).lastPathComponent + "…") {
-                            let panel = NSOpenPanel()
-                            panel.canChooseFiles = false
-                            panel.canChooseDirectories = true
-                            panel.canCreateDirectories = true
-                            panel.directoryURL = engine.downloadsDirectory
-                            panel.prompt = "Choose"
-                            panel.begin { response in
-                                if response == .OK, let folder = panel.url { engine.rememberDownloadsDirectory(folder) }
-                            }
-                        }
-                        .help(downloadsFolder)
-                    }.id("Download folder")
-                    Toggle("Choose a folder and filename for each download", isOn: $askDownloadFolder).id("Choose a folder and filename for each download")
-                }
-                Toggle("Save copied page captures to Downloads", isOn: $saveCaptureCopies).id("Save copied page captures to Downloads")
-                Picker("Open Downloads in", selection: $downloadsPresentation) {
-                    ForEach(DownloadsPresentation.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.id("Open Downloads in")
-                Toggle("Always show the Downloads button", isOn: $alwaysShowDownloads).id("Always show the Downloads button")
-                Toggle("Open Downloads when a download finishes", isOn: $openDownloadsOnFinish).id("Open Downloads when a download finishes")
-                Toggle("Show new system screenshots in Downloads", isOn: $screenshotsInDownloads).id("Show new system screenshots in Downloads")
-                    .onChange(of: screenshotsInDownloads) { _, enabled in browser.screenshotMonitor.watch(enabled) }
-                Text("Includes new screenshots of any app saved to your Mac’s screenshot folder.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if screenshotsInDownloads, let folder = browser.screenshotMonitor.unavailableFolder {
-                    Text("Ark can’t read \(folder.path). Check Files and Folders access in System Settings.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Retry Screenshot Folder") { browser.screenshotMonitor.watch(true) }
-                }
-                if !newTabExtension.isEmpty || browser.extensions.contains(where: { $0.newTabURL != nil }) {
-                    Picker("New Tab page", selection: $newTabExtension) {
-                        Text("Ark").tag("")
-                        if !newTabExtension.isEmpty && !browser.extensions.contains(where: { $0.id == newTabExtension && $0.newTabURL != nil }) {
-                            Text("Unavailable extension").tag(newTabExtension)
-                        }
-                        ForEach(browser.extensions.filter { $0.newTabURL != nil }) { item in
-                            Text(item.name).tag(item.id)
-                        }
-                    }.id("New Tab page")
-                    Text("Choose an extension to show its page when opening a new tab. Private Spaces use Ark.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Toggle("Ctrl-Tab switches to recently used tabs", isOn: $controlTabRecentOrder).id("Ctrl-Tab switches to recently used tabs")
-                Text("Turn it off to move through tabs in sidebar order instead.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Skip pinned tabs in the recent-tab switcher", isOn: $switcherSkipPins).id("Skip pinned tabs in the recent-tab switcher")
-                Toggle("Show background links first in the recent-tab switcher", isOn: $switcherBackgroundFirst).id("Show background links first in the recent-tab switcher")
-                Toggle("Load links opened in background tabs when selected", isOn: $lazyBackgroundLinks).id("Load links opened in background tabs when selected")
-                Toggle("Float videos when switching tabs or apps", isOn: $automaticVideoPiP).id("Float videos when switching tabs or apps")
-                Toggle("Darken light pages in dark appearance", isOn: $darkPages).id("Darken light pages in dark appearance")
-                    .onChange(of: darkPages) { _, enabled in (browser.engine as? WebKitEngine)?.darkPagesEnabled = enabled }
-                Toggle("Allow Google Meet document picture-in-picture", isOn: $meetDocumentPiP).id("Allow Google Meet document picture-in-picture")
-                    .onChange(of: meetDocumentPiP) { _, enabled in
-                        (browser.engine as? WebKitEngine)?.meetDocumentPiPEnabled = enabled
-                        if !enabled {
-                            for controller in browser.controllers.values { controller.closeDocumentPiP() }
-                        }
-                    }
-                Text("Experimental. Reload Google Meet after changing this setting.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Also float them when switching Spaces", isOn: $automaticVideoPiPOnSpaceSwitch).id("Also float them when switching Spaces")
-                    .disabled(!automaticVideoPiP)
-                Toggle("Space and arrow keys control videos", isOn: $videoKeyControls).id("Space and arrow keys control videos")
-                    .onChange(of: videoKeyControls) { _, enabled in
-                        (browser.engine as? WebKitEngine)?.videoKeyControls = enabled
-                    }
-                Text("For native video controls after you click a video. Site controls and keys the page handles stay unchanged.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Swipe to snap and dock Mini Player", isOn: $miniPlayerFlicks).id("Swipe to snap and dock Mini Player")
                 Picker("Peek at a link with", selection: $linkPreviewModifier) {
                     ForEach(LinkPreviewModifier.allCases) { modifier in
                         Text(modifier.title).tag(modifier.rawValue)
@@ -1248,21 +1186,52 @@ private struct GeneralSettings: View {
                     Text("Choose a different modifier for Peek to use Option-click for Split View.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                LabeledContent("Import") {
-                    Button("Import from Another Browser…") { importing = true }.id("Import from Another Browser…")
-                        .sheet(isPresented: $importing) { ImportSheet().environment(browser) }
-                }.id("Import")
             }
-            Section {
-                LabeledContent("Appearance") { AppearanceTabs(value: $appearance) }.id("Appearance")
-                // After the pill has slid across: switching every window's appearance mid-slide (and the
-                // fade with it) redraws Settings too and cuts the slide short.
-                .onChange(of: appearance) {
-                    let value = appearance
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { ArkAppearance.apply(value) }
-                }
-                Text("Auto follows your Mac. A space can keep to Light or Dark in its colour settings.")
+            Section("Sidebar tabs") {
+                LabeledContent("Sidebar previews") {
+                    Button("Previews Settings…") { showingPreviewSettings = true }.id("Previews Settings…")
+                        .sheet(isPresented: $showingPreviewSettings) { SidebarPreviewSettings() }
+                }.id("Sidebar previews")
+                Toggle("Dim sleeping tabs in the sidebar", isOn: $dimSleepingTabs).id("Dim sleeping tabs in the sidebar")
+                Toggle("Keep tab titles high contrast", isOn: $highContrastTabText).id("Keep tab titles high contrast")
+                Toggle("Show tab shortcut numbers while holding the modifier", isOn: $showTabShortcutHints).id("Show tab shortcut numbers while holding the modifier")
+                Toggle("Count folded tab groups as one shortcut", isOn: $groupedTabNumbers).id("Count folded tab groups as one shortcut")
+                Text("Numbered shortcuts skip sleeping grouped tabs and count split rows once.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Show the active tab’s site in the sidebar", isOn: $showActiveTabAddress).id("Show the active tab’s site in the sidebar")
+                Text("Unsecured and potentially deceptive addresses are marked even when this is off.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows).id("Show pinned tabs as rows and folders")
+                Toggle("Click the active tab to rename it", isOn: $clickActiveTabRenames).id("Click the active tab to rename it")
+                Toggle("Click the active tab to edit its address", isOn: $clickActiveTabEditsAddress).id("Click the active tab to edit its address")
+                    .disabled(clickActiveTabRenames)
+            }
+            Section("New Tab") {
+                if !newTabExtension.isEmpty || browser.extensions.contains(where: { $0.newTabURL != nil }) {
+                    Picker("New Tab page", selection: $newTabExtension) {
+                        Text("Ark").tag("")
+                        if !newTabExtension.isEmpty && !browser.extensions.contains(where: { $0.id == newTabExtension && $0.newTabURL != nil }) {
+                            Text("Unavailable extension").tag(newTabExtension)
+                        }
+                        ForEach(browser.extensions.filter { $0.newTabURL != nil }) { item in
+                            Text(item.name).tag(item.id)
+                        }
+                    }.id("New Tab page")
+                    Text("Choose an extension to show its page when opening a new tab. Private Spaces use Ark.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Toggle("Show site tiles in New Tab", isOn: $newTabTilesEnabled).id("Show site tiles in New Tab")
+                Toggle("Show recent places in New Tab", isOn: $recentPlacesInNewTab).id("Show recent places in New Tab")
+                Text("Shows recently visited pages that are not already open. Private Spaces do not show history.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Find open tabs in New Tab", isOn: $newTabFindTabs).id("Find open tabs in New Tab")
+                Text("Matching tabs appear first. Press Return to switch, or Up Arrow to open what you typed.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Import Search Home Sites…") { importSearchHomeSites() }.id("Import Search Home Sites…")
+                    .disabled(browser.activeWindow?.currentSpace.isPrivate != false)
+                if !homeImportStatus.isEmpty {
+                    Text(homeImportStatus).font(.caption).foregroundStyle(.secondary)
+                }
                 Picker("Blank-tab background", selection: $homeTheme) {
                     Text("Off").tag("off")
                     Text("Solid colour").tag("solid")
@@ -1313,33 +1282,39 @@ private struct GeneralSettings: View {
                 if homeTheme != "off" {
                     LabeledContent("Background intensity") { Slider(value: $homeIntensity, in: 0...1).frame(width: 180) }.id("Background intensity")
                 }
+            }
+            Section("Bookmarks") {
+                Toggle("Show bookmarks bar above the page", isOn: $bookmarksBar).id("Show bookmarks bar above the page")
+                if bookmarksBar {
+                    Toggle("Show bookmarks in the sidebar", isOn: $bookmarksSidebar).id("Show bookmarks in the sidebar")
+                    Toggle("Show bookmark icons without titles", isOn: $bookmarksIconsOnly).id("Show bookmark icons without titles")
+                    Toggle("Show bookmarks bar only on new tabs", isOn: $bookmarksNewTabOnly).id("Show bookmarks bar only on new tabs")
+                        .disabled(bookmarksSidebar)
+                }
+            }
+            Section("Appearance and navigation") {
+                LabeledContent("Appearance") { AppearanceTabs(value: $appearance) }.id("Appearance")
+                // After the pill has slid across: switching every window's appearance mid-slide (and the
+                // fade with it) redraws Settings too and cuts the slide short.
+                .onChange(of: appearance) {
+                    let value = appearance
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { ArkAppearance.apply(value) }
+                }
+                Text("Auto follows your Mac. A space can keep to Light or Dark in its colour settings.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Darken light pages in dark appearance", isOn: $darkPages).id("Darken light pages in dark appearance")
+                    .onChange(of: darkPages) { _, enabled in (browser.engine as? WebKitEngine)?.darkPagesEnabled = enabled }
                 Toggle("Hide the page while editing an address", isOn: $hidePageDuringAddressEntry).id("Hide the page while editing an address")
                 Picker("Default page zoom", selection: $defaultZoom) {
                     ForEach(PageZoom.percentages, id: \.self) { Text("\($0)%").tag($0) }
                 }.id("Default page zoom")
                 .onChange(of: defaultZoom) { for controller in browser.controllers.values { controller.refreshZoom(for: controller.tab.url) } }
-                Toggle("Offer the current page with Handoff", isOn: $webpageHandoff).id("Offer the current page with Handoff")
-                Picker("Email links open in", selection: $webmail) {
-                    ForEach(Webmail.allCases) { Text($0.title).tag($0) }
-                }.id("Email links open in")
-                if webmail != .none && MailLinkHandler.canRegister {
-                    Button("Use Ark for email links from other apps…") {
-                        NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "mailto") { error in
-                            Task { @MainActor in
-                                mailHandlerStatus = error?.localizedDescription ?? "Ark is your default email link handler."
-                            }
-                        }
-                    }.id("Use Ark for email links from other apps…")
-                    if !mailHandlerStatus.isEmpty { Text(mailHandlerStatus).font(.caption) }
-                }
-                Toggle("Confirm before quitting Ark", isOn: $confirmQuit).id("Confirm before quitting Ark")
                 Toggle("Backspace goes back a page", isOn: $backspaceNavigation).id("Backspace goes back a page")
                     .onChange(of: backspaceNavigation) { NotificationCenter.default.post(name: .init("ArkBackspaceNavigationChanged"), object: nil) }
-                Toggle("Reduce page-edge bounce", isOn: $reducePageBounce).id("Reduce page-edge bounce")
-                    .onChange(of: reducePageBounce) { NotificationCenter.default.post(name: .init("ArkPageBounceChanged"), object: nil) }
                 Toggle("Show loading line above pages", isOn: $showPageLoadingLine).id("Show loading line above pages")
+                Toggle("Open sized site pop-ups in small windows", isOn: $sizedPopupWindows).id("Open sized site pop-ups in small windows")
             }
-            Section {
+            Section("Search and suggestions") {
                 Picker("Search engine", selection: $browser.settings.searchEngine) {
                     Text("Google").tag(SearchEngine.google)
                     Text("DuckDuckGo").tag(SearchEngine.duckDuckGo)
@@ -1365,13 +1340,15 @@ private struct GeneralSettings: View {
                     }
                 }
                 Toggle("Search suggestions as you type", isOn: $browser.settings.remoteSuggestions).id("Search suggestions as you type")
+                Text("Sends what you type to the search engine for suggestions. Private tabs never do.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Use only the selected engine for suggestions", isOn: $browser.settings.suggestionsFromSelectedEngineOnly).id("Use only the selected engine for suggestions")
                     .disabled(!browser.settings.remoteSuggestions)
                 Text("When off, Ark can also ask DuckDuckGo and Wikipedia for suggestions.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Return opens the top matching place", isOn: $browser.settings.returnOpensTopPlace).id("Return opens the top matching place")
-                Text("Sends what you type to the search engine for suggestions. Private tabs never do.")
-                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Search shortcuts") {
                 ForEach(browser.settings.searchShortcuts) { shortcut in
                     HStack {
                         Text(shortcut.keyword).fontWeight(.medium)
@@ -1395,41 +1372,91 @@ private struct GeneralSettings: View {
                 Text("Type a keyword followed by search words. Use %s once in the address for the words.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section {
-                Picker("Archive Today tabs after", selection: $browser.settings.archiveAfterHours) {
-                    Text("Never").tag(Double.greatestFiniteMagnitude)
-                    Text("6 hours").tag(6.0)
-                    Text("12 hours").tag(12.0)
-                    Text("24 hours").tag(24.0)
-                    Text("48 hours").tag(48.0)
-                    Text("7 days").tag(168.0)
-                    Text("30 days").tag(720.0)
-                }.id("Archive Today tabs after")
-                Picker("Unload idle pages after", selection: $browser.settings.unloadIdlePagesAfterMinutes) {
-                    Text("Never").tag(0.0)
-                    Text("10 minutes").tag(10.0)
-                    Text("30 minutes").tag(30.0)
-                    Text("2 hours").tag(120.0)
-                }.id("Unload idle pages after")
-                Text("Releases inactive page memory and restores the tab when you return. Pages loading, playing media, on calls, or holding unsaved text stay open.")
+            Section("Scrolling and motion") {
+                Toggle("Reduce Ark animations", isOn: $instantMotion).id("Reduce Ark animations")
+                    .onChange(of: instantMotion) { _, enabled in Motion.instant = enabled }
+                Toggle("Smooth scrolling with a mouse wheel", isOn: $smoothMouseWheel).id("Smooth scrolling with a mouse wheel")
+                Toggle("Fade scrollbars when scrolling stops", isOn: $fadeScrollbars).id("Fade scrollbars when scrolling stops")
+                    .onChange(of: fadeScrollbars) { _, enabled in Scrollbars.apply(enabled) }
+                Toggle("Scroll with the middle mouse button", isOn: $autoScroll).id("Scroll with the middle mouse button")
+                    .onChange(of: autoScroll) { _, enabled in
+                        (browser.engine as? WebKitEngine)?.autoScrollEnabled = enabled
+                    }
+                Toggle("Reduce page-edge bounce", isOn: $reducePageBounce).id("Reduce page-edge bounce")
+                    .onChange(of: reducePageBounce) { NotificationCenter.default.post(name: .init("ArkPageBounceChanged"), object: nil) }
+                Picker("High-refresh pages", selection: $pageFrameRate) {
+                    Text("Off").tag("never")
+                    Text("On power").tag("onPower")
+                    Text("Always").tag("always")
+                }.id("High-refresh pages")
+                .onChange(of: pageFrameRate) { WebKitEngine.refreshPageFrameRate() }
+                Text("When supported by WebKit and the display. Higher refresh rates can use more power.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Dim sleeping tabs in the sidebar", isOn: $dimSleepingTabs).id("Dim sleeping tabs in the sidebar")
-                Toggle("Keep tab titles high contrast", isOn: $highContrastTabText).id("Keep tab titles high contrast")
-                Toggle("Show tab shortcut numbers while holding the modifier", isOn: $showTabShortcutHints).id("Show tab shortcut numbers while holding the modifier")
-                Toggle("Count folded tab groups as one shortcut", isOn: $groupedTabNumbers).id("Count folded tab groups as one shortcut")
-                Text("Numbered shortcuts skip sleeping grouped tabs and count split rows once.")
+                Toggle("Conserve power when on low power or running hot", isOn: $conservePower).id("Conserve power when on low power or running hot")
+                    .onChange(of: conservePower) { _, enabled in Motion.conserve = enabled }
+            }
+            Section("Video and full screen") {
+                Toggle("Require a click before videos play", isOn: $videosWaitForClick).id("Require a click before videos play")
+                    .onChange(of: videosWaitForClick) { _, enabled in
+                        (browser.engine as? WebKitEngine)?.videosWaitForClick = enabled
+                    }
+                Text("Applies to newly opened pages and, where supported, after the next navigation.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Show the active tab’s site in the sidebar", isOn: $showActiveTabAddress).id("Show the active tab’s site in the sidebar")
-                Text("Unsecured and potentially deceptive addresses are marked even when this is off.")
+                Toggle("Press Escape twice to leave full screen", isOn: $fullscreenEscapeTwice).id("Press Escape twice to leave full screen")
+                Toggle("Keep the browser window usable during full-screen video", isOn: $keepBrowserWindowInFullscreen).id("Keep the browser window usable during full-screen video")
+                Toggle("Float videos when switching tabs or apps", isOn: $automaticVideoPiP).id("Float videos when switching tabs or apps")
+                Toggle("Also float them when switching Spaces", isOn: $automaticVideoPiPOnSpaceSwitch).id("Also float them when switching Spaces")
+                    .disabled(!automaticVideoPiP)
+                Toggle("Allow Google Meet document picture-in-picture", isOn: $meetDocumentPiP).id("Allow Google Meet document picture-in-picture")
+                    .onChange(of: meetDocumentPiP) { _, enabled in
+                        (browser.engine as? WebKitEngine)?.meetDocumentPiPEnabled = enabled
+                        if !enabled {
+                            for controller in browser.controllers.values { controller.closeDocumentPiP() }
+                        }
+                    }
+                Text("Experimental. Reload Google Meet after changing this setting.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows).id("Show pinned tabs as rows and folders")
-                Toggle("Click the active tab to rename it", isOn: $clickActiveTabRenames).id("Click the active tab to rename it")
-                Toggle("Click the active tab to edit its address", isOn: $clickActiveTabEditsAddress).id("Click the active tab to edit its address")
-                    .disabled(clickActiveTabRenames)
-                Picker("Open links from other apps in", selection: $browser.settings.externalLinksSpaceID) {
-                    Text("Current space").tag(UUID?.none)
-                    ForEach(browser.regularSpaces) { s in Text(s.name).tag(UUID?.some(s.id)) }
-                }.id("Open links from other apps in")
+                Toggle("Space and arrow keys control videos", isOn: $videoKeyControls).id("Space and arrow keys control videos")
+                    .onChange(of: videoKeyControls) { _, enabled in
+                        (browser.engine as? WebKitEngine)?.videoKeyControls = enabled
+                    }
+                Text("For native video controls after you click a video. Site controls and keys the page handles stay unchanged.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Swipe to snap and dock Mini Player", isOn: $miniPlayerFlicks).id("Swipe to snap and dock Mini Player")
+            }
+            Section("Downloads and captures") {
+                if let engine = browser.engine as? WebKitEngine {
+                    LabeledContent("Download folder") {
+                        Button(URL(fileURLWithPath: downloadsFolder).lastPathComponent + "…") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseFiles = false
+                            panel.canChooseDirectories = true
+                            panel.canCreateDirectories = true
+                            panel.directoryURL = engine.downloadsDirectory
+                            panel.prompt = "Choose"
+                            panel.begin { response in
+                                if response == .OK, let folder = panel.url { engine.rememberDownloadsDirectory(folder) }
+                            }
+                        }
+                        .help(downloadsFolder)
+                    }.id("Download folder")
+                    Toggle("Choose a folder and filename for each download", isOn: $askDownloadFolder).id("Choose a folder and filename for each download")
+                }
+                Toggle("Save copied page captures to Downloads", isOn: $saveCaptureCopies).id("Save copied page captures to Downloads")
+                Picker("Open Downloads in", selection: $downloadsPresentation) {
+                    ForEach(DownloadsPresentation.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.id("Open Downloads in")
+                Toggle("Always show the Downloads button", isOn: $alwaysShowDownloads).id("Always show the Downloads button")
+                Toggle("Open Downloads when a download finishes", isOn: $openDownloadsOnFinish).id("Open Downloads when a download finishes")
+                Toggle("Show new system screenshots in Downloads", isOn: $screenshotsInDownloads).id("Show new system screenshots in Downloads")
+                    .onChange(of: screenshotsInDownloads) { _, enabled in browser.screenshotMonitor.watch(enabled) }
+                Text("Includes new screenshots of any app saved to your Mac’s screenshot folder.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if screenshotsInDownloads, let folder = browser.screenshotMonitor.unavailableFolder {
+                    Text("Ark can’t read \(folder.path). Check Files and Folders access in System Settings.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Retry Screenshot Folder") { browser.screenshotMonitor.watch(true) }
+                }
             }
             ArkSignupLink()
 
