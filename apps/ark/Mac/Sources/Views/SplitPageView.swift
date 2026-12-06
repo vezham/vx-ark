@@ -280,15 +280,17 @@ struct SitePaneHeader: View {
             tool("Inspect Element", "scope") { browser.showWebInspector(.element) }
             Divider().frame(height: 14)
             SiteMenu(extensionsOnly: true)
-            if let tab { options(tab, split: split, developer: true) }
+            if let tab {
+                splitDirections(tab)
+                if let split { options(tab, split: split) }
+            }
         }
     }
 
     private func normalControls(_ tab: BrowserTab) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 2) {
-                splitButton(.sideBySide, tab: tab)
-                splitButton(.stacked, tab: tab)
+                splitDirections(tab)
                 if let split {
                     options(tab, split: split)
                     Button {
@@ -304,12 +306,22 @@ struct SitePaneHeader: View {
         .foregroundStyle(focused || hovering ? .primary : .secondary)
     }
 
+    private func splitDirections(_ tab: BrowserTab) -> some View {
+        HStack(spacing: 2) {
+            splitButton(.sideBySide, tab: tab)
+            splitButton(.stacked, tab: tab)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+
     private func tool(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { actionIcon(icon) }
             .buttonStyle(.plain).help(title).accessibilityLabel(title)
     }
 
-    private func options(_ tab: BrowserTab, split: TabSplit?, developer: Bool = false) -> some View {
+    private func options(_ tab: BrowserTab, split: TabSplit?) -> some View {
         Menu {
             splitButton(.sideBySide, tab: tab)
             splitButton(.stacked, tab: tab)
@@ -340,9 +352,9 @@ struct SitePaneHeader: View {
                 }
                 Button("Separate Tabs") { browser.separateSplit() }
             }
-        } label: { actionIcon(developer ? "rectangle.split.2x1" : "ellipsis") }
+        } label: { actionIcon("ellipsis") }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel(developer ? "Split View Menu" : "Split View Options")
+        .accessibilityLabel("Split View Options")
     }
 
     private func actionIcon(_ name: String) -> some View {
