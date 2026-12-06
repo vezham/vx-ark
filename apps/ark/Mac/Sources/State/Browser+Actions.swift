@@ -219,7 +219,11 @@ extension Browser {
         if canChooseSplitPartner {
             out.append(BrowserCommand(id: "split-view", title: "Split View With…", keywords: ["pane", "side by side", "stack"]))
         }
-        if activeSplit != nil {
+        if let split = activeSplit {
+            let paneActions: [ShortcutAction] = [.focusSplitPane1, .focusSplitPane2, .focusSplitPane3, .focusSplitPane4]
+            for action in paneActions.prefix(split.tabs.count) {
+                out.append(BrowserCommand(id: action.rawValue, title: action.title, keywords: ["focus", "split", "pane"]))
+            }
             out.append(BrowserCommand(id: ShortcutAction.focusOtherSplitPane.rawValue, title: ShortcutAction.focusOtherSplitPane.title, keywords: ["next", "cycle", "pane"]))
             out.append(BrowserCommand(id: ShortcutAction.reverseSplitPanes.rawValue, title: ShortcutAction.reverseSplitPanes.title, keywords: ["swap", "order", "pane"]))
             out.append(BrowserCommand(id: "separate-split", title: "Separate Split Tabs", keywords: ["pane", "unsplit"]))
@@ -360,6 +364,10 @@ extension Browser {
         case "shape-site-element": selectSiteElementToShape()
         case "split-view": isSplitPickerPresented = true
         case ShortcutAction.addSplitPane.rawValue: addBlankSplitPane()
+        case ShortcutAction.focusSplitPane1.rawValue: focusSplitPane(number: 1)
+        case ShortcutAction.focusSplitPane2.rawValue: focusSplitPane(number: 2)
+        case ShortcutAction.focusSplitPane3.rawValue: focusSplitPane(number: 3)
+        case ShortcutAction.focusSplitPane4.rawValue: focusSplitPane(number: 4)
         case ShortcutAction.focusOtherSplitPane.rawValue: focusOtherSplitPane()
         case ShortcutAction.reverseSplitPanes.rawValue: reverseSplitPanes()
         case "separate-split": separateSplit()
@@ -775,6 +783,10 @@ extension Browser {
         case .newEasel: createEasel()
         case .focusPreviousSplitPane: focusAdjacentSplitPane(-1)
         case .focusNextSplitPane: focusAdjacentSplitPane(1)
+        case .focusSplitPane1: focusSplitPane(number: 1)
+        case .focusSplitPane2: focusSplitPane(number: 2)
+        case .focusSplitPane3: focusSplitPane(number: 3)
+        case .focusSplitPane4: focusSplitPane(number: 4)
         case .focusOtherSplitPane: focusOtherSplitPane()
         case .reverseSplitPanes: reverseSplitPanes()
         case .pin: if let t = currentTab, !t.isPrivate { withAnimation(Motion.snappy) { pinTabs(from: t) } }

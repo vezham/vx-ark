@@ -464,6 +464,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if browser.activeSplit != nil, browser.commandBar == nil {
             if shortcuts.matches(.focusPreviousSplitPane, event) { browser.focusAdjacentSplitPane(-1); return true }
             if shortcuts.matches(.focusNextSplitPane, event) { browser.focusAdjacentSplitPane(1); return true }
+            for (action, number) in [(ShortcutAction.focusSplitPane1, 1), (.focusSplitPane2, 2), (.focusSplitPane3, 3), (.focusSplitPane4, 4)] {
+                if shortcuts.matches(action, event) { browser.focusSplitPane(number: number); return true }
+            }
             if shortcuts.matches(.focusOtherSplitPane, event) { browser.focusOtherSplitPane(); return true }
             if shortcuts.matches(.reverseSplitPanes, event) { browser.reverseSplitPanes(); return true }
         }

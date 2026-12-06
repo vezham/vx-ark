@@ -386,6 +386,12 @@ extension Browser {
         focusSplitPane(tab)
     }
 
+    func focusSplitPane(number: Int) {
+        guard let split = activeSplit, split.tabs.indices.contains(number - 1),
+              let tab = splitMember(split.tabs[number - 1], in: currentSpace) else { return }
+        focusSplitPane(tab)
+    }
+
     func focusOtherSplitPane() {
         guard let split = activeSplit, let current = currentTab,
               let index = split.tabs.firstIndex(of: current.id),

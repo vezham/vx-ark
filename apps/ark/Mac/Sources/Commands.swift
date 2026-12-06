@@ -389,6 +389,11 @@ struct BrowserCommands: Commands {
             Button(ShortcutAction.focusNextSplitPane.title) { browser?.focusAdjacentSplitPane(1) }
                 .keyboardShortcut(keys.shortcut(.focusNextSplitPane))
                 .disabled(browser?.activeSplit == nil)
+            ForEach(Array([ShortcutAction.focusSplitPane1, .focusSplitPane2, .focusSplitPane3, .focusSplitPane4].enumerated()), id: \.offset) { index, action in
+                Button(action.title) { browser?.focusSplitPane(number: index + 1) }
+                    .keyboardShortcut(keys.shortcut(action))
+                    .disabled((browser?.activeSplit?.tabs.count ?? 0) <= index)
+            }
             Button(ShortcutAction.focusOtherSplitPane.title) { browser?.focusOtherSplitPane() }
                 .keyboardShortcut(keys.shortcut(.focusOtherSplitPane))
                 .disabled(browser?.activeSplit == nil)

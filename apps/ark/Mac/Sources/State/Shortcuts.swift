@@ -178,6 +178,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case addSplitPane = "add-split-pane", closeSplitPane = "close-split-pane"
     case newEasel = "new-easel"
     case focusPreviousSplitPane = "focus-previous-split-pane", focusNextSplitPane = "focus-next-split-pane"
+    case focusSplitPane1 = "focus-split-pane-1", focusSplitPane2 = "focus-split-pane-2"
+    case focusSplitPane3 = "focus-split-pane-3", focusSplitPane4 = "focus-split-pane-4"
     case focusOtherSplitPane = "focus-other-split-pane", reverseSplitPanes = "reverse-split-panes"
     case pin, favourite, archive, history, library
     // Spaces and window
@@ -203,7 +205,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .closeWindow, .reopen, .closeOthers,
              .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .newEasel,
-             .focusPreviousSplitPane, .focusNextSplitPane, .focusOtherSplitPane, .reverseSplitPanes,
+             .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
+             .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library: .tabs
         case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads: .spaces
         case .nextProfile, .previousProfile: .profiles
@@ -234,6 +237,10 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .newEasel: "New Easel"
         case .focusPreviousSplitPane: "Focus Previous Split Pane"
         case .focusNextSplitPane: "Focus Next Split Pane"
+        case .focusSplitPane1: "Focus Split Pane 1"
+        case .focusSplitPane2: "Focus Split Pane 2"
+        case .focusSplitPane3: "Focus Split Pane 3"
+        case .focusSplitPane4: "Focus Split Pane 4"
         case .focusOtherSplitPane: "Focus Other Split Pane"
         case .reverseSplitPanes: "Reverse Split Panes"
         case .pin: "Pin Tab"
@@ -297,9 +304,14 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.closeSplitPane, .ark): return [k("-", [.control, .shift])]
         case (.newEasel, .ark): return [k("e", [.control, .shift])]
         case (.closeSplitPane, _), (.newEasel, _): return []
-        case (.focusPreviousSplitPane, .ark): return [k("left", ctrlCmd)]
-        case (.focusNextSplitPane, .ark): return [k("right", ctrlCmd)]
+        case (.focusPreviousSplitPane, .ark): return [k("[", [.control, .shift]), k("left", ctrlCmd)]
+        case (.focusNextSplitPane, .ark): return [k("]", [.control, .shift]), k("right", ctrlCmd)]
         case (.focusPreviousSplitPane, _), (.focusNextSplitPane, _): return []
+        case (.focusSplitPane1, .ark): return [k("1", [.control, .shift])]
+        case (.focusSplitPane2, .ark): return [k("2", [.control, .shift])]
+        case (.focusSplitPane3, .ark): return [k("3", [.control, .shift])]
+        case (.focusSplitPane4, .ark): return [k("4", [.control, .shift])]
+        case (.focusSplitPane1, _), (.focusSplitPane2, _), (.focusSplitPane3, _), (.focusSplitPane4, _): return []
         case (.focusOtherSplitPane, _), (.reverseSplitPanes, _): return []
         case (.close, _): return [k("w")]
         case (.closeWindow, _): return [k("w", shiftCmd)]

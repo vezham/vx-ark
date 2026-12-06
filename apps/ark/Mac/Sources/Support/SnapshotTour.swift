@@ -3597,6 +3597,35 @@ struct SnapshotTour {
         browser.equaliseSplit()
         guard await waitForSites(4), browser.activeSplit?.layout.dimensions.columns == 3,
               browser.activeSplit?.layout.dimensions.rows == 2 else { note("mixed split failed to mount"); return }
+        let paneActions: [ShortcutAction] = [.focusSplitPane1, .focusSplitPane2, .focusSplitPane3, .focusSplitPane4]
+        let paneCodes: [UInt16] = [18, 19, 20, 21]
+        let paneKeys = ["1", "2", "3", "4"]
+        if let paneIDs = browser.activeSplit?.tabs, paneIDs.count == 4,
+           zip(paneActions, paneKeys).allSatisfy({ Shortcuts.shared.keys(for: $0.0).contains(KeyCombo($0.1, [.control, .shift])) }) {
+            func send(_ code: UInt16, _ key: String) async {
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .shift],
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: key, charactersIgnoringModifiers: key,
+                                                isARepeat: false, keyCode: code) {
+                    NSApp.postEvent(event, atStart: true)
+                    await pause(0.2)
+                }
+            }
+            var direct = true
+            for index in 0..<4 {
+                await send(paneCodes[index], paneKeys[index])
+                direct = direct && browser.currentTab?.id == paneIDs[index]
+            }
+            await send(33, "[")
+            let previous = browser.currentTab?.id == paneIDs[2]
+            await send(30, "]")
+            let next = browser.currentTab?.id == paneIDs[3]
+            note("Split keyboard shortcuts select panes 1–4 and adjacent panes: \(direct && previous && next)")
+            browser.run(command: ShortcutAction.focusSplitPane1.rawValue)
+            note("Split pane command selects its pane: \(browser.currentTab?.id == paneIDs[0])")
+        } else {
+            note("Split shortcut check skipped: a default shortcut is customized or the split is unavailable")
+        }
         saveVisible("split-view-nested", in: window)
         guard add(.stacked, beside: middle) != nil, add(.stacked, beside: last) != nil,
               let full = browser.activeSplit, full.tabs.count == 6 else { note("six-pane split failed"); return }
