@@ -1499,10 +1499,10 @@ final class Library {
         } else {
             unload(tab.id, onlyIfClosed: !tab.isPinned)
         }
-        if tab.isPrivate, !Preferences.keepWindowAfterLast, let owner = windows.first(where: { $0.isPrivateWindow && $0.windowKey == tab.windowKey }),
+        if tab.isPrivate, !Preferences.keepWindowScope.includes(isPrivate: true), let owner = windows.first(where: { $0.isPrivateWindow && $0.windowKey == tab.windowKey }),
            !space.today.contains(where: { $0.windowKey == owner.windowKey }) { owner.closePrivateWindow() }
         if tab.isPrivate, privateSpace?.allTabs.isEmpty == true {
-            let keepWindows = Preferences.keepWindowAfterLast && windows.contains { $0.isPrivateWindow }
+            let keepWindows = Preferences.keepWindowScope.includes(isPrivate: true) && windows.contains { $0.isPrivateWindow }
             closePrivateSpace(keepingEmptyWindows: keepWindows)
         }
         scheduleSave()

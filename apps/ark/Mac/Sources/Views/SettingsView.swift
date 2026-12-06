@@ -234,7 +234,9 @@ struct SettingsView: View {
         "Color scheme": "appearance colour light dark auto",
         "Interface style": "classic glass",
         "Ctrl-Tab switches to recently used tabs": "keyboard shortcuts",
-        "Keep the window when its last tab closes": "closing tabs private window incognito",
+        "Keep window open after last tab closes": "closing tabs private window incognito",
+        "Return to the previous tab on close": "closing a tab goes back private window incognito",
+        "Clicking the active tab": "click the active tab to rename it edit its address",
         "Show Inspect Element": "developer inspector",
     ]
 
@@ -296,10 +298,10 @@ struct SettingsView: View {
             "Sidebar previews",
             "Previews Settings…",
             "Start with a fresh window",
-            "Closing a tab goes back to the one before",
+            "Return to the previous tab on close",
             "Show New Tab content when the last tab closes beside pins",
-            "Keep the window when its last tab closes",
-            "Show the same tabs in every window",
+            "Keep window open after last tab closes",
+            "Show the same tabs in every regular window",
             "New tab position",
             "Open links in front beside their source tab",
             "Reduce Ark animations",
@@ -372,8 +374,7 @@ struct SettingsView: View {
             "Count folded tab groups as one shortcut",
             "Show the active tab’s site in the sidebar",
             "Show pinned tabs as rows and folders",
-            "Click the active tab to rename it",
-            "Click the active tab to edit its address",
+            "Clicking the active tab",
             "Open links from other apps in",
         ],
         "spaces": [
@@ -985,9 +986,9 @@ private struct GeneralSettings: View {
     @AppStorage(FullscreenEscape.preferenceKey) private var fullscreenEscapeTwice = false
     @AppStorage("ark.fullscreen.keepBrowserWindow") private var keepBrowserWindowInFullscreen = false
     @AppStorage(Preferences.pinnedLinkActionKey) private var pinnedLinkAction = Preferences.pinnedLinkAction.rawValue
-    @AppStorage(Preferences.closeTabGoesBackKey) private var closeTabGoesBack = false
+    @AppStorage(Preferences.previousTabScopeKey) private var closeTabGoesBack = Preferences.previousTabScope
     @AppStorage(Preferences.newTabAfterLastKey) private var newTabAfterLast = true
-    @AppStorage(Preferences.keepWindowAfterLastKey) private var keepWindowAfterLast = false
+    @AppStorage(Preferences.keepWindowScopeKey) private var keepWindowAfterLast = Preferences.keepWindowScope
     @AppStorage(Preferences.mirrorTabsKey) private var mirrorTabs = false
     @AppStorage("ark.backspaceNavigation") private var backspaceNavigation = false
     @AppStorage("ark.pages.reduceBounce") private var reducePageBounce = false
@@ -1059,7 +1060,7 @@ private struct GeneralSettings: View {
                     }
                 }.id("Default browser")
                 Toggle("Start with a fresh window", isOn: $startsFresh).id("Start with a fresh window")
-                Text("On launch, keep pins, favourites, groups and named tabs. Other Today tabs close.")
+                Text("On launch, regular windows keep pins, favourites, groups and named tabs. Other Today tabs close.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Confirm before quitting Ark", isOn: $confirmQuit).id("Confirm before quitting Ark")
                 LabeledContent("Import") {
@@ -1068,16 +1069,16 @@ private struct GeneralSettings: View {
                 }.id("Import")
             }
             Section("Closing tabs") {
-                Toggle("Closing a tab goes back to the one before", isOn: $closeTabGoesBack).id("Closing a tab goes back to the one before")
-                Text("When off, Ark selects the tab beside the one you closed.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Keep the window when its last tab closes", isOn: $keepWindowAfterLast).id("Keep the window when its last tab closes")
-                Text("Applies to regular and private windows.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Picker("Return to the previous tab on close", selection: $closeTabGoesBack) {
+                    ForEach(WindowScope.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.id("Return to the previous tab on close")
+                Picker("Keep window open after last tab closes", selection: $keepWindowAfterLast) {
+                    ForEach(WindowScope.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.id("Keep window open after last tab closes")
                 Toggle("Show New Tab content when the last tab closes beside pins", isOn: $newTabAfterLast).id("Show New Tab content when the last tab closes beside pins")
             }
             Section("Opening and switching tabs") {
-                Toggle("Show the same tabs in every window", isOn: $mirrorTabs).id("Show the same tabs in every window")
+                Toggle("Show the same tabs in every regular window", isOn: $mirrorTabs).id("Show the same tabs in every regular window")
                     .onChange(of: mirrorTabs) { _, enabled in browser.setTabMirroringEnabled(enabled) }
                 Picker("New tab position", selection: $newTabPosition) {
                     Text("Top of Today").tag("top")
@@ -1202,9 +1203,17 @@ private struct GeneralSettings: View {
                 Text("Unsecured and potentially deceptive addresses are marked even when this is off.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Show pinned tabs as rows and folders", isOn: $showPinnedRows).id("Show pinned tabs as rows and folders")
-                Toggle("Click the active tab to rename it", isOn: $clickActiveTabRenames).id("Click the active tab to rename it")
-                Toggle("Click the active tab to edit its address", isOn: $clickActiveTabEditsAddress).id("Click the active tab to edit its address")
-                    .disabled(clickActiveTabRenames)
+                Picker("Clicking the active tab", selection: Binding(
+                    get: { clickActiveTabRenames ? "rename" : (clickActiveTabEditsAddress ? "address" : "select") },
+                    set: { action in
+                        clickActiveTabRenames = action == "rename"
+                        clickActiveTabEditsAddress = action == "address"
+                    }
+                )) {
+                    Text("Select tab").tag("select")
+                    Text("Rename tab").tag("rename")
+                    Text("Edit address").tag("address")
+                }.id("Clicking the active tab")
             }
             Section("New Tab") {
                 if !newTabExtension.isEmpty || browser.extensions.contains(where: { $0.newTabURL != nil }) {
@@ -1950,7 +1959,7 @@ private struct PrivacySettings: View {
                 }
                 .disabled(clearing)
             } footer: {
-                Text("Clearing website data signs you out of websites in your spaces. Private tabs keep nothing anyway.")
+                Text("Clearing website data signs you out of sites in regular profiles. Private website data is cleared when the last private tab closes.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

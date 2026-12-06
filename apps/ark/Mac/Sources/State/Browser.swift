@@ -1069,7 +1069,7 @@ final class Browser {
         if selectedSpaceID == space.id {
             dismissFind()
             reader = nil
-            if Preferences.closeTabGoesBack, let previous = lastUsedTab, !group.contains(previous.id),
+            if Preferences.previousTabScope.includes(isPrivate: space.isPrivate), let previous = lastUsedTab, !group.contains(previous.id),
                split(containing: previous.id, in: space)?.tabs.contains(where: group.contains) != true {
                 setSelection(previous, in: space)
                 return
@@ -1094,7 +1094,7 @@ final class Browser {
             select(previous)
             return
         }
-        if closing, Preferences.closeTabGoesBack, let previous = lastUsedTab {
+        if closing, Preferences.previousTabScope.includes(isPrivate: space.isPrivate), let previous = lastUsedTab {
             select(previous)
             return
         }
@@ -1104,8 +1104,8 @@ final class Browser {
             setSelection(nil, in: space)
             return
         }
-        if closing, list.count == 1, !tab.isPrivate, !Preferences.closeTabGoesBack,
-           Preferences.newTabAfterLast || (Preferences.keepWindowAfterLast && !space.pinned.contains { library.existingController(for: $0) != nil }) {
+        if closing, list.count == 1, !tab.isPrivate, !Preferences.previousTabScope.includes(isPrivate: space.isPrivate),
+           Preferences.newTabAfterLast || (Preferences.keepWindowScope.includes(isPrivate: false) && !space.pinned.contains { library.existingController(for: $0) != nil }) {
             setSelection(nil, in: space)
             return
         }
@@ -1686,7 +1686,14 @@ final class Browser {
 
     @discardableResult
     func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) -> Bool {
-        library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true)
+        let closingRegularTab = !tab.isPrivate && !tab.isPinned && currentSpace.today.contains { $0 === tab } && lists(tab)
+        guard library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true) else { return false }
+        if closingRegularTab, !Preferences.keepWindowScope.includes(isPrivate: false), currentTab == nil,
+           !(Preferences.newTabAfterLast && !currentSpace.pinned.isEmpty),
+           !spaces.contains(where: { $0.today.contains(where: lists) || $0.pinned.contains { library.existingController(for: $0) != nil } }) {
+            nsWindow?.performClose(nil)
+        }
+        return true
     }
 
     func closeOtherTabs(than keep: BrowserTab) {
@@ -1966,6 +1973,28 @@ enum WindowRequest {
     case create(SpaceCreationMode)
 }
 
+enum WindowScope: String, CaseIterable {
+    case neither, regular, privateOnly, both
+
+    var title: String {
+        switch self {
+        case .neither: "Neither"
+        case .regular: "Regular only"
+        case .privateOnly: "Private only"
+        case .both: "Both"
+        }
+    }
+
+    func includes(isPrivate: Bool) -> Bool {
+        self == .both || self == (isPrivate ? .privateOnly : .regular)
+    }
+
+    static func stored(for key: String, legacyKey: String) -> Self {
+        UserDefaults.standard.string(forKey: key).flatMap(Self.init(rawValue:))
+            ?? (UserDefaults.standard.bool(forKey: legacyKey) ? .both : .neither)
+    }
+}
+
 /// Preferences that aren't part of the synced browser state.
 enum Preferences {
     private static var d: UserDefaults { .standard }
@@ -2030,7 +2059,10 @@ enum Preferences {
     }
     static let controlTabRecentOrderKey = "controlTabRecentOrder"
     static var newTabAfterLast: Bool { d.object(forKey: newTabAfterLastKey) as? Bool ?? true }
-    static var keepWindowAfterLast: Bool { d.bool(forKey: keepWindowAfterLastKey) }
+    static let keepWindowScopeKey = "ark.tabs.keepWindowScope"
+    static let previousTabScopeKey = "ark.tabs.previousTabScope"
+    static var keepWindowScope: WindowScope { .stored(for: keepWindowScopeKey, legacyKey: keepWindowAfterLastKey) }
+    static var previousTabScope: WindowScope { .stored(for: previousTabScopeKey, legacyKey: closeTabGoesBackKey) }
     static var controlTabRecentOrder: Bool { d.object(forKey: controlTabRecentOrderKey) as? Bool ?? true }
     static var closeTabGoesBack: Bool {
         get { d.bool(forKey: closeTabGoesBackKey) }
