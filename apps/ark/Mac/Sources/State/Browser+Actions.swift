@@ -145,6 +145,7 @@ extension Browser {
             out.append(BrowserCommand(id: "close", title: "Close Tab", keywords: ["tab"]))
             if let url = tab.url {
                 out.append(BrowserCommand(id: ShortcutAction.savePage.rawValue, title: "Save Page As…", keywords: ["archive", "offline", "webarchive"]))
+                out.append(BrowserCommand(id: ShortcutAction.captureFullPage.rawValue, title: ShortcutAction.captureFullPage.title, keywords: ["capture", "screenshot", "markup"]))
                 out.append(BrowserCommand(id: "copy-page-image", title: "Copy Full Page Image", keywords: ["capture", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "copy-page-area", title: "Copy Page Area…", keywords: ["capture", "region", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "copy-page-element", title: "Copy Page Element…", keywords: ["capture", "element", "screenshot", "png"]))
@@ -355,6 +356,7 @@ extension Browser {
         case ShortcutAction.pasteURLAsNewTab.rawValue: pasteURLAsNewTab()
         case "copy-link": copySidebarLinksOrCurrent()
         case "copy-markdown": copyCurrentLinkAsMarkdown()
+        case ShortcutAction.captureFullPage.rawValue: copyFullPageImage(markup: true)
         case "copy-page-image": copyFullPageImage()
         case "capture-page-to-easel": capturePageToEasel()
         case "copy-page-area": selectPageArea()
