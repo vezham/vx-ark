@@ -314,6 +314,49 @@ struct SnapshotTour {
         guard let window = browser.nsWindow else { note("missing window"); return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["ARK_SHORTCUT_REPEAT_CHECK"] == "1" {
+            browser.commandBar = nil
+            let defaults = UserDefaults.standard
+            let oldOverrides = defaults.data(forKey: "shortcutOverrides")
+            defer {
+                if let oldOverrides { defaults.set(oldOverrides, forKey: "shortcutOverrides") }
+                else { defaults.removeObject(forKey: "shortcutOverrides") }
+            }
+            let shortcuts = Shortcuts.shared
+            shortcuts.set(.sidebar, to: KeyCombo("b", [.control, .option, .command]))
+            shortcuts.set(.panel, to: KeyCombo("v", [.control, .option, .command]))
+            func post(_ key: String, code: UInt16, repeatKey: Bool) {
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
+                                                modifierFlags: [.control, .option, .command],
+                                                timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil,
+                                                characters: key, charactersIgnoringModifiers: key,
+                                                isARepeat: repeatKey, keyCode: code) {
+                    NSApp.postEvent(event, atStart: false)
+                }
+            }
+            let sidebarStart = browser.isSidebarDocked
+            post("b", code: 11, repeatKey: false)
+            await pause(0.4)
+            let sidebarAfterPress = browser.isSidebarDocked
+            post("b", code: 11, repeatKey: true)
+            await pause(0.4)
+            let sidebarAfterRepeat = browser.isSidebarDocked
+            post("b", code: 11, repeatKey: false)
+            await pause(0.4)
+            note("Custom sidebar shortcut: first press toggles=\(sidebarAfterPress != sidebarStart), repeat ignored=\(sidebarAfterRepeat == sidebarAfterPress), next press toggles=\(browser.isSidebarDocked == sidebarStart)")
+            let panelStart = browser.panel
+            post("v", code: 9, repeatKey: false)
+            await pause(0.4)
+            let panelAfterPress = browser.panel
+            post("v", code: 9, repeatKey: true)
+            await pause(0.4)
+            let panelAfterRepeat = browser.panel
+            post("v", code: 9, repeatKey: false)
+            await pause(0.4)
+            note("Custom panel shortcut: first press toggles=\(panelAfterPress != panelStart), repeat ignored=\(panelAfterRepeat == panelAfterPress), next press toggles=\(browser.panel == panelStart)")
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_DOWNLOAD_DROP_CHECK_ONLY"] == "1" {
             await checkDownloadDrop(browser, base: base)
             return
