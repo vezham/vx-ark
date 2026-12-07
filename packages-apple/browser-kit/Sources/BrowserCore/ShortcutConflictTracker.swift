@@ -17,7 +17,8 @@ public struct ShortcutConflictTracker {
     }
 
     public struct Ticket: Equatable, Sendable {
-        fileprivate let id: UUID
+        /// Unique identifier passed to the isolated page observer and returned with its report.
+        public let id: UUID
         fileprivate let context: Context
         fileprivate let started: TimeInterval
         fileprivate let deadline: TimeInterval
@@ -44,6 +45,12 @@ public struct ShortcutConflictTracker {
         guard pending == ticket else { return false }
         pending = nil
         return now.isFinite && now >= ticket.started && now <= ticket.deadline && context == ticket.context
+    }
+
+    /// Accept a report by its observer identifier without exposing or reconstructing a ticket.
+    public mutating func accept(reportID: UUID, context: Context, now: TimeInterval) -> Bool {
+        guard let ticket = pending, ticket.id == reportID else { return false }
+        return accept(ticket, context: context, now: now)
     }
 
     public mutating func cancel() { pending = nil }

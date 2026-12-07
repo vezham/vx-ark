@@ -50,4 +50,15 @@ import Testing
         let nextAccepted = tracker.accept(next, context: context, now: 3.2)
         #expect(!oldAccepted && nextAccepted)
     }
+
+    @Test func reportIdentifierMustMatchThePendingPress() throws {
+        let context = ShortcutConflictTracker.Context(window: UUID(), page: UUID(), navigation: 1)
+        var tracker = ShortcutConflictTracker()
+        let candidate = tracker.begin(context: context, now: 1, timeout: 1)
+        let ticket = try #require(candidate)
+        let unrelated = tracker.accept(reportID: UUID(), context: context, now: 1.1)
+        let matching = tracker.accept(reportID: ticket.id, context: context, now: 1.2)
+        let replay = tracker.accept(reportID: ticket.id, context: context, now: 1.3)
+        #expect(!unrelated && matching && !replay)
+    }
 }
