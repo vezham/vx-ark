@@ -314,6 +314,23 @@ struct SnapshotTour {
         guard let window = browser.nsWindow else { note("missing window"); return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["ARK_SHORTCUT_OBSERVATION_CHECK"] == "1" {
+            let tab = browser.newTab(url: base)
+            for _ in 0..<60 where tab.isLoading || tab.url == nil { await pause(0.1) }
+            await pause(0.5)
+            guard let page = browser.currentController?.page, let view = page.view as? WKWebView else {
+                note("Shortcut observation: no page")
+                return
+            }
+            window.makeFirstResponder(view)
+            _ = try? await view.evaluateJavaScript("document.querySelector('input')?.focus()")
+            let id = UUID().uuidString
+            let armed = try? await page.evaluate("window.__arkShortcutObserver.arm('\(id)', 'KeyF', 1); return true;",
+                                                 inWorld: "ark.shortcut-observation") as? Bool
+            note("Shortcut observation ready: id=\(id) armed=\(armed == true)")
+            await pause(25)
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_SHORTCUT_REPEAT_CHECK"] == "1" {
             browser.commandBar = nil
             let defaults = UserDefaults.standard
