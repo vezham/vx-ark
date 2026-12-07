@@ -261,6 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       browser.currentController === controller, controller.page === page,
                       controller.navigationGeneration == generation,
                       browser.shortcutSelectionGeneration == selectionGeneration, browser.commandBar == nil,
+                      Shortcuts.shared.matches(.sidebar, event),
                       let current = window.firstResponder as? NSView else { return false }
                 return current === web || current.isDescendant(of: web)
             }
