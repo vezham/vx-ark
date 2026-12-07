@@ -555,6 +555,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !event.isARepeat { browser.openExtensionsMenu() }
             return true
         }
+        // SwiftUI can retain a menu's old key equivalent after Settings reassigns it.
+        if browser.commandBar == nil, let action,
+           [.duplicateTab, .collapseFolders, .expandFolders, .sharePage, .clearArchive,
+            .networkInspector, .manageSpaces].contains(action) {
+            if !event.isARepeat { browser.perform(action) }
+            return true
+        }
         // Option-N is a dead key on common keyboard layouts and may not reach the menu.
         if shortcuts.matches(.littleArk, event) {
             if !event.isARepeat { browser.perform(.littleArk) }

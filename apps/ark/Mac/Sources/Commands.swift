@@ -154,11 +154,17 @@ struct BrowserCommands: Commands {
             Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }
                 .keyboardShortcut(keys.shortcut(.reopen))
                 .disabled(browser?.reopenCommand == nil)
+            Button(ShortcutAction.duplicateTab.title) { browser?.perform(.duplicateTab) }
+                .keyboardShortcut(keys.shortcut(.duplicateTab))
+                .disabled(tab == nil)
             Button("Move Tab to New Window") { if let tab { browser?.openInNewWindow(tab) } }
                 .disabled(tab == nil)
             Button("Save Page As…") { browser?.saveCurrentPage() }
                 .keyboardShortcut(keys.shortcut(.savePage))
                 .disabled(browser?.currentController?.page.view is WKWebView == false)
+            Button(ShortcutAction.sharePage.title) { browser?.perform(.sharePage) }
+                .keyboardShortcut(keys.shortcut(.sharePage))
+                .disabled(!hasPage)
             Button("Print…") { browser?.printCurrentPage() }
                 .keyboardShortcut(keys.shortcut(.printPage))
                 .disabled(browser?.currentController?.page.view is WKWebView == false)
@@ -273,6 +279,12 @@ struct BrowserCommands: Commands {
             Button("Reveal Current Tab") { browser?.revealCurrentTab() }
                 .keyboardShortcut(keys.shortcut(.revealCurrentTab))
                 .disabled(tab == nil)
+            Button(ShortcutAction.collapseFolders.title) { browser?.perform(.collapseFolders) }
+                .keyboardShortcut(keys.shortcut(.collapseFolders))
+                .disabled(browser?.currentSpace.pinFolders.contains(where: { !$0.isCollapsed }) != true)
+            Button(ShortcutAction.expandFolders.title) { browser?.perform(.expandFolders) }
+                .keyboardShortcut(keys.shortcut(.expandFolders))
+                .disabled(browser?.currentSpace.pinFolders.contains(where: { $0.isCollapsed }) != true)
             Button("Fold All Groups") { browser?.setAllTodayGroupsFolded(true) }
                 .disabled(browser?.canFoldAllTodayGroups != true)
             Button("Unfold All Groups") { browser?.setAllTodayGroupsFolded(false) }
@@ -349,6 +361,9 @@ struct BrowserCommands: Commands {
             Button("Web Inspector") { browser?.showWebInspector() }
                 .keyboardShortcut(keys.shortcut(.inspector))
                 .disabled(!hasPage)
+            Button(ShortcutAction.networkInspector.title) { browser?.perform(.networkInspector) }
+                .keyboardShortcut(keys.shortcut(.networkInspector))
+                .disabled(!hasPage)
             Button("JavaScript Console") { browser?.showWebInspector(.console) }
                 .keyboardShortcut(keys.shortcut(.console))
                 .disabled(!hasPage)
@@ -379,10 +394,9 @@ struct BrowserCommands: Commands {
             Button("View Archive…") { browser?.showPanel("archive") }
                 .keyboardShortcut(keys.shortcut(.archive))
                 .disabled(browser?.isPrivateWindow != false)
-            Button("Clear Archive…") {
-                browser?.showPanel("archive")
-                browser?.confirmingArchiveClear = true
-            }.disabled(browser?.archive.isEmpty != false)
+            Button(ShortcutAction.clearArchive.title) { browser?.perform(.clearArchive) }
+                .keyboardShortcut(keys.shortcut(.clearArchive))
+                .disabled(browser?.isPrivateWindow != false || browser?.archive.isEmpty != false)
         }
 
         CommandMenu("Tabs") {
@@ -483,6 +497,9 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: spacesOnCommand ? .command : .control)
             }
             Divider()
+            Button(ShortcutAction.manageSpaces.title) { browser?.perform(.manageSpaces) }
+                .keyboardShortcut(keys.shortcut(.manageSpaces))
+                .disabled(browser == nil)
             Button("New Space…") { create(.space) }
                 .disabled(browser?.currentSpace.isPrivate == true)
             Button("Close Private Tabs") { if let browser { browser.closePrivateSpace() } else { library.closePrivateSpace() } }

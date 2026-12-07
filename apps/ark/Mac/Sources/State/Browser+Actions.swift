@@ -790,6 +790,23 @@ extension Browser {
     /// An action's extra keys (⇧⌘] beside ⌥⌘↓, say), which the menu can't show, land here.
     func perform(_ action: ShortcutAction) {
         switch action {
+        case .duplicateTab:
+            let selection = selectedSidebarTabs
+            if !selection.isEmpty { duplicateSidebarTabs(selection) }
+            else if let tab = currentTab { duplicateSidebarTabs([tab]) }
+        case .clearArchive:
+            guard !isPrivateWindow, !archive.isEmpty else { return }
+            showPanel("archive")
+            confirmingArchiveClear = true
+        case .collapseFolders, .expandFolders:
+            let collapsed = action == .collapseFolders
+            for folder in currentSpace.pinFolders where folder.isCollapsed != collapsed {
+                currentSpace.togglePinFolder(folder.id)
+            }
+            scheduleSave()
+        case .manageSpaces: library.openSettings(pane: "spaces")
+        case .networkInspector: showWebInspector(.network)
+        case .sharePage: shareCurrentPage()
         case .newTab: showCommandBar(.newTab)
         case .openLocation: showCommandBar(.editCurrent)
         case .commands: showCommandBar(.commands)

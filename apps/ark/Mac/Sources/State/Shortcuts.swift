@@ -183,6 +183,9 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case focusSplitPane3 = "focus-split-pane-3", focusSplitPane4 = "focus-split-pane-4"
     case focusOtherSplitPane = "focus-other-split-pane", reverseSplitPanes = "reverse-split-panes"
     case pin, favourite, archive, history, library, resetPinnedTab = "reset-pinned-tab"
+    case duplicateTab = "duplicate-tab", clearArchive = "clear-archive"
+    case collapseFolders = "collapse-folders", expandFolders = "expand-folders", manageSpaces = "manage-spaces"
+    case networkInspector = "network-inspector", sharePage = "share-page"
     // Spaces and window
     case nextSpace = "next-space", previousSpace = "previous-space"
     case nextProfile = "next-profile", previousProfile = "previous-profile"
@@ -208,8 +211,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .separateSplitPane, .newEasel, .newNote, .newNoteInSplit,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
-             .pin, .favourite, .archive, .history, .library, .resetPinnedTab: .tabs
-        case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads, .revealCurrentTab: .spaces
+             .pin, .favourite, .archive, .history, .library, .resetPinnedTab, .duplicateTab, .clearArchive: .tabs
+        case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads, .revealCurrentTab, .manageSpaces, .collapseFolders, .expandFolders: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
         }
@@ -219,6 +222,13 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .newTab: "New Tab"
         case .openLocation: "Open Location"
+        case .duplicateTab: "Duplicate Tab"
+        case .clearArchive: "Clear Archive…"
+        case .collapseFolders: "Collapse All Folders"
+        case .expandFolders: "Expand All Folders"
+        case .manageSpaces: "Manage Spaces…"
+        case .networkInspector: "Network Inspector"
+        case .sharePage: "Share…"
         case .commands: "Commands and Tools"
         case .newWindow: "New Window"
         case .blankWindow: "Blank Window"
@@ -298,6 +308,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         let ctrlCmd: KeyCombo.Modifiers = [.control, .command]
         func k(_ key: String, _ m: KeyCombo.Modifiers = cmd) -> KeyCombo { KeyCombo(key, m) }
         switch (self, preset) {
+        case (.duplicateTab, _), (.clearArchive, _), (.collapseFolders, _), (.expandFolders, _),
+             (.manageSpaces, _), (.networkInspector, _), (.sharePage, _): return []
         case (.newTab, _): return [k("t")]
         case (.openLocation, _): return [k("l")]
         case (.commands, _): return [k("k")]
@@ -438,8 +450,23 @@ final class Shortcuts {
 
     func pagePriority(for action: ShortcutAction) -> ShortcutConflictPolicy.Priority? {
         if let preference = conflictPreference(for: action) { return preference }
-        if action == .sidebar && preset == .ark { return .both }
-        return nil
+        guard preset == .ark else { return nil }
+        switch action {
+        case .newTab, .newWindow, .privateTab, .littleArk, .close, .closeWindow,
+             .openLocation, .nextTab, .previousTab, .reopen, .copyLink, .copyQuote, .copyMarkdown:
+            return .browser
+        case .sidebar, .newNote, .newNoteInSplit, .revealCurrentTab, .addSplitPane,
+             .closeSplitPane, .pin, .inspector, .inspectElement, .viewSource, .printPage:
+            return .both
+        case .find, .findNext, .findPrevious, .blankWindow, .clearToday, .hardReload,
+             .console, .newEasel, .nextSpace, .previousSpace, .extensionsMenu,
+             .reload, .savePage, .stop, .focusSplitPane1, .focusSplitPane2,
+             .focusSplitPane3, .focusSplitPane4, .focusNextSplitPane, .focusPreviousSplitPane,
+             .library, .capture:
+            return .website
+        default:
+            return nil
+        }
     }
 
     func setConflictPreference(_ preference: ShortcutConflictPolicy.Priority?, for action: ShortcutAction) {

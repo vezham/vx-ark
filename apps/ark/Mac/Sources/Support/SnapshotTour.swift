@@ -314,6 +314,41 @@ struct SnapshotTour {
         guard let window = browser.nsWindow else { note("missing window"); return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["ARK_FOLDER_SHORTCUT_CHECK"] == "1" {
+            let space = browser.currentSpace
+            guard let parent = space.addPinFolder(named: "Shortcut Parent"),
+                  let child = space.addPinFolder(named: "Shortcut Child", inside: parent.id) else { return }
+            let original = browser.newTab(url: base)
+            let keys = Shortcuts.shared
+            let combo = KeyCombo("b", [.control, .option, .command])
+            let actions: [ShortcutAction] = [.collapseFolders, .expandFolders, .duplicateTab]
+            guard actions.allSatisfy({ keys.keys(for: $0).isEmpty }), keys.isAvailable(combo) else {
+                note("Folder shortcut check needs a clean QA profile")
+                return
+            }
+            defer { for action in actions { keys.reset(action) } }
+            for action in actions {
+                keys.set(action, to: combo)
+                await pause(0.4)
+                guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
+                                                  modifierFlags: [.control, .option, .command],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: window.windowNumber, context: nil,
+                                                  characters: "b", charactersIgnoringModifiers: "b",
+                                                  isARepeat: false, keyCode: 11) else { return }
+                NSApp.postEvent(event, atStart: true)
+                await pause(0.5)
+                let folders = space.pinFolders.filter { $0.id == parent.id || $0.id == child.id }
+                let passed: Bool
+                switch action {
+                case .collapseFolders: passed = folders.count == 2 && folders.allSatisfy(\.isCollapsed)
+                case .expandFolders: passed = folders.count == 2 && folders.allSatisfy { !$0.isCollapsed }
+                default: passed = browser.currentTab?.id != original.id && browser.currentTab?.url == original.url
+                }
+                note("Configured \(action.title) dispatched: \(passed)")
+            }
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_TAB_EDITOR_UNDO_CHECK"] == "1" {
             let edited = browser.newTab(url: base)
             guard let web = browser.controller(for: edited).page.view as? WKWebView else { return }
