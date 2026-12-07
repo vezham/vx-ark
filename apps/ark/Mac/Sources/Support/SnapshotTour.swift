@@ -784,6 +784,13 @@ struct SnapshotTour {
             let editor = NSApp.windows.compactMap { $0 as? CaptureEditorWindow }.first { $0.isVisible }
             note("Custom full-page capture shortcut opens editor: \(editor?.model != nil)")
             editor?.close()
+            await pause(0.3)
+            let available = browser.availableCommands().contains { $0.id == ShortcutAction.captureFullPage.rawValue }
+            browser.run(command: ShortcutAction.captureFullPage.rawValue)
+            for _ in 0..<80 where !NSApp.windows.contains(where: { $0 is CaptureEditorWindow && $0.isVisible }) { await pause(0.1) }
+            let commandEditor = NSApp.windows.compactMap { $0 as? CaptureEditorWindow }.first { $0.isVisible }
+            note("Full-page capture command is available and opens editor: \(available && commandEditor?.model != nil)")
+            commandEditor?.close()
             return
         }
         if ProcessInfo.processInfo.environment["ARK_SEPARATE_SPLIT_SHORTCUT_CHECK"] == "1" {
