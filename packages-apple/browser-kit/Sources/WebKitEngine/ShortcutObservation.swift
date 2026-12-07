@@ -41,11 +41,14 @@ enum ShortcutObservation {
       if (window.__arkShortcutObserver) return;
       let armed = null;
       window.__arkShortcutObserver = {
-        arm(id, code, modifiers) { armed = { id, code, modifiers }; },
+        arm(id, code, modifiers, timeoutMs = 500) {
+          armed = { id, code, modifiers, deadline: performance.now() + timeoutMs };
+        },
         cancel() { armed = null; }
       };
       addEventListener('keydown', event => {
         if (!armed || !event.isTrusted || event.repeat) return;
+        if (performance.now() > armed.deadline) { armed = null; return; }
         const modifiers = (event.metaKey ? 1 : 0) | (event.shiftKey ? 2 : 0) |
                           (event.altKey ? 4 : 0) | (event.ctrlKey ? 8 : 0);
         if (event.code !== armed.code || modifiers !== armed.modifiers) return;

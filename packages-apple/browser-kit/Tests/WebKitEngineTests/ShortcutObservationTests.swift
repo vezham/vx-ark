@@ -7,7 +7,8 @@ import Testing
     @Test func onlyArmedTrustedMatchingEventReportsOnceAfterDispatch() throws {
         let js = try #require(JSContext())
         js.evaluateScript("""
-        var window = this, listener, reports = [], queued = [];
+        var window = this, listener, reports = [], queued = [], clock = 0;
+        var performance = { now: () => clock };
         function addEventListener(name, fn) { listener = fn; }
         function setTimeout(fn) { queued.push(fn); }
         var webkit = { messageHandlers: { arkShortcutObservation: { postMessage: value => reports.push(value) } } };
@@ -29,6 +30,10 @@ import Testing
         queued.forEach(fn => fn()); queued = [];
         __arkShortcutObserver.arm('two', 'KeyS', 1);
         __arkShortcutObserver.cancel();
+        listener(key('KeyS', true, false));
+        queued.forEach(fn => fn());
+        __arkShortcutObserver.arm('expired', 'KeyS', 1, 100);
+        clock = 101;
         listener(key('KeyS', true, false));
         queued.forEach(fn => fn());
         """)
