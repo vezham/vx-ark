@@ -1735,6 +1735,17 @@ private struct SpaceEditor: View {
                     Text(profile.name).tag(Optional(profile.id))
                 }
             }
+            Picker("New Documents", selection: Binding(
+                get: { browser.settings.newDocumentProvider(for: space.websiteProfileID) },
+                set: { provider in
+                    if browser.settings.setNewDocumentProvider(provider, for: space.websiteProfileID) { browser.scheduleSave() }
+                }
+            )) {
+                Text("None").tag(Optional<NewDocumentProvider>.none)
+                ForEach(NewDocumentProvider.allCases, id: \.self) { provider in
+                    Text(provider.title).tag(Optional(provider))
+                }
+            }
             Divider()
             Button("New Website Profile…") {
                 profileName = ""

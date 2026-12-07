@@ -247,6 +247,8 @@ extension Browser {
         }
         out.append(BrowserCommand(id: "sidebar", title: isSidebarDocked ? "Hide Sidebar" : "Show Sidebar", keywords: ["toggle"]))
         out.append(BrowserCommand(id: "new-window", title: "New Window", keywords: ["window"]))
+        out.append(BrowserCommand(id: ShortcutAction.newNote.rawValue, title: ShortcutAction.newNote.title, keywords: ["document", "write"]))
+        out.append(BrowserCommand(id: ShortcutAction.newNoteInSplit.rawValue, title: ShortcutAction.newNoteInSplit.title, keywords: ["document", "write", "pane"]))
         out.append(BrowserCommand(id: "blank-window", title: "Blank Window", keywords: ["window", "standalone"]))
         out.append(BrowserCommand(id: ShortcutAction.closeWindow.rawValue, title: "Close Window", keywords: ["window"]))
         out.append(BrowserCommand(id: "little-ark", title: "New Little Ark Window", keywords: ["mini", "quick lookup"]))
@@ -353,6 +355,8 @@ extension Browser {
         case ShortcutAction.revealCurrentTab.rawValue: revealCurrentTab()
         case ShortcutAction.resetPinnedTab.rawValue: if let tab = currentTab { returnToPinnedPage(tab) }
         case ShortcutAction.closeWindow.rawValue: nsWindow?.performClose(nil)
+        case ShortcutAction.newNote.rawValue: newDocument(inSplit: false)
+        case ShortcutAction.newNoteInSplit.rawValue: newDocument(inSplit: true)
         case ShortcutAction.pasteURLAsNewTab.rawValue: pasteURLAsNewTab()
         case "copy-link": copySidebarLinksOrCurrent()
         case "copy-markdown": copyCurrentLinkAsMarkdown()
@@ -808,6 +812,8 @@ extension Browser {
         case .separateSplitPane:
             if let tab = currentTab { removeSplitPane(tab) }
         case .newEasel: createEasel()
+        case .newNote: newDocument(inSplit: false)
+        case .newNoteInSplit: newDocument(inSplit: true)
         case .focusPreviousSplitPane: focusAdjacentSplitPane(-1)
         case .focusNextSplitPane: focusAdjacentSplitPane(1)
         case .focusSplitPane1: focusSplitPane(number: 1)

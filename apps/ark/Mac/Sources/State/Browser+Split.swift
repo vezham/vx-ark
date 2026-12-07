@@ -73,6 +73,31 @@ extension Browser {
         showCommandBar(.editCurrent)
     }
 
+    func newDocument(inSplit: Bool) {
+        guard let provider = library.settings.newDocumentProvider(for: currentSpace.websiteProfileID) else {
+            showToast("Choose a New Documents service in Space settings")
+            return
+        }
+        guard inSplit, let target = currentTab else {
+            _ = newTab(url: provider.creationURL, in: currentSpace)
+            return
+        }
+        guard let axis = availableAxis(for: target), canSplitPane(target, on: axis) else {
+            showToast("No room for another split pane")
+            return
+        }
+        focusSplitPane(target)
+        let tab = newTab(url: provider.creationURL, in: currentSpace, source: .link, select: false)
+        if activeSplit != nil { addToSplit(tab, on: axis, beside: target) }
+        else { splitWith(tab, on: axis) }
+        guard activeSplit?.contains(tab.id) == true else {
+            select(tab)
+            showToast("Opened the document in a new tab")
+            return
+        }
+        focusSplitPane(tab)
+    }
+
     func savedFavoriteSplit(_ split: TabSplit) -> FavoriteSplit? {
         guard !currentSpace.isPrivate, currentSpace.id != Preferences.agentSpaceID,
               let members = splitMembers(of: split, in: currentSpace),

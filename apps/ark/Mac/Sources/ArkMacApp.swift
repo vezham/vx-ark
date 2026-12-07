@@ -500,6 +500,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !event.isARepeat { browser.perform(.captureFullPage) }
             return true
         }
+        // Control-Option-N can be consumed by a page editor before the menu receives it.
+        if browser.commandBar == nil, shortcuts.matches(.newNoteInSplit, event) {
+            if !event.isARepeat { browser.perform(.newNoteInSplit) }
+            return true
+        }
         // A menu item shows one key; an action's other keys (⇧⌘] beside ⌥⌘↓) are handled here.
         if let action = shortcuts.isAlternate(event), action != .close {
             browser.perform(action)

@@ -125,6 +125,12 @@ struct BrowserCommands: Commands {
             Button("New Easel") { browser?.createEasel() }
                 .keyboardShortcut(keys.shortcut(.newEasel))
                 .disabled(browser == nil || browser?.currentSpace.isPrivate == true)
+            Button(ShortcutAction.newNote.title) { browser?.newDocument(inSplit: false) }
+                .keyboardShortcut(keys.shortcut(.newNote))
+                .disabled(browser == nil)
+            Button(ShortcutAction.newNoteInSplit.title) { browser?.newDocument(inSplit: true) }
+                .keyboardShortcut(keys.shortcut(.newNoteInSplit))
+                .disabled(browser == nil)
             Button("New Profile…") { create(.profile) }
                 .disabled(browser?.currentSpace.isPrivate == true)
             Button("Open Location…") { newTab(.editCurrent) }

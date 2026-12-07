@@ -764,6 +764,33 @@ struct SnapshotTour {
             await pinFolderPreview(browser, window: window, base: base)
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_NEW_NOTE_SPLIT_CHECK"] == "1" {
+            let profileID = browser.currentSpace.websiteProfileID
+            let previous = browser.library.settings.newDocumentProvider(for: profileID)
+            _ = browser.library.settings.setNewDocumentProvider(.googleDocs, for: profileID)
+            defer {
+                _ = browser.library.settings.setNewDocumentProvider(previous, for: profileID)
+                browser.library.scheduleSave()
+            }
+            let source = browser.newTab(url: base.appending(path: "field-notes.html"))
+            for _ in 0..<50 where source.isLoading || source.url == nil { await pause(0.1) }
+            await pause(0.5)
+            guard let view = browser.currentController?.page.view as? WKWebView else { note("New Note split fixture missing web view"); return }
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(view)
+            _ = try? await view.evaluateJavaScript("const i=document.createElement('input'); i.id='ark-test-input'; document.body.append(i); i.focus();")
+            await pause(0.3)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .option],
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                            context: nil, characters: "\u{0e}", charactersIgnoringModifiers: "n",
+                                            isARepeat: false, keyCode: 45) { NSApp.postEvent(event, atStart: true) }
+            await pause(1)
+            let split = browser.activeSplit
+            let other = browser.currentTab
+            let value = try? await view.evaluateJavaScript("document.getElementById('ark-test-input').value") as? String
+            note("New Note split shortcut from web input: \(split?.contains(source.id) == true && other?.id != source.id && other.map { split?.contains($0.id) == true } == true && value == "")")
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_FULL_CAPTURE_SHORTCUT_CHECK"] == "1" {
             let defaults = UserDefaults.standard
             let oldOverrides = defaults.data(forKey: "shortcutOverrides")
