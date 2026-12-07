@@ -19,6 +19,21 @@ struct WebsiteDataStoreTests {
         page.shortcutObservationReceived(id: id, claimed: true)
         #expect(results == [false])
     }
+    @Test @MainActor func cancelledOrReplacedShortcutReportsAreIgnored() async throws {
+        let engine = WebKitEngine()
+        let page = try #require(engine.makePage(options: PageOptions(), delegate: TestPageDelegate()) as? WebKitPage)
+        defer { page.close() }
+        let first = UUID(), second = UUID(), third = UUID()
+        var results: [Bool] = []
+        await page.armShortcutObservation(id: first, code: "KeyF", modifiers: 1) { results.append($0) }
+        await page.armShortcutObservation(id: second, code: "KeyF", modifiers: 1) { results.append($0) }
+        page.shortcutObservationReceived(id: first, claimed: true)
+        page.shortcutObservationReceived(id: second, claimed: false)
+        await page.armShortcutObservation(id: third, code: "KeyF", modifiers: 1) { results.append($0) }
+        page.cancelShortcutObservation()
+        page.shortcutObservationReceived(id: third, claimed: true)
+        #expect(results == [false])
+    }
     @Test func frameHandoffRequiresRecentMatchingInteractionAndConsumesItOnce() {
         var gesture: FrameHandoffGesture? = .init(time: 10, origin: "https://a.example:443", mainFrame: false)
         #expect(!FrameHandoffGesture.take(&gesture, from: "https://b.example:443", now: 11))
