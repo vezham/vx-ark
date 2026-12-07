@@ -217,7 +217,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var keyMonitor: Any?
     private var archiveTimer: Timer?
     #if DEBUG
-    private var replayedShortcut: (timestamp: TimeInterval, keyCode: UInt16, window: Int)?
+    private struct ShortcutEventIdentity: Hashable {
+        let timestamp: TimeInterval
+        let keyCode: UInt16
+        let window: Int
+    }
+    private var replayedShortcuts: Set<ShortcutEventIdentity> = []
+    private var shortcutQueues: [UUID: (id: UUID, task: Task<Void, Never>)] = [:]
     private var shortcutConflictSequence: [UUID: (page: UUID, navigation: UInt, action: ShortcutAction)] = [:]
 
     /// Experimental path used only by the isolated QA harness while event delivery is verified.
@@ -228,16 +234,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let web = page.view as? WKWebView, let responder = window.firstResponder as? NSView,
               responder === web || responder.isDescendant(of: web),
               let code = WebKitPage.shortcutDOMCode(for: event.keyCode) else { return false }
-        if let replayedShortcut, replayedShortcut.timestamp == event.timestamp, replayedShortcut.keyCode == event.keyCode, replayedShortcut.window == event.windowNumber { return true }
+        let identity = ShortcutEventIdentity(timestamp: event.timestamp, keyCode: event.keyCode, window: event.windowNumber)
+        if replayedShortcuts.contains(identity) { return true }
         if event.isARepeat { return true }
-        replayedShortcut = (event.timestamp, event.keyCode, event.windowNumber)
+        replayedShortcuts.insert(identity)
         let id = UUID(), generation = controller.navigationGeneration
         let flags = event.modifierFlags
         let modifiers = (flags.contains(.command) ? 1 : 0) | (flags.contains(.shift) ? 2 : 0) |
                         (flags.contains(.option) ? 4 : 0) | (flags.contains(.control) ? 8 : 0)
         let windowID = browser.windowKey
-        Task { @MainActor [weak self, weak browser, weak window, weak controller, weak page, weak web] in
-            guard let self, let browser, let window, let controller, let page, let web else { return }
+        let previous = shortcutQueues[windowID]?.task
+        let task = Task { @MainActor [weak self, weak browser, weak window, weak controller, weak page, weak web] in
+            await previous?.value
+            guard let self else { return }
+            defer {
+                if self.shortcutQueues[windowID]?.id == id { self.shortcutQueues[windowID] = nil }
+                // WebKit may asynchronously redispatch an unclaimed event through AppKit.
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    self?.replayedShortcuts.remove(identity)
+                }
+            }
+            guard let browser, let window, let controller, let page, let web else { return }
             @MainActor func valid() -> Bool {
                 guard window.isKeyWindow, NSApp.isActive, self.library.window(for: window) === browser,
                       browser.currentController === controller, controller.page === page,
@@ -246,25 +264,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return current === web || current.isDescendant(of: web)
             }
             guard valid() else { return }
-            await page.armShortcutObservation(id: id, code: code, modifiers: modifiers) { [weak self, weak browser] claimed in
-                guard let self, let browser, valid() else { return }
-                let prior = self.shortcutConflictSequence[windowID]
-                let second = prior?.page == page.id && prior?.navigation == generation && prior?.action == .sidebar
-                let decision = ShortcutConflictPolicy.decide(priority: .both, observation: claimed ? .claimed : .unclaimed,
-                                                              secondPress: second)
-                switch decision {
-                case .browser:
-                    self.shortcutConflictSequence[windowID] = nil
-                    browser.toggleSidebar()
-                case .awaitSecondPress:
-                    self.shortcutConflictSequence[windowID] = (page.id, generation, .sidebar)
-                case .website:
-                    self.shortcutConflictSequence[windowID] = nil
-                }
-            }
+            var result: Bool?
+            await page.armShortcutObservation(id: id, code: code, modifiers: modifiers) { claimed in result = claimed }
             guard valid() else { page.cancelShortcutObservation(); return }
             _ = web.performKeyEquivalent(with: event)
+            // Do not arm the next event until this one has reported or expired: both the
+            // native and isolated-world observers currently support one outstanding arm.
+            for _ in 0..<50 where result == nil && valid() {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            guard valid(), let claimed = result else { page.cancelShortcutObservation(); return }
+            let prior = self.shortcutConflictSequence[windowID]
+            let second = prior?.page == page.id && prior?.navigation == generation && prior?.action == .sidebar
+            switch ShortcutConflictPolicy.decide(priority: .both, observation: claimed ? .claimed : .unclaimed,
+                                                secondPress: second) {
+            case .browser:
+                self.shortcutConflictSequence[windowID] = nil
+                browser.toggleSidebar()
+            case .awaitSecondPress:
+                self.shortcutConflictSequence[windowID] = (page.id, generation, .sidebar)
+            case .website:
+                self.shortcutConflictSequence[windowID] = nil
+            }
         }
+        shortcutQueues[windowID] = (id, task)
         return true
     }
     #endif
