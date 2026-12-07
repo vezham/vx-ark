@@ -33,8 +33,8 @@ import Testing
         listener(key('KeyS', true, false));
         queued.forEach(fn => fn());
         __arkShortcutObserver.arm('hidden', 'KeyS', 1);
-        pagehide();
         listener(key('KeyS', true, false));
+        pagehide();
         queued.forEach(fn => fn());
         __arkShortcutObserver.arm('expired', 'KeyS', 1, 100);
         clock = 101;

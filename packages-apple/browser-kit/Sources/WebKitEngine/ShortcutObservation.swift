@@ -40,15 +40,17 @@ enum ShortcutObservation {
     (() => {
       if (window.__arkShortcutObserver) return;
       let armed = null;
+      let generation = 0;
       window.__arkShortcutObserver = {
         arm(id, code, modifiers, timeoutMs = 500) {
+          generation++;
           armed = { id, code, modifiers, deadline: performance.now() + timeoutMs };
         },
-        cancel() { armed = null; }
+        cancel() { generation++; armed = null; }
       };
       // A document can enter the back-forward cache without destroying its isolated world.
       // Never let a pending request survive a navigation away and later restoration.
-      addEventListener('pagehide', () => { armed = null; }, true);
+      addEventListener('pagehide', () => { generation++; armed = null; }, true);
       addEventListener('keydown', event => {
         if (!armed || !event.isTrusted || event.repeat) return;
         if (performance.now() > armed.deadline) { armed = null; return; }
@@ -56,8 +58,10 @@ enum ShortcutObservation {
                           (event.altKey ? 4 : 0) | (event.ctrlKey ? 8 : 0);
         if (event.code !== armed.code || modifiers !== armed.modifiers) return;
         const id = armed.id;
+        const capturedGeneration = generation;
         armed = null;
         setTimeout(() => {
+          if (generation !== capturedGeneration) return;
           try { webkit.messageHandlers.arkShortcutObservation.postMessage({ id, claimed: event.defaultPrevented }); } catch (_) {}
         }, 0);
       }, true);
