@@ -764,6 +764,28 @@ struct SnapshotTour {
             await pinFolderPreview(browser, window: window, base: base)
             return
         }
+        if ProcessInfo.processInfo.environment["ARK_FIND_SITE_PRIORITY_CHECK"] == "1" {
+            for claimed in [true, false] {
+                let url = URL(string: claimed ? base.absoluteString : base.absoluteString + "?unclaimed")!
+                let tab = browser.newTab(url: url)
+                for _ in 0..<60 where tab.isLoading || tab.url == nil { await pause(0.1) }
+                await pause(0.5)
+                guard let view = browser.currentController?.page.view as? WKWebView else { note("Find fixture missing web view"); return }
+                window.makeKeyAndOrderFront(nil)
+                window.makeFirstResponder(view)
+                _ = try? await view.evaluateJavaScript("document.querySelector('input').focus()")
+                await pause(0.2)
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: "f", charactersIgnoringModifiers: "f",
+                                                isARepeat: false, keyCode: 3) { NSApp.postEvent(event, atStart: true) }
+                await pause(0.8)
+                let text = (try? await view.evaluateJavaScript("document.querySelector('#status').textContent")) as? String
+                note("Find claimed=\(claimed) page=\(text ?? "missing") findOpen=\(browser.find != nil)")
+                if browser.find != nil { browser.closeFind() }
+            }
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_NEW_NOTE_SPLIT_CHECK"] == "1" {
             guard let profile = WebsiteProfile(name: "New Note fixture") else { note("New Note fixture profile failed"); return }
             let originalProfileID = browser.currentSpace.websiteProfileID
