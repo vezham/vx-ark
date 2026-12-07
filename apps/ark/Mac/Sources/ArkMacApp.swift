@@ -235,7 +235,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               responder === web || responder.isDescendant(of: web),
               let code = WebKitPage.shortcutDOMCode(for: event.keyCode) else { return false }
         let identity = ShortcutEventIdentity(timestamp: event.timestamp, keyCode: event.keyCode, window: event.windowNumber)
-        if replayedShortcuts.contains(identity) { return true }
         if event.isARepeat { return true }
         replayedShortcuts.insert(identity)
         let id = UUID(), generation = controller.navigationGeneration
@@ -263,17 +262,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       let current = window.firstResponder as? NSView else { return false }
                 return current === web || current.isDescendant(of: web)
             }
-            guard valid() else { return }
+            @MainActor func invalidateSequence() {
+                let prior = self.shortcutConflictSequence[windowID]
+                if prior?.page == page.id && prior?.navigation == generation {
+                    self.shortcutConflictSequence[windowID] = nil
+                }
+            }
+            guard valid() else { invalidateSequence(); return }
             var result: Bool?
             await page.armShortcutObservation(id: id, code: code, modifiers: modifiers) { claimed in result = claimed }
-            guard valid() else { page.cancelShortcutObservation(); return }
+            guard valid() else { page.cancelShortcutObservation(); invalidateSequence(); return }
             _ = web.performKeyEquivalent(with: event)
             // Do not arm the next event until this one has reported or expired: both the
             // native and isolated-world observers currently support one outstanding arm.
             for _ in 0..<50 where result == nil && valid() {
                 try? await Task.sleep(for: .milliseconds(10))
             }
-            guard valid(), let claimed = result else { page.cancelShortcutObservation(); return }
+            guard valid(), let claimed = result else { page.cancelShortcutObservation(); invalidateSequence(); return }
             let prior = self.shortcutConflictSequence[windowID]
             let second = prior?.page == page.id && prior?.navigation == generation && prior?.action == .sidebar
             switch ShortcutConflictPolicy.decide(priority: .both, observation: claimed ? .claimed : .unclaimed,
@@ -422,6 +427,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
+        #if DEBUG
+        // A replay can return after focus, tabs, or windows have changed. Suppress it
+        // before routing based on the current responder or browser selection.
+        let replayIdentity = ShortcutEventIdentity(timestamp: event.timestamp, keyCode: event.keyCode, window: event.windowNumber)
+        if replayedShortcuts.contains(replayIdentity) { return true }
+        #endif
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers ?? ""
         if flags.isEmpty, event.keyCode == 53, PointerLock.shared.escape(in: event.window) { return false }
