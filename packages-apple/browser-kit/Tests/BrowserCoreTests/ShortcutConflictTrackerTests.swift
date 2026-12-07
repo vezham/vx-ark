@@ -38,4 +38,16 @@ import Testing
         let cancelledAccepted = tracker.accept(cancelled, context: context, now: 5.1)
         #expect(!cancelledAccepted)
     }
+
+    @Test func missingReportDoesNotBlockTheNextPressAfterTimeout() throws {
+        let context = ShortcutConflictTracker.Context(window: UUID(), page: UUID(), navigation: 1)
+        var tracker = ShortcutConflictTracker()
+        let abandonedCandidate = tracker.begin(context: context, now: 1, timeout: 1)
+        let abandoned = try #require(abandonedCandidate)
+        let nextCandidate = tracker.begin(context: context, now: 3, timeout: 1)
+        let next = try #require(nextCandidate)
+        let oldAccepted = tracker.accept(abandoned, context: context, now: 3.1)
+        let nextAccepted = tracker.accept(next, context: context, now: 3.2)
+        #expect(!oldAccepted && nextAccepted)
+    }
 }

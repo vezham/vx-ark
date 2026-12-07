@@ -30,6 +30,8 @@ public struct ShortcutConflictTracker {
     /// Starts an observation. If another press overlaps, neither observation may trigger Ark.
     public mutating func begin(context: Context, now: TimeInterval, timeout: TimeInterval) -> Ticket? {
         guard timeout > 0, now.isFinite, timeout.isFinite else { pending = nil; return nil }
+        // A missing report must not make a later, unrelated press look like an overlap forever.
+        if let pending, now > pending.deadline { self.pending = nil }
         guard pending == nil else { pending = nil; return nil }
         let ticket = Ticket(id: UUID(), context: context, started: now, deadline: now + timeout)
         guard ticket.deadline.isFinite else { return nil }
