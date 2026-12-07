@@ -57,6 +57,30 @@ import Testing
     #expect(afterRemoval.profileNewTabTiles?[key] == [localTile])
 }
 
+@Test func documentProviderSyncKeepsLocalOnlyProfilePrivate() throws {
+    let sharedID = UUID(), profileID = UUID()
+    let localTab = tab(id: UUID(), url: URL(string: "https://local.example/")!, title: "Local", isPinned: false)
+    var localSpace = spaceRecord(id: UUID(), today: [localTab])
+    localSpace.isSyncLocalOnly = true
+    localSpace.websiteProfileID = profileID
+    var profile = try #require(WebsiteProfile(id: profileID, name: "Local"))
+    profile.newDocumentProvider = .notion
+    var settings = BrowserSettings()
+    settings.websiteProfiles = [profile]
+    let shared = spaceRecord(id: sharedID)
+    let local = BrowserSnapshot(spaces: [shared, localSpace], selectedSpaceID: sharedID,
+                                favorites: [], archive: [], settings: settings, saved: nil)
+    let remote = BrowserSnapshot(spaces: [shared], selectedSpaceID: sharedID,
+                                 favorites: [], archive: [], settings: BrowserSettings(), saved: nil)
+    let key = "setting:newDocumentProvider:\(profileID.uuidString)"
+    #expect(BrowserSyncItems.values(from: local)[key] == nil)
+    var values = BrowserSyncItems.values(from: remote)
+    values.removeValue(forKey: "websiteProfiles:order")
+    values[key] = try syncText(NewDocumentProvider.word)
+    let restored = BrowserSyncItems.applying(values, to: local)
+    #expect(restored.settings?.websiteProfiles.first?.newDocumentProvider == .notion)
+}
+
 @Test func syncProjectionSharesPinnedStateButLeavesTransientAndSensitiveStateLocal() {
     let spaceID = UUID()
     let pinID = UUID()
