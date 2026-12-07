@@ -7,9 +7,9 @@ import Testing
     @Test func onlyArmedTrustedMatchingEventReportsOnceAfterDispatch() throws {
         let js = try #require(JSContext())
         js.evaluateScript("""
-        var window = this, listener, reports = [], queued = [], clock = 0;
+        var window = this, listener, pagehide, reports = [], queued = [], clock = 0;
         var performance = { now: () => clock };
-        function addEventListener(name, fn) { listener = fn; }
+        function addEventListener(name, fn) { if (name === 'keydown') listener = fn; else if (name === 'pagehide') pagehide = fn; }
         function setTimeout(fn) { queued.push(fn); }
         var webkit = { messageHandlers: { arkShortcutObservation: { postMessage: value => reports.push(value) } } };
         function key(code, trusted, repeated) {
@@ -30,6 +30,10 @@ import Testing
         queued.forEach(fn => fn()); queued = [];
         __arkShortcutObserver.arm('two', 'KeyS', 1);
         __arkShortcutObserver.cancel();
+        listener(key('KeyS', true, false));
+        queued.forEach(fn => fn());
+        __arkShortcutObserver.arm('hidden', 'KeyS', 1);
+        pagehide();
         listener(key('KeyS', true, false));
         queued.forEach(fn => fn());
         __arkShortcutObserver.arm('expired', 'KeyS', 1, 100);

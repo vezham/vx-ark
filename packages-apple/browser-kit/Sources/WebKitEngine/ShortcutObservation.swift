@@ -46,6 +46,9 @@ enum ShortcutObservation {
         },
         cancel() { armed = null; }
       };
+      // A document can enter the back-forward cache without destroying its isolated world.
+      // Never let a pending request survive a navigation away and later restoration.
+      addEventListener('pagehide', () => { armed = null; }, true);
       addEventListener('keydown', event => {
         if (!armed || !event.isTrusted || event.repeat) return;
         if (performance.now() > armed.deadline) { armed = null; return; }
