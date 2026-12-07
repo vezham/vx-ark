@@ -2365,6 +2365,18 @@ private struct ShortcutSettings: View {
                     notes = [:]
                     if let message { notes[action] = message }
                 }
+                Picker("Website priority", selection: Binding(
+                    get: { shortcuts.conflictPreference(for: action) },
+                    set: { shortcuts.setConflictPreference($0, for: action) }
+                )) {
+                    Text("Preset behavior").tag(nil as ShortcutConflictPolicy.Priority?)
+                    Text("Prefer Ark").tag(Optional(ShortcutConflictPolicy.Priority.browser))
+                    Text("Prefer Website").tag(Optional(ShortcutConflictPolicy.Priority.website))
+                    Text("Use Both").tag(Optional(ShortcutConflictPolicy.Priority.both))
+                }
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel("\(action.title) website priority")
                 Button { notes[action] = nil; shortcuts.reset(action) } label: {
                     Image(systemName: "arrow.uturn.backward")
                 }
@@ -2379,6 +2391,7 @@ private struct ShortcutSettings: View {
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
         }
+        .accessibilityElement(children: .contain)
     }
 }
 

@@ -17,7 +17,8 @@ public enum ShortcutConflictPolicy {
         case .both:
             switch observation {
             case .claimed: return secondPress ? .browser : .awaitSecondPress
-            case .unclaimed, .unavailable: return .website
+            case .unclaimed: return .browser
+            case .unavailable: return .website
             }
         }
     }

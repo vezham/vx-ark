@@ -14,11 +14,11 @@ import Testing
         #expect(ShortcutConflictPolicy.decide(priority: .website, observation: .unavailable) == .website)
     }
 
-    @Test func bothRequiresASecondClaimedPressForBrowserAction() {
+    @Test func bothRunsUnclaimedKeysAndEverySecondClaimedKey() {
         #expect(ShortcutConflictPolicy.decide(priority: .both, observation: .claimed) == .awaitSecondPress)
         #expect(ShortcutConflictPolicy.decide(priority: .both, observation: .claimed, secondPress: true) == .browser)
-        #expect(ShortcutConflictPolicy.decide(priority: .both, observation: .unclaimed) == .website)
-        #expect(ShortcutConflictPolicy.decide(priority: .both, observation: .unclaimed, secondPress: true) == .website)
+        #expect(ShortcutConflictPolicy.decide(priority: .both, observation: .unclaimed) == .browser)
+        #expect(ShortcutConflictPolicy.decide(priority: .both, observation: .unclaimed, secondPress: true) == .browser)
         #expect(ShortcutConflictPolicy.decide(priority: .both, observation: .unavailable, secondPress: true) == .website)
     }
 }

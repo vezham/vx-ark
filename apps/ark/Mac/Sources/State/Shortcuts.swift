@@ -413,10 +413,8 @@ final class Shortcuts {
     private(set) var overrides: [ShortcutAction: [KeyCombo]]
     /// Stored separately from key bindings so changing a conflict preference never remaps keys.
     private(set) var conflictPreferences: [String: String]
-    #if DEBUG
-    /// Invalidates in-flight shortcut experiments when settings change and then change back.
+    /// Invalidates in-flight shortcuts when settings change and then change back.
     @ObservationIgnored private(set) var shortcutSettingsGeneration: UInt = 0
-    #endif
 
     private static let presetKey = "shortcutPreset"
     private static let overridesKey = "shortcutOverrides"
@@ -434,16 +432,19 @@ final class Shortcuts {
         conflictPreferences = d.dictionary(forKey: Self.conflictsKey) as? [String: String] ?? [:]
     }
 
-    /// Existing behavior is retained until a user explicitly sets a preference.
     func conflictPreference(for action: ShortcutAction) -> ShortcutConflictPolicy.Priority? {
         conflictPreferences[action.rawValue].flatMap(ShortcutConflictPolicy.Priority.init(rawValue:))
     }
 
+    func pagePriority(for action: ShortcutAction) -> ShortcutConflictPolicy.Priority? {
+        if let preference = conflictPreference(for: action) { return preference }
+        if action == .sidebar && preset == .ark { return .both }
+        return nil
+    }
+
     func setConflictPreference(_ preference: ShortcutConflictPolicy.Priority?, for action: ShortcutAction) {
         conflictPreferences[action.rawValue] = preference?.rawValue
-        #if DEBUG
         shortcutSettingsGeneration &+= 1
-        #endif
         UserDefaults.standard.set(conflictPreferences, forKey: Self.conflictsKey)
     }
 
@@ -546,9 +547,7 @@ final class Shortcuts {
     }
 
     private func save() {
-        #if DEBUG
         shortcutSettingsGeneration &+= 1
-        #endif
         let d = UserDefaults.standard
         d.set(preset.rawValue, forKey: Self.presetKey)
         let raw = Dictionary(uniqueKeysWithValues: overrides.map { ($0.key.rawValue, $0.value) })
