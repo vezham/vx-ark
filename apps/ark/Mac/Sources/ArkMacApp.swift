@@ -224,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private var replayedShortcuts: Set<ShortcutEventIdentity> = []
     private var shortcutQueues: [UUID: (id: UUID, task: Task<Void, Never>)] = [:]
-    private var shortcutConflictSequence: [UUID: (page: UUID, navigation: UInt, selection: UInt, action: ShortcutAction)] = [:]
+    private var shortcutConflictSequence: [UUID: (page: UUID, navigation: UInt, selection: UInt, settings: UInt, action: ShortcutAction)] = [:]
 
     /// Experimental path used only by the isolated QA harness while event delivery is verified.
     private func testWebsiteShortcut(_ event: NSEvent, browser: Browser, window: NSWindow) -> Bool {
@@ -239,6 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         replayedShortcuts.insert(identity)
         let id = UUID(), generation = controller.navigationGeneration
         let selectionGeneration = browser.shortcutSelectionGeneration
+        let settingsGeneration = Shortcuts.shared.shortcutSettingsGeneration
         let flags = event.modifierFlags
         let modifiers = (flags.contains(.command) ? 1 : 0) | (flags.contains(.shift) ? 2 : 0) |
                         (flags.contains(.option) ? 4 : 0) | (flags.contains(.control) ? 8 : 0)
@@ -261,13 +262,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       browser.currentController === controller, controller.page === page,
                       controller.navigationGeneration == generation,
                       browser.shortcutSelectionGeneration == selectionGeneration, browser.commandBar == nil,
+                      Shortcuts.shared.shortcutSettingsGeneration == settingsGeneration,
                       Shortcuts.shared.matches(.sidebar, event),
                       let current = window.firstResponder as? NSView else { return false }
                 return current === web || current.isDescendant(of: web)
             }
             @MainActor func invalidateSequence() {
                 let prior = self.shortcutConflictSequence[windowID]
-                if prior?.page == page.id && prior?.navigation == generation && prior?.selection == selectionGeneration {
+                if prior?.page == page.id && prior?.navigation == generation && prior?.selection == selectionGeneration &&
+                    prior?.settings == settingsGeneration {
                     self.shortcutConflictSequence[windowID] = nil
                 }
             }
@@ -284,14 +287,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard valid(), let claimed = result else { page.cancelShortcutObservation(); invalidateSequence(); return }
             let prior = self.shortcutConflictSequence[windowID]
             let second = prior?.page == page.id && prior?.navigation == generation &&
-                         prior?.selection == selectionGeneration && prior?.action == .sidebar
+                         prior?.selection == selectionGeneration && prior?.settings == settingsGeneration && prior?.action == .sidebar
             switch ShortcutConflictPolicy.decide(priority: .both, observation: claimed ? .claimed : .unclaimed,
                                                 secondPress: second) {
             case .browser:
                 self.shortcutConflictSequence[windowID] = nil
                 browser.toggleSidebar()
             case .awaitSecondPress:
-                self.shortcutConflictSequence[windowID] = (page.id, generation, selectionGeneration, .sidebar)
+                self.shortcutConflictSequence[windowID] = (page.id, generation, selectionGeneration, settingsGeneration, .sidebar)
             case .website:
                 self.shortcutConflictSequence[windowID] = nil
             }

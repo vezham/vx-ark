@@ -413,6 +413,10 @@ final class Shortcuts {
     private(set) var overrides: [ShortcutAction: [KeyCombo]]
     /// Stored separately from key bindings so changing a conflict preference never remaps keys.
     private(set) var conflictPreferences: [String: String]
+    #if DEBUG
+    /// Invalidates in-flight shortcut experiments when settings change and then change back.
+    @ObservationIgnored private(set) var shortcutSettingsGeneration: UInt = 0
+    #endif
 
     private static let presetKey = "shortcutPreset"
     private static let overridesKey = "shortcutOverrides"
@@ -437,6 +441,9 @@ final class Shortcuts {
 
     func setConflictPreference(_ preference: ShortcutConflictPolicy.Priority?, for action: ShortcutAction) {
         conflictPreferences[action.rawValue] = preference?.rawValue
+        #if DEBUG
+        shortcutSettingsGeneration &+= 1
+        #endif
         UserDefaults.standard.set(conflictPreferences, forKey: Self.conflictsKey)
     }
 
@@ -539,6 +546,9 @@ final class Shortcuts {
     }
 
     private func save() {
+        #if DEBUG
+        shortcutSettingsGeneration &+= 1
+        #endif
         let d = UserDefaults.standard
         d.set(preset.rawValue, forKey: Self.presetKey)
         let raw = Dictionary(uniqueKeysWithValues: overrides.map { ($0.key.rawValue, $0.value) })
