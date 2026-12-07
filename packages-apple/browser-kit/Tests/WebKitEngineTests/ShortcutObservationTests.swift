@@ -4,6 +4,13 @@ import Testing
 @testable import WebKitEngine
 
 @Suite struct ShortcutObservationTests {
+    @Test func physicalKeyCodesMatchDOMCodes() {
+        #expect(ShortcutObservation.domCode(for: 1) == "KeyS")
+        #expect(ShortcutObservation.domCode(for: 30) == "BracketRight")
+        #expect(ShortcutObservation.domCode(for: 49) == "Space")
+        #expect(ShortcutObservation.domCode(for: 76) == "NumpadEnter")
+        #expect(ShortcutObservation.domCode(for: 65535) == nil)
+    }
     @Test func onlyArmedTrustedMatchingEventReportsOnceAfterDispatch() throws {
         let js = try #require(JSContext())
         js.evaluateScript("""

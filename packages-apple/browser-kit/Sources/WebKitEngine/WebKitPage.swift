@@ -327,6 +327,11 @@ public final class WebKitPage: NSObject, EnginePage {
     private var frameInfos: [String: WKFrameInfo] = [:]
     private var shortcutObservation: (id: UUID, deadline: TimeInterval, callback: @MainActor (Bool) -> Void)?
 
+    /// The DOM physical-key name for an AppKit virtual key code, if supported by the observer.
+    public static func shortcutDOMCode(for keyCode: UInt16) -> String? {
+        ShortcutObservation.domCode(for: keyCode)
+    }
+
     /// Arm registered frames before delivering a key. A caller must separately validate window,
     /// selected page, navigation and deadline when receiving the callback.
     public func armShortcutObservation(id: UUID, code: String, modifiers: Int,
