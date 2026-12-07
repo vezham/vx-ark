@@ -121,7 +121,11 @@ package enum PageActivity {
         if (el.isContentEditable || document.designMode === 'on') return true;
         if (el.disabled || el.readOnly) return false;
         if (el instanceof HTMLTextAreaElement) return true;
-        return el instanceof HTMLInputElement && !/^(checkbox|radio|range|color|file|submit|button|reset|image|hidden)$/i.test(el.type);
+        if (el instanceof HTMLInputElement)
+          return !/^(checkbox|radio|range|color|file|submit|button|reset|image|hidden)$/i.test(el.type);
+        // Focus events from a closed shadow root expose only its host. WebKit
+        // can still identify the active editing selection without reading text.
+        return el === document.activeElement && document.queryCommandEnabled('insertText');
       }
       function reportEditing(value) {
         try { webkit.messageHandlers.\(messageName).postMessage({ frame: frame, editing: value }); } catch (e) {}

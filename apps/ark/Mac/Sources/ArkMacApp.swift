@@ -537,6 +537,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let history = web.undoManager {
             if isUndo && history.canUndo { history.undo(); return true }
             if isRedo && history.canRedo { history.redo(); return true }
+            return false // An empty editor history still belongs to the editor.
         }
         if isUndo, browser.undoHorizontalTabMove() { return true }
         if isUndo, browser.canUndoSidebarPinMove {
