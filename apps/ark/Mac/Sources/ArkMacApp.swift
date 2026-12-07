@@ -216,55 +216,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private var keyMonitor: Any?
     private var archiveTimer: Timer?
-    #if DEBUG
-    private var shortcutConflictSequence: [UUID: (page: UUID, navigation: UInt, action: ShortcutAction)] = [:]
-
-    /// Experimental path used only by the isolated QA harness while event delivery is verified.
-    private func testWebsiteShortcut(_ event: NSEvent, browser: Browser, window: NSWindow) -> Bool {
-        guard ProcessInfo.processInfo.environment["ARK_SHORTCUT_DISPATCH_CHECK"] == "1",
-              Shortcuts.shared.matches(.sidebar, event), browser.commandBar == nil,
-              let controller = browser.currentController, let page = controller.page as? WebKitPage,
-              let web = page.view as? WKWebView, let responder = window.firstResponder as? NSView,
-              responder === web || responder.isDescendant(of: web),
-              let code = WebKitPage.shortcutDOMCode(for: event.keyCode) else { return false }
-        if event.isARepeat { return true }
-        let id = UUID(), generation = controller.navigationGeneration
-        let flags = event.modifierFlags
-        let modifiers = (flags.contains(.command) ? 1 : 0) | (flags.contains(.shift) ? 2 : 0) |
-                        (flags.contains(.option) ? 4 : 0) | (flags.contains(.control) ? 8 : 0)
-        let windowID = browser.windowKey
-        Task { @MainActor [weak self, weak browser, weak window, weak controller, weak page, weak web] in
-            guard let self, let browser, let window, let controller, let page, let web else { return }
-            @MainActor func valid() -> Bool {
-                guard window.isKeyWindow, NSApp.isActive, self.library.window(for: window) === browser,
-                      browser.currentController === controller, controller.page === page,
-                      controller.navigationGeneration == generation, browser.commandBar == nil,
-                      let current = window.firstResponder as? NSView else { return false }
-                return current === web || current.isDescendant(of: web)
-            }
-            guard valid() else { return }
-            await page.armShortcutObservation(id: id, code: code, modifiers: modifiers) { [weak self, weak browser] claimed in
-                guard let self, let browser, valid() else { return }
-                let prior = self.shortcutConflictSequence[windowID]
-                let second = prior?.page == page.id && prior?.navigation == generation && prior?.action == .sidebar
-                let decision = ShortcutConflictPolicy.decide(priority: .both, observation: claimed ? .claimed : .unclaimed,
-                                                              secondPress: second)
-                switch decision {
-                case .browser:
-                    self.shortcutConflictSequence[windowID] = nil
-                    browser.toggleSidebar()
-                case .awaitSecondPress:
-                    self.shortcutConflictSequence[windowID] = (page.id, generation, .sidebar)
-                case .website:
-                    self.shortcutConflictSequence[windowID] = nil
-                }
-            }
-            guard valid() else { page.cancelShortcutObservation(); return }
-            _ = web.performKeyEquivalent(with: event)
-        }
-        return true
-    }
-    #endif
 
     /// tools/audio-bench: open its page once a window is up (it can take a moment, and longer while the
     /// screen is locked). Progress goes to stderr, which the bench keeps.
@@ -488,9 +439,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         browser.clearSidebarMoveUndo()
         if flags == .command, key == "=" { browser.zoom(1); return true }
         let shortcuts = Shortcuts.shared
-        #if DEBUG
-        if testWebsiteShortcut(event, browser: browser, window: window) { return true }
-        #endif
         // Mount the native editor before WebKit can receive the next keystroke.
         if shortcuts.matches(.newTab, event) { browser.perform(.newTab); return true }
         if shortcuts.matches(.openLocation, event) { browser.perform(.openLocation); return true }
