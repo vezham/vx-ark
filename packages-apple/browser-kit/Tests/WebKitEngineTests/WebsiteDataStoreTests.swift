@@ -11,6 +11,10 @@ struct WebsiteDataStoreTests {
         let engine = WebKitEngine()
         let page = try #require(engine.makePage(options: PageOptions(), delegate: TestPageDelegate()) as? WebKitPage)
         defer { page.close() }
+        // The observation deadline covers a key on an already loaded page. Start
+        // WebKit before arming so process launch time doesn't turn this into a timeout test.
+        let web = try #require(page.view as? WKWebView)
+        _ = try await web.evaluateJavaScript("true")
         let id = UUID()
         var results: [Bool] = []
         await page.armShortcutObservation(id: id, code: "KeyF", modifiers: 1) { results.append($0) }

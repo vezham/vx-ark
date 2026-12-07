@@ -486,6 +486,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let browser = library.window(for: window) else { return false }
         let isUndo = flags == .command && key.lowercased() == "z"
         let isRedo = flags == [.command, .shift] && key.lowercased() == "z"
+        // Dismissing the address field can leave the window itself as responder,
+        // even after an accessibility click has focused a control in the page.
+        if window.firstResponder === window, window.isKeyWindow, browser.commandBar == nil,
+           browser.find == nil, browser.glance == nil, !browser.isReaderShowing,
+           isUndo || isRedo || Shortcuts.shared.matches(.sidebar, event),
+           let tab = browser.currentTab, tab.loadError == nil,
+           let web = library.existingController(for: tab)?.page?.view as? WKWebView,
+           web.window === window, !web.isHiddenOrHasHiddenAncestor {
+            window.makeFirstResponder(web)
+        }
         // An active native text editor owns Undo, even when a sidebar move or Peek
         // dismissal is still eligible for Ark's immediate undo action.
         if isUndo, window.firstResponder is NSText || window.firstResponder is NSTextField {
