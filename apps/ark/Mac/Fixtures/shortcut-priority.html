@@ -9,7 +9,8 @@
     if (event.metaKey && !event.shiftKey &&
         ((!event.ctrlKey && !event.altKey && ['KeyF', 'KeyS'].includes(event.code)) ||
          (event.ctrlKey && event.altKey && event.code === 'KeyB'))) {
-      if (!location.search.includes('unclaimed')) event.preventDefault();
+      const mixed = new URLSearchParams(location.search).has('mixed');
+      if (!location.search.includes('unclaimed') && (!mixed || count % 2 === 0)) event.preventDefault();
       document.querySelector('#status').textContent = `Key presses: ${++count}`;
     }
   });
