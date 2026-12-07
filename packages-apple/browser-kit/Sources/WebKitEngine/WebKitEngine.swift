@@ -535,17 +535,18 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         controller.addUserScript(ImageBackdrop.userScript)
         controller.addUserScript(PageActivity.script)
         controller.addUserScript(PageActivity.hiddenFrameZoom)
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["ARK_SHORTCUT_OBSERVATION_CHECK"] == "1" {
-            controller.addUserScript(ShortcutObservation.script)
-            controller.removeScriptMessageHandler(forName: ShortcutObservation.name, contentWorld: ShortcutObservation.world)
-            controller.add(ShortcutObservation.Handler { _, frame, report in
-                guard let path = ProcessInfo.processInfo.environment["ARK_SHORTCUT_OBSERVATION_REPORT"] else { return }
+        controller.addUserScript(ShortcutObservation.script)
+        controller.removeScriptMessageHandler(forName: ShortcutObservation.name, contentWorld: ShortcutObservation.world)
+        controller.add(ShortcutObservation.Handler { [weak self] webView, frame, report in
+            self?.page(for: webView)?.shortcutObservationReceived(id: report.id, claimed: report.claimed)
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["ARK_SHORTCUT_OBSERVATION_CHECK"] == "1",
+               let path = ProcessInfo.processInfo.environment["ARK_SHORTCUT_OBSERVATION_REPORT"] {
                 let result = "id=\(report.id.uuidString) claimed=\(report.claimed) mainFrame=\(frame.isMainFrame)\n"
                 try? Data(result.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
-            }, contentWorld: ShortcutObservation.world, name: ShortcutObservation.name)
-        }
-        #endif
+            }
+            #endif
+        }, contentWorld: ShortcutObservation.world, name: ShortcutObservation.name)
         controller.removeScriptMessageHandler(forName: ContactFocus.name, contentWorld: ContactFocus.world)
         if controller !== ephemeralConfiguration.userContentController {
             controller.addUserScript(ContactFocus.script)

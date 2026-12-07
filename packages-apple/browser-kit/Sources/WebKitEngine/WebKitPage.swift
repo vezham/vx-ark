@@ -325,6 +325,31 @@ public final class WebKitPage: NSObject, EnginePage {
     private var frameActivity: [String: PageActivity.Report] = [:]
     private var editingFrame: String?
     private var frameInfos: [String: WKFrameInfo] = [:]
+    private var shortcutObservation: (id: UUID, callback: @MainActor (Bool) -> Void)?
+
+    /// Arm registered frames before delivering a key. A caller must separately validate window,
+    /// selected page, navigation and deadline when receiving the callback.
+    public func armShortcutObservation(id: UUID, code: String, modifiers: Int,
+                                       onReport: @escaping @MainActor (Bool) -> Void) async {
+        guard !isClosed, !code.isEmpty, code.utf8.count <= 32, (0...15).contains(modifiers) else { return }
+        shortcutObservation = (id, onReport)
+        let frames: [WKFrameInfo?] = [nil] + frameInfos.values.filter { !$0.isMainFrame }.map { Optional($0) }
+        for frame in frames {
+            guard shortcutObservation?.id == id, !isClosed else { return }
+            _ = try? await webView.callAsyncJavaScript(
+                "window.__arkShortcutObserver?.arm(id, code, modifiers);",
+                arguments: ["id": id.uuidString, "code": code, "modifiers": modifiers],
+                in: frame, contentWorld: ShortcutObservation.world)
+        }
+    }
+
+    public func cancelShortcutObservation() { shortcutObservation = nil }
+
+    func shortcutObservationReceived(id: UUID, claimed: Bool) {
+        guard !isClosed, let pending = shortcutObservation, pending.id == id else { return }
+        shortcutObservation = nil
+        pending.callback(claimed)
+    }
     private var passwordFrameID: String?
     private var passwordFrame: WKFrameInfo?
 
@@ -728,6 +753,7 @@ public final class WebKitPage: NSObject, EnginePage {
         guard !isClosed else { return }
         handoffBackgroundPlayback()
         isClosed = true
+        cancelShortcutObservation()
         BackgroundLoadTurns.shared.cancel(self)
         finishDisplayCapture(0)
         // AppKit can retain a dismissed view during a transition. Release its
@@ -753,6 +779,7 @@ public final class WebKitPage: NSObject, EnginePage {
 
 extension WebKitPage: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        cancelShortcutObservation()
         editingFrame = nil
         state.isEditingText = false
         mainDocumentHTTPStatus = nil

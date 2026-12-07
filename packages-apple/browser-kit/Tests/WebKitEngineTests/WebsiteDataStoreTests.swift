@@ -7,6 +7,18 @@ import WebKit
 
 @Suite(.serialized)
 struct WebsiteDataStoreTests {
+    @Test @MainActor func shortcutReportsArePageScopedAndOneShot() async throws {
+        let engine = WebKitEngine()
+        let page = try #require(engine.makePage(options: PageOptions(), delegate: TestPageDelegate()) as? WebKitPage)
+        defer { page.close() }
+        let id = UUID()
+        var results: [Bool] = []
+        await page.armShortcutObservation(id: id, code: "KeyF", modifiers: 1) { results.append($0) }
+        page.shortcutObservationReceived(id: UUID(), claimed: true)
+        page.shortcutObservationReceived(id: id, claimed: false)
+        page.shortcutObservationReceived(id: id, claimed: true)
+        #expect(results == [false])
+    }
     @Test func frameHandoffRequiresRecentMatchingInteractionAndConsumesItOnce() {
         var gesture: FrameHandoffGesture? = .init(time: 10, origin: "https://a.example:443", mainFrame: false)
         #expect(!FrameHandoffGesture.take(&gesture, from: "https://b.example:443", now: 11))
