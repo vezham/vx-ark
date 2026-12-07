@@ -411,9 +411,12 @@ final class Shortcuts {
     private(set) var preset: ShortcutPreset
     /// Your changes, by action. An empty list means no shortcut.
     private(set) var overrides: [ShortcutAction: [KeyCombo]]
+    /// Stored separately from key bindings so changing a conflict preference never remaps keys.
+    private(set) var conflictPreferences: [String: String]
 
     private static let presetKey = "shortcutPreset"
     private static let overridesKey = "shortcutOverrides"
+    private static let conflictsKey = "shortcutConflictPreferences"
 
     private init() {
         let d = UserDefaults.standard
@@ -424,6 +427,17 @@ final class Shortcuts {
             for (id, keys) in raw { if let a = ShortcutAction(rawValue: id) { loaded[a] = keys } }
         }
         overrides = loaded
+        conflictPreferences = d.dictionary(forKey: Self.conflictsKey) as? [String: String] ?? [:]
+    }
+
+    /// Existing behavior is retained until a user explicitly sets a preference.
+    func conflictPreference(for action: ShortcutAction) -> ShortcutConflictPolicy.Priority? {
+        conflictPreferences[action.rawValue].flatMap(ShortcutConflictPolicy.Priority.init(rawValue:))
+    }
+
+    func setConflictPreference(_ preference: ShortcutConflictPolicy.Priority?, for action: ShortcutAction) {
+        conflictPreferences[action.rawValue] = preference?.rawValue
+        UserDefaults.standard.set(conflictPreferences, forKey: Self.conflictsKey)
     }
 
     func keys(for action: ShortcutAction) -> [KeyCombo] {

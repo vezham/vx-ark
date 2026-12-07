@@ -1,7 +1,7 @@
 /// Resolves an observed website key event. The caller must associate the observation with the
 /// originating window, page, navigation and key press before applying this decision.
 public enum ShortcutConflictPolicy {
-    public enum Priority: Sendable { case browser, website, both }
+    public enum Priority: String, Codable, CaseIterable, Sendable { case browser, website, both }
     public enum Observation: Equatable, Sendable { case claimed, unclaimed, unavailable }
     public enum Decision: Equatable, Sendable { case browser, website, awaitSecondPress }
 
