@@ -125,6 +125,7 @@ extension Browser {
             out.append(BrowserCommand(id: "copy-markdown", title: "Copy Link as Markdown", keywords: ["url", "md", "share"]))
         }
         if let tab = currentTab {
+            out.append(BrowserCommand(id: ShortcutAction.renameCurrentTab.rawValue, title: ShortcutAction.renameCurrentTab.title, keywords: ["name", "tab"]))
             out.append(BrowserCommand(id: ShortcutAction.revealCurrentTab.rawValue, title: ShortcutAction.revealCurrentTab.title,
                                       keywords: ["sidebar", "locate", "show tab"]))
             if tab.canReturnToPinnedPage {
@@ -182,6 +183,7 @@ extension Browser {
             out.append(BrowserCommand(id: "reload", title: "Reload Page", keywords: ["refresh"]))
         }
         if canToggleReloadCache {
+            out.append(BrowserCommand(id: ShortcutAction.clearCookiesAndRefresh.rawValue, title: ShortcutAction.clearCookiesAndRefresh.title, keywords: ["site", "reload"]))
             out.append(BrowserCommand(id: "toggle-reload-cache", title: reloadWithoutCacheForVisiblePage ? "Use Cache for Site Reloads" : "Reload This Site Without Cache", keywords: ["developer", "cache", "refresh"]))
         }
         if today(in: currentSpace).count > 1 {
@@ -265,6 +267,12 @@ extension Browser {
             out.append(BrowserCommand(id: "space:" + s.id.uuidString, title: "Switch to \(s.name)", subtitle: "Space", keywords: ["space"]))
         }
         if !currentSpace.isPrivate {
+            if currentSpace.pinned.contains(where: \.canReturnToPinnedPage) {
+                out.append(BrowserCommand(id: ShortcutAction.resetSpacePins.rawValue, title: ShortcutAction.resetSpacePins.title, keywords: ["pins", "original URLs"]))
+            }
+            if !isStandaloneWindow {
+                out.append(BrowserCommand(id: ShortcutAction.newFolder.rawValue, title: ShortcutAction.newFolder.title, keywords: ["pins", "organize"]))
+            }
             out.append(BrowserCommand(id: "new-space", title: "New Space…", keywords: ["space", "profile"]))
             out.append(BrowserCommand(id: "new-profile", title: "New Profile…", keywords: ["profile", "account"]))
         }
@@ -345,6 +353,9 @@ extension Browser {
             return
         }
         switch id {
+        case ShortcutAction.renameCurrentTab.rawValue: perform(.renameCurrentTab)
+        case ShortcutAction.resetSpacePins.rawValue: perform(.resetSpacePins)
+        case ShortcutAction.clearCookiesAndRefresh.rawValue: perform(.clearCookiesAndRefresh)
         case "favorite-split": if let group = activeSplit { favoriteSplit(group) }
         case "panel": togglePanel()
         case "fold-all-groups": setAllTodayGroupsFolded(true)
@@ -414,6 +425,7 @@ extension Browser {
         case "private": library.openWindow(.privateTab(nil))
         case "little-ark": library.showLinkPreview(nil, destination: currentSpace)
         case "close-private": closePrivateSpace()
+        case ShortcutAction.newFolder.rawValue: perform(.newFolder)
         case "new-space": presentCreation(.space)
         case "new-profile": presentCreation(.profile)
         case "downloads": openDownloads()
@@ -472,6 +484,19 @@ extension Browser {
         c.tab.loadError = nil
         if reloadWithoutCacheForCurrentSite { c.page.reloadFromOrigin() }
         else { c.page.reload() }
+    }
+
+    private func clearVisibleSiteCookiesAndRefresh() {
+        guard let web = (glance?.page.view ?? currentController?.page.view) as? WKWebView,
+              let url = web.url, let host = url.host?.lowercased(),
+              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme) else { return }
+        let store = web.configuration.websiteDataStore
+        Task { @MainActor [weak self, weak web] in
+            await SiteDetailsPage.clearData(in: store, host: host, cookies: true)
+            guard let self, let web, web.url == url,
+                  (self.glance?.page.view ?? self.currentController?.page.view) === web else { return }
+            self.reload()
+        }
     }
 
     private var currentReloadHost: String? {
@@ -644,6 +669,40 @@ extension Browser {
         pasteboard.setString(linkForCopy(url).absoluteString, forType: .string)
     }
 
+    private func selectedText(in web: WKWebView, page: any EnginePage) async -> String {
+        var selection = (try? await web.evaluateJavaScript("String(window.getSelection())")) as? String ?? ""
+        if selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let webKitPage = page as? WebKitPage {
+            // Frame registrations include cross-origin documents. Only inspect a frame with
+            // focus so a stale selection from another frame cannot become the quote.
+            for frame in webKitPage.registeredFrameIDs {
+                let result = try? await webKitPage.evaluate(
+                    "return document.hasFocus() ? String(window.getSelection() || '') : ''",
+                    inFrame: frame, inWorld: "ark.activity") as? String
+                if let result, !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    selection = result
+                    break
+                }
+            }
+        }
+        return selection
+    }
+
+    private func findSelectedText() {
+        guard !isReaderShowing, glance == nil, let page = currentController?.page,
+              let web = page.view as? WKWebView else { return }
+        let url = web.url
+        Task { @MainActor in
+            let selection = await selectedText(in: web, page: page)
+            guard currentController?.page.view === web, web.url == url else { return }
+            showFind()
+            if !selection.isEmpty {
+                find?.text = selection
+                findNext()
+            }
+        }
+    }
+
     func copyCurrentLinkAsQuote() {
         guard let link = visibleLinkForCopy,
               let page = glance?.page ?? (isReaderShowing ? reader?.page : currentController?.page),
@@ -651,21 +710,7 @@ extension Browser {
         let originalURL = web.url
         Task { @MainActor [weak self, weak web] in
             guard let self, let web else { return }
-            var selection = (try? await web.evaluateJavaScript("String(window.getSelection())")) as? String ?? ""
-            if selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-               let webKitPage = page as? WebKitPage {
-                // Frame registrations include cross-origin documents. Only inspect a frame with
-                // focus so a stale selection from another frame cannot become the quote.
-                for frame in webKitPage.registeredFrameIDs {
-                    let result = try? await webKitPage.evaluate(
-                        "return document.hasFocus() ? String(window.getSelection() || '') : ''",
-                        inFrame: frame, inWorld: "ark.activity") as? String
-                    if let result, !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        selection = result
-                        break
-                    }
-                }
-            }
+            let selection = await self.selectedText(in: web, page: page)
             let visibleView = self.glance?.page.view ?? (self.isReaderShowing ? self.reader?.page.view : self.currentController?.page.view)
             guard visibleView === web, web.url == originalURL else { return }
             let text = selection.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -805,6 +850,14 @@ extension Browser {
                 currentSpace.togglePinFolder(folder.id)
             }
             scheduleSave()
+        case .newSpace: presentCreation(.space)
+        case .newFolder:
+            guard !isStandaloneWindow, !currentSpace.isPrivate else { return }
+            let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
+            let selected = selectedSidebarTabs
+            if canCreateFolder(with: selected, in: currentSpace) { beginFolder(with: selected); return }
+            if !isSidebarDocked || position == "top" || position == "bottom" { isSidebarPeeking = true }
+            newFolderSpaceID = currentSpace.id
         case .manageSpaces: library.openSettings(pane: "spaces")
         case .networkInspector: showWebInspector(.network)
         case .sharePage: shareCurrentPage()
@@ -859,6 +912,25 @@ extension Browser {
         case .forward: goForward()
         case .reload: reload()
         case .hardReload: reloadFromOrigin()
+        case .renameCurrentTab:
+            if let tab = currentTab { promptToRename(tab) }
+        case .keepPreview: if glance != nil { expandGlance() }
+        case .previewDestination: break // Handled by the Little Ark window that owns the menu.
+        case .jumpToSelection:
+            if let editor = nsWindow?.firstResponder as? NSTextView {
+                editor.centerSelectionInVisibleArea(nil)
+            } else if let view = (glance?.page ?? currentController?.page)?.view {
+                _ = view.tryToPerform(#selector(NSTextView.centerSelectionInVisibleArea(_:)), with: nil)
+            }
+        case .findAndReplace:
+            if let editor = nsWindow?.firstResponder as? NSTextView, editor.isEditable {
+                let item = NSMenuItem()
+                item.tag = NSTextFinder.Action.showReplaceInterface.rawValue
+                editor.performTextFinderAction(item)
+            }
+        case .findSelection: findSelectedText()
+        case .resetSpacePins: library.resetPinnedPages(in: currentSpace)
+        case .clearCookiesAndRefresh: clearVisibleSiteCookiesAndRefresh()
         case .stop: stopLoading()
         case .find: showFind()
         case .findNext: findNext()

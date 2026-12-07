@@ -6,17 +6,11 @@ import Carbon.HIToolbox
 enum KeyLayout {
     private struct Layout {
         let data: Data
-        let isLatin: Bool
 
         init?(_ source: TISInputSource) {
             guard let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
             data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
-            isLatin = KeyLayout.isLatin(source)
-        }
-
-        init(data: Data, isLatin: Bool) {
-            self.data = data
-            self.isLatin = isLatin
+            guard !data.isEmpty else { return nil }
         }
 
         func type(_ keyCode: UInt16, modifiers: Int, action: Int = kUCKeyActionDown) -> String? {
@@ -51,13 +45,12 @@ enum KeyLayout {
               let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
         else { return fallback }
 
-        let keyboard = TISCopyCurrentKeyboardLayoutInputSource().flatMap { Layout($0.takeRetainedValue()) }
-        let layout = Layout(data: keyboard?.data ?? Data(), isLatin: isLatin(current))
-        if !layout.isLatin {
+        if !isLatin(current) {
             return pairedLatin()?.type(keyCode, modifiers: 0, action: kUCKeyActionDisplay)?
                 .lowercased() ?? fallback
         }
-        if flags.contains(.command), let key = layout.underCommand(keyCode) { return key }
+        if flags.contains(.command), let source = TISCopyCurrentKeyboardLayoutInputSource(),
+           let key = Layout(source.takeRetainedValue())?.underCommand(keyCode) { return key }
         return fallback
     }
 

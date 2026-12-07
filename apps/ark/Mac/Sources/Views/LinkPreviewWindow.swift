@@ -12,6 +12,10 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
     private let destination: UUID
     let profile: BrowsingProfile
     var destinationSpace: Space? { library?.linkPreviewDestination(destination, isPrivate: tab.isPrivate) }
+    private var eligibleSpaces: [Space] {
+        guard !isPopup, !tab.isPrivate, destination != Preferences.agentSpaceID else { return [] }
+        return library?.externalLinkChooser.eligibleSpaces ?? []
+    }
     private let openedAt = ContinuousClock.now
     private weak var cycleBrowser: Browser?
     private let address: PreviewAddress
@@ -70,9 +74,8 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             window.center()
         }
         window.contentView = NSHostingView(rootView: LinkPreviewContent(tab: tab, page: controller.page,
-            address: address, isPopup: isPopup, destination: { [weak self] in self?.destinationSpace }, spaces: { [weak self, weak library] in
-                guard let self, !isPopup, !tab.isPrivate, destination != Preferences.agentSpaceID else { return [] }
-                return library?.externalLinkChooser.eligibleSpaces ?? []
+            address: address, isPopup: isPopup, destination: { [weak self] in self?.destinationSpace }, spaces: { [weak self] in
+                self?.eligibleSpaces ?? []
             }, navigate: { [weak self] text in self?.navigate(text) }, cycle: { [weak self, weak library] in
             guard let cycle = library?.activeWindow?.recentTabCycle, cycle.originPreviewID == self?.tab.id else { return nil }
             return cycle
@@ -162,6 +165,12 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             return true
         }
         switch Shortcuts.shared.action(for: event) {
+        case .keepPreview where !isPopup:
+            if !event.isARepeat { keep() }
+            return true
+        case .previewDestination where !eligibleSpaces.isEmpty && tab.url != nil:
+            if !event.isARepeat { address.choosingSpace.toggle() }
+            return true
         case .close: close(); return true
         case .openLocation where !isPopup:
             address.editing = true
@@ -175,10 +184,6 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         case .some: return false
         case .none: break
         }
-        if !isPopup, flags == .command, event.charactersIgnoringModifiers?.lowercased() == "o" {
-            keep()
-            return true
-        }
         if event.keyCode == 53 {
             if address.editing, tab.url != nil { address.editing = false } else { close() }
             return true
@@ -190,6 +195,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
 
 @Observable private final class PreviewAddress {
     var editing: Bool
+    var choosingSpace = false
     init(editing: Bool) { self.editing = editing }
 }
 
@@ -203,7 +209,6 @@ private struct LinkPreviewContent: View {
     let navigate: (String) -> Void
     let cycle: () -> Browser.RecentTabCycle?
     let keep: (Space?) -> Void
-    @State private var choosingSpace = false
 
     private var pageTitle: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -216,6 +221,7 @@ private struct LinkPreviewContent: View {
     }
 
     var body: some View {
+        @Bindable var address = address
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 TabIcon(tab: tab)
@@ -240,15 +246,15 @@ private struct LinkPreviewContent: View {
                         Button { keep(nil) } label: {
                             Text("Open in \(destination()?.name ?? "Space")").lineLimit(1)
                         }
-                        .help(Shortcuts.shared.isAvailable(KeyCombo("o")) ? "Open in Space (⌘O)" : "Open in Space")
+                        .help(Shortcuts.shared.display(.keepPreview).map { "Open in Space (\($0))" } ?? "Open in Space")
                         if !spaces().isEmpty {
-                            Button { choosingSpace.toggle() } label: {
+                            Button { address.choosingSpace.toggle() } label: {
                                 Image(systemName: "chevron.down")
                             }
                             .accessibilityLabel("Choose destination Space")
-                            .popover(isPresented: $choosingSpace, arrowEdge: .bottom) {
+                            .popover(isPresented: $address.choosingSpace, arrowEdge: .bottom) {
                                 PreviewSpacePicker(spaces: spaces()) { space in
-                                    choosingSpace = false
+                                    address.choosingSpace = false
                                     keep(space)
                                 }
                             }

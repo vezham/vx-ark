@@ -39,6 +39,7 @@ final class Browser {
     var foldedTodayGroupIDs: Set<UUID> = []
     /// Changes on every reveal request, including repeated requests for the same tab.
     var revealCurrentTabRequest = 0
+    var newFolderSpaceID: UUID?
     var sidebarRevealHoldUntil: Date = .distantPast
     /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []
@@ -1046,6 +1047,7 @@ final class Browser {
         if currentTab?.id == tab.id, frontFullscreenVideo(for: tab) { return }
         if currentTab?.id != tab.id { library.catchUpMirroredTab(tab) }
         let previouslyVisible = currentTab
+        newFolderSpaceID = nil
         clearSidebarPinSelection()
         if let other = library.window(showing: tab), other !== self {
             other.nsWindow?.makeKeyAndOrderFront(nil)

@@ -568,7 +568,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // SwiftUI can retain a menu's old key equivalent after Settings reassigns it.
         if browser.commandBar == nil, let action,
            [.duplicateTab, .collapseFolders, .expandFolders, .sharePage, .clearArchive,
-            .networkInspector, .manageSpaces].contains(action) {
+            .networkInspector, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .clearCookiesAndRefresh, .renameCurrentTab, .findSelection].contains(action) {
             if !event.isARepeat { browser.perform(action) }
             return true
         }

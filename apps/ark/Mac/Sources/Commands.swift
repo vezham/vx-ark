@@ -258,6 +258,15 @@ struct BrowserCommands: Commands {
             Button("Find…") { browser?.showFind() }
                 .keyboardShortcut(keys.shortcut(.find))
                 .disabled(!hasPage)
+            Button(ShortcutAction.jumpToSelection.title) { browser?.perform(.jumpToSelection) }
+                .keyboardShortcut(keys.shortcut(.jumpToSelection))
+                .disabled(!hasPage)
+            Button(ShortcutAction.findAndReplace.title) { browser?.perform(.findAndReplace) }
+                .keyboardShortcut(keys.shortcut(.findAndReplace))
+                .disabled(browser == nil)
+            Button(ShortcutAction.findSelection.title) { browser?.perform(.findSelection) }
+                .keyboardShortcut(keys.shortcut(.findSelection))
+                .disabled(!hasPage)
             Button("Find Next") { browser?.findNext() }
                 .keyboardShortcut(keys.shortcut(.findNext))
                 .disabled(!hasPage)
@@ -504,6 +513,7 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.manageSpaces))
                 .disabled(browser == nil)
             Button("New Space…") { create(.space) }
+                .keyboardShortcut(keys.shortcut(.newSpace))
                 .disabled(browser?.currentSpace.isPrivate == true)
             Button("Close Private Tabs") { if let browser { browser.closePrivateSpace() } else { library.closePrivateSpace() } }
                 .disabled(browser?.privateSpace == nil)

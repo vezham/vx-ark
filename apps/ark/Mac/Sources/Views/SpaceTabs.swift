@@ -33,7 +33,6 @@ struct SpaceTabs: View {
     @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
     @State private var shortcutModifierHeld = false
     @State private var shortcutModifierMonitor: Any?
-    @Binding var newFolderSpaceID: UUID?
     @State private var addingRootFeed = false
     @State private var spaceHeaderHovered = false
     @FocusState private var spaceHeaderFocus: HeaderControl?
@@ -184,12 +183,12 @@ struct SpaceTabs: View {
                         }
                     }
 
-                    if newFolderSpaceID == space.id {
+                    if browser.newFolderSpaceID == space.id {
                         HStack(spacing: 7) {
                             Image(systemName: "folder")
                             SidebarNameField("Folder Name", name: "") { name in
-                                guard newFolderSpaceID == space.id else { return }
-                                newFolderSpaceID = nil
+                                guard browser.newFolderSpaceID == space.id else { return }
+                                browser.newFolderSpaceID = nil
                                 if let name, browser.currentSpace === space,
                                    space.addPinFolder(named: name) != nil {
                                     space.pinsCollapsed = false
@@ -430,7 +429,7 @@ struct SpaceTabs: View {
             Button("New Profile…") { browser.presentCreation(.profile, assigningProfileTo: space.id) }
         }
         Divider()
-        Button("New Folder", systemImage: "folder.badge.plus") { newFolderSpaceID = space.id }
+        Button("New Folder", systemImage: "folder.badge.plus") { browser.newFolderSpaceID = space.id }
         Menu("Live Folders") {
             Button("Add Feed…") {
                 showPinnedRows = true
@@ -1100,6 +1099,23 @@ struct TabRow: View {
 }
 
 extension Browser {
+    func promptToRename(_ tab: BrowserTab) {
+        guard let window = nsWindow, window.attachedSheet == nil else { return }
+        let original = tab.displayTitle
+        let field = NSTextField(string: original)
+        field.frame.size = NSSize(width: 260, height: 24)
+        let prompt = NSAlert()
+        prompt.messageText = "Rename Tab"
+        prompt.accessoryView = field
+        prompt.addButton(withTitle: "Rename")
+        prompt.addButton(withTitle: "Cancel")
+        prompt.window.initialFirstResponder = field
+        prompt.beginSheetModal(for: window) { [weak self, weak tab] response in
+            guard response == .alertFirstButtonReturn, let self, let tab else { return }
+            self.renameSidebarTab(tab, from: original, to: field.stringValue)
+        }
+    }
+
     func renameSidebarTab(_ tab: BrowserTab, from original: String, to draft: String) {
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         // A page can update its title while the editor is open.

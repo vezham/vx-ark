@@ -21,8 +21,6 @@ struct Sidebar: View {
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @State private var dragging = SidebarDragging()
 
-    @State private var newFolderSpaceID: UUID?
-
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
     static let minimumWidth: CGFloat = 12 + WindowButtons.width + 4 * 28 + 4 * 2 + 12
 
@@ -37,7 +35,7 @@ struct Sidebar: View {
         let favorites = FavoritesGrid()
             .padding(.horizontal, 8)
             .introArrival(2)
-        let tabs = SpaceTabs(newFolderSpaceID: $newFolderSpaceID).introArrival(3)
+        let tabs = SpaceTabs().introArrival(3)
         let backgroundAudio = BackgroundAudioList().padding(.horizontal, 10)
         let toolSections = ToolSections()
             .padding(.horizontal, 10)
@@ -168,7 +166,7 @@ struct Sidebar: View {
         Menu {
             if !browser.currentSpace.isPrivate && !browser.isStandaloneWindow {
                 Button("New Space…", systemImage: "plus.rectangle.on.rectangle") { browser.presentCreation(.space) }
-                Button("New Folder…", systemImage: "folder.badge.plus") { newFolderSpaceID = browser.currentSpace.id }
+                Button("New Folder…", systemImage: "folder.badge.plus") { browser.perform(.newFolder) }
                 Button("New Easel", systemImage: "rectangle.on.rectangle.angled") {
                     guard let board = browser.library.easels.addBoard() else {
                         browser.showToast("Couldn’t create the Easel")

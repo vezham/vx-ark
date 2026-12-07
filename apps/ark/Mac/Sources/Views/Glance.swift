@@ -342,7 +342,7 @@ struct GlanceOverlay: View {
                         .padding(.vertical, 12)
                     VStack(spacing: 10) {
                         action("Close", symbol: "xmark", shortcut: "Esc", perform: browser.dismissGlance)
-                        action("Open as a Tab", symbol: "arrow.up.left.and.arrow.down.right", shortcut: Shortcuts.shared.isAvailable(KeyCombo("o")) ? "⌘O" : (Shortcuts.shared.isAvailable(KeyCombo("return")) ? "⌘Return" : nil), perform: browser.expandGlance)
+                        action("Open as a Tab", symbol: "arrow.up.left.and.arrow.down.right", shortcut: Shortcuts.shared.display(.keepPreview) ?? (Shortcuts.shared.isAvailable(KeyCombo("return")) ? "⌘Return" : nil), perform: browser.expandGlance)
                         if browser.canExpandGlanceInSplit {
                             action("Open in Split View", symbol: "rectangle.split.2x1", shortcut: Shortcuts.shared.isAvailable(KeyCombo("return", [.option, .command])) ? "⌥⌘Return" : nil, perform: browser.expandGlanceInSplit)
                         }
@@ -427,10 +427,12 @@ struct GlanceOverlay: View {
                 let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
                 if event.keyCode == 53, flags.isEmpty {
                     browser.dismissGlance()
+                } else if Shortcuts.shared.matches(.keepPreview, event) {
+                    if !event.isARepeat { browser.expandGlance() }
                 } else if Shortcuts.shared.action(for: event) != nil {
                     // The owning window handles configured actions; Peek must not consume them.
                     return false
-                } else if flags == .command, event.keyCode == 36 || event.charactersIgnoringModifiers?.lowercased() == "o" {
+                } else if flags == .command, event.keyCode == 36 {
                     browser.expandGlance()
                 } else if flags == [.command, .option], event.keyCode == 36, browser.canExpandGlanceInSplit {
                     browser.expandGlanceInSplit()

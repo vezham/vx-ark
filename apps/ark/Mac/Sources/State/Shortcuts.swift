@@ -184,6 +184,11 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case focusSplitPane3 = "focus-split-pane-3", focusSplitPane4 = "focus-split-pane-4"
     case focusOtherSplitPane = "focus-other-split-pane", reverseSplitPanes = "reverse-split-panes"
     case pin, favourite, archive, history, library, resetPinnedTab = "reset-pinned-tab"
+    case keepPreview = "keep-preview", previewDestination = "preview-destination"
+    case jumpToSelection = "jump-to-selection", findAndReplace = "find-and-replace"
+    case renameCurrentTab = "rename-current-tab", findSelection = "find-selection"
+    case resetSpacePins = "reset-space-pins"
+    case newFolder = "new-folder", newSpace = "new-space"
     case duplicateTab = "duplicate-tab", clearArchive = "clear-archive"
     case collapseFolders = "collapse-folders", expandFolders = "expand-folders", manageSpaces = "manage-spaces"
     case networkInspector = "network-inspector", sharePage = "share-page"
@@ -192,6 +197,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case nextProfile = "next-profile", previousProfile = "previous-profile"
     case sidebar, panel, notes, downloads, revealCurrentTab = "reveal-current-tab"
     // Page
+    case clearCookiesAndRefresh = "clear-cookies-and-refresh"
     case back, forward, reload, hardReload = "hard-reload", stop
     case find, findNext = "find-next", findPrevious = "find-previous"
     case pasteURLAsNewTab = "paste-url-as-new-tab", pasteMatchStyle = "paste-match-style"
@@ -212,8 +218,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .separateSplitPane, .newEasel, .newNote, .newNoteInSplit,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
-             .pin, .favourite, .archive, .history, .library, .resetPinnedTab, .duplicateTab, .clearArchive: .tabs
-        case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads, .revealCurrentTab, .manageSpaces, .collapseFolders, .expandFolders: .spaces
+             .pin, .favourite, .archive, .history, .library, .resetPinnedTab, .keepPreview, .previewDestination, .renameCurrentTab, .duplicateTab, .clearArchive: .tabs
+        case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads, .revealCurrentTab, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
         }
@@ -228,6 +234,15 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .clearArchive: "Clear Archive…"
         case .collapseFolders: "Collapse All Folders"
         case .expandFolders: "Expand All Folders"
+        case .keepPreview: "Open Little Ark or Peek in Space"
+        case .previewDestination: "Show Little Ark Open In Menu"
+        case .jumpToSelection: "Jump to Selection"
+        case .findAndReplace: "Find and Replace"
+        case .findSelection: "Use Selection to Find"
+        case .renameCurrentTab: "Rename Current Item"
+        case .resetSpacePins: "Reset All Tabs in This Space"
+        case .newFolder: "New Folder…"
+        case .newSpace: "New Space…"
         case .manageSpaces: "Manage Spaces…"
         case .networkInspector: "Network Inspector"
         case .sharePage: "Share…"
@@ -278,6 +293,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .forward: "Forward"
         case .reload: "Reload Page"
         case .hardReload: "Reload Without Cache"
+        case .clearCookiesAndRefresh: "Clear Cookies and Refresh"
         case .stop: "Stop"
         case .find: "Find"
         case .findNext: "Find Next"
@@ -310,8 +326,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         let ctrlCmd: KeyCombo.Modifiers = [.control, .command]
         func k(_ key: String, _ m: KeyCombo.Modifiers = cmd) -> KeyCombo { KeyCombo(key, m) }
         switch (self, preset) {
-        case (.duplicateTab, _), (.clearArchive, _), (.collapseFolders, _), (.expandFolders, _),
-             (.manageSpaces, _), (.networkInspector, _), (.sharePage, _): return []
+        case (.findSelection, _), (.renameCurrentTab, _), (.clearCookiesAndRefresh, _), (.duplicateTab, _), (.clearArchive, _), (.collapseFolders, _), (.expandFolders, _),
+             (.resetSpacePins, _), (.newFolder, _), (.newSpace, _), (.manageSpaces, _), (.networkInspector, _), (.sharePage, _): return []
         case (.chatGPTMessage, .ark): return [k("g", optCmd)]
         case (.chatGPTMessage, _): return []
         case (.newTab, _): return [k("t")]
@@ -388,6 +404,12 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.hardReload, .ark), (.hardReload, .chrome): return [k("r", shiftCmd)]
         case (.hardReload, _): return [k("r", optCmd)]
         case (.stop, _): return [k(".")]
+        case (.keepPreview, _): return [k("o")]
+        case (.previewDestination, .ark): return [k("o", shiftCmd)]
+        case (.previewDestination, _): return []
+        case (.jumpToSelection, .ark): return [k("j")]
+        case (.findAndReplace, .ark): return [k("f", optCmd)]
+        case (.jumpToSelection, _), (.findAndReplace, _): return []
         case (.find, _): return [k("f")]
         case (.findNext, _): return [k("g")]
         case (.findPrevious, _): return [k("g", shiftCmd)]
@@ -466,7 +488,7 @@ final class Shortcuts {
         case .sidebar, .newNote, .newNoteInSplit, .revealCurrentTab, .addSplitPane,
              .closeSplitPane, .pin, .inspector, .inspectElement, .viewSource, .printPage:
             return .both
-        case .back, .forward, .chatGPTMessage, .find, .findNext, .findPrevious, .blankWindow, .clearToday, .hardReload,
+        case .back, .forward, .chatGPTMessage, .jumpToSelection, .findAndReplace, .find, .findNext, .findPrevious, .blankWindow, .clearToday, .hardReload,
              .console, .newEasel, .nextSpace, .previousSpace, .extensionsMenu,
              .reload, .savePage, .stop, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusNextSplitPane, .focusPreviousSplitPane,

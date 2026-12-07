@@ -2308,6 +2308,30 @@ final class Library {
             ])
     }
 
+    func resetPinnedPages(in space: Space) {
+        guard !space.isPrivate else { return }
+        for tab in space.pinned where tab.canReturnToPinnedPage {
+            guard let home = tab.pinnedHomeURL else { continue }
+            let previous = tab.url
+            let reset = { @MainActor [weak self, weak tab, weak space] in
+                guard let self, let tab, let space, self.space(containing: tab) === space,
+                      tab.canReturnToPinnedPage, tab.url == previous, tab.pinnedHomeURL == home else { return }
+                if let controller = self.existingController(for: tab) {
+                    controller.load(home, source: .typed)
+                } else {
+                    tab.url = home
+                    tab.title = ""
+                    tab.loadError = nil
+                    tab.interactionState = nil
+                    self.discardSleepingScrollState(for: tab.id)
+                    self.scheduleSave()
+                }
+            }
+            if unloadCompletions[tab.id] != nil { unloadCompletions[tab.id]?.append(reset) }
+            else { reset() }
+        }
+    }
+
     // MARK: Persistence
 
     func scheduleSave() {

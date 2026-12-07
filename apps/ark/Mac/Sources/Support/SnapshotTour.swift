@@ -314,6 +314,105 @@ struct SnapshotTour {
         guard let window = browser.nsWindow else { note("missing window"); return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["ARK_INPUT_SOURCE_SHORTCUT_CHECK"] == "1" {
+            let first = browser.newTab(url: base)
+            let second = browser.newTab(url: base.appending(path: "middle.html"))
+            browser.select(first)
+            await pause(0.5)
+            for (code, expected) in [(UInt16(30), second), (UInt16(33), first)] {
+                // Let the active macOS layout supply the characters from the virtual key.
+                for down in [true, false] {
+                    guard let cg = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return }
+                    cg.flags = [.maskCommand, .maskShift]
+                    cg.postToPid(ProcessInfo.processInfo.processIdentifier)
+                }
+                await pause(0.5)
+                note("Active layout switched tabs with key \(code): \(browser.currentTab === expected)")
+            }
+            return
+        }
+        if ProcessInfo.processInfo.environment["ARK_SELECTION_SHORTCUT_CHECK"] == "1" {
+            let tab = browser.newTab(url: base)
+            guard let web = browser.controller(for: tab).page.view as? WKWebView else { return }
+            for _ in 0..<50 where web.url == nil || web.isLoading { await pause(0.1) }
+            window.makeFirstResponder(web)
+            _ = try? await web.evaluateJavaScript("""
+                document.body.replaceChildren();
+                document.body.style.height = '6000px';
+                const target = document.body.appendChild(document.createElement('p'));
+                target.id = 'selection-target';
+                target.style.marginTop = '3000px';
+                target.textContent = 'Ark selection';
+                getSelection().selectAllChildren(target);
+                scrollTo(0, 0);
+                window.arkReplaceKeys = 0;
+                addEventListener('keydown', e => {
+                  if (e.code === 'KeyF' && e.altKey && e.metaKey) {
+                    e.preventDefault(); window.arkReplaceKeys++;
+                  }
+                });
+                void 0;
+                """)
+            func press(_ key: String, code: UInt16, flags: NSEvent.ModifierFlags) async {
+                guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                   context: nil, characters: key, charactersIgnoringModifiers: key,
+                                                   isARepeat: false, keyCode: code) else { return }
+                NSApp.postEvent(event, atStart: true)
+                await pause(0.8)
+            }
+            let visible = "document.getElementById('selection-target').getBoundingClientRect().top < innerHeight && document.getElementById('selection-target').getBoundingClientRect().bottom > 0"
+            let startedOffscreen = (try? await web.evaluateJavaScript(visible)) as? Bool == false
+            await press("j", code: 38, flags: .command)
+            let jumped = (try? await web.evaluateJavaScript(visible)) as? Bool == true
+            note("Jump to Selection brings the offscreen range into view: \(startedOffscreen && jumped)")
+            await press("f", code: 3, flags: [.option, .command])
+            let count = (try? await web.evaluateJavaScript("window.arkReplaceKeys")) as? Int
+            note("Find and Replace reaches the website handler once: \(count == 1 && browser.find == nil)")
+            return
+        }
+        if ProcessInfo.processInfo.environment["ARK_COOKIE_SHORTCUT_CHECK"] == "1" {
+            guard base.host == "127.0.0.1", let profile = WebsiteProfile(name: "Cookie shortcut QA") else { return }
+            let space = browser.currentSpace
+            let previousProfile = space.websiteProfileID
+            browser.library.settings.websiteProfiles.append(profile)
+            space.websiteProfileID = profile.id
+            let keys = Shortcuts.shared
+            let combo = KeyCombo("b", [.control, .option, .command])
+            defer {
+                keys.reset(.clearCookiesAndRefresh)
+                space.websiteProfileID = previousProfile
+                browser.library.settings.websiteProfiles.removeAll { $0.id == profile.id }
+            }
+            guard keys.keys(for: .clearCookiesAndRefresh).isEmpty, keys.isAvailable(combo) else { return }
+            let tab = browser.newTab(url: base)
+            guard let web = browser.controller(for: tab).page.view as? WKWebView else { return }
+            for _ in 0..<60 where web.url == nil || web.isLoading { await pause(0.1) }
+            guard web.url?.host == base.host else { note("Cookie fixture unavailable"); return }
+            let jar = web.configuration.websiteDataStore.httpCookieStore
+            for domain in ["127.0.0.1", "example.invalid"] {
+                guard let cookie = HTTPCookie(properties: [.name: "ark-shortcut", .value: "qa", .domain: domain, .path: "/"]) else { return }
+                await jar.setCookie(cookie)
+            }
+            let before = await jar.allCookies().filter { $0.name == "ark-shortcut" }.count
+            _ = try? await web.evaluateJavaScript("window.arkBeforeCookieReload = true")
+            keys.set(.clearCookiesAndRefresh, to: combo)
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .option, .command],
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: "b", charactersIgnoringModifiers: "b",
+                                                isARepeat: false, keyCode: 11) else { return }
+            NSApp.postEvent(event, atStart: true)
+            var reloaded = false
+            for _ in 0..<50 {
+                await pause(0.1)
+                reloaded = (try? await web.evaluateJavaScript("typeof window.arkBeforeCookieReload === 'undefined'")) as? Bool == true
+                if reloaded && !web.isLoading { break }
+            }
+            let retained = await jar.allCookies().filter { $0.name == "ark-shortcut" }
+            note("Custom Clear Cookies and Refresh reloads only the QA page and preserves other-site cookies: \(before == 2 && reloaded && web.url == base && retained.map(\.domain) == ["example.invalid"])")
+            for cookie in retained { await jar.deleteCookie(cookie) }
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_FOLDER_SHORTCUT_CHECK"] == "1" {
             let space = browser.currentSpace
             guard let parent = space.addPinFolder(named: "Shortcut Parent"),
@@ -321,7 +420,7 @@ struct SnapshotTour {
             let original = browser.newTab(url: base)
             let keys = Shortcuts.shared
             let combo = KeyCombo("b", [.control, .option, .command])
-            let actions: [ShortcutAction] = [.collapseFolders, .expandFolders, .duplicateTab]
+            let actions: [ShortcutAction] = [.collapseFolders, .expandFolders, .duplicateTab, .newFolder, .newSpace, .renameCurrentTab, .findSelection]
             guard actions.allSatisfy({ keys.keys(for: $0).isEmpty }), keys.isAvailable(combo) else {
                 note("Folder shortcut check needs a clean QA profile")
                 return
@@ -329,6 +428,15 @@ struct SnapshotTour {
             defer { for action in actions { keys.reset(action) } }
             for action in actions {
                 keys.set(action, to: combo)
+                if action == .findSelection, let web = browser.currentController?.page.view as? WKWebView {
+                    window.makeFirstResponder(web)
+                    _ = try? await web.evaluateJavaScript("""
+                        const label = document.body.appendChild(document.createElement('p'));
+                        label.textContent = 'Ark selected words';
+                        getSelection().selectAllChildren(label);
+                        void 0;
+                        """)
+                }
                 await pause(0.4)
                 guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
                                                   modifierFlags: [.control, .option, .command],
@@ -343,7 +451,26 @@ struct SnapshotTour {
                 switch action {
                 case .collapseFolders: passed = folders.count == 2 && folders.allSatisfy(\.isCollapsed)
                 case .expandFolders: passed = folders.count == 2 && folders.allSatisfy { !$0.isCollapsed }
-                default: passed = browser.currentTab?.id != original.id && browser.currentTab?.url == original.url
+                case .duplicateTab: passed = browser.currentTab?.id != original.id && browser.currentTab?.url == original.url
+                case .newFolder:
+                    passed = browser.newFolderSpaceID == space.id
+                    browser.newFolderSpaceID = nil
+                case .newSpace:
+                    passed = browser.draftSpace != nil && browser.creationSheet == .space
+                    browser.dismissSpaceCreation()
+                case .renameCurrentTab:
+                    if let sheet = window.attachedSheet, let editor = sheet.firstResponder as? NSTextView {
+                        editor.selectAll(nil)
+                        editor.insertText("Renamed shortcut fixture", replacementRange: editor.selectedRange())
+                        sheet.defaultButtonCell?.performClick(nil)
+                        await pause(0.4)
+                    }
+                    passed = browser.currentTab?.customTitle == "Renamed shortcut fixture"
+                    if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertSecondButtonReturn) }
+                case .findSelection:
+                    passed = browser.find?.text == "Ark selected words" && browser.find?.found == true
+                    browser.closeFind()
+                default: passed = false
                 }
                 note("Configured \(action.title) dispatched: \(passed)")
             }
@@ -374,9 +501,7 @@ struct SnapshotTour {
             await pause(0.4)
             _ = try? await web.evaluateJavaScript("\(field).focus()")
             await pause(0.15)
-            for redo in [false, true] {
-                let responder = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
-                note("Before editor key: responder=\(responder) editing=\(browser.currentController?.page.state.isEditingText == true) undo=\(web.undoManager?.canUndo == true) redo=\(web.undoManager?.canRedo == true)")
+            func postEditorKey(redo: Bool) async {
                 let flags: NSEvent.ModifierFlags = redo ? [.command, .shift] : .command
                 guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                                                    timestamp: ProcessInfo.processInfo.systemUptime,
@@ -385,10 +510,33 @@ struct SnapshotTour {
                                                    isARepeat: false, keyCode: 6) else { return }
                 NSApp.postEvent(event, atStart: true)
                 await pause(0.3)
+            }
+            for redo in [false, true] {
+                let responder = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
+                note("Before editor key: responder=\(responder) editing=\(browser.currentController?.page.state.isEditingText == true) undo=\(web.undoManager?.canUndo == true) redo=\(web.undoManager?.canRedo == true)")
+                await postEditorKey(redo: redo)
                 let value = (try? await web.evaluateJavaScript("\(field).value")) as? String
                 let correct = browser.currentTab === edited && browser.currentController?.page.state.isEditingText == true && value == (redo ? "abc" : "")
                 note("Editor \(redo ? "Redo" : "Undo") after closing another tab: \(correct); selected=\(browser.currentTab === edited) length=\(value?.count ?? -1)")
             }
+
+            let space = browser.currentSpace
+            guard let source = space.addPinFolder(named: "Before move"),
+                  let folder = space.addPinFolder(named: "After move"),
+                  space.addPinnedLink(URL(string: "https://example.invalid/first")!, toFolder: source.id),
+                  let first = space.pinned.last,
+                  space.addPinnedLink(URL(string: "https://example.invalid/second")!, toFolder: source.id),
+                  let second = space.pinned.last else { note("Could not prepare sidebar Undo fixture"); return }
+            browser.moveSelectedPins([first, second], into: folder.id)
+            guard browser.canUndoSidebarPinMove else { note("Sidebar Undo fixture move failed"); return }
+            await postEditorKey(redo: false)
+            await postEditorKey(redo: false)
+            let text = (try? await web.evaluateJavaScript("\(field).value")) as? String
+            note("Empty editor Undo preserves pending sidebar move: \(text == "" && browser.canUndoSidebarPinMove && first.pinFolderID == folder.id && second.pinFolderID == folder.id)")
+            _ = try? await web.evaluateJavaScript("\(field).blur()")
+            for _ in 0..<20 where browser.currentController?.page.state.isEditingText == true { await pause(0.05) }
+            await postEditorKey(redo: false)
+            note("Undo after leaving editor restores both pins: \(!browser.canUndoSidebarPinMove && first.pinFolderID == source.id && second.pinFolderID == source.id && browser.currentTab === edited)")
             return
         }
         if ProcessInfo.processInfo.environment["ARK_SHORTCUT_OBSERVATION_CHECK"] == "1" {
@@ -1091,6 +1239,23 @@ struct SnapshotTour {
             for _ in 0..<50 where tab.url != home { await pause(0.1) }
             let absentAfterReset = !browser.availableCommands().contains { $0.id == ShortcutAction.resetPinnedTab.rawValue }
             note("Reset command appears away, restores home and disappears: \(absentAtHome && presentAway && tab.url == home && absentAfterReset)")
+            if space.addPinnedLink(home, toFolder: folder.id), let sleeping = space.pinned.last {
+                sleeping.url = target
+                sleeping.interactionState = Data([1])
+                browser.library.controller(for: tab).load(target, source: .typed)
+                for _ in 0..<50 where tab.url != target { await pause(0.1) }
+                let today = browser.newTab(url: target)
+                keys.set(.resetSpacePins, to: KeyCombo("b", [.control, .option, .command]))
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .option, .command],
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: "b", charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11) {
+                    NSApp.postEvent(event, atStart: true)
+                }
+                for _ in 0..<50 where tab.url != home || sleeping.url != home { await pause(0.1) }
+                note("Custom Space reset restores live and sleeping pins and preserves Today selection: \(tab.url == home && sleeping.url == home && sleeping.interactionState == nil && browser.library.existingController(for: sleeping) == nil && browser.currentTab === today && today.url == target)")
+                keys.set(.resetPinnedTab, to: KeyCombo("b", [.control, .option, .command]))
+                browser.select(tab)
+            }
             browser.library.controller(for: tab).load(target, source: .typed)
             for _ in 0..<50 where tab.url != target { await pause(0.1) }
             browser.showCommandBar(.newTab)
@@ -1134,7 +1299,11 @@ struct SnapshotTour {
             let foldersOpen = space.pinFolders.filter { $0.id == parent.id || $0.id == child.id }.allSatisfy { !$0.isCollapsed }
             note("Reveal Current Tab shortcut opens nested folders and pinned section: \(browser.revealCurrentTabRequest == before + 1 && !space.pinsCollapsed && foldersOpen)")
             note("Reveal diagnostic: requests=\(before)->\(browser.revealCurrentTabRequest), pinnedCollapsed=\(space.pinsCollapsed), foldersOpen=\(foldersOpen), selected=\(browser.currentTab?.id == tab.id), shortcut=\(Shortcuts.shared.display(.revealCurrentTab) ?? "none")")
-            if let dragging = browser.sidebarDragging, let frame = dragging.rowFrames[tab.id] {
+            let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+            let horizontal = layout == "top" || layout == "bottom"
+            if horizontal {
+                note("Horizontal bar contains the selected pin: \(browser.horizontalTabRows.contains { $0.contains(tab.id) })")
+            } else if let dragging = browser.sidebarDragging, let frame = dragging.rowFrames[tab.id] {
                 note("Revealed pin row in sidebar viewport: \(dragging.listFrame.intersects(frame)); row=\(frame), viewport=\(dragging.listFrame)")
             } else {
                 note("Revealed pin row in sidebar viewport: unavailable")
@@ -1162,6 +1331,14 @@ struct SnapshotTour {
             }
             await pause(0.7)
             let splitFoldersOpen = space.pinFolders.filter { $0.id == parent.id || $0.id == child.id }.allSatisfy { !$0.isCollapsed }
+            if horizontal {
+                let splitRow = browser.horizontalTabRows.first { $0.contains(partner.id) }
+                let revealed = browser.revealCurrentTabRequest == splitRequest + 1 && splitReady && splitFoldersOpen
+                    && splitRow?.contains(tab.id) == true && !browser.isSidebarDocked
+                note("Reveal shortcut targets the current split in the hidden \(layout) tab bar: \(revealed)")
+                saveVisible("reveal-split-hidden-sidebar", in: window)
+                return
+            }
             var rowVisible = false
             for _ in 0..<20 {
                 let representative = browser.visibleSidebarPinnedTabs(in: space).first { row in
