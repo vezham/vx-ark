@@ -865,6 +865,18 @@ struct SnapshotTour {
             for _ in 0..<50 where tab.url != home { await pause(0.1) }
             let absentAfterReset = !browser.availableCommands().contains { $0.id == ShortcutAction.resetPinnedTab.rawValue }
             note("Reset command appears away, restores home and disappears: \(absentAtHome && presentAway && tab.url == home && absentAfterReset)")
+            browser.library.controller(for: tab).load(target, source: .typed)
+            for _ in 0..<50 where tab.url != target { await pause(0.1) }
+            browser.showCommandBar(.newTab)
+            await pause(0.5)
+            let barOpened = browser.commandBar != nil
+            window.makeKeyAndOrderFront(nil)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .option, .command],
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                            context: nil, characters: "b", charactersIgnoringModifiers: "b",
+                                            isARepeat: false, keyCode: 11) { NSApp.postEvent(event, atStart: true) }
+            await pause(0.8)
+            note("Reset shortcut with command bar open: barOpened=\(barOpened) barStillOpen=\(browser.commandBar != nil) restored=\(tab.url == home)")
             return
         }
         if ProcessInfo.processInfo.environment["ARK_REVEAL_TAB_CHECK_ONLY"] == "1" {
