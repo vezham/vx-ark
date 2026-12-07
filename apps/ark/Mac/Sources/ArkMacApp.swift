@@ -481,11 +481,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Pages that take ⌘S for themselves (Save in Docs, Notion, Figma…) would otherwise swallow
         // it before the menu sees it, so the sidebar and panel shortcuts are caught here first.
         if shortcuts.matches(.sidebar, event), browser.commandBar == nil {
-            browser.toggleSidebar()   // no withAnimation: see toggleSidebar
+            if !event.isARepeat { browser.toggleSidebar() }   // no withAnimation: see toggleSidebar
             return true
         }
         if shortcuts.matches(.panel, event) {
-            browser.togglePanel()
+            if !event.isARepeat { browser.togglePanel() }
             return true
         }
         if shortcuts.matches(.revealCurrentTab, event) {
