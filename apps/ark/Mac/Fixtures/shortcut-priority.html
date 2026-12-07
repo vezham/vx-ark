@@ -10,6 +10,11 @@
         ((!event.ctrlKey && !event.altKey && ['KeyF', 'KeyS'].includes(event.code)) ||
          (event.ctrlKey && event.altKey && event.code === 'KeyB'))) {
       const mixed = new URLSearchParams(location.search).has('mixed');
+      // Keep the WebKit event pending long enough to exercise tab/focus races.
+      if (new URLSearchParams(location.search).has('delay')) {
+        const deadline = performance.now() + 350;
+        while (performance.now() < deadline) { /* isolated QA fixture only */ }
+      }
       if (!location.search.includes('unclaimed') && (!mixed || count % 2 === 0)) event.preventDefault();
       document.querySelector('#status').textContent = `Key presses: ${++count}`;
     }
