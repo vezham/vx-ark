@@ -226,8 +226,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shortcutQueues: [UUID: (id: UUID, task: Task<Void, Never>)] = [:]
     private var shortcutConflictSequence: [UUID: (page: UUID, navigation: UInt, selection: UInt, settings: UInt, action: ShortcutAction)] = [:]
 
+    private func traceShortcut(_ message: String) {
+        guard ProcessInfo.processInfo.environment["ARK_SHORTCUT_TRACE"] == "1" else { return }
+        FileHandle.standardError.write(Data("ShortcutQA: \(message)\n".utf8))
+    }
+
     /// Experimental path used only by the isolated QA harness while event delivery is verified.
     private func testWebsiteShortcut(_ event: NSEvent, browser: Browser, window: NSWindow) -> Bool {
+        if ProcessInfo.processInfo.environment["ARK_SHORTCUT_IDENTITY_CHECK"] == "1",
+           Shortcuts.shared.matches(.sidebar, event) {
+            let web = browser.currentController?.page.view as? WKWebView
+            let responder = window.firstResponder as? NSView
+            let inWeb = web.map { view in responder.map { $0 === view || $0.isDescendant(of: view) } ?? false } ?? false
+            traceShortcut("candidate bar=\(browser.commandBar != nil) web=\(web != nil) responderInWeb=\(inWeb)")
+        }
         guard ProcessInfo.processInfo.environment["ARK_SHORTCUT_IDENTITY_CHECK"] == "1",
               Shortcuts.shared.matches(.sidebar, event), browser.commandBar == nil,
               let controller = browser.currentController, let page = controller.page as? WebKitPage,
@@ -237,6 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let identity = ShortcutEventIdentity(timestamp: event.timestamp, keyCode: event.keyCode, window: event.windowNumber)
         if event.isARepeat { return true }
         replayedShortcuts.insert(identity)
+        traceShortcut("queued")
         let id = UUID(), generation = controller.navigationGeneration
         let selectionGeneration = browser.shortcutSelectionGeneration
         let settingsGeneration = Shortcuts.shared.shortcutSettingsGeneration
@@ -274,20 +287,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.shortcutConflictSequence[windowID] = nil
                 }
             }
-            guard valid() else { invalidateSequence(); return }
+            guard valid() else { self.traceShortcut("invalid before arm"); invalidateSequence(); return }
             var result: Bool?
             await page.armShortcutObservation(id: id, code: code, modifiers: modifiers) { claimed in result = claimed }
-            guard valid() else { page.cancelShortcutObservation(); invalidateSequence(); return }
+            guard valid() else { self.traceShortcut("invalid before delivery"); page.cancelShortcutObservation(); invalidateSequence(); return }
+            self.traceShortcut("delivering")
             _ = web.performKeyEquivalent(with: event)
             // Do not arm the next event until this one has reported or expired: both the
             // native and isolated-world observers currently support one outstanding arm.
             for _ in 0..<50 where result == nil && valid() {
                 try? await Task.sleep(for: .milliseconds(10))
             }
-            guard valid(), let claimed = result else { page.cancelShortcutObservation(); invalidateSequence(); return }
+            guard valid(), let claimed = result else { self.traceShortcut("invalid or missing report"); page.cancelShortcutObservation(); invalidateSequence(); return }
             let prior = self.shortcutConflictSequence[windowID]
             let second = prior?.page == page.id && prior?.navigation == generation &&
                          prior?.selection == selectionGeneration && prior?.settings == settingsGeneration && prior?.action == .sidebar
+            self.traceShortcut("report claimed=\(claimed) second=\(second)")
             switch ShortcutConflictPolicy.decide(priority: .both, observation: claimed ? .claimed : .unclaimed,
                                                 secondPress: second) {
             case .browser:
