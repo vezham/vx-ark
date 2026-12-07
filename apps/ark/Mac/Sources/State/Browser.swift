@@ -24,7 +24,17 @@ final class Browser {
     /// Opened just now rather than restored from the last launch, so it takes its size from the
     /// window in use (see `WindowSizing`).
     let isNewWindow: Bool
-    var selectedSpaceID: UUID
+    var selectedSpaceID: UUID {
+        didSet {
+            #if DEBUG
+            if selectedSpaceID != oldValue { shortcutSelectionGeneration &+= 1 }
+            #endif
+        }
+    }
+    #if DEBUG
+    /// Invalidates asynchronous shortcut experiments even if selection later returns to the same tab.
+    @ObservationIgnored private(set) var shortcutSelectionGeneration: UInt = 0
+    #endif
     /// Pins selected with Command-click or Shift-click in the Mac sidebar.
     var selectedSidebarPinIDs: Set<UUID> = []
     @ObservationIgnored private var sidebarSelectionAnchor: UUID?
@@ -39,7 +49,13 @@ final class Browser {
     @ObservationIgnored private var pinMoveUndo: PinMoveUndo?
     @ObservationIgnored private var horizontalMoveUndo: (space: UUID, pins: TabOrderChange, today: TabOrderChange)?
     /// The tab this window shows in each space it has visited. Two windows never show the same tab.
-    private var tabSelection: [UUID: UUID] = [:]
+    private var tabSelection: [UUID: UUID] = [:] {
+        didSet {
+            #if DEBUG
+            if tabSelection != oldValue { shortcutSelectionGeneration &+= 1 }
+            #endif
+        }
+    }
     private var lastUsedTabIDs: [UUID: UUID] = [:]
     private var backgroundLinksBySpace: [UUID: [UUID]] = [:]
     /// Links opened consecutively from one page stay in click order.
