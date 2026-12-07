@@ -45,6 +45,20 @@ struct WebsiteDataStoreTests {
         page.shortcutObservationReceived(id: id, claimed: true)
         #expect(!delivered)
     }
+    @Test @MainActor func navigationAndCloseInvalidateShortcutReports() async throws {
+        let engine = WebKitEngine()
+        let page = try #require(engine.makePage(options: PageOptions(), delegate: TestPageDelegate()) as? WebKitPage)
+        let web = try #require(page.view as? WKWebView)
+        let beforeNavigation = UUID(), beforeClose = UUID()
+        var delivered = false
+        await page.armShortcutObservation(id: beforeNavigation, code: "KeyF", modifiers: 1) { _ in delivered = true }
+        page.webView(web, didStartProvisionalNavigation: nil)
+        page.shortcutObservationReceived(id: beforeNavigation, claimed: true)
+        await page.armShortcutObservation(id: beforeClose, code: "KeyF", modifiers: 1) { _ in delivered = true }
+        page.close()
+        page.shortcutObservationReceived(id: beforeClose, claimed: true)
+        #expect(!delivered)
+    }
     @Test func frameHandoffRequiresRecentMatchingInteractionAndConsumesItOnce() {
         var gesture: FrameHandoffGesture? = .init(time: 10, origin: "https://a.example:443", mainFrame: false)
         #expect(!FrameHandoffGesture.take(&gesture, from: "https://b.example:443", now: 11))
