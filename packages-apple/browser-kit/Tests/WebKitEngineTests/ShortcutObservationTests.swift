@@ -1,0 +1,41 @@
+#if os(macOS)
+import JavaScriptCore
+import Testing
+@testable import WebKitEngine
+
+@Suite struct ShortcutObservationTests {
+    @Test func onlyArmedTrustedMatchingEventReportsOnceAfterDispatch() throws {
+        let js = try #require(JSContext())
+        js.evaluateScript("""
+        var window = this, listener, reports = [], queued = [];
+        function addEventListener(name, fn) { listener = fn; }
+        function setTimeout(fn) { queued.push(fn); }
+        var webkit = { messageHandlers: { arkShortcutObservation: { postMessage: value => reports.push(value) } } };
+        function key(code, trusted, repeated) {
+          return { code, isTrusted: trusted, repeat: repeated, metaKey: true, shiftKey: false,
+                   altKey: false, ctrlKey: false, defaultPrevented: false };
+        }
+        """)
+        js.evaluateScript(ShortcutObservation.source)
+        js.evaluateScript("""
+        __arkShortcutObserver.arm('one', 'KeyS', 1);
+        listener(key('KeyS', false, false));
+        listener(key('KeyS', true, true));
+        listener(key('KeyF', true, false));
+        var event = key('KeyS', true, false);
+        listener(event);
+        event.defaultPrevented = true;
+        listener(key('KeyS', true, false));
+        queued.forEach(fn => fn()); queued = [];
+        __arkShortcutObserver.arm('two', 'KeyS', 1);
+        __arkShortcutObserver.cancel();
+        listener(key('KeyS', true, false));
+        queued.forEach(fn => fn());
+        """)
+        #expect(js.exception == nil)
+        #expect(js.evaluateScript("reports.length").toInt32() == 1)
+        #expect(js.evaluateScript("reports[0].id").toString() == "one")
+        #expect(js.evaluateScript("reports[0].claimed").toBool())
+    }
+}
+#endif
