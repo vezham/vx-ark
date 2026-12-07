@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Shortcut priority fixture</title>
+<p id="status">Key presses: 0</p>
+<input aria-label="Test input">
+<script>
+  let count = 0;
+  document.addEventListener('keydown', event => {
+    if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
+      if (!location.search.includes('unclaimed')) event.preventDefault();
+      document.querySelector('#status').textContent = `Key presses: ${++count}`;
+    }
+  });
+</script>
