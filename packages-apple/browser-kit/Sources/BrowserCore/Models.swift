@@ -581,6 +581,24 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
 
     public init() {}
 
+    /// A nil ID denotes the default profile; an unknown ID has no configured provider.
+    public func newDocumentProvider(for profileID: UUID?) -> NewDocumentProvider? {
+        guard let profileID else { return defaultNewDocumentProvider }
+        return websiteProfiles.first { $0.id == profileID }?.newDocumentProvider
+    }
+
+    /// Returns false for a profile that no longer exists.
+    @discardableResult
+    public mutating func setNewDocumentProvider(_ provider: NewDocumentProvider?, for profileID: UUID?) -> Bool {
+        guard let profileID else {
+            defaultNewDocumentProvider = provider
+            return true
+        }
+        guard let index = websiteProfiles.firstIndex(where: { $0.id == profileID }) else { return false }
+        websiteProfiles[index].newDocumentProvider = provider
+        return true
+    }
+
     /// True when the user turned blockers off for this host (or a parent domain of it).
     public func blockingDisabled(for host: String?) -> Bool {
         guard let host = host?.lowercased(), !host.isEmpty else { return false }

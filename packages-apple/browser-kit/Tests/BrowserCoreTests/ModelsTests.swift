@@ -175,6 +175,25 @@ import Suggest
         #expect(NewDocumentProvider.word.creationURL.absoluteString == "https://word.new")
     }
 
+    @Test func documentProviderChoiceIsScopedToItsWebsiteProfile() throws {
+        let first = try #require(WebsiteProfile(name: "Work"))
+        let second = try #require(WebsiteProfile(name: "Personal"))
+        var settings = BrowserSettings()
+        settings.websiteProfiles = [first, second]
+        let setDefault = settings.setNewDocumentProvider(.word, for: nil)
+        let setFirst = settings.setNewDocumentProvider(.googleDocs, for: first.id)
+        #expect(setDefault && setFirst)
+        #expect(settings.newDocumentProvider(for: nil) == .word)
+        #expect(settings.newDocumentProvider(for: first.id) == .googleDocs)
+        #expect(settings.newDocumentProvider(for: second.id) == nil)
+        let setUnknown = settings.setNewDocumentProvider(.notion, for: UUID())
+        #expect(!setUnknown)
+        #expect(settings.newDocumentProvider(for: nil) == .word)
+        let cleared = settings.setNewDocumentProvider(nil, for: first.id)
+        #expect(cleared)
+        #expect(settings.newDocumentProvider(for: first.id) == nil)
+    }
+
     @Test @MainActor func deletingAWebsiteProfileRemovesItsHistoryDirectory() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
