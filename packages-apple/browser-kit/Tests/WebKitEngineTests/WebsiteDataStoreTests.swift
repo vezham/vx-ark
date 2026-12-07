@@ -34,6 +34,17 @@ struct WebsiteDataStoreTests {
         page.shortcutObservationReceived(id: third, claimed: true)
         #expect(results == [false])
     }
+    @Test @MainActor func lateShortcutReportsAreIgnored() async throws {
+        let engine = WebKitEngine()
+        let page = try #require(engine.makePage(options: PageOptions(), delegate: TestPageDelegate()) as? WebKitPage)
+        defer { page.close() }
+        let id = UUID()
+        var delivered = false
+        await page.armShortcutObservation(id: id, code: "KeyF", modifiers: 1) { _ in delivered = true }
+        try await Task.sleep(for: .milliseconds(600))
+        page.shortcutObservationReceived(id: id, claimed: true)
+        #expect(!delivered)
+    }
     @Test func frameHandoffRequiresRecentMatchingInteractionAndConsumesItOnce() {
         var gesture: FrameHandoffGesture? = .init(time: 10, origin: "https://a.example:443", mainFrame: false)
         #expect(!FrameHandoffGesture.take(&gesture, from: "https://b.example:443", now: 11))

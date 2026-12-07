@@ -325,14 +325,19 @@ public final class WebKitPage: NSObject, EnginePage {
     private var frameActivity: [String: PageActivity.Report] = [:]
     private var editingFrame: String?
     private var frameInfos: [String: WKFrameInfo] = [:]
-    private var shortcutObservation: (id: UUID, callback: @MainActor (Bool) -> Void)?
+    private var shortcutObservation: (id: UUID, deadline: TimeInterval, callback: @MainActor (Bool) -> Void)?
 
     /// Arm registered frames before delivering a key. A caller must separately validate window,
     /// selected page, navigation and deadline when receiving the callback.
     public func armShortcutObservation(id: UUID, code: String, modifiers: Int,
                                        onReport: @escaping @MainActor (Bool) -> Void) async {
         guard !isClosed, !code.isEmpty, code.utf8.count <= 32, (0...15).contains(modifiers) else { return }
-        shortcutObservation = (id, onReport)
+        shortcutObservation = (id, ProcessInfo.processInfo.systemUptime + 0.5, onReport)
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, self.shortcutObservation?.id == id else { return }
+            self.shortcutObservation = nil
+        }
         let frames: [WKFrameInfo?] = [nil] + frameInfos.values.filter { !$0.isMainFrame }.map { Optional($0) }
         for frame in frames {
             guard shortcutObservation?.id == id, !isClosed else { return }
@@ -348,6 +353,7 @@ public final class WebKitPage: NSObject, EnginePage {
     func shortcutObservationReceived(id: UUID, claimed: Bool) {
         guard !isClosed, let pending = shortcutObservation, pending.id == id else { return }
         shortcutObservation = nil
+        guard ProcessInfo.processInfo.systemUptime <= pending.deadline else { return }
         pending.callback(claimed)
     }
     private var passwordFrameID: String?
