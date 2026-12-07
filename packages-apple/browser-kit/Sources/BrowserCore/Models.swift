@@ -452,6 +452,14 @@ public struct WebsiteProfile: Codable, Equatable, Identifiable, Sendable {
         self.name = String(trimmed.prefix(80))
     }
 
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        // A provider added by a newer client must not prevent the profile from loading.
+        newDocumentProvider = try? values.decode(NewDocumentProvider.self, forKey: .newDocumentProvider)
+    }
+
     @discardableResult
     public mutating func rename(to name: String) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -577,7 +585,7 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
         linkRoutingEnabled = try c.decodeIfPresent(Bool.self, forKey: .linkRoutingEnabled) ?? false
         linkRoutingRules = try c.decodeIfPresent([RouteRule].self, forKey: .linkRoutingRules) ?? []
         websiteProfiles = try c.decodeIfPresent([WebsiteProfile].self, forKey: .websiteProfiles) ?? []
-        defaultNewDocumentProvider = try c.decodeIfPresent(NewDocumentProvider.self, forKey: .defaultNewDocumentProvider)
+        defaultNewDocumentProvider = try? c.decode(NewDocumentProvider.self, forKey: .defaultNewDocumentProvider)
         desktopSitesWhenUnfolded = try c.decodeIfPresent(Bool.self, forKey: .desktopSitesWhenUnfolded) ?? true
         siteDesktopOverrides = try c.decodeIfPresent([String: Bool].self, forKey: .siteDesktopOverrides) ?? [:]
         sitePermissions = try c.decodeIfPresent([String: [String: Bool]].self, forKey: .sitePermissions) ?? [:]

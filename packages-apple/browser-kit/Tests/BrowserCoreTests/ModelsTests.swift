@@ -157,6 +157,17 @@ import Suggest
         #expect(profile.name == "Personal")
     }
 
+    @Test func unknownDocumentProvidersDoNotPreventSettingsFromLoading() throws {
+        let id = UUID()
+        let json = """
+        {"defaultNewDocumentProvider":"future-service","websiteProfiles":[{"id":"\(id.uuidString)","name":"Work","newDocumentProvider":"future-service"}]}
+        """
+        let settings = try JSONDecoder().decode(BrowserSettings.self, from: Data(json.utf8))
+        #expect(settings.defaultNewDocumentProvider == nil)
+        #expect(settings.websiteProfiles.first?.id == id)
+        #expect(settings.websiteProfiles.first?.newDocumentProvider == nil)
+    }
+
     @Test @MainActor func deletingAWebsiteProfileRemovesItsHistoryDirectory() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
