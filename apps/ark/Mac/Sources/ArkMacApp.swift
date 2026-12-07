@@ -485,6 +485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let window = event.window, window.attachedSheet == nil,
               let browser = library.window(for: window) else { return false }
         let isUndo = flags == .command && key.lowercased() == "z"
+        let isRedo = flags == [.command, .shift] && key.lowercased() == "z"
         // An active native text editor owns Undo, even when a sidebar move or Peek
         // dismissal is still eligible for Ark's immediate undo action.
         if isUndo, window.firstResponder is NSText || window.firstResponder is NSTextField {
@@ -523,10 +524,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             browser.reload()
             return true
         }
-        if isUndo, responder is WKWebView,
-           browser.currentController?.page.state.isEditingText == true,
-           window.firstResponder?.undoManager?.canUndo == true {
-            return false
+        if isUndo || isRedo, let web = responder as? WKWebView,
+           let page = browser.currentController?.page, page.view === web, page.state.isEditingText,
+           let history = web.undoManager {
+            if isUndo && history.canUndo { history.undo(); return true }
+            if isRedo && history.canRedo { history.redo(); return true }
         }
         if isUndo, browser.undoHorizontalTabMove() { return true }
         if isUndo, browser.canUndoSidebarPinMove {

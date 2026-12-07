@@ -314,6 +314,39 @@ struct SnapshotTour {
         guard let window = browser.nsWindow else { note("missing window"); return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["ARK_TAB_EDITOR_UNDO_CHECK"] == "1" {
+            let edited = browser.newTab(url: base)
+            guard let web = browser.controller(for: edited).page.view as? WKWebView else { return }
+            for _ in 0..<60 where web.window == nil || web.isLoading { await pause(0.1) }
+            window.makeFirstResponder(web)
+            let insert = "const field = document.querySelector('input'); field.focus(); document.execCommand('insertText', false, 'abc')"
+            guard (try? await web.evaluateJavaScript(insert)) as? Bool == true else {
+                note("Could not edit fixture input")
+                return
+            }
+            let other = browser.newTab(url: URL(string: "about:blank"))
+            await pause(0.4)
+            browser.close(other)
+            await pause(0.4)
+            _ = try? await web.evaluateJavaScript("document.querySelector('input').focus()")
+            await pause(0.15)
+            for redo in [false, true] {
+                let responder = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
+                note("Before editor key: responder=\(responder) editing=\(browser.currentController?.page.state.isEditingText == true) undo=\(web.undoManager?.canUndo == true) redo=\(web.undoManager?.canRedo == true)")
+                let flags: NSEvent.ModifierFlags = redo ? [.command, .shift] : .command
+                guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                                   timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: window.windowNumber, context: nil,
+                                                   characters: redo ? "Z" : "z", charactersIgnoringModifiers: "z",
+                                                   isARepeat: false, keyCode: 6) else { return }
+                NSApp.postEvent(event, atStart: true)
+                await pause(0.3)
+                let value = (try? await web.evaluateJavaScript("document.querySelector('input').value")) as? String
+                let correct = browser.currentTab === edited && value == (redo ? "abc" : "")
+                note("Editor \(redo ? "Redo" : "Undo") after closing another tab: \(correct); selected=\(browser.currentTab === edited) length=\(value?.count ?? -1)")
+            }
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_SHORTCUT_OBSERVATION_CHECK"] == "1" {
             let tab = browser.newTab(url: base)
             for _ in 0..<60 where tab.isLoading || tab.url == nil { await pause(0.1) }

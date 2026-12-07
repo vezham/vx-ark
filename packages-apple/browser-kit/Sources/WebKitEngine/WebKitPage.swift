@@ -1232,6 +1232,21 @@ public enum PageMenuItems {
 
 /// WKWebView with Ark's link menu wording: windows are tabs here.
 final class ArkWebView: WKWebView {
+    private let pageUndoManager = UndoManager()
+    private var isMovingBetweenWindows = false
+
+    override var undoManager: UndoManager? {
+        isMovingBetweenWindows ? nil : pageUndoManager
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        // WebKit clears its entries from the old window's undo manager here.
+        // The page owns these entries, including while its tab is detached.
+        isMovingBetweenWindows = true
+        defer { isMovingBetweenWindows = false }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     var onVisibilityChanged: (() -> Void)?
     private lazy var wheelGlide = WheelGlide(self)
 
