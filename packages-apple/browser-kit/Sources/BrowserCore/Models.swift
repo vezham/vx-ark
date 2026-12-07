@@ -431,9 +431,15 @@ public struct TabSplitPair: Codable, Equatable, Sendable {
 
 // MARK: - Settings
 
+/// A profile's preferred service for creating documents. An unset value means no preference.
+public enum NewDocumentProvider: String, Codable, CaseIterable, Sendable {
+    case confluence, googleDocs, notion, word
+}
+
 public struct WebsiteProfile: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public private(set) var name: String
+    public var newDocumentProvider: NewDocumentProvider?
 
     public init?(name: String) {
         self.init(id: UUID(), name: name)
@@ -519,6 +525,8 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
     public var linkRoutingEnabled = false
     public var linkRoutingRules: [RouteRule] = []
     public var websiteProfiles: [WebsiteProfile] = []
+    /// The default website profile has no WebsiteProfile record.
+    public var defaultNewDocumentProvider: NewDocumentProvider?
     /// Ask for desktop sites on the inner display (like iPad Safari) and mobile sites when folded.
     public var desktopSitesWhenUnfolded = true
     /// Per-site "Request Desktop/Mobile Site" choices, keyed by host. true = desktop.
@@ -569,6 +577,7 @@ public struct BrowserSettings: Codable, Equatable, Sendable {
         linkRoutingEnabled = try c.decodeIfPresent(Bool.self, forKey: .linkRoutingEnabled) ?? false
         linkRoutingRules = try c.decodeIfPresent([RouteRule].self, forKey: .linkRoutingRules) ?? []
         websiteProfiles = try c.decodeIfPresent([WebsiteProfile].self, forKey: .websiteProfiles) ?? []
+        defaultNewDocumentProvider = try c.decodeIfPresent(NewDocumentProvider.self, forKey: .defaultNewDocumentProvider)
         desktopSitesWhenUnfolded = try c.decodeIfPresent(Bool.self, forKey: .desktopSitesWhenUnfolded) ?? true
         siteDesktopOverrides = try c.decodeIfPresent([String: Bool].self, forKey: .siteDesktopOverrides) ?? [:]
         sitePermissions = try c.decodeIfPresent([String: [String: Bool]].self, forKey: .sitePermissions) ?? [:]

@@ -139,22 +139,42 @@ import Testing
 @Test func syncProfilesAndFavoritesKeepTheirStableIDsAndScopes() throws {
     let profileID = UUID()
     let favoriteID = UUID()
-    let websiteProfile = try #require(WebsiteProfile(id: profileID, name: "Work"))
+    var websiteProfile = try #require(WebsiteProfile(id: profileID, name: "Work"))
+    websiteProfile.newDocumentProvider = .notion
     let favorite = Favorite(id: favoriteID, url: URL(string: "https://example.com")!, title: "Example", order: 2)
     var settings = BrowserSettings()
+    settings.defaultNewDocumentProvider = .googleDocs
     settings.websiteProfiles = [websiteProfile]
     let source = BrowserSnapshot(spaces: [spaceRecord(id: UUID())], selectedSpaceID: nil, favorites: [], archive: [],
                                  settings: settings, saved: nil,
                                  profileFavorites: [FavoriteProfileKey.default: [], profileID.uuidString: [favorite]])
 
-    let restored = BrowserSyncItems.applying(BrowserSyncItems.values(from: source), to: source)
+    var emptyPreferences = source
+    emptyPreferences.settings?.defaultNewDocumentProvider = nil
+    emptyPreferences.settings?.websiteProfiles[0].newDocumentProvider = nil
+    let restored = BrowserSyncItems.applying(BrowserSyncItems.values(from: source), to: emptyPreferences)
     let restoredProfile = try #require(restored.settings?.websiteProfiles.first)
     let restoredFavorite = try #require(restored.profileFavorites?[profileID.uuidString]?.first)
 
     #expect(restoredProfile.id == profileID)
     #expect(restoredProfile.name == "Work")
+    #expect(restoredProfile.newDocumentProvider == .notion)
+    #expect(restored.settings?.defaultNewDocumentProvider == .googleDocs)
     #expect(restoredFavorite.id == favoriteID)
     #expect(restoredFavorite.order == 0)
+
+    var legacy = BrowserSyncItems.values(from: source)
+    legacy.removeValue(forKey: "setting:newDocumentProvider:default")
+    legacy.removeValue(forKey: "setting:newDocumentProvider:\(profileID.uuidString)")
+    let legacyRestored = BrowserSyncItems.applying(legacy, to: source)
+    #expect(legacyRestored.settings?.defaultNewDocumentProvider == .googleDocs)
+    #expect(legacyRestored.settings?.websiteProfiles.first?.newDocumentProvider == .notion)
+    var cleared = source
+    cleared.settings?.defaultNewDocumentProvider = nil
+    cleared.settings?.websiteProfiles[0].newDocumentProvider = nil
+    let clearedRestored = BrowserSyncItems.applying(BrowserSyncItems.values(from: cleared), to: source)
+    #expect(clearedRestored.settings?.defaultNewDocumentProvider == nil)
+    #expect(clearedRestored.settings?.websiteProfiles.first?.newDocumentProvider == nil)
 }
 
 @Test func syncApplicationRejectsInvalidSpacePayloadWithoutClearingLocalSnapshot() {

@@ -156,10 +156,12 @@ public enum BrowserSyncItems {
             encode(settings.automaticPiPDisabledHosts.sorted(), key: "setting:automaticPiPDisabledHosts", into: &values)
 
             let profiles = settings.websiteProfiles.filter { !localOnlyProfileIDs.contains($0.id) }
+            encode(settings.defaultNewDocumentProvider, key: "setting:newDocumentProvider:default", into: &values)
             values["websiteProfiles:order"] = BrowserSyncMerge.text(profiles.map { $0.id.uuidString })
             for profile in profiles {
                 let item = SyncedProfile(id: profile.id, name: profile.name)
                 values["websiteProfile:\(profile.id.uuidString)"] = BrowserSyncMerge.text(item)
+                encode(profile.newDocumentProvider, key: "setting:newDocumentProvider:\(profile.id.uuidString)", into: &values)
             }
         }
 
@@ -398,6 +400,11 @@ public enum BrowserSyncItems {
     /// to retain unknown or newer-client fields rather than mistaking them for
     /// local deletions.
     public static func understands(key: String, value: String) -> Bool {
+        if key.hasPrefix("setting:newDocumentProvider:") {
+            let profile = String(key.dropFirst("setting:newDocumentProvider:".count))
+            guard profile == "default" || UUID(uuidString: profile) != nil else { return false }
+            return value == "null" || BrowserSyncMerge.value(NewDocumentProvider.self, from: value) != nil
+        }
         if key == "spaces:order" || key.hasPrefix("pins:order:") || key.hasPrefix("folders:order:")
             || key.hasPrefix("favorites:order:") || key.hasPrefix("newTabTiles:order:") || key == "websiteProfiles:order" || key == "savedSites:order" {
             return decodeStrings(value) != nil
@@ -448,6 +455,7 @@ public enum BrowserSyncItems {
         let knownSettingKeys = values.keys.filter { $0.hasPrefix("setting:") || $0.hasPrefix("websiteProfile:") || $0 == "websiteProfiles:order" }
         guard !knownSettingKeys.isEmpty else { return existing }
         var settings = existing ?? BrowserSettings()
+        apply(NewDocumentProvider?.self, key: "setting:newDocumentProvider:default", values: values) { settings.defaultNewDocumentProvider = $0 }
         apply(SearchEngine.self, key: "setting:searchEngine", values: values) { settings.searchEngine = $0 }
         apply(Bool.self, key: "setting:remoteSuggestions", values: values) { settings.remoteSuggestions = $0 }
         apply(Bool.self, key: "setting:suggestionsFromSelectedEngineOnly", values: values) { settings.suggestionsFromSelectedEngineOnly = $0 }
@@ -474,7 +482,10 @@ public enum BrowserSyncItems {
                                                      fallback: settings.websiteProfiles.map(\.id))
                 .compactMap { id -> WebsiteProfile? in
                     guard let value = profilesByID[id] else { return nil }
-                    return WebsiteProfile(id: value.id, name: value.name)
+                    guard var profile = WebsiteProfile(id: value.id, name: value.name) else { return nil }
+                    profile.newDocumentProvider = existing?.websiteProfiles.first(where: { $0.id == id })?.newDocumentProvider
+                    apply(NewDocumentProvider?.self, key: "setting:newDocumentProvider:\(id.uuidString)", values: values) { profile.newDocumentProvider = $0 }
+                    return profile
                 }
             let retained = existing?.websiteProfiles.filter { retainingProfiles.contains($0.id) } ?? []
             let currentIDs = Set(profiles.map(\.id))
