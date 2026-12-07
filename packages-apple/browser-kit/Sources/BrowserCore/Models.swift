@@ -434,6 +434,24 @@ public struct TabSplitPair: Codable, Equatable, Sendable {
 /// A profile's preferred service for creating documents. An unset value means no preference.
 public enum NewDocumentProvider: String, Codable, CaseIterable, Sendable {
     case confluence, googleDocs, notion, word
+
+    public var title: String {
+        switch self {
+        case .confluence: "Confluence Page"
+        case .googleDocs: "Google Doc"
+        case .notion: "Notion Page"
+        case .word: "Word Doc"
+        }
+    }
+
+    public var creationURL: URL {
+        switch self {
+        case .confluence: URL(string: "https://confluence.new")!
+        case .googleDocs: URL(string: "https://docs.google.com/create")!
+        case .notion: URL(string: "https://www.notion.so/new")!
+        case .word: URL(string: "https://word.new")!
+        }
+    }
 }
 
 public struct WebsiteProfile: Codable, Equatable, Identifiable, Sendable {

@@ -168,6 +168,13 @@ import Suggest
         #expect(settings.websiteProfiles.first?.newDocumentProvider == nil)
     }
 
+    @Test func newDocumentProvidersUseTheirCreationEndpoints() {
+        #expect(NewDocumentProvider.confluence.creationURL.absoluteString == "https://confluence.new")
+        #expect(NewDocumentProvider.googleDocs.creationURL.absoluteString == "https://docs.google.com/create")
+        #expect(NewDocumentProvider.notion.creationURL.absoluteString == "https://www.notion.so/new")
+        #expect(NewDocumentProvider.word.creationURL.absoluteString == "https://word.new")
+    }
+
     @Test @MainActor func deletingAWebsiteProfileRemovesItsHistoryDirectory() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
