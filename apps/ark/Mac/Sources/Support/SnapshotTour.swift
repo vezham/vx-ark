@@ -323,10 +323,24 @@ struct SnapshotTour {
                 return
             }
             window.makeFirstResponder(view)
-            _ = try? await view.evaluateJavaScript("document.querySelector('input')?.focus()")
             let id = UUID().uuidString
-            let armed = try? await page.evaluate("window.__arkShortcutObserver.arm('\(id)', 'KeyF', 1); return true;",
-                                                 inWorld: "ark.shortcut-observation") as? Bool
+            let armScript = "window.__arkShortcutObserver.arm('\(id)', 'KeyF', 1); return true;"
+            var armed: Bool?
+            if ProcessInfo.processInfo.environment["ARK_SHORTCUT_OBSERVATION_FRAME"] == "1",
+               let webPage = page as? WebKitPage {
+                for _ in 0..<30 where webPage.registeredFrameIDs.count < 2 { await pause(0.1) }
+                for frame in webPage.registeredFrameIDs {
+                    let isMain = try? await webPage.evaluate("return window === window.top;", inFrame: frame,
+                                                              inWorld: "ark.shortcut-observation") as? Bool
+                    guard isMain == false else { continue }
+                    _ = try? await webPage.evaluate("document.querySelector('input')?.focus();", inFrame: frame, inWorld: "page")
+                    armed = try? await webPage.evaluate(armScript, inFrame: frame, inWorld: "ark.shortcut-observation") as? Bool
+                    break
+                }
+            } else {
+                _ = try? await view.evaluateJavaScript("document.querySelector('input')?.focus()")
+                armed = try? await page.evaluate(armScript, inWorld: "ark.shortcut-observation") as? Bool
+            }
             note("Shortcut observation ready: id=\(id) armed=\(armed == true)")
             await pause(25)
             return
