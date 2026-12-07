@@ -490,6 +490,16 @@ public enum BrowserSyncItems {
             let retained = existing?.websiteProfiles.filter { retainingProfiles.contains($0.id) } ?? []
             let currentIDs = Set(profiles.map(\.id))
             settings.websiteProfiles = profiles + retained.filter { !currentIDs.contains($0.id) }
+        } else {
+            // A partial update can carry a provider without a profile-order record.
+            // Only touch existing profiles; local-only profiles stay local.
+            for index in settings.websiteProfiles.indices {
+                let id = settings.websiteProfiles[index].id
+                guard !retainingProfiles.contains(id) else { continue }
+                apply(NewDocumentProvider?.self, key: "setting:newDocumentProvider:\(id.uuidString)", values: values) {
+                    settings.websiteProfiles[index].newDocumentProvider = $0
+                }
+            }
         }
         return settings
     }

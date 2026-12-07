@@ -175,6 +175,14 @@ import Testing
     let clearedRestored = BrowserSyncItems.applying(BrowserSyncItems.values(from: cleared), to: source)
     #expect(clearedRestored.settings?.defaultNewDocumentProvider == nil)
     #expect(clearedRestored.settings?.websiteProfiles.first?.newDocumentProvider == nil)
+
+    let providerKey = "setting:newDocumentProvider:\(profileID.uuidString)"
+    var partial = BrowserSyncItems.values(from: source)
+    partial.removeValue(forKey: "websiteProfiles:order")
+    partial[providerKey] = try #require(BrowserSyncMerge.text(NewDocumentProvider.word))
+    let partialRestored = BrowserSyncItems.applying(partial, to: source)
+    #expect(partialRestored.settings?.websiteProfiles.first?.newDocumentProvider == .word)
+    #expect(partialRestored.settings?.websiteProfiles.first?.name == "Work")
 }
 
 @Test func syncApplicationRejectsInvalidSpacePayloadWithoutClearingLocalSnapshot() {
