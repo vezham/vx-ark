@@ -14,6 +14,12 @@ public enum Bangs {
         public var aliases: [String] = []
         /// Not one of ours: DuckDuckGo resolves it.
         public var isFallback = false
+
+        public func url(for query: String) -> URL? {
+            if query.isEmpty { return URL(string: home) }
+            guard let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryValueAllowed) else { return nil }
+            return URL(string: template.replacingOccurrences(of: "{q}", with: encoded))
+        }
     }
 
     /// Popular bangs, with the other names DuckDuckGo knows them by ("!yt" and "!youtube").
@@ -108,12 +114,7 @@ public enum Bangs {
         var rest = words
         rest.remove(at: index)
         let query = rest.joined(separator: " ")
-        if query.isEmpty {
-            guard let url = URL(string: bang.home) else { return nil }
-            return (bang, "", url)
-        }
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryValueAllowed) ?? query
-        guard let url = URL(string: bang.template.replacingOccurrences(of: "{q}", with: encoded)) else { return nil }
+        guard let url = bang.url(for: query) else { return nil }
         return (bang, query, url)
     }
 

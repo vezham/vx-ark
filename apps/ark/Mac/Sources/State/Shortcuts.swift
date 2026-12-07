@@ -171,6 +171,7 @@ enum ShortcutPreset: String, CaseIterable, Identifiable, Sendable {
 /// ⌘K uses too, so its rows can show the same keys.
 enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     // Tabs and windows
+    case chatGPTMessage = "chatgpt-message"
     case newTab = "new-tab", openLocation = "open-location", commands = "commands"
     case newWindow = "new-window", blankWindow = "blank-window", privateTab = "private", littleArk = "little-ark"
     case close, closeWindow = "close-window", reopen, closeOthers = "close-others", clearToday = "clear-today"
@@ -207,7 +208,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var group: Group {
         switch self {
-        case .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .closeWindow, .reopen, .closeOthers,
+        case .chatGPTMessage, .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .closeWindow, .reopen, .closeOthers,
              .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .separateSplitPane, .newEasel, .newNote, .newNoteInSplit,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
@@ -220,6 +221,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
+        case .chatGPTMessage: "New ChatGPT Message…"
         case .newTab: "New Tab"
         case .openLocation: "Open Location"
         case .duplicateTab: "Duplicate Tab"
@@ -310,6 +312,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         switch (self, preset) {
         case (.duplicateTab, _), (.clearArchive, _), (.collapseFolders, _), (.expandFolders, _),
              (.manageSpaces, _), (.networkInspector, _), (.sharePage, _): return []
+        case (.chatGPTMessage, .ark): return [k("g", optCmd)]
+        case (.chatGPTMessage, _): return []
         case (.newTab, _): return [k("t")]
         case (.openLocation, _): return [k("l")]
         case (.commands, _): return [k("k")]
@@ -374,6 +378,10 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.notes, _): return [k("m", shiftCmd)]
         case (.downloads, .safari): return [k("l", optCmd)]
         case (.downloads, _): return [k("j", shiftCmd)]
+        // Keep bracket equivalents on the menu. Command-arrows are contextual
+        // because native and web editors use them to reach a line boundary.
+        case (.back, .ark): return [k("["), k("left")]
+        case (.forward, .ark): return [k("]"), k("right")]
         case (.back, _): return [k("[")]
         case (.forward, _): return [k("]")]
         case (.reload, _): return [k("r")]
@@ -458,7 +466,7 @@ final class Shortcuts {
         case .sidebar, .newNote, .newNoteInSplit, .revealCurrentTab, .addSplitPane,
              .closeSplitPane, .pin, .inspector, .inspectElement, .viewSource, .printPage:
             return .both
-        case .find, .findNext, .findPrevious, .blankWindow, .clearToday, .hardReload,
+        case .back, .forward, .chatGPTMessage, .find, .findNext, .findPrevious, .blankWindow, .clearToday, .hardReload,
              .console, .newEasel, .nextSpace, .previousSpace, .extensionsMenu,
              .reload, .savePage, .stop, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusNextSplitPane, .focusPreviousSplitPane,

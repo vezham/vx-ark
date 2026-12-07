@@ -790,6 +790,7 @@ extension Browser {
     /// An action's extra keys (⇧⌘] beside ⌥⌘↓, say), which the menu can't show, land here.
     func perform(_ action: ShortcutAction) {
         switch action {
+        case .chatGPTMessage: showCommandBar(.chatGPTMessage)
         case .duplicateTab:
             let selection = selectedSidebarTabs
             if !selection.isEmpty { duplicateSidebarTabs(selection) }

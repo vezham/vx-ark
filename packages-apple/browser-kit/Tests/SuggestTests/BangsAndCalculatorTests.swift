@@ -9,6 +9,15 @@ import Testing
         #expect(Bangs.resolve("!GH")?.url.absoluteString == "https://github.com")
     }
 
+    @Test func messageComposerPreservesDraftAsOneQueryItem() throws {
+        let draft = "Why  C++ & Swift? #1\n你好"
+        let url = try #require(Bangs.bang(for: "chatgpt")?.url(for: draft))
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(components.host == "chatgpt.com")
+        #expect(components.queryItems == [URLQueryItem(name: "q", value: draft)])
+        #expect(components.fragment == nil)
+    }
+
     @Test func otherNamesForTheSameBang() {
         #expect(Bangs.resolve("!maps cafe near me")?.url.absoluteString == "https://www.google.com/maps/search/cafe%20near%20me")
         #expect(Bangs.resolve("!youtube lo-fi")?.bang.name == "YouTube")

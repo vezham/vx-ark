@@ -157,6 +157,9 @@ struct BrowserCommands: Commands {
             Button(ShortcutAction.duplicateTab.title) { browser?.perform(.duplicateTab) }
                 .keyboardShortcut(keys.shortcut(.duplicateTab))
                 .disabled(tab == nil)
+            Button(ShortcutAction.chatGPTMessage.title) { browser?.perform(.chatGPTMessage) }
+                .keyboardShortcut(keys.shortcut(.chatGPTMessage))
+                .disabled(browser == nil)
             Button("Move Tab to New Window") { if let tab { browser?.openInNewWindow(tab) } }
                 .disabled(tab == nil)
             Button("Save Page As…") { browser?.saveCurrentPage() }

@@ -510,6 +510,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }) {
             window.makeFirstResponder(nil)
         }
+        // Command-arrows belong to the focused editor even if the tab has history.
+        if (action == .back || action == .forward), flags.intersection([.command, .control, .option, .shift]) == .command,
+           event.keyCode == 123 || event.keyCode == 124 {
+            if window.firstResponder is NSText || window.firstResponder is NSTextField { return false }
+            if let web = responder as? WKWebView,
+               web === browser.currentController?.page.view, browser.currentController?.page.state.isEditingText == true {
+                return false
+            }
+        }
         if !isUndo, !isRedo, let action, let pagePriority,
            routePageShortcut(event, action: action, priority: pagePriority, browser: browser, window: window) {
             return true

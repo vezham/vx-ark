@@ -2143,6 +2143,7 @@ enum CommandBarMode: Equatable {
     case newTab
     /// Cmd-L or a click on the address: replaces the current page.
     case editCurrent
+    case chatGPTMessage
     /// Cmd-K: tools and commands first, the web only as a fallback.
     case commands
 }

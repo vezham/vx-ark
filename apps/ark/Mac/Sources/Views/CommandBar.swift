@@ -279,6 +279,7 @@ struct CommandBar: View {
     var body: some View {
         overlay
         .task(id: "\(browser.currentSpace.id)-\(String(describing: browser.currentSpace.websiteProfileID))-\(recentPlacesEnabled)-\(newTabFindTabs)") {
+            guard mode != .chatGPTMessage else { return }
             let tabSource: (@MainActor () -> [BrowserTab])? = mode == .newTab && newTabFindTabs ? matchingTabSource : nil
             let m = mode == .commands
                 ? CommandBarModel(engine: browser.suggest, isPrivate: browser.currentSpace.isPrivate,
@@ -377,6 +378,7 @@ struct CommandBar: View {
         switch mode {
         case .newTab: "magnifyingglass"
         case .editCurrent: "magnifyingglass"
+        case .chatGPTMessage: "bubble.left"
         case .commands: "command"
         }
     }
@@ -384,6 +386,7 @@ struct CommandBar: View {
     private var placeholder: String {
         switch mode {
         case .newTab, .editCurrent: AddressPrompt.placeholder
+        case .chatGPTMessage: "Message ChatGPT…"
         case .commands: "Open a tool or run a command"
         }
     }
@@ -403,7 +406,7 @@ struct CommandBar: View {
                     onMount: { browser.commandField = $0 },
                     onChange: { text, inserted in
                         browser.extensionNewTabFocusWatch = nil
-                        if mode != .commands, text == ">" { browser.commandBar = .commands; return }
+                        if (mode == .newTab || mode == .editCurrent), text == ">" { browser.commandBar = .commands; return }
                         fieldText = text
                         model?.textChanged(text, lastEditWasInsertion: inserted)
                     },
@@ -417,7 +420,7 @@ struct CommandBar: View {
                     },
                     onSubmit: { text in submit(text) },
                     onShiftSubmit: { typed in
-                        guard mode != .commands,
+                        guard mode == .newTab || mode == .editCurrent,
                               let choice = UserDefaults.standard.string(forKey: Preferences.alternateSearchKey),
                               !choice.isEmpty else { return false }
                         let template = choice == "custom"
@@ -431,7 +434,7 @@ struct CommandBar: View {
                         browser.perform(.open(url), mode: mode)
                         return true
                     },
-                    onPasteAndGo: mode == .commands ? nil : { url in
+                    onPasteAndGo: (mode == .commands || mode == .chatGPTMessage) ? nil : { url in
                         browser.perform(.open(url), mode: mode, rememberTypedAddress: true)
                     },
                     onPreview: { text in preview(text) },
@@ -536,6 +539,13 @@ struct CommandBar: View {
     }
 
     private func submit(_ text: String) {
+        if mode == .chatGPTMessage {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let provider = Bangs.bang(for: "chatgpt"),
+                  let url = provider.url(for: text) else { return }
+            browser.perform(.open(url), mode: mode)
+            return
+        }
         if mode != .commands, model?.highlighted == nil, model?.toolHighlighted == nil, model?.automaticallySelectedTab == nil,
            browser.handOffTypedAppAddress(text) { return }
         if let t = model?.toolHighlighted, mode == .newTab {
