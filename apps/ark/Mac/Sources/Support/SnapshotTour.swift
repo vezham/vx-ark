@@ -765,11 +765,17 @@ struct SnapshotTour {
             return
         }
         if ProcessInfo.processInfo.environment["ARK_NEW_NOTE_SPLIT_CHECK"] == "1" {
+            guard let profile = WebsiteProfile(name: "New Note fixture") else { note("New Note fixture profile failed"); return }
+            let originalProfileID = browser.currentSpace.websiteProfileID
+            browser.library.settings.websiteProfiles.append(profile)
+            browser.currentSpace.websiteProfileID = profile.id
             let profileID = browser.currentSpace.websiteProfileID
             let previous = browser.library.settings.newDocumentProvider(for: profileID)
             _ = browser.library.settings.setNewDocumentProvider(.googleDocs, for: profileID)
             defer {
                 _ = browser.library.settings.setNewDocumentProvider(previous, for: profileID)
+                browser.currentSpace.websiteProfileID = originalProfileID
+                browser.library.settings.websiteProfiles.removeAll { $0.id == profile.id }
                 browser.library.scheduleSave()
             }
             let source = browser.newTab(url: base.appending(path: "field-notes.html"))
@@ -789,6 +795,16 @@ struct SnapshotTour {
             let other = browser.currentTab
             let value = try? await view.evaluateJavaScript("document.getElementById('ark-test-input').value") as? String
             note("New Note split shortcut from web input: \(split?.contains(source.id) == true && other?.id != source.id && other.map { split?.contains($0.id) == true } == true && value == "")")
+            note("New Note split uses the Space profile: \(other.map { browser.library.browsingProfile(for: $0) == .named(profile.id) } == true)")
+            for _ in 0..<8 where browser.canAddSplitPane {
+                browser.addBlankSplitPane()
+                browser.commandBar = nil
+            }
+            let panesBefore = browser.activeSplit?.tabs.count
+            let tabsBefore = browser.currentSpace.today.count
+            let atLimit = !browser.canAddSplitPane
+            browser.newDocument(inSplit: true)
+            note("New Note at split limit leaves tabs and panes intact: \(atLimit && browser.activeSplit?.tabs.count == panesBefore && browser.currentSpace.today.count == tabsBefore)")
             return
         }
         if ProcessInfo.processInfo.environment["ARK_FULL_CAPTURE_SHORTCUT_CHECK"] == "1" {
