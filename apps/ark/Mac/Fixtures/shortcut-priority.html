@@ -6,7 +6,9 @@
 <script>
   let count = 0;
   document.addEventListener('keydown', event => {
-    if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
+    if (event.metaKey && !event.shiftKey &&
+        ((!event.ctrlKey && !event.altKey && event.code === 'KeyF') ||
+         (event.ctrlKey && event.altKey && event.code === 'KeyB'))) {
       if (!location.search.includes('unclaimed')) event.preventDefault();
       document.querySelector('#status').textContent = `Key presses: ${++count}`;
     }

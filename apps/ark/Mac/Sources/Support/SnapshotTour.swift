@@ -765,6 +765,14 @@ struct SnapshotTour {
             return
         }
         if ProcessInfo.processInfo.environment["ARK_FIND_SITE_PRIORITY_CHECK"] == "1" {
+            let custom = ProcessInfo.processInfo.environment["ARK_FIND_CUSTOM_SHORTCUT_CHECK"] == "1"
+            let defaults = UserDefaults.standard
+            let oldOverrides = defaults.data(forKey: "shortcutOverrides")
+            defer {
+                if let oldOverrides { defaults.set(oldOverrides, forKey: "shortcutOverrides") }
+                else { defaults.removeObject(forKey: "shortcutOverrides") }
+            }
+            if custom { Shortcuts.shared.set(.find, to: KeyCombo("b", [.control, .option, .command])) }
             for claimed in [true, false] {
                 let url = URL(string: claimed ? base.absoluteString : base.absoluteString + "?unclaimed")!
                 let tab = browser.newTab(url: url)
@@ -775,13 +783,15 @@ struct SnapshotTour {
                 window.makeFirstResponder(view)
                 _ = try? await view.evaluateJavaScript("document.querySelector('input').focus()")
                 await pause(0.2)
-                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                let flags: NSEvent.ModifierFlags = custom ? [.control, .option, .command] : .command
+                let key = custom ? "b" : "f"
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                                                context: nil, characters: "f", charactersIgnoringModifiers: "f",
-                                                isARepeat: false, keyCode: 3) { NSApp.postEvent(event, atStart: true) }
+                                                context: nil, characters: key, charactersIgnoringModifiers: key,
+                                                isARepeat: false, keyCode: custom ? 11 : 3) { NSApp.postEvent(event, atStart: true) }
                 await pause(0.8)
                 let text = (try? await view.evaluateJavaScript("document.querySelector('#status').textContent")) as? String
-                note("Find claimed=\(claimed) page=\(text ?? "missing") findOpen=\(browser.find != nil)")
+                note("Find custom=\(custom) claimed=\(claimed) page=\(text ?? "missing") findOpen=\(browser.find != nil)")
                 if browser.find != nil { browser.closeFind() }
             }
             return
