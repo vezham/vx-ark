@@ -1001,16 +1001,28 @@ struct SnapshotTour {
             space.pinsCollapsed = true
             if browser.isSidebarDocked { browser.toggleSidebar() }
             await pause(0.4)
-            browser.revealCurrentTab()
+            let splitRequest = browser.revealCurrentTabRequest
+            window.makeKeyAndOrderFront(nil)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .control,
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                            context: nil, characters: " ", charactersIgnoringModifiers: " ",
+                                            isARepeat: false, keyCode: 49) {
+                NSApp.postEvent(event, atStart: true)
+            }
             await pause(0.7)
             let splitFoldersOpen = space.pinFolders.filter { $0.id == parent.id || $0.id == child.id }.allSatisfy { !$0.isCollapsed }
-            let representative = browser.visibleSidebarPinnedTabs(in: space).first { row in
-                browser.sidebarSplitMembers(containing: partner, in: space.pinned, space: space).contains { $0.id == row.id }
+            var rowVisible = false
+            for _ in 0..<20 {
+                let representative = browser.visibleSidebarPinnedTabs(in: space).first { row in
+                    browser.sidebarSplitMembers(containing: partner, in: space.pinned, space: space).contains { $0.id == row.id }
+                }
+                rowVisible = representative.flatMap { browser.sidebarDragging?.rowFrames[$0.id] }.map {
+                    browser.sidebarDragging?.listFrame.intersects($0) == true
+                } ?? false
+                if rowVisible { break }
+                await pause(0.1)
             }
-            let rowVisible = representative.flatMap { browser.sidebarDragging?.rowFrames[$0.id] }.map {
-                browser.sidebarDragging?.listFrame.intersects($0) == true
-            } ?? false
-            note("Reveal hidden sidebar for selected split pane: \(splitReady && splitFoldersOpen && browser.isSidebarPeeking && rowVisible); split=\(splitReady), folders=\(splitFoldersOpen), peeking=\(browser.isSidebarPeeking), visible=\(rowVisible)")
+            note("Reveal hidden sidebar shortcut for selected split pane: \(browser.revealCurrentTabRequest == splitRequest + 1 && splitReady && splitFoldersOpen && browser.isSidebarPeeking && rowVisible); request=\(splitRequest)->\(browser.revealCurrentTabRequest), split=\(splitReady), folders=\(splitFoldersOpen), peeking=\(browser.isSidebarPeeking), visible=\(rowVisible)")
             saveVisible("reveal-split-hidden-sidebar", in: window)
             return
         }
