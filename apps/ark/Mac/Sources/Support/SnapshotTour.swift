@@ -770,7 +770,8 @@ struct SnapshotTour {
             _ = try? await web.evaluateJavaScript("\(field).focus()")
             await pause(0.15)
             func postEditorKey(redo: Bool) async {
-                let flags: NSEvent.ModifierFlags = redo ? [.command, .shift] : .command
+                var flags: NSEvent.ModifierFlags = redo ? [.command, .shift] : .command
+                if ProcessInfo.processInfo.environment["ARK_UNDO_CAPS_LOCK"] == "1" { flags.insert(.capsLock) }
                 guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                                                    timestamp: ProcessInfo.processInfo.systemUptime,
                                                    windowNumber: window.windowNumber, context: nil,

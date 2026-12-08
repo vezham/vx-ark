@@ -634,8 +634,11 @@ final class Shortcuts {
     }
 
     func target(for event: NSEvent, in spaces: [Space]) -> ShortcutTarget? {
-        guard let combo = KeyCombo(event: event) else { return nil }
-        if let action = action(for: event) { return .command(action) }
+        KeyCombo(event: event).flatMap { target(for: $0, in: spaces) }
+    }
+
+    func target(for combo: KeyCombo, in spaces: [Space]) -> ShortcutTarget? {
+        if let action = action(for: combo) { return .command(action) }
         for space in spaces {
             let target = ShortcutTarget.space(space.id)
             if keys(for: target, in: spaces).contains(combo) { return target }
@@ -711,8 +714,11 @@ final class Shortcuts {
 
     /// The action this key press belongs to.
     func action(for event: NSEvent) -> ShortcutAction? {
-        guard let combo = KeyCombo(event: event) else { return nil }
-        return ShortcutAction.allCases.first { keys(for: $0).contains(combo) }
+        KeyCombo(event: event).flatMap { action(for: $0) }
+    }
+
+    private func action(for combo: KeyCombo) -> ShortcutAction? {
+        ShortcutAction.allCases.first { keys(for: $0).contains(combo) }
     }
 
     func matches(_ action: ShortcutAction, _ event: NSEvent) -> Bool {

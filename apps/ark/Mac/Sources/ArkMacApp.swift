@@ -381,7 +381,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // before routing based on the current responder or browser selection.
         if WebShortcutDelivery.shared.isReplay(event) { return true }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let key = event.charactersIgnoringModifiers ?? ""
         if flags.isEmpty, event.keyCode == 53, PointerLock.shared.escape(in: event.window) { return false }
         if flags.isEmpty, event.keyCode == 53, UserDefaults.standard.bool(forKey: FullscreenEscape.preferenceKey),
            let window = event.window, let page = fullscreenPage(in: window) {
@@ -412,11 +411,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Sheets, the settings window and other windows keep their own keys.
         guard let window = event.window, window.attachedSheet == nil,
               let browser = library.window(for: window) else { return false }
-        let isUndo = flags == .command && key.lowercased() == "z"
-        let isRedo = flags == [.command, .shift] && key.lowercased() == "z"
         let shortcuts = Shortcuts.shared
         let hasCommandModifier = !flags.intersection([.command, .control, .option]).isEmpty
-        let candidate = hasCommandModifier || event.keyCode == 111 || event.keyCode == 53 ? shortcuts.target(for: event, in: browser.shownSpaces) : nil
+        let combo = hasCommandModifier || event.keyCode == 111 || event.keyCode == 53 ? KeyCombo(event: event) : nil
+        let isUndo = combo == KeyCombo("z")
+        let isRedo = combo == KeyCombo("z", [.command, .shift])
+        let candidate = combo.flatMap { shortcuts.target(for: $0, in: browser.shownSpaces) }
         let target: ShortcutTarget?
         if candidate == .command(.exitContext) {
             // Leave ordinary Escape to the editor, command bar, find field or native sheet.
