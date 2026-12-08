@@ -6,43 +6,15 @@ import BrowserCore
 
 @MainActor
 enum NumberedShortcuts {
-    /// SwiftUI Commands keeps its initial menu even when the library's Spaces change.
-    static func refreshSpaceMenu(spaces: [Space]) {
-        guard let items = NSApp.mainMenu?.item(withTitle: "Spaces")?.submenu?.items else { return }
-        let prefix = "ark.space.number."
-        let spacesOnCommand = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
-        for item in items {
-            let stored = item.identifier.flatMap { identifier in
-                let value = identifier.rawValue
-                return value.hasPrefix(prefix) ? Int(value.dropFirst(prefix.count)) : nil
-            }
-            guard let number = stored ?? Int(item.keyEquivalent), (1...9).contains(number) else { continue }
-            let flags = item.keyEquivalentModifierMask.intersection([.command, .control, .option, .shift])
-            guard stored != nil || flags == .command || flags == .control else { continue }
-            item.identifier = NSUserInterfaceItemIdentifier(prefix + String(number))
-            let index = number - 1
-            let visible = spaces.indices.contains(index)
-            item.isHidden = !visible
-            item.keyEquivalent = visible ? String(number) : ""
-            item.keyEquivalentModifierMask = spacesOnCommand ? .command : .control
-            if visible { item.title = spaces[index].name }
-        }
-    }
-
     /// SwiftUI Commands does not always rebuild its existing NSMenu when AppStorage changes.
-    static func refreshMenus(spacesOnCommand: Bool) {
-        guard let menu = NSApp.mainMenu else { return }
-        for (title, modifiers) in [("Tabs", spacesOnCommand ? NSEvent.ModifierFlags.control : .command),
-                                   ("Spaces", spacesOnCommand ? NSEvent.ModifierFlags.command : .control)] {
-            guard let items = menu.item(withTitle: title)?.submenu?.items else { continue }
-            for item in items where (1...9).contains(Int(item.keyEquivalent) ?? 0) {
-                let existing = item.keyEquivalentModifierMask.intersection([.command, .control, .option, .shift])
-                guard existing == .command || existing == .control else { continue }
-                if title == "Tabs", item.keyEquivalent == "9" {
-                    item.title = UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) ? "Tab 9" : "Last Tab"
-                }
-                item.keyEquivalentModifierMask = modifiers
-            }
+    static func refreshMenus() {
+        guard let menu = NSApp?.mainMenu else { return }
+        for item in menu.item(withTitle: "Tabs")?.submenu?.items ?? [] {
+            let number = item.title == "Last Tab" ? 9 : Int(item.title.dropFirst(4))
+            guard item.title == "Last Tab" || item.title.hasPrefix("Tab "),
+                  let number, (1...9).contains(number) else { continue }
+            item.title = number == 9 && !UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) ? "Last Tab" : "Tab \(number)"
+            Shortcuts.shared.applyKey(for: ShortcutAction.sidebarItems[number - 1], to: item)
         }
     }
 }
@@ -132,12 +104,6 @@ struct KeyCombo: Codable, Hashable, Sendable {
             r[KeyCombo(k)] = name
         }
         r[KeyCombo("z", [.command, .shift])] = "Redo"
-        let spacesOnCommand = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
-        for n in 1...9 {
-            let tab = n == 9 && !UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) ? "Last Tab" : "Tab \(n)"
-            r[KeyCombo("\(n)")] = spacesOnCommand ? "Space \(n)" : tab
-            r[KeyCombo("\(n)", .control)] = spacesOnCommand ? tab : "Space \(n)"
-        }
         return r
     }
 }
@@ -170,6 +136,15 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     // Tabs and windows
     case minimizeWindow = "minimize-window", windowFullscreen = "window-fullscreen"
     case preferences = "settings", hideArk = "hide-ark", hideOthers = "hide-others", quit = "quit"
+    case sidebarItem1 = "sidebar-item-1"
+    case sidebarItem2 = "sidebar-item-2"
+    case sidebarItem3 = "sidebar-item-3"
+    case sidebarItem4 = "sidebar-item-4"
+    case sidebarItem5 = "sidebar-item-5"
+    case sidebarItem6 = "sidebar-item-6"
+    case sidebarItem7 = "sidebar-item-7"
+    case sidebarItem8 = "sidebar-item-8"
+    case sidebarItem9 = "sidebar-item-9"
     case chatGPTMessage = "chatgpt-message"
     case newTab = "new-tab", openLocation = "open-location", commands = "commands"
     case newWindow = "new-window", blankWindow = "blank-window", privateTab = "private", littleArk = "little-ark"
@@ -211,6 +186,10 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
+    static let sidebarItems: [Self] = [.sidebarItem1, .sidebarItem2, .sidebarItem3, .sidebarItem4, .sidebarItem5, .sidebarItem6, .sidebarItem7, .sidebarItem8, .sidebarItem9]
+
+    var sidebarItemNumber: Int? { Self.sidebarItems.firstIndex(of: self).map { $0 + 1 } }
+
     var primaryAction: ShortcutAction {
         switch self {
         case .nextTabAlternate: .nextTab
@@ -237,6 +216,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var group: Group {
         switch self {
+        case .sidebarItem1, .sidebarItem2, .sidebarItem3, .sidebarItem4, .sidebarItem5, .sidebarItem6, .sidebarItem7, .sidebarItem8, .sidebarItem9: .tabs
         case .chatGPTMessage, .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .closeWindow, .reopen, .closeOthers,
              .clearToday, .nextTab, .previousTab, .nextTabAlternate, .previousTabAlternate, .lastUsedTab, .recentTabs, .tabSwitcherForward, .tabSwitcherBackward, .addSplitPane, .closeSplitPane, .separateSplitPane, .newEasel, .newNote, .newNoteInSplit,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
@@ -250,6 +230,12 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
+        case .sidebarItem1, .sidebarItem2, .sidebarItem3, .sidebarItem4, .sidebarItem5, .sidebarItem6, .sidebarItem7, .sidebarItem8, .sidebarItem9:
+            if self == .sidebarItem9, !UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) {
+                "Go to Last Sidebar Item"
+            } else {
+                "Go to Sidebar Item \(sidebarItemNumber!)"
+            }
         case .minimizeWindow: "Minimize Window"
         case .windowFullscreen: "Enter/Exit Full Screen"
         case .preferences: "Settings…"
@@ -368,6 +354,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              (.resetSpacePins, _), (.newFolder, _), (.newSpace, _), (.manageSpaces, _), (.networkInspector, _), (.sharePage, _): return []
         case (.chatGPTMessage, .ark): return [k("g", optCmd)]
         case (.chatGPTMessage, _): return []
+        case (.sidebarItem1, _), (.sidebarItem2, _), (.sidebarItem3, _), (.sidebarItem4, _), (.sidebarItem5, _), (.sidebarItem6, _), (.sidebarItem7, _), (.sidebarItem8, _), (.sidebarItem9, _):
+            return [k(String(sidebarItemNumber!), UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .control : .command)]
         case (.minimizeWindow, _): return [k("m")]
         case (.windowFullscreen, _): return [k("f", ctrlCmd)]
         case (.preferences, _): return [k(",")]
@@ -499,6 +487,35 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Fixed commands and user-created Spaces share a single shortcut namespace.
+enum ShortcutTarget: Hashable {
+    case command(ShortcutAction)
+    case space(UUID)
+
+    var id: String {
+        switch self {
+        case .command(let action): action.rawValue
+        case .space(let id): "space-" + id.uuidString
+        }
+    }
+
+    @MainActor func title(in spaces: [Space]) -> String {
+        switch self {
+        case .command(let action): return action.title
+        case .space(let id): return spaces.first { $0.id == id }.map { "Go to “\($0.name)”" } ?? "Go to Space"
+        }
+    }
+
+    @MainActor func defaults(in spaces: [Space], preset: ShortcutPreset) -> [KeyCombo] {
+        switch self {
+        case .command(let action): return action.keys(in: preset)
+        case .space(let id):
+            guard let index = spaces.firstIndex(where: { $0.id == id }), index < 9 else { return [] }
+            return [KeyCombo(String(index + 1), UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .command : .control)]
+        }
+    }
+}
+
 // MARK: - Store
 
 /// The keys in use: a preset, plus whatever you've changed in Settings › Shortcuts. The menus,
@@ -509,7 +526,7 @@ final class Shortcuts {
 
     private(set) var preset: ShortcutPreset
     /// Your changes, by action. An empty list means no shortcut.
-    private(set) var overrides: [ShortcutAction: [KeyCombo]]
+    private(set) var overrides: [String: [KeyCombo]]
     /// Stored separately from key bindings so changing a conflict preference never remaps keys.
     private(set) var conflictPreferences: [String: String]
     /// Invalidates in-flight shortcuts when settings change and then change back.
@@ -522,23 +539,20 @@ final class Shortcuts {
     private init() {
         let d = UserDefaults.standard
         preset = d.string(forKey: Self.presetKey).flatMap(ShortcutPreset.init(rawValue:)) ?? .ark
-        var loaded: [ShortcutAction: [KeyCombo]] = [:]
-        if let data = d.data(forKey: Self.overridesKey),
-           let raw = try? JSONDecoder().decode([String: [KeyCombo]].self, from: data) {
-            for (id, keys) in raw { if let a = ShortcutAction(rawValue: id) { loaded[a] = keys } }
-        }
+        var loaded = d.data(forKey: Self.overridesKey).flatMap {
+            try? JSONDecoder().decode([String: [KeyCombo]].self, from: $0)
+        } ?? [:]
         var priorities = d.dictionary(forKey: Self.conflictsKey) as? [String: String] ?? [:]
         let migrationKey = "independentShortcutAlternates"
         if !d.bool(forKey: migrationKey) {
             // An explicit binding used to replace every key for its action, including its aliases.
             for alternate in ShortcutAction.allCases where alternate != alternate.primaryAction {
                 let primary = alternate.primaryAction
-                if loaded[primary] != nil, loaded[alternate] == nil { loaded[alternate] = [] }
+                if loaded[primary.rawValue] != nil, loaded[alternate.rawValue] == nil { loaded[alternate.rawValue] = [] }
                 if priorities[alternate.rawValue] == nil { priorities[alternate.rawValue] = priorities[primary.rawValue] }
             }
             if !loaded.isEmpty {
-                let raw = Dictionary(uniqueKeysWithValues: loaded.map { ($0.key.rawValue, $0.value) })
-                d.set(try? JSONEncoder().encode(raw), forKey: Self.overridesKey)
+                d.set(try? JSONEncoder().encode(loaded), forKey: Self.overridesKey)
             }
             if !priorities.isEmpty { d.set(priorities, forKey: Self.conflictsKey) }
             d.set(true, forKey: migrationKey)
@@ -548,13 +562,33 @@ final class Shortcuts {
     }
 
     func conflictPreference(for action: ShortcutAction) -> ShortcutConflictPolicy.Priority? {
-        conflictPreferences[action.rawValue].flatMap(ShortcutConflictPolicy.Priority.init(rawValue:))
+        conflictPreference(for: .command(action))
+    }
+
+    func conflictPreference(for target: ShortcutTarget) -> ShortcutConflictPolicy.Priority? {
+        conflictPreferences[target.id].flatMap(ShortcutConflictPolicy.Priority.init(rawValue:))
+    }
+
+    func pagePriority(for target: ShortcutTarget) -> ShortcutConflictPolicy.Priority? {
+        switch target {
+        case .command(let action): return pagePriority(for: action)
+        case .space: return conflictPreference(for: target) ?? (preset == .ark ? .website : nil)
+        }
+    }
+
+    func forgetSpace(_ id: UUID) {
+        let key = ShortcutTarget.space(id).id
+        guard overrides[key] != nil || conflictPreferences[key] != nil else { return }
+        overrides[key] = nil
+        setConflictPreference(nil, for: .space(id))
+        save()
     }
 
     func pagePriority(for action: ShortcutAction) -> ShortcutConflictPolicy.Priority? {
         if let preference = conflictPreference(for: action) { return preference }
         guard preset == .ark else { return nil }
         switch action {
+        case .sidebarItem1, .sidebarItem2, .sidebarItem3, .sidebarItem4, .sidebarItem5, .sidebarItem6, .sidebarItem7, .sidebarItem8, .sidebarItem9: return .website
         case .backAlternate, .forwardAlternate, .quit, .hideArk, .minimizeWindow: return .browser
         case .nextTabAlternate, .previousTabAlternate, .preferences, .hideOthers: return .website
         case .inspectorAlternate, .windowFullscreen: return .both
@@ -576,16 +610,34 @@ final class Shortcuts {
     }
 
     func setConflictPreference(_ preference: ShortcutConflictPolicy.Priority?, for action: ShortcutAction) {
-        conflictPreferences[action.rawValue] = preference?.rawValue
+        setConflictPreference(preference, for: .command(action))
+    }
+
+    func setConflictPreference(_ preference: ShortcutConflictPolicy.Priority?, for target: ShortcutTarget) {
+        conflictPreferences[target.id] = preference?.rawValue
         shortcutSettingsGeneration &+= 1
         UserDefaults.standard.set(conflictPreferences, forKey: Self.conflictsKey)
     }
 
     func keys(for action: ShortcutAction) -> [KeyCombo] {
-        if let custom = overrides[action] { return custom }
-        return action.keys(in: preset).filter { candidate in
-            !overrides.contains { other, keys in other != action && keys.contains(candidate) }
+        keys(for: .command(action), in: [])
+    }
+
+    func keys(for target: ShortcutTarget, in spaces: [Space]) -> [KeyCombo] {
+        if let custom = overrides[target.id] { return custom }
+        return target.defaults(in: spaces, preset: preset).filter { key in
+            !overrides.values.contains { $0.contains(key) }
         }
+    }
+
+    func target(for event: NSEvent, in spaces: [Space]) -> ShortcutTarget? {
+        guard let combo = KeyCombo(event: event) else { return nil }
+        if let action = action(for: event) { return .command(action) }
+        for space in spaces {
+            let target = ShortcutTarget.space(space.id)
+            if keys(for: target, in: spaces).contains(combo) { return target }
+        }
+        return nil
     }
 
     /// For the menu: the first key, if there is one.
@@ -613,12 +665,13 @@ final class Shortcuts {
         display(action).map { "\(title) (\($0))" } ?? title
     }
 
-    func isCustom(_ action: ShortcutAction) -> Bool {
-        guard let o = overrides[action] else { return false }
-        return o != action.keys(in: preset)
+    func isCustom(_ target: ShortcutTarget, in spaces: [Space]) -> Bool {
+        guard let custom = overrides[target.id] else { return false }
+        if case .space = target { return true }
+        return custom != target.defaults(in: spaces, preset: preset)
     }
 
-    var hasChanges: Bool { ShortcutAction.allCases.contains(where: isCustom) }
+    var hasChanges: Bool { !overrides.isEmpty }
 
     func refreshWindowMenuKeys() {
         guard let menu = NSApp?.mainMenu else { return }
@@ -634,7 +687,14 @@ final class Shortcuts {
         case #selector(NSWindow.toggleFullScreen(_:)): action = .windowFullscreen
         default: return
         }
-        let combo = keys(for: action).first
+        applyKey(for: action, to: item)
+    }
+
+    func applyKey(for action: ShortcutAction, to item: NSMenuItem) {
+        applyKey(keys(for: action).first, to: item)
+    }
+
+    func applyKey(_ combo: KeyCombo?, to item: NSMenuItem) {
         let key = combo.map { String($0.keyboardShortcut.key.character) } ?? ""
         let flags = combo?.modifiers ?? []
         var modifiers: NSEvent.ModifierFlags = []
@@ -678,31 +738,45 @@ final class Shortcuts {
     /// action that had it; that action is returned so Settings can say so.
     @discardableResult
     func set(_ action: ShortcutAction, to combo: KeyCombo?) -> ShortcutAction? {
-        var taken: ShortcutAction?
+        let taken = set(.command(action), to: combo, in: [])
+        if case .command(let other) = taken { return other }
+        return nil
+    }
+
+    @discardableResult
+    func set(_ target: ShortcutTarget, to combo: KeyCombo?, in spaces: [Space]) -> ShortcutTarget? {
+        var taken: ShortcutTarget?
         if let combo {
-            for other in ShortcutAction.allCases where other != action {
-                let ks = keys(for: other)
-                if ks.contains(combo) {
-                    overrides[other] = ks.filter { $0 != combo }
-                    taken = other
-                }
+            let targets = ShortcutAction.allCases.map(ShortcutTarget.command) + spaces.map { .space($0.id) }
+            let owners = targets.filter { $0 != target && keys(for: $0, in: spaces).contains(combo) }
+            for owner in owners {
+                overrides[owner.id] = keys(for: owner, in: spaces).filter { $0 != combo }
+                taken = owner
+            }
+            // An explicit binding can also belong to a Space hidden in this window.
+            for (id, keys) in overrides where id != target.id && keys.contains(combo) {
+                overrides[id] = keys.filter { $0 != combo }
             }
         }
-        overrides[action] = combo.map { [$0] } ?? []
-        tidy()
+        let assigned = combo.map { [$0] } ?? []
+        // Explicit Space assignments follow their UUID when their position changes.
+        if case .command = target, assigned == target.defaults(in: spaces, preset: preset) {
+            overrides[target.id] = nil
+        } else {
+            overrides[target.id] = assigned
+        }
         save()
         return taken
     }
 
-    func reset(_ action: ShortcutAction) {
-        // The preset key comes back, so it's taken off whatever action was given it since.
-        for combo in action.keys(in: preset) {
-            for other in ShortcutAction.allCases where other != action && overrides[other]?.contains(combo) == true {
-                overrides[other]?.removeAll { $0 == combo }
-            }
+    func reset(_ action: ShortcutAction) { reset(.command(action), in: []) }
+
+    func reset(_ target: ShortcutTarget, in spaces: [Space]) {
+        let defaults = target.defaults(in: spaces, preset: preset)
+        for (id, keys) in overrides where id != target.id && !Set(keys).isDisjoint(with: defaults) {
+            overrides[id] = keys.filter { !defaults.contains($0) }
         }
-        overrides[action] = nil
-        tidy()
+        overrides[target.id] = nil
         save()
     }
 
@@ -711,17 +785,12 @@ final class Shortcuts {
         save()
     }
 
-    /// Drops overrides that ended up the same as the preset.
-    private func tidy() {
-        for (a, ks) in overrides where ks == a.keys(in: preset) { overrides[a] = nil }
-    }
-
     private func save() {
         shortcutSettingsGeneration &+= 1
         let d = UserDefaults.standard
         d.set(preset.rawValue, forKey: Self.presetKey)
-        let raw = Dictionary(uniqueKeysWithValues: overrides.map { ($0.key.rawValue, $0.value) })
-        d.set(try? JSONEncoder().encode(raw), forKey: Self.overridesKey)
+        d.set(try? JSONEncoder().encode(overrides), forKey: Self.overridesKey)
         refreshWindowMenuKeys()
+        NumberedShortcuts.refreshMenus()
     }
 }

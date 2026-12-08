@@ -32,6 +32,11 @@ struct SnapshotTour {
             return
         }
         note("tour started after \(waited)s")
+        if ProcessInfo.processInfo.environment["ARK_NUMBERED_SHORTCUT_CHECK"] == "1", let window = browser.nsWindow {
+            await checkNumberedShortcuts(browser, window: window)
+            NSApp.terminate(nil)
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_SETTINGS_PREVIEW_ONLY"] == "1" {
             await settingsPreviews(browser, window: browser.nsWindow!)
             NSApp.terminate(nil)
@@ -310,6 +315,54 @@ struct SnapshotTour {
         note("Little Ark promotes the live tab: \(library.windows.contains { $0.currentTab === little.tab })")
     }
 
+    private func checkNumberedShortcuts(_ browser: Browser, window: NSWindow) async {
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        let shortcuts = Shortcuts.shared
+        let chord = KeyCombo("b", [.control, .option, .command])
+        guard shortcuts.isAvailable(chord), shortcuts.overrides[ShortcutAction.sidebarItem1.rawValue] == nil else {
+            note("Numbered shortcut fixture needs two unassigned QA bindings")
+            return
+        }
+        let start = browser.currentSpace
+        while browser.shownSpaces.count < 12 { browser.library.addSpace() }
+        let target = browser.shownSpaces[11]
+        let named = ShortcutTarget.space(target.id)
+        shortcuts.set(named, to: chord, in: browser.shownSpaces)
+        defer {
+            shortcuts.reset(.sidebarItem1)
+            shortcuts.reset(named, in: browser.shownSpaces)
+        }
+        func press() async {
+            window.makeFirstResponder(nil)
+            guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option, .control],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                             context: nil, characters: "b", charactersIgnoringModifiers: "b",
+                                             isARepeat: false, keyCode: 11) else { return }
+            NSApp.postEvent(key, atStart: true)
+            await pause(0.4)
+        }
+        await press()
+        note("Custom shortcut selects twelfth Space: \(browser.currentSpace === target)")
+        target.name = "Renamed Space QA"
+        browser.selectSpace(start)
+        browser.library.moveSpace(target.id, to: start.id)
+        await press()
+        note("Custom shortcut follows same Space after rename and reorder: \(browser.currentSpace === target)")
+        let menu = NSApp.mainMenu?.item(withTitle: "Spaces")?.submenu
+        let item = menu?.items.first { $0.title == target.name }
+        note("Native Spaces menu shows renamed target and custom key: \(item?.keyEquivalent == "b" && item?.keyEquivalentModifierMask == [.command, .control, .option])")
+        let first = browser.newTab(url: nil)
+        let second = browser.newTab(url: nil)
+        guard let row = browser.numberedSidebarItems.first else { note("No numbered sidebar item"); return }
+        browser.select(row.id == first.id ? second : first)
+        let taken = shortcuts.set(.command(.sidebarItem1), to: chord, in: browser.shownSpaces)
+        await press()
+        note("Moving Space shortcut to first sidebar item selects correct tab: \(taken == named && browser.currentTab?.id == row.id)")
+        browser.library.deleteSpace(target)
+        note("Deleting Space clears its override and preserves reassigned chord: \(shortcuts.overrides[named.id] == nil && shortcuts.keys(for: .sidebarItem1) == [chord])")
+    }
+
     private func checkTabSwitcher(_ browser: Browser, in window: NSWindow, base: URL) async {
         let first = base.appending(path: "atlas.html")
         let second = base.appending(path: "field-notes.html")
@@ -368,7 +421,7 @@ struct SnapshotTour {
         let forward = KeyCombo(";", .command)
         let backward = KeyCombo(";", [.command, .shift])
         if shortcuts.isAvailable(forward), shortcuts.isAvailable(backward),
-           shortcuts.overrides[.tabSwitcherForward] == nil, shortcuts.overrides[.tabSwitcherBackward] == nil {
+           shortcuts.overrides[ShortcutAction.tabSwitcherForward.rawValue] == nil, shortcuts.overrides[ShortcutAction.tabSwitcherBackward.rawValue] == nil {
             shortcuts.set(.tabSwitcherForward, to: forward)
             shortcuts.set(.tabSwitcherBackward, to: backward)
             defer {

@@ -1580,8 +1580,8 @@ private struct SpacesSettings: View {
         ScrollView {
             VStack(spacing: 14) {
                 Toggle("Use Command-1–9 for Spaces and Control-1–9 for tabs", isOn: $spacesOnCommand).id("Use Command-1–9 for Spaces and Control-1–9 for tabs")
-                    .onChange(of: spacesOnCommand) { _, value in
-                        DispatchQueue.main.async { NumberedShortcuts.refreshMenus(spacesOnCommand: value) }
+                    .onChange(of: spacesOnCommand) { _, _ in
+                        DispatchQueue.main.async { NumberedShortcuts.refreshMenus() }
                     }
                 VStack(spacing: 0) {
                     ForEach(Array(spaces.enumerated()), id: \.element.id) { i, space in
@@ -2298,7 +2298,7 @@ private struct ShortcutSettings: View {
     private var shortcuts: Shortcuts { Shortcuts.shared }
     private var hasMultipleAssignedProfiles: Bool { Set(library.regularSpaces.map(\.websiteProfileID)).count > 1 }
     /// What the last recording did to another action ("Taken from Pin Tab").
-    @State private var notes: [ShortcutAction: String] = [:]
+    @State private var notes: [ShortcutTarget: String] = [:]
 
     var body: some View {
         // One scrolling form, so the pane fits the window at any height. The preset sits on its own
@@ -2329,17 +2329,20 @@ private struct ShortcutSettings: View {
             ForEach(ShortcutAction.Group.allCases.filter { $0 != .profiles || hasMultipleAssignedProfiles }) { group in
                 Section(group.rawValue) {
                     ForEach(ShortcutAction.allCases.filter { $0.group == group }) { action in
-                        row(action)
+                        row(.command(action))
                     }
                 }
+            }
+            Section("Your Spaces") {
+                ForEach(shortcutSpaces) { space in row(.space(space.id)) }
             }
             Section {
                 Toggle("Include Favorites in numbered tab shortcuts", isOn: $numberFavorites).id("Include Favorites in numbered tab shortcuts")
                 Toggle("Use the 9 shortcut for the ninth tab", isOn: $ninthTab).id("Use the 9 shortcut for the ninth tab")
                     .onChange(of: ninthTab) { _, _ in
-                        DispatchQueue.main.async { NumberedShortcuts.refreshMenus(spacesOnCommand: spacesOnCommand) }
+                        DispatchQueue.main.async { NumberedShortcuts.refreshMenus() }
                     }
-                LabeledContent("Number keys") {
+                LabeledContent("Default number keys") {
                     let tabKey = spacesOnCommand ? "⌃" : "⌘"
                     let spaceKey = spacesOnCommand ? "⌘" : "⌃"
                     Text("\(tabKey)1–8 tabs · \(tabKey)9 \(ninthTab ? "ninth tab" : "last tab") · \(spaceKey)1–9 spaces")
@@ -2358,10 +2361,14 @@ private struct ShortcutSettings: View {
         .formStyle(.grouped)
     }
 
-    private func row(_ action: ShortcutAction) -> some View {
+    private var shortcutSpaces: [Space] {
+        library.activeWindow.flatMap { $0.isPrivateWindow ? nil : $0.shownSpaces } ?? library.regularSpaces
+    }
+
+    private func row(_ action: ShortcutTarget) -> some View {
         LabeledContent {
             HStack(spacing: 6) {
-                ShortcutRecorder(action: action) { message in
+                ShortcutRecorder(action: action, spaces: shortcutSpaces) { message in
                     notes = [:]
                     if let message { notes[action] = message }
                 }
@@ -2376,17 +2383,17 @@ private struct ShortcutSettings: View {
                 }
                 .labelsHidden()
                 .fixedSize()
-                .accessibilityLabel("\(action.title) website priority")
-                Button { notes[action] = nil; shortcuts.reset(action) } label: {
+                .accessibilityLabel("\(action.title(in: shortcutSpaces)) website priority")
+                Button { notes[action] = nil; shortcuts.reset(action, in: shortcutSpaces) } label: {
                     Image(systemName: "arrow.uturn.backward")
                 }
                 .buttonStyle(.borderless)
                 .help("Use the preset's key")
-                .opacity(shortcuts.isCustom(action) ? 1 : 0)
-                .disabled(!shortcuts.isCustom(action))
+                .opacity(shortcuts.isCustom(action, in: shortcutSpaces) ? 1 : 0)
+                .disabled(!shortcuts.isCustom(action, in: shortcutSpaces))
             }
         } label: {
-            Text(action.title)
+            Text(action.title(in: shortcutSpaces))
             if let note = notes[action] {
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
@@ -2396,6 +2403,7 @@ private struct ShortcutSettings: View {
 }
 
 private struct LauncherKeyRecorder: View {
+    @Environment(Library.self) private var library
     let recorded: (Bool) -> Void
     @State private var label = AddressLauncher.shared.shortcutLabel
     @State private var monitor: Any?
@@ -2409,6 +2417,11 @@ private struct LauncherKeyRecorder: View {
                     if event.keyCode == 53 { stop(); return nil }
                     guard let combo = KeyCombo(event: event), KeyCombo.reserved[combo] == nil,
                           !combo.modifiers.isDisjoint(with: [.command, .control]) else { NSSound.beep(); return nil }
+                    switch Shortcuts.shared.target(for: event, in: library.regularSpaces) {
+                    case .space: NSSound.beep(); return nil
+                    case .command(let action) where action.sidebarItemNumber != nil: NSSound.beep(); return nil
+                    default: break
+                    }
                     recorded(AddressLauncher.shared.changeShortcut(code: event.keyCode, combo: combo))
                     label = AddressLauncher.shared.shortcutLabel
                     stop()
@@ -2428,7 +2441,8 @@ private struct LauncherKeyRecorder: View {
 
 /// The key field: shows the action's keys, and records new ones while it's on.
 private struct ShortcutRecorder: View {
-    let action: ShortcutAction
+    let action: ShortcutTarget
+    let spaces: [Space]
     /// Called after recording, with a line to show under the row, if any.
     let recorded: (String?) -> Void
     @State private var recording = false
@@ -2439,19 +2453,19 @@ private struct ShortcutRecorder: View {
     var body: some View {
         Button { recording ? stop() : start() } label: {
             Text(label)
-                .foregroundStyle(recording || shortcuts.keys(for: action).isEmpty ? .secondary : .primary)
+                .foregroundStyle(recording || shortcuts.keys(for: action, in: spaces).isEmpty ? .secondary : .primary)
                 .frame(minWidth: 96)
         }
         .buttonStyle(.bordered)
         .tint(recording ? .accentColor : nil)
-        .accessibilityLabel("\(action.title) shortcut")
+        .accessibilityLabel("\(action.title(in: spaces)) shortcut")
         .accessibilityValue(label)
         .onDisappear(perform: stop)
     }
 
     private var label: String {
         if recording { return "Type Shortcut" }
-        let keys = shortcuts.keys(for: action)
+        let keys = shortcuts.keys(for: action, in: spaces)
         return keys.isEmpty ? "None" : keys.map(\.display).joined(separator: "  ")
     }
 
@@ -2474,7 +2488,7 @@ private struct ShortcutRecorder: View {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if flags.isEmpty, event.keyCode == 53 { stop(); return }                         // Esc
         if flags.isEmpty, event.keyCode == 51 || event.keyCode == 117 {                  // Delete
-            shortcuts.set(action, to: nil)
+            shortcuts.set(action, to: nil, in: spaces)
             recorded(nil)
             stop()
             return
@@ -2487,8 +2501,8 @@ private struct ShortcutRecorder: View {
             stop()
             return
         }
-        let taken = shortcuts.set(action, to: combo)
-        recorded(taken.map { "Taken from \($0.title)" })
+        let taken = shortcuts.set(action, to: combo, in: spaces)
+        recorded(taken.map { "Taken from \($0.title(in: spaces))" })
         stop()
     }
 }

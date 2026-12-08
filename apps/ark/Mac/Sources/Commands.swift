@@ -23,7 +23,7 @@ extension FocusedValues {
 }
 
 @MainActor
-private final class SpaceMenuModel: ObservableObject {
+private final class SpaceMenuModel: NSObject, ObservableObject {
     @Published private(set) var spaces: [Space] = []
     private weak var library: Library?
     nonisolated(unsafe) private var windowObserver: NSObjectProtocol?
@@ -31,6 +31,9 @@ private final class SpaceMenuModel: ObservableObject {
 
     init(library: Library) {
         self.library = library
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(menuBeganTracking(_:)),
+                                               name: NSMenu.didBeginTrackingNotification, object: nil)
         windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification,
                                                                  object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.observe() }
@@ -42,6 +45,10 @@ private final class SpaceMenuModel: ObservableObject {
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
     }
 
+    @objc private func menuBeganTracking(_ note: Notification) {
+        if let menu = note.object as? NSMenu, menu.title == "Spaces" { refresh(menu) }
+    }
+
     private func observe() {
         guard let library else { return }
         observationGeneration &+= 1
@@ -49,6 +56,7 @@ private final class SpaceMenuModel: ObservableObject {
         let visible = withObservationTracking {
             let spaces = library.activeWindow?.shownSpaces ?? library.regularSpaces
             for space in spaces { _ = space.name }
+            _ = Shortcuts.shared.overrides
             return spaces
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -57,7 +65,38 @@ private final class SpaceMenuModel: ObservableObject {
             }
         }
         spaces = visible
-        DispatchQueue.main.async { NumberedShortcuts.refreshSpaceMenu(spaces: visible) }
+        DispatchQueue.main.async { [weak self] in
+            if let menu = NSApp.mainMenu?.item(withTitle: "Spaces")?.submenu { self?.refresh(menu) }
+        }
+    }
+
+    /// SwiftUI can retain an old Commands menu after a Space is renamed, reordered or added.
+    /// Identify the Space section by its surrounding dividers, so duplicate names are safe.
+    private func refresh(_ menu: NSMenu) {
+        let dividers = menu.items.indices.filter { menu.items[$0].isSeparatorItem }
+        guard let first = dividers.first, dividers.count >= 2 else { return }
+        let rows = Array(menu.items[(first + 1)..<dividers[1]])
+        let ids = spaces.map(\.id)
+        if rows.compactMap({ $0.representedObject as? UUID }) != ids || rows.count != spaces.count {
+            for item in rows { menu.removeItem(item) }
+            for (index, space) in spaces.enumerated() {
+                let item = NSMenuItem(title: space.name, action: #selector(selectSpace(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = space.id
+                menu.insertItem(item, at: first + 1 + index)
+            }
+        }
+        for (index, space) in spaces.enumerated() {
+            let item = menu.items[first + 1 + index]
+            item.title = space.name
+            Shortcuts.shared.applyKey(Shortcuts.shared.keys(for: .space(space.id), in: spaces).first, to: item)
+        }
+    }
+
+    @objc private func selectSpace(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? UUID, let browser = library?.activeWindow,
+              let space = browser.shownSpaces.first(where: { $0.id == id }) else { return }
+        browser.selectSpace(space)
     }
 }
 
@@ -498,7 +537,7 @@ struct BrowserCommands: Commands {
             Divider()
             ForEach(1...9, id: \.self) { n in
                 Button(n == 9 && !ninthTab ? "Last Tab" : "Tab \(n)") { browser?.selectTab(number: n) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: spacesOnCommand ? .control : .command)
+                    .keyboardShortcut(keys.shortcut(ShortcutAction.sidebarItems[n - 1]))
             }
         }
 
@@ -508,11 +547,9 @@ struct BrowserCommands: Commands {
             Button("Previous Space") { browser?.selectAdjacentSpace(-1) }
                 .keyboardShortcut(keys.shortcut(.previousSpace))
             Divider()
-            ForEach(1...9, id: \.self) { number in
-                Button(spaceMenu.spaces.indices.contains(number - 1) ? spaceMenu.spaces[number - 1].name : "Space \(number)") {
-                    browser?.selectSpace(number: number)
-                }
-                .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: spacesOnCommand ? .command : .control)
+            ForEach(spaceMenu.spaces) { space in
+                Button(space.name) { browser?.performShortcut(.space(space.id), flags: []) }
+                    .keyboardShortcut(keys.keys(for: .space(space.id), in: spaceMenu.spaces).first?.keyboardShortcut)
             }
             Divider()
             Button(ShortcutAction.manageSpaces.title) { browser?.perform(.manageSpaces) }

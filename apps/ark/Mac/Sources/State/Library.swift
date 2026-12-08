@@ -1908,6 +1908,7 @@ final class Library {
             unload(tab.id)
         }
         spaces.remove(at: i)
+        Shortcuts.shared.forgetSpace(space.id)
         for window in windows { window.splitBySpace[space.id] = nil }
         for w in windows where w.selectedSpaceID == space.id { w.leaveSpace() }
         if settings.externalLinksSpaceID == space.id { settings.externalLinksSpaceID = nil }

@@ -1123,7 +1123,7 @@ struct SpaceSwitcher: View {
                     dragging.spaceFrames[s.id] = $0
                 }
                 .onDisappear { dragging.spaceFrames[s.id] = nil }
-                .chromeIconHint(s.name, shortcut: i < 9 ? "\(spacesOnCommand ? "⌘" : "⌃")\(i + 1)" : nil, showsHoverCircle: false)
+                .chromeIconHint(s.name, shortcut: Shortcuts.shared.keys(for: .space(s.id), in: browser.shownSpaces).first?.display, showsHoverCircle: false)
                 .popover(isPresented: Binding(get: { theming == s.id }, set: { if !$0 { theming = nil } }), arrowEdge: .bottom) {
                     SpaceThemeEditor(space: s) { browser.scheduleSave() }
                 }

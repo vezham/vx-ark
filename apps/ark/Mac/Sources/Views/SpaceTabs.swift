@@ -474,7 +474,10 @@ struct SpaceTabs: View {
         let targets = browser.numberedSidebarItems
         var hints = Dictionary(uniqueKeysWithValues: targets.prefix(8).enumerated().map { ($0.element.id, $0.offset + 1) })
         if targets.count > 8 { hints[targets[ninthTab ? 8 : targets.count - 1].id] = 9 }
-        return hints
+        let modifiers: KeyCombo.Modifiers = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .control : .command
+        return hints.filter { _, number in
+            Shortcuts.shared.keys(for: ShortcutAction.sidebarItems[number - 1]).contains(KeyCombo(String(number), modifiers))
+        }
     }
 
     private func firstGroupMembers(in rows: [BrowserTab]) -> Set<UUID> {

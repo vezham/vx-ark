@@ -837,8 +837,20 @@ extension Browser {
     }
 
     /// An action's extra keys (⇧⌘] beside ⌥⌘↓, say), which the menu can't show, land here.
+    func performShortcut(_ target: ShortcutTarget, flags: NSEvent.ModifierFlags) {
+        switch target {
+        case .space(let id):
+            if let space = shownSpaces.first(where: { $0.id == id }) { selectSpace(space) }
+        case .command(let action):
+            if let direction = action.tabSwitcherDirection { controlTab(direction, modifiers: flags) }
+            else { perform(action) }
+        }
+    }
+
     func perform(_ action: ShortcutAction) {
         switch action {
+        case .sidebarItem1, .sidebarItem2, .sidebarItem3, .sidebarItem4, .sidebarItem5, .sidebarItem6, .sidebarItem7, .sidebarItem8, .sidebarItem9:
+            selectTab(number: action.sidebarItemNumber!)
         case .minimizeWindow: nsWindow?.performMiniaturize(nil)
         case .windowFullscreen: nsWindow?.toggleFullScreen(nil)
         case .preferences: library.openSettings()

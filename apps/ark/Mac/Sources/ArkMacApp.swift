@@ -220,9 +220,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // has timed out. Physical key timestamps increase; a replay keeps its timestamp.
     private let deliveredShortcutTimes = NSMapTable<NSWindow, NSMutableDictionary>.weakToStrongObjects()
     private var shortcutQueues: [UUID: (id: UUID, task: Task<Void, Never>)] = [:]
-    private var shortcutConflictSequence: [UUID: (page: UUID, navigation: UInt, selection: UInt, settings: UInt, action: ShortcutAction)] = [:]
+    private var shortcutConflictSequence: [UUID: (page: UUID, navigation: UInt, selection: UInt, settings: UInt, action: ShortcutTarget)] = [:]
 
-    private func routePageShortcut(_ event: NSEvent, action: ShortcutAction, priority: ShortcutConflictPolicy.Priority,
+    private func routePageShortcut(_ event: NSEvent, action: ShortcutTarget, priority: ShortcutConflictPolicy.Priority,
                                    browser: Browser, window: NSWindow) -> Bool {
         guard browser.commandBar == nil, browser.find == nil, browser.glance == nil, !browser.isReaderShowing,
               let controller = browser.currentController, let page = controller.page as? WebKitPage,
@@ -230,8 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               responder === web || responder.isDescendant(of: web) else { return false }
         if event.isARepeat { return true }
         if priority == .browser {
-            if let direction = action.tabSwitcherDirection { browser.controlTab(direction, modifiers: event.modifierFlags) }
-            else { browser.perform(action) }
+            browser.performShortcut(action, flags: event.modifierFlags)
             return true
         }
         guard let code = WebKitPage.shortcutDOMCode(for: event.keyCode) else { return false }
@@ -258,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       browser.find == nil, browser.glance == nil, !browser.isReaderShowing,
                       window.attachedSheet == nil, web.window === window, !web.isHiddenOrHasHiddenAncestor,
                       Shortcuts.shared.shortcutSettingsGeneration == settingsGeneration,
-                      Shortcuts.shared.matches(action, event),
+                      Shortcuts.shared.keys(for: action, in: browser.shownSpaces).contains(where: { $0 == KeyCombo(event: event) }),
                       let current = window.firstResponder as? NSView else { return false }
                 return current === web || current.isDescendant(of: web)
             }
@@ -292,11 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Arc counts successive claimed presses. An unclaimed press runs
                 // the browser shortcut without using up the pending claimed press.
                 if claimed { self.shortcutConflictSequence[windowID] = nil }
-                if let direction = action.tabSwitcherDirection {
-                    browser.controlTab(direction, modifiers: event.modifierFlags.intersection(NSEvent.modifierFlags))
-                } else {
-                    browser.perform(action)
-                }
+                browser.performShortcut(action, flags: event.modifierFlags)
             case .awaitSecondPress:
                 self.shortcutConflictSequence[windowID] = (page.id, generation, selectionGeneration, settingsGeneration, action)
             case .website:
@@ -462,9 +457,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let tab = library.allTabs.first(where: { library.existingController(for: $0)?.page.view === page }),
            let browser = library.window(showing: tab) ?? library.owner(of: tab) {
             let modifiers = flags.intersection([.control, .shift, .command, .option])
-            let tabModifier: NSEvent.ModifierFlags = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .control : .command
-            let number = modifiers == tabModifier ? Int(key) : nil
             let action = Shortcuts.shared.action(for: event)
+            let number = action?.sidebarItemNumber
             let shortcut = action.map { [.newTab, .nextTab, .previousTab, .lastUsedTab].contains($0.primaryAction) } ?? false
             let cycle = action?.tabSwitcherDirection
             if cycle != nil || shortcut || (number.map { (1...9).contains($0) } ?? false) {
@@ -484,11 +478,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isRedo = flags == [.command, .shift] && key.lowercased() == "z"
         let shortcuts = Shortcuts.shared
         let hasCommandModifier = !flags.intersection([.command, .control, .option]).isEmpty
-        let action = hasCommandModifier || event.keyCode == 111 ? shortcuts.action(for: event) : nil
+        let target = hasCommandModifier || event.keyCode == 111 ? shortcuts.target(for: event, in: browser.shownSpaces) : nil
+        let action: ShortcutAction?
+        if case .command(let command) = target { action = command } else { action = nil }
         // Preview-only equivalents belong to the preview window's own monitor.
         if action == .keepPreview || action == .previewDestination { return false }
         // Keyboard and accessibility focus can move into another pane without a mouse click.
-        if (action != nil || isUndo || isRedo), browser.commandBar == nil, browser.find == nil,
+        if (target != nil || isUndo || isRedo), browser.commandBar == nil, browser.find == nil,
            browser.glance == nil, !browser.isReaderShowing, let split = browser.activeSplit,
            let responder = window.firstResponder as? NSView,
            let panes = browser.splitMembers(of: split, in: browser.currentSpace),
@@ -498,7 +494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            }), focused.id != browser.currentTab?.id {
             browser.focusSplitPane(focused)
         }
-        let pagePriority = action.flatMap { shortcuts.pagePriority(for: $0) }
+        let pagePriority = target.flatMap { shortcuts.pagePriority(for: $0) }
         // Dismissing the address field can leave the window itself as responder,
         // even after an accessibility click has focused a control in the page.
         if window.firstResponder === window, window.isKeyWindow, browser.commandBar == nil,
@@ -542,8 +538,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return false
             }
         }
-        if !isUndo, !isRedo, let action, let pagePriority,
-           routePageShortcut(event, action: action, priority: pagePriority, browser: browser, window: window) {
+        if !isUndo, !isRedo, let target, let pagePriority,
+           routePageShortcut(event, action: target, priority: pagePriority, browser: browser, window: window) {
+            return true
+        }
+        if let target, case .space = target, browser.commandBar == nil {
+            if !event.isARepeat { browser.performShortcut(target, flags: flags) }
+            return true
+        }
+        if let number = action?.sidebarItemNumber, browser.commandBar == nil {
+            if !event.isARepeat { browser.selectTab(number: number) }
             return true
         }
         if let direction = action?.tabSwitcherDirection {
