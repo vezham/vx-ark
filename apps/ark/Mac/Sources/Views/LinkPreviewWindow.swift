@@ -165,6 +165,11 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             return true
         }
         switch action?.primaryAction {
+        case .exitContext:
+            if address.choosingSpace { address.choosingSpace = false }
+            else if address.editing, tab.url != nil { address.editing = false }
+            else if !event.isARepeat { close() }
+            return true
         case .keepPreview where !isPopup:
             if !event.isARepeat { keep() }
             return true
@@ -184,11 +189,11 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
         case .some: return false
         case .none: break
         }
-        if event.keyCode == 53 {
-            if address.editing, tab.url != nil { address.editing = false } else { close() }
+        if event.keyCode == 53, address.editing, tab.url != nil {
+            address.editing = false
             return true
         }
-        if event.keyCode == 36, event.modifierFlags.contains(.command) { keep(); return true }
+        if let combo = KeyCombo(event: event), combo == KeyCombo("return"), Shortcuts.shared.isAvailable(combo) { keep(); return true }
         return false
     }
 }

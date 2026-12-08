@@ -224,8 +224,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func routePageShortcut(_ event: NSEvent, action: ShortcutTarget, priority: ShortcutConflictPolicy.Priority,
                                    browser: Browser, window: NSWindow) -> Bool {
-        guard browser.commandBar == nil, browser.find == nil, browser.glance == nil, !browser.isReaderShowing,
-              let controller = browser.currentController, let page = controller.page as? WebKitPage,
+        let glance = browser.glance
+        let controller = browser.currentController
+        guard browser.commandBar == nil, browser.find == nil, !browser.isReaderShowing,
+              glance == nil || action == .command(.exitContext),
+              let page = (glance?.page ?? controller?.page) as? WebKitPage,
               let web = page.view as? WKWebView, let responder = window.firstResponder as? NSView,
               responder === web || responder.isDescendant(of: web) else { return false }
         if event.isARepeat { return true }
@@ -234,7 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         guard let code = WebKitPage.shortcutDOMCode(for: event.keyCode) else { return false }
-        let id = UUID(), generation = controller.navigationGeneration
+        let id = UUID(), generation = glance?.navigationGeneration ?? controller?.navigationGeneration ?? 0
         let selectionGeneration = browser.shortcutSelectionGeneration
         let settingsGeneration = Shortcuts.shared.shortcutSettingsGeneration
         let flags = event.modifierFlags
@@ -242,19 +245,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         (flags.contains(.option) ? 4 : 0) | (flags.contains(.control) ? 8 : 0)
         let windowID = browser.windowKey
         let previous = shortcutQueues[windowID]?.task
-        let task = Task { @MainActor [weak self, weak browser, weak window, weak controller, weak page, weak web] in
+        let task = Task { @MainActor [weak self, weak browser, weak window, weak controller, weak page, weak web, weak glance] in
             await previous?.value
             guard let self else { return }
             defer {
                 if self.shortcutQueues[windowID]?.id == id { self.shortcutQueues[windowID] = nil }
             }
-            guard let browser, let window, let controller, let page, let web else { return }
+            guard let browser, let window, let page, let web else { return }
             @MainActor func valid() -> Bool {
                 guard window.isKeyWindow, NSApp.isActive, self.library.window(for: window) === browser,
-                      browser.currentController === controller, controller.page === page,
-                      controller.navigationGeneration == generation,
+                      browser.currentController === controller, (glance?.page ?? controller?.page) === page,
+                      (glance?.navigationGeneration ?? controller?.navigationGeneration) == generation,
                       browser.shortcutSelectionGeneration == selectionGeneration, browser.commandBar == nil,
-                      browser.find == nil, browser.glance == nil, !browser.isReaderShowing,
+                      browser.find == nil, browser.glance === glance, !browser.isReaderShowing,
                       window.attachedSheet == nil, web.window === window, !web.isHiddenOrHasHiddenAncestor,
                       Shortcuts.shared.shortcutSettingsGeneration == settingsGeneration,
                       Shortcuts.shared.keys(for: action, in: browser.shownSpaces).contains(where: { $0 == KeyCombo(event: event) }),
@@ -458,6 +461,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let browser = library.window(showing: tab) ?? library.owner(of: tab) {
             let modifiers = flags.intersection([.control, .shift, .command, .option])
             let action = Shortcuts.shared.action(for: event)
+            if action == .exitContext, event.keyCode != 53 {
+                if !event.isARepeat { page.evaluateJavaScript("if (document.fullscreenElement) document.exitFullscreen(); void 0") }
+                return true
+            }
             let number = action?.sidebarItemNumber
             let shortcut = action.map { [.newTab, .nextTab, .previousTab, .lastUsedTab].contains($0.primaryAction) } ?? false
             let cycle = action?.tabSwitcherDirection
@@ -478,7 +485,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isRedo = flags == [.command, .shift] && key.lowercased() == "z"
         let shortcuts = Shortcuts.shared
         let hasCommandModifier = !flags.intersection([.command, .control, .option]).isEmpty
-        let target = hasCommandModifier || event.keyCode == 111 ? shortcuts.target(for: event, in: browser.shownSpaces) : nil
+        let candidate = hasCommandModifier || event.keyCode == 111 || event.keyCode == 53 ? shortcuts.target(for: event, in: browser.shownSpaces) : nil
+        let target: ShortcutTarget?
+        if candidate == .command(.exitContext) {
+            // Leave ordinary Escape to the editor, command bar, find field or native sheet.
+            let canExit = browser.commandBar == nil && browser.find == nil && browser.recentTabCycle == nil &&
+                !browser.isReaderShowing && browser.selectedSidebarPinIDs.isEmpty && browser.selectedSidebarTodayIDs.isEmpty &&
+                (browser.glance != nil || (window.styleMask.contains(.fullScreen) && browser.panel == nil))
+            target = canExit ? candidate : nil
+            if canExit, flags.isEmpty, event.keyCode == 53, browser.glance == nil, UserDefaults.standard.bool(forKey: FullscreenEscape.preferenceKey) {
+                return FullscreenEscape.shared.keyDown(event, in: window, page: nil)
+            }
+        } else { target = candidate }
         let action: ShortcutAction?
         if case .command(let command) = target { action = command } else { action = nil }
         // Preview-only equivalents belong to the preview window's own monitor.
@@ -540,6 +558,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if !isUndo, !isRedo, let target, let pagePriority,
            routePageShortcut(event, action: target, priority: pagePriority, browser: browser, window: window) {
+            return true
+        }
+        if action == .exitContext {
+            if !event.isARepeat { browser.perform(.exitContext) }
             return true
         }
         if let target, case .space = target, browser.commandBar == nil {

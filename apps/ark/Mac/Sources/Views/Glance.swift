@@ -31,6 +31,7 @@ final class GlanceSession: Identifiable, EnginePageDelegate {
     @ObservationIgnored private var mutedCamera = false
     @ObservationIgnored private var mutedMicrophone = false
     @ObservationIgnored private(set) var screenCaptureGranted = false
+    @ObservationIgnored private(set) var navigationGeneration: UInt = 0
     @ObservationIgnored private(set) var loadedURL: URL?
     @ObservationIgnored weak var browser: Browser?
 
@@ -91,6 +92,7 @@ final class GlanceSession: Identifiable, EnginePageDelegate {
     }
 
     func page(_ page: any EnginePage, didCommit url: URL?) {
+        navigationGeneration &+= 1
         loadedURL = nil
         browser?.cancelPrompts(for: id)
     }
@@ -341,7 +343,7 @@ struct GlanceOverlay: View {
                         .padding(.horizontal, inset)
                         .padding(.vertical, 12)
                     VStack(spacing: 10) {
-                        action("Close", symbol: "xmark", shortcut: "Esc", perform: browser.dismissGlance)
+                        action("Close", symbol: "xmark", shortcut: Shortcuts.shared.display(.exitContext), perform: browser.dismissGlance)
                         action("Open as a Tab", symbol: "arrow.up.left.and.arrow.down.right", shortcut: Shortcuts.shared.display(.keepPreview) ?? (Shortcuts.shared.isAvailable(KeyCombo("return")) ? "⌘Return" : nil), perform: browser.expandGlance)
                         if browser.canExpandGlanceInSplit {
                             action("Open in Split View", symbol: "rectangle.split.2x1", shortcut: Shortcuts.shared.isAvailable(KeyCombo("return", [.option, .command])) ? "⌥⌘Return" : nil, perform: browser.expandGlanceInSplit)
@@ -425,11 +427,9 @@ struct GlanceOverlay: View {
                 guard let window = browser.nsWindow, event.window === window, window.attachedSheet == nil,
                       browser.glance != nil else { return false }
                 let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
-                if event.keyCode == 53, flags.isEmpty {
-                    browser.dismissGlance()
-                } else if Shortcuts.shared.matches(.keepPreview, event) {
+                if Shortcuts.shared.matches(.keepPreview, event) {
                     if !event.isARepeat { browser.expandGlance() }
-                } else if Shortcuts.shared.action(for: event) != nil {
+                } else if Shortcuts.shared.target(for: event, in: browser.shownSpaces) != nil {
                     // The owning window handles configured actions; Peek must not consume them.
                     return false
                 } else if flags == .command, event.keyCode == 36 {

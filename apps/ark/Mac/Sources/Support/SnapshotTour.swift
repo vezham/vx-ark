@@ -32,6 +32,12 @@ struct SnapshotTour {
             return
         }
         note("tour started after \(waited)s")
+        if let raw = ProcessInfo.processInfo.environment["ARK_EXIT_SHORTCUT_CHECK"], let url = URL(string: raw),
+           let window = browser.nsWindow {
+            await checkPreviewExit(browser, window: window, url: url)
+            NSApp.terminate(nil)
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_NUMBERED_SHORTCUT_CHECK"] == "1", let window = browser.nsWindow {
             await checkNumberedShortcuts(browser, window: window)
             NSApp.terminate(nil)
@@ -313,6 +319,44 @@ struct SnapshotTour {
         await pause(1)
         little.keep()
         note("Little Ark promotes the live tab: \(library.windows.contains { $0.currentTab === little.tab })")
+    }
+
+    private func checkPreviewExit(_ browser: Browser, window: NSWindow, url: URL) async {
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        let shortcuts = Shortcuts.shared
+        let flags: NSEvent.ModifierFlags = [.control, .option, .command]
+        let chord = KeyCombo("b", [.control, .option, .command])
+        guard shortcuts.isAvailable(chord), shortcuts.overrides[ShortcutAction.exitContext.rawValue] == nil else {
+            note("Exit fixture requires default Exit and a free test chord")
+            return
+        }
+        func press(_ key: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags) async {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                               context: nil, characters: key, charactersIgnoringModifiers: key,
+                                               isARepeat: false, keyCode: code) else { return }
+            NSApp.postEvent(event, atStart: true)
+            await pause(0.8)
+        }
+        let tab = browser.newTab(url: url)
+        browser.commandBar = nil
+        browser.openGlance(url, profile: .standard, source: tab)
+        await pause(1)
+        window.makeFirstResponder(nil)
+        await press("\u{1b}", 53, [])
+        note("Default Escape dismisses Peek: \(browser.glance == nil)")
+        shortcuts.set(.exitContext, to: chord)
+        defer { shortcuts.reset(.exitContext) }
+        browser.openGlance(url, profile: .standard, source: tab)
+        await pause(1)
+        window.makeFirstResponder(nil)
+        await press("\u{1b}", 53, [])
+        note("Old Escape leaves remapped Peek open: \(browser.glance != nil)")
+        await press("b", 11, flags)
+        note("Custom Exit dismisses Peek and retains source: \(browser.glance == nil && browser.currentTab === tab)")
+        await press("b", 11, flags)
+        note("Custom Exit retains ordinary tab and window: \(browser.currentTab === tab && window.isVisible)")
     }
 
     private func checkNumberedShortcuts(_ browser: Browser, window: NSWindow) async {

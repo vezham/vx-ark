@@ -851,6 +851,9 @@ extension Browser {
         switch action {
         case .sidebarItem1, .sidebarItem2, .sidebarItem3, .sidebarItem4, .sidebarItem5, .sidebarItem6, .sidebarItem7, .sidebarItem8, .sidebarItem9:
             selectTab(number: action.sidebarItemNumber!)
+        case .exitContext:
+            if glance != nil { dismissGlance() }
+            else if nsWindow?.styleMask.contains(.fullScreen) == true { nsWindow?.toggleFullScreen(nil) }
         case .minimizeWindow: nsWindow?.performMiniaturize(nil)
         case .windowFullscreen: nsWindow?.toggleFullScreen(nil)
         case .preferences: library.openSettings()

@@ -134,6 +134,7 @@ enum ShortcutPreset: String, CaseIterable, Identifiable, Sendable {
 /// ⌘K uses too, so its rows can show the same keys.
 enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     // Tabs and windows
+    case exitContext = "exit-context"
     case minimizeWindow = "minimize-window", windowFullscreen = "window-fullscreen"
     case preferences = "settings", hideArk = "hide-ark", hideOthers = "hide-others", quit = "quit"
     case sidebarItem1 = "sidebar-item-1"
@@ -222,7 +223,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library, .resetPinnedTab, .keepPreview, .previewDestination, .renameCurrentTab, .duplicateTab, .clearArchive: .tabs
-        case .minimizeWindow, .windowFullscreen, .preferences, .hideArk, .hideOthers, .quit, .nextSpace, .previousSpace, .sidebar, .toolbar, .panel, .notes, .downloads, .revealCurrentTab, .revealTabInSidebar, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
+        case .exitContext, .minimizeWindow, .windowFullscreen, .preferences, .hideArk, .hideOthers, .quit, .nextSpace, .previousSpace, .sidebar, .toolbar, .panel, .notes, .downloads, .revealCurrentTab, .revealTabInSidebar, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
         }
@@ -236,6 +237,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
             } else {
                 "Go to Sidebar Item \(sidebarItemNumber!)"
             }
+        case .exitContext: "Exit Current Context"
         case .minimizeWindow: "Minimize Window"
         case .windowFullscreen: "Enter/Exit Full Screen"
         case .preferences: "Settings…"
@@ -356,6 +358,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.chatGPTMessage, _): return []
         case (.sidebarItem1, _), (.sidebarItem2, _), (.sidebarItem3, _), (.sidebarItem4, _), (.sidebarItem5, _), (.sidebarItem6, _), (.sidebarItem7, _), (.sidebarItem8, _), (.sidebarItem9, _):
             return [k(String(sidebarItemNumber!), UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .control : .command)]
+        case (.exitContext, _): return [k("escape", [])]
         case (.minimizeWindow, _): return [k("m")]
         case (.windowFullscreen, _): return [k("f", ctrlCmd)]
         case (.preferences, _): return [k(",")]
@@ -591,7 +594,7 @@ final class Shortcuts {
         case .sidebarItem1, .sidebarItem2, .sidebarItem3, .sidebarItem4, .sidebarItem5, .sidebarItem6, .sidebarItem7, .sidebarItem8, .sidebarItem9: return .website
         case .backAlternate, .forwardAlternate, .quit, .hideArk, .minimizeWindow: return .browser
         case .nextTabAlternate, .previousTabAlternate, .preferences, .hideOthers: return .website
-        case .inspectorAlternate, .windowFullscreen: return .both
+        case .inspectorAlternate, .windowFullscreen, .exitContext: return .both
         case .newTab, .newWindow, .privateTab, .littleArk, .close, .closeWindow,
              .openLocation, .nextTab, .previousTab, .tabSwitcherForward, .tabSwitcherBackward, .reopen, .copyLink, .copyQuote, .copyMarkdown:
             return .browser
@@ -719,7 +722,7 @@ final class Shortcuts {
 
     /// Whether a context-specific key is free for its fallback action.
     func isAvailable(_ combo: KeyCombo) -> Bool {
-        !ShortcutAction.allCases.contains { keys(for: $0).contains(combo) }
+        !overrides.values.contains { $0.contains(combo) } && !ShortcutAction.allCases.contains { keys(for: $0).contains(combo) }
     }
 
     /// True when the key press is one of the action's extra keys, which the menu doesn't show.
