@@ -366,7 +366,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc private func windowMenuItemAdded(_ note: Notification) {
+        guard let menu = note.object as? NSMenu, menu.supermenu === NSApp.mainMenu,
+              let index = note.userInfo?["NSMenuItemIndex"] as? Int, menu.items.indices.contains(index) else { return }
+        Shortcuts.shared.updateWindowMenuKey(menu.items[index])
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationCenter.default.addObserver(self, selector: #selector(windowMenuItemAdded(_:)),
+                                               name: NSMenu.didAddItemNotification, object: nil)
+        DispatchQueue.main.async { Shortcuts.shared.refreshWindowMenuKeys() }
         ArkAppearance.apply()
         AddressLauncher.shared.start(library: library)
         SiteNotifications.shared.start(library: library)
@@ -679,6 +688,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         return false
+    }
+
+    static func requestQuit() {
+        if UserDefaults.standard.bool(forKey: "ark.confirmQuit") {
+            let alert = NSAlert()
+            alert.messageText = "Quit Ark?"
+            alert.informativeText = "Your browser windows will close."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Quit")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+        NSApplication.shared.terminate(nil)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

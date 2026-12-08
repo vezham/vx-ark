@@ -126,7 +126,7 @@ struct KeyCombo: Codable, Hashable, Sendable {
     /// Kept for macOS and editing everywhere, or fixed in Ark: never offered to an action.
     static var reserved: [KeyCombo: String] {
         var r: [KeyCombo: String] = [:]
-        for (k, name) in [("q", "Quit"), ("h", "Hide"), ("m", "Minimise"), (",", "Settings"), ("c", "Copy"),
+        for (k, name) in [("c", "Copy"),
                           ("v", "Paste"), ("x", "Cut"), ("z", "Undo"), ("a", "Select All"), ("`", "Cycle Windows"),
                           ("tab", "Switch Apps")] {
             r[KeyCombo(k)] = name
@@ -168,6 +168,8 @@ enum ShortcutPreset: String, CaseIterable, Identifiable, Sendable {
 /// ⌘K uses too, so its rows can show the same keys.
 enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     // Tabs and windows
+    case minimizeWindow = "minimize-window", windowFullscreen = "window-fullscreen"
+    case preferences = "settings", hideArk = "hide-ark", hideOthers = "hide-others", quit = "quit"
     case chatGPTMessage = "chatgpt-message"
     case newTab = "new-tab", openLocation = "open-location", commands = "commands"
     case newWindow = "new-window", blankWindow = "blank-window", privateTab = "private", littleArk = "little-ark"
@@ -240,7 +242,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library, .resetPinnedTab, .keepPreview, .previewDestination, .renameCurrentTab, .duplicateTab, .clearArchive: .tabs
-        case .nextSpace, .previousSpace, .sidebar, .toolbar, .panel, .notes, .downloads, .revealCurrentTab, .revealTabInSidebar, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
+        case .minimizeWindow, .windowFullscreen, .preferences, .hideArk, .hideOthers, .quit, .nextSpace, .previousSpace, .sidebar, .toolbar, .panel, .notes, .downloads, .revealCurrentTab, .revealTabInSidebar, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
         }
@@ -248,6 +250,12 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
+        case .minimizeWindow: "Minimize Window"
+        case .windowFullscreen: "Enter/Exit Full Screen"
+        case .preferences: "Settings…"
+        case .hideArk: "Hide Ark"
+        case .hideOthers: "Hide Other Applications"
+        case .quit: "Quit Ark"
         case .chatGPTMessage: "New ChatGPT Message…"
         case .newTab: "New Tab"
         case .openLocation: "Open Location"
@@ -360,6 +368,12 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              (.resetSpacePins, _), (.newFolder, _), (.newSpace, _), (.manageSpaces, _), (.networkInspector, _), (.sharePage, _): return []
         case (.chatGPTMessage, .ark): return [k("g", optCmd)]
         case (.chatGPTMessage, _): return []
+        case (.minimizeWindow, _): return [k("m")]
+        case (.windowFullscreen, _): return [k("f", ctrlCmd)]
+        case (.preferences, _): return [k(",")]
+        case (.hideArk, _): return [k("h")]
+        case (.hideOthers, _): return [k("h", optCmd)]
+        case (.quit, _): return [k("q")]
         case (.newTab, _): return [k("t")]
         case (.openLocation, _): return [k("l")]
         case (.commands, _): return [k("k")]
@@ -541,9 +555,9 @@ final class Shortcuts {
         if let preference = conflictPreference(for: action) { return preference }
         guard preset == .ark else { return nil }
         switch action {
-        case .backAlternate, .forwardAlternate: return .browser
-        case .nextTabAlternate, .previousTabAlternate: return .website
-        case .inspectorAlternate: return .both
+        case .backAlternate, .forwardAlternate, .quit, .hideArk, .minimizeWindow: return .browser
+        case .nextTabAlternate, .previousTabAlternate, .preferences, .hideOthers: return .website
+        case .inspectorAlternate, .windowFullscreen: return .both
         case .newTab, .newWindow, .privateTab, .littleArk, .close, .closeWindow,
              .openLocation, .nextTab, .previousTab, .tabSwitcherForward, .tabSwitcherBackward, .reopen, .copyLink, .copyQuote, .copyMarkdown:
             return .browser
@@ -605,6 +619,32 @@ final class Shortcuts {
     }
 
     var hasChanges: Bool { ShortcutAction.allCases.contains(where: isCustom) }
+
+    func refreshWindowMenuKeys() {
+        guard let menu = NSApp?.mainMenu else { return }
+        for top in menu.items {
+            for item in top.submenu?.items ?? [] { updateWindowMenuKey(item) }
+        }
+    }
+
+    func updateWindowMenuKey(_ item: NSMenuItem) {
+        let action: ShortcutAction
+        switch item.action {
+        case #selector(NSWindow.performMiniaturize(_:)): action = .minimizeWindow
+        case #selector(NSWindow.toggleFullScreen(_:)): action = .windowFullscreen
+        default: return
+        }
+        let combo = keys(for: action).first
+        let key = combo.map { String($0.keyboardShortcut.key.character) } ?? ""
+        let flags = combo?.modifiers ?? []
+        var modifiers: NSEvent.ModifierFlags = []
+        if flags.contains(.command) { modifiers.insert(.command) }
+        if flags.contains(.control) { modifiers.insert(.control) }
+        if flags.contains(.shift) { modifiers.insert(.shift) }
+        if flags.contains(.option) { modifiers.insert(.option) }
+        if item.keyEquivalent != key { item.keyEquivalent = key }
+        if item.keyEquivalentModifierMask != modifiers { item.keyEquivalentModifierMask = modifiers }
+    }
 
     /// The action this key press belongs to.
     func action(for event: NSEvent) -> ShortcutAction? {
@@ -682,5 +722,6 @@ final class Shortcuts {
         d.set(preset.rawValue, forKey: Self.presetKey)
         let raw = Dictionary(uniqueKeysWithValues: overrides.map { ($0.key.rawValue, $0.value) })
         d.set(try? JSONEncoder().encode(raw), forKey: Self.overridesKey)
+        refreshWindowMenuKeys()
     }
 }

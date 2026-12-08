@@ -839,6 +839,12 @@ extension Browser {
     /// An action's extra keys (⇧⌘] beside ⌥⌘↓, say), which the menu can't show, land here.
     func perform(_ action: ShortcutAction) {
         switch action {
+        case .minimizeWindow: nsWindow?.performMiniaturize(nil)
+        case .windowFullscreen: nsWindow?.toggleFullScreen(nil)
+        case .preferences: library.openSettings()
+        case .hideArk: NSApp.hide(nil)
+        case .hideOthers: NSApp.hideOtherApplications(nil)
+        case .quit: AppDelegate.requestQuit()
         case .chatGPTMessage: showCommandBar(.chatGPTMessage)
         case .duplicateTab:
             let selection = selectedSidebarTabs

@@ -67,6 +67,7 @@ private final class SpaceMenuModel: ObservableObject {
 struct BrowserCommands: Commands {
     let library: Library
     let updates: Updates
+    @Environment(\.openSettings) private var openSettings
     @FocusedValue(\.browser) private var focused
     @FocusedValue(\.browserCopyMenuState) private var focusedCopyMenu
     @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
@@ -90,18 +91,19 @@ struct BrowserCommands: Commands {
     var body: some Commands {
         @Bindable var typing = library.pageTyping
         CommandGroup(replacing: .appTermination) {
-            Button("Quit Ark") {
-                if UserDefaults.standard.bool(forKey: "ark.confirmQuit") {
-                    let alert = NSAlert()
-                    alert.messageText = "Quit Ark?"
-                    alert.informativeText = "Your browser windows will close."
-                    alert.addButton(withTitle: "Cancel")
-                    alert.addButton(withTitle: "Quit")
-                    guard alert.runModal() == .alertSecondButtonReturn else { return }
-                }
-                NSApplication.shared.terminate(nil)
-            }
-            .keyboardShortcut("q", modifiers: .command)
+            Button(ShortcutAction.quit.title) { AppDelegate.requestQuit() }
+                .keyboardShortcut(keys.shortcut(.quit))
+        }
+        CommandGroup(replacing: .appSettings) {
+            Button(ShortcutAction.preferences.title) { openSettings() }
+                .keyboardShortcut(keys.shortcut(.preferences))
+        }
+        CommandGroup(replacing: .appVisibility) {
+            Button(ShortcutAction.hideArk.title) { NSApp.hide(nil) }
+                .keyboardShortcut(keys.shortcut(.hideArk))
+            Button("Hide Others") { NSApp.hideOtherApplications(nil) }
+                .keyboardShortcut(keys.shortcut(.hideOthers))
+            Button("Show All") { NSApp.unhideAllApplications(nil) }
         }
         CommandGroup(after: .appInfo) {
             if Updates.isEnabled {
@@ -110,8 +112,7 @@ struct BrowserCommands: Commands {
             }
         }
 
-        // Ark › Settings… (⌘,) is the Settings scene's own menu item.
-                CommandGroup(replacing: .newItem) {
+        CommandGroup(replacing: .newItem) {
             Button("New Tab") { newTab(.newTab) }
                 .keyboardShortcut(keys.shortcut(.newTab))
             Button("New Window") { library.openWindow() }
