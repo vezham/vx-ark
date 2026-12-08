@@ -253,9 +253,13 @@ private struct PageColumn: View {
             }
             VStack(spacing: 0) {
                 if browser.activeSplit == nil && (browser.currentTab != nil || horizontal || sidebarPosition == "right") {
-                    SitePaneHeader(tab: browser.currentTab, split: nil, focused: true,
-                                   reservesWindowButtons: !browser.isFullScreen && ((sidebarPosition == "right" && browser.panel == nil) || sidebarPosition == "bottom"
-                                       || (sidebarPosition == "top" && !browser.isSidebarDocked)))
+                    let reservesButtons = !browser.isFullScreen && ((sidebarPosition == "right" && browser.panel == nil) || sidebarPosition == "bottom"
+                        || (sidebarPosition == "top" && !browser.isSidebarDocked))
+                    if browser.showsPageToolbar {
+                        SitePaneHeader(tab: browser.currentTab, split: nil, focused: true, reservesWindowButtons: reservesButtons)
+                    } else if reservesButtons {
+                        Color.clear.frame(height: 34).accessibilityHidden(true)
+                    }
                 }
                 PageArea()
                     .overlay {

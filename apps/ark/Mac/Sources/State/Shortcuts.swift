@@ -195,7 +195,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     // Spaces and window
     case nextSpace = "next-space", previousSpace = "previous-space"
     case nextProfile = "next-profile", previousProfile = "previous-profile"
-    case sidebar, panel, notes, downloads, revealCurrentTab = "reveal-current-tab"
+    case sidebar, toolbar, panel, notes, downloads, revealCurrentTab = "reveal-current-tab"
     // Page
     case clearCookiesAndRefresh = "clear-cookies-and-refresh"
     case back, forward, reload, hardReload = "hard-reload", stop
@@ -203,7 +203,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case pasteURLAsNewTab = "paste-url-as-new-tab", pasteMatchStyle = "paste-match-style"
     case copyLink = "copy-link", copyMarkdown = "copy-markdown", copyQuote = "copy-quote"
     case reader, extensionsMenu = "extensions-menu", inspector, viewSource = "view-source", developerMode = "developer-mode", console, inspectElement = "inspect-element"
-    case capture, captureFullPage = "capture-full-page", savePage = "save-page", printPage = "print-page", pictureInPicture = "picture-in-picture"
+    case capture, capturePortrait = "capture-portrait", captureFullPage = "capture-full-page", savePage = "save-page", printPage = "print-page", pictureInPicture = "picture-in-picture"
 
     var id: String { rawValue }
 
@@ -219,7 +219,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library, .resetPinnedTab, .keepPreview, .previewDestination, .renameCurrentTab, .duplicateTab, .clearArchive: .tabs
-        case .nextSpace, .previousSpace, .sidebar, .panel, .notes, .downloads, .revealCurrentTab, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
+        case .nextSpace, .previousSpace, .sidebar, .toolbar, .panel, .notes, .downloads, .revealCurrentTab, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
         }
@@ -285,6 +285,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .nextProfile: "Next Profile"
         case .previousProfile: "Previous Profile"
         case .sidebar: "Show or Hide Sidebar"
+        case .toolbar: "Show or Hide Toolbar"
         case .revealCurrentTab: "Reveal Current Tab"
         case .panel: "Show or Hide Panel"
         case .notes: "Notes"
@@ -312,6 +313,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .inspectElement: "Inspect Element"
         case .capture: "Capture Page Area"
         case .captureFullPage: "Capture Full Page"
+        case .capturePortrait: "Capture in Portrait Mode"
         case .savePage: "Save Page As"
         case .printPage: "Print Page"
         case .pictureInPicture: "Picture in Picture"
@@ -373,7 +375,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.pin, .ark): return [k("d")]
         case (.resetPinnedTab, _): return []
         case (.pin, _): return [k("d", shiftCmd)]
-        case (.favourite, .ark): return [k("d", shiftCmd)]
+        case (.toolbar, .ark): return [k("d", shiftCmd)]
+        case (.toolbar, _), (.favourite, .ark): return []
         case (.favourite, _): return [k("d")]
         case (.archive, .ark): return []
         case (.archive, _): return [k("y")]
@@ -433,7 +436,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.console, .ark): return [k("j", optCmd)]
         case (.inspectElement, .ark): return [k("c", optCmd)]
         case (.capture, .ark): return [k("2", shiftCmd)]
-        case (.captureFullPage, _): return []
+        case (.captureFullPage, _), (.capturePortrait, _): return []
         case (.savePage, _): return [k("s", shiftCmd)]
         case (.printPage, _): return [k("p")]
         case (.developerMode, _), (.console, _), (.inspectElement, _), (.capture, _): return []

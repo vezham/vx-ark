@@ -45,7 +45,7 @@ extension Browser {
         captureCurrentPage(toEasel: boardID, openAfter: true)
     }
 
-    func captureVisiblePage(markup: Bool = false) {
+    func captureVisiblePage(markup: Bool = false, portrait: Bool = false) {
         guard !isCapturingPage, let tab = currentTab, let url = tab.url,
               let web = currentController?.page.view as? WKWebView else { return }
         isCapturingPage = true
@@ -53,12 +53,38 @@ extension Browser {
             defer { isCapturingPage = false }
             let snapshot = try? await web.takeSnapshot(configuration: nil)
             guard currentTab === tab, tab.url == url, currentController?.page.view === web else { return }
-            guard let image = snapshot?.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                  let png = await PageCaptureImage.png(from: image) else { showToast("Couldn’t capture this window"); return }
+            guard let source = snapshot?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                showToast("Couldn’t capture this window")
+                return
+            }
+            let image = portrait ? portraitCapture(source, scale: web.window?.backingScaleFactor ?? 1) : source
+            guard let image, let png = await PageCaptureImage.png(from: image) else { showToast("Couldn’t capture this window"); return }
             guard currentTab === tab, tab.url == url, currentController?.page.view === web else { return }
             await finishCapture(png, markup: markup, save: false, window: web.window, isPrivate: tab.isPrivate,
                                 to: .general, confirmation: "Visible page copied")
         }
+    }
+
+    private func portraitCapture(_ page: CGImage, scale: CGFloat) -> CGImage? {
+        let margin = Int((24 * scale).rounded())
+        let width = page.width + 2 * margin
+        let height = page.height + 2 * margin
+        guard let rgb = CGColorSpace(name: CGColorSpace.sRGB),
+              let canvas = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                     bytesPerRow: 0, space: rgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let dark = nsWindow?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let tint = SpacePalette.surface(for: currentSpace, dark: dark).color
+        let neutral = dark ? NSColor.darkGray : NSColor.white
+        let start = tint.blended(withFraction: 0.35, of: neutral) ?? tint
+        if let gradient = CGGradient(colorsSpace: rgb, colors: [start.cgColor, tint.cgColor] as CFArray, locations: nil) {
+            canvas.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: width, y: height), options: [])
+        }
+        let rect = CGRect(x: margin, y: margin, width: page.width, height: page.height)
+        let border = CGPath(roundedRect: rect, cornerWidth: 10 * scale, cornerHeight: 10 * scale, transform: nil)
+        canvas.addPath(border)
+        canvas.clip()
+        canvas.draw(page, in: rect)
+        return canvas.makeImage()
     }
 
     func copyFullPageImage(to clipboard: NSPasteboard = .general, save: Bool = false, markup: Bool = false) {

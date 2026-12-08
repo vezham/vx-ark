@@ -146,6 +146,7 @@ extension Browser {
             out.append(BrowserCommand(id: "close", title: "Close Tab", keywords: ["tab"]))
             if let url = tab.url {
                 out.append(BrowserCommand(id: ShortcutAction.savePage.rawValue, title: "Save Page As…", keywords: ["archive", "offline", "webarchive"]))
+                out.append(BrowserCommand(id: ShortcutAction.capturePortrait.rawValue, title: ShortcutAction.capturePortrait.title, keywords: ["screenshot", "frame"]))
                 out.append(BrowserCommand(id: ShortcutAction.captureFullPage.rawValue, title: ShortcutAction.captureFullPage.title, keywords: ["capture", "screenshot", "markup"]))
                 out.append(BrowserCommand(id: "copy-page-image", title: "Copy Full Page Image", keywords: ["capture", "screenshot", "png"]))
                 out.append(BrowserCommand(id: "copy-page-area", title: "Copy Page Area…", keywords: ["capture", "region", "screenshot", "png"]))
@@ -247,6 +248,7 @@ extension Browser {
         if let reopen = reopenCommand {
             out.append(BrowserCommand(id: "reopen", title: reopen.title, subtitle: reopen.subtitle, keywords: ["undo", "restore"]))
         }
+        out.append(BrowserCommand(id: ShortcutAction.toolbar.rawValue, title: showsPageToolbar ? "Hide Toolbar" : "Show Toolbar", keywords: ["page", "header"]))
         out.append(BrowserCommand(id: "sidebar", title: isSidebarDocked ? "Hide Sidebar" : "Show Sidebar", keywords: ["toggle"]))
         out.append(BrowserCommand(id: "new-window", title: "New Window", keywords: ["window"]))
         out.append(BrowserCommand(id: ShortcutAction.newNote.rawValue, title: ShortcutAction.newNote.title, keywords: ["document", "write"]))
@@ -371,6 +373,7 @@ extension Browser {
         case ShortcutAction.pasteURLAsNewTab.rawValue: pasteURLAsNewTab()
         case "copy-link": copySidebarLinksOrCurrent()
         case "copy-markdown": copyCurrentLinkAsMarkdown()
+        case ShortcutAction.capturePortrait.rawValue: perform(.capturePortrait)
         case ShortcutAction.captureFullPage.rawValue: copyFullPageImage(markup: true)
         case "copy-page-image": copyFullPageImage()
         case "capture-page-to-easel": capturePageToEasel()
@@ -422,6 +425,7 @@ extension Browser {
         case "close-others": if let t = currentTab { closeOtherTabs(than: t) }
         case "reopen": reopenClosedTab()
         case "sidebar": toggleSidebar()
+        case ShortcutAction.toolbar.rawValue: perform(.toolbar)
         case "private": library.openWindow(.privateTab(nil))
         case "little-ark": library.showLinkPreview(nil, destination: currentSpace)
         case "close-private": closePrivateSpace()
@@ -904,6 +908,7 @@ extension Browser {
         case .nextProfile: selectAdjacentWebsiteProfile(1)
         case .previousProfile: selectAdjacentWebsiteProfile(-1)
         case .sidebar: toggleSidebar()
+        case .toolbar: showsPageToolbar.toggle()
         case .revealCurrentTab: revealCurrentTab()
         case .panel: togglePanel()
         case .notes: showPanel("notes", toggles: true)
@@ -949,6 +954,7 @@ extension Browser {
         case .inspectElement: showWebInspector(.element)
         case .capture: selectPageArea(markup: true)
         case .captureFullPage: copyFullPageImage(markup: true)
+        case .capturePortrait: captureVisiblePage(markup: true, portrait: true)
         case .savePage: saveCurrentPage()
         case .printPage: printCurrentPage()
         case .pictureInPicture:

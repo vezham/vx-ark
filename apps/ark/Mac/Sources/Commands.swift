@@ -176,6 +176,8 @@ struct BrowserCommands: Commands {
             Menu("Capture and Mark Up") {
                 Button("Select Area…") { browser?.selectPageArea(markup: true) }
                     .keyboardShortcut(keys.shortcut(.capture))
+                Button(ShortcutAction.capturePortrait.title) { browser?.perform(.capturePortrait) }
+                    .keyboardShortcut(keys.shortcut(.capturePortrait))
                 Button("Visible Page") { browser?.captureVisiblePage(markup: true) }
                 Button("Full Page") { browser?.copyFullPageImage(markup: true) }
                     .keyboardShortcut(keys.shortcut(.captureFullPage))
@@ -276,6 +278,9 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(replacing: .sidebar) {
+            Button(browser?.showsPageToolbar == false ? "Show Toolbar" : "Hide Toolbar") { browser?.perform(.toolbar) }
+                .keyboardShortcut(keys.shortcut(.toolbar))
+                .disabled(browser == nil)
             Button(browser?.isSidebarDocked == false ? "Show Sidebar" : "Hide Sidebar") {
                 guard let browser else { return }
                 browser.toggleSidebar()

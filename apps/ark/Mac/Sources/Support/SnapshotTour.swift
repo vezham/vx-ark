@@ -316,19 +316,72 @@ struct SnapshotTour {
         window.makeKeyAndOrderFront(nil)
         if ProcessInfo.processInfo.environment["ARK_INPUT_SOURCE_SHORTCUT_CHECK"] == "1" {
             let first = browser.newTab(url: base)
-            let second = browser.newTab(url: base.appending(path: "middle.html"))
-            browser.select(first)
+            let second = browser.newTab(url: base.deletingLastPathComponent().appending(path: "middle.html"))
+            let pair = browser.orderedTabs.filter { $0 === first || $0 === second }
+            guard pair.count == 2 else { return }
+            browser.select(pair[0])
             await pause(0.5)
-            for (code, expected) in [(UInt16(30), second), (UInt16(33), first)] {
+            for (code, expected) in [(UInt16(30), pair[1]), (UInt16(33), pair[0])] {
                 // Let the active macOS layout supply the characters from the virtual key.
-                for down in [true, false] {
-                    guard let cg = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return }
-                    cg.flags = [.maskCommand, .maskShift]
-                    cg.postToPid(ProcessInfo.processInfo.processIdentifier)
-                }
+                guard let cg = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) else { return }
+                cg.flags = [.maskCommand, .maskShift]
+                guard let systemEvent = NSEvent(cgEvent: cg),
+                      let plain = systemEvent.characters(byApplyingModifiers: []),
+                      let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift],
+                                                   timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: window.windowNumber, context: nil,
+                                                   characters: systemEvent.characters ?? plain, charactersIgnoringModifiers: plain,
+                                                   isARepeat: false, keyCode: code) else { return }
+                note("Layout key \(code) produced \(plain), command \(Shortcuts.shared.action(for: event)?.rawValue ?? "none")")
+                NSApp.postEvent(event, atStart: true)
                 await pause(0.5)
                 note("Active layout switched tabs with key \(code): \(browser.currentTab === expected)")
             }
+            return
+        }
+        if ProcessInfo.processInfo.environment["ARK_PRESENTATION_KEYS_CHECK"] == "1" {
+            let tab = browser.newTab(url: base)
+            guard let web = browser.controller(for: tab).page.view as? WKWebView else { return }
+            for _ in 0..<60 where web.window == nil || web.url == nil || web.isLoading { await pause(0.1) }
+            func send(_ key: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags, in window: NSWindow) async {
+                guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                   context: nil, characters: key, charactersIgnoringModifiers: key,
+                                                   isARepeat: false, keyCode: code) else { return }
+                NSApp.postEvent(event, atStart: true)
+                await pause(0.6)
+            }
+            window.makeFirstResponder(web)
+            let source = try? await web.takeSnapshot(configuration: nil)
+            let plainWidth = source?.cgImage(forProposedRect: nil, context: nil, hints: nil)?.width
+            let initialHeight = web.bounds.height
+            await send("D", 2, [.command, .shift], in: window)
+            let hidden = !browser.showsPageToolbar && web.bounds.height > initialHeight
+            await send("D", 2, [.command, .shift], in: window)
+            note("Toolbar shortcut hides and restores the page toolbar: \(hidden && browser.showsPageToolbar && web.bounds.height == initialHeight); hidden=\(hidden), restored=\(browser.showsPageToolbar)")
+            let keys = Shortcuts.shared
+            let combo = KeyCombo("b", [.control, .option, .command])
+            guard keys.isAvailable(combo) else { return }
+            keys.set(.capturePortrait, to: combo)
+            defer { keys.reset(.capturePortrait) }
+            await send("b", 11, [.control, .option, .command], in: window)
+            for _ in 0..<40 where !NSApp.windows.contains(where: { $0 is CaptureEditorWindow && $0.isVisible }) { await pause(0.1) }
+            let editor = NSApp.windows.compactMap { $0 as? CaptureEditorWindow }.first { $0.isVisible }
+            let widened = editor?.model.map { $0.image.width == (plainWidth ?? -1) + 2 * Int((24 * window.backingScaleFactor).rounded()) }
+            note("Portrait shortcut opens an editor containing the framed page: \(widened == true)")
+            editor?.close()
+            let little = browser.library.showLinkPreview(base, destination: browser.currentSpace)
+            guard let preview = little.window else { return }
+            for _ in 0..<40 where little.tab.url == nil { await pause(0.1) }
+            await send("O", 31, [.command, .shift], in: preview)
+            let picker = NSApp.windows.contains { $0.isVisible && $0.className.contains("Popover") }
+            note("Little Ark destination shortcut opens its picker: \(picker)")
+            if let popup = NSApp.windows.first(where: { $0.isVisible && $0.className.contains("Popover") }) {
+                await send("\u{1b}", 53, [], in: popup)
+            }
+            preview.makeKeyAndOrderFront(nil)
+            await send("o", 31, .command, in: preview)
+            note("Little Ark keep shortcut promotes the same live tab: \(browser.library.windows.contains { $0.currentTab === little.tab })")
             return
         }
         if ProcessInfo.processInfo.environment["ARK_SELECTION_SHORTCUT_CHECK"] == "1" {

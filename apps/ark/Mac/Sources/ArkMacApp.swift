@@ -470,6 +470,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isRedo = flags == [.command, .shift] && key.lowercased() == "z"
         let shortcuts = Shortcuts.shared
         let action = flags.intersection([.command, .control, .option]).isEmpty ? nil : shortcuts.action(for: event)
+        // Preview-only equivalents belong to the preview window's own monitor.
+        if action == .keepPreview || action == .previewDestination { return false }
         let pagePriority = action.flatMap { shortcuts.pagePriority(for: $0) }
         // Dismissing the address field can leave the window itself as responder,
         // even after an accessibility click has focused a control in the page.
@@ -568,7 +570,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // SwiftUI can retain a menu's old key equivalent after Settings reassigns it.
         if browser.commandBar == nil, let action,
            [.duplicateTab, .collapseFolders, .expandFolders, .sharePage, .clearArchive,
-            .networkInspector, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .clearCookiesAndRefresh, .renameCurrentTab, .findSelection].contains(action) {
+            .networkInspector, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .clearCookiesAndRefresh,
+            .renameCurrentTab, .findSelection, .toolbar, .capturePortrait].contains(action) {
             if !event.isARepeat { browser.perform(action) }
             return true
         }

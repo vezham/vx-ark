@@ -139,6 +139,7 @@ final class Browser {
         guard let commandFolderID, !currentSpace.isPrivate else { return nil }
         return currentSpace.pinFolders.first { $0.id == commandFolderID && $0.feed == nil }
     }
+    var showsPageToolbar = true
     /// The window is in macOS full screen, where the traffic lights also drop down with the menu bar
     /// and minimise is greyed out.
     var isFullScreen = false

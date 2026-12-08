@@ -61,8 +61,10 @@ struct SplitPageView: View {
         return VStack(spacing: 0) {
             let inWindowCorner = !browser.isFullScreen && tab.id == tabs.first?.id && ((sidebarPosition == "right" && browser.panel == nil) || sidebarPosition == "bottom"
                 || (sidebarPosition == "top" && !browser.isSidebarDocked))
-            if !focusedHeaderOnly || focused || inWindowCorner {
+            if browser.showsPageToolbar && (!focusedHeaderOnly || focused || inWindowCorner) {
                 SitePaneHeader(tab: tab, split: split, focused: focused, reservesWindowButtons: inWindowCorner)
+            } else if inWindowCorner {
+                Color.clear.frame(height: compact ? 26 : 34).accessibilityHidden(true)
             }
             ZStack(alignment: .top) {
                 if tab.url == nil, !tab.isLoading, tab.loadError == nil {
