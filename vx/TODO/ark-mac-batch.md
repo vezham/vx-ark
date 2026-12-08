@@ -31,3 +31,7 @@ This is the execution queue for the Mac pass. The [comparison](../../apps-docs/d
 ## Consolidated verification
 
 After each batch, build once through Nx, run existing relevant BrowserKit checks where shared code changed, and use the existing isolated Mac tour to verify changed behavior and capture previews. Record results and unresolved cases in the comparison. Keep current upstream markers in the [sync log](ark-sync-log.md). Commit grouped milestones locally only; never push. Mobile and Duo runtime verification follows the Mac-focused pass, with only one simulator running at a time.
+
+## Full-tab Cast
+
+- [ ] Add a sender for the selected tab’s video and audio. Starting Cast, switching tabs and stopping Cast must keep capture scoped to the chosen tab. Ark currently offers AirPlay for page media. The physical receiver check is deferred at the user’s request.
