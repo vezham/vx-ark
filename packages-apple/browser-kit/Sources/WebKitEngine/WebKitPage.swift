@@ -194,6 +194,13 @@ public final class WebKitPage: NSObject, EnginePage {
             guard let self else { return }
             BackgroundLoadTurns.shared.shown(self)
         }
+        webView.onEditorFocusRestored = { [weak self] in
+            guard let self, !isClosed, webView.window != nil else { return }
+            let frames: [WKFrameInfo?] = [nil] + frameInfos.values.filter { !$0.isMainFrame }
+            for frame in frames {
+                webView.evaluateJavaScript("window.__arkRefreshEditing?.(); void 0", in: frame, in: PageActivity.world) { _ in }
+            }
+        }
         webView.canOpenLinkWindow = { [weak self] kind in
             guard let self else { return false }
             return self.delegate?.linkWindowHandler(for: self, kind: kind) != nil
@@ -1289,6 +1296,14 @@ final class ArkWebView: WKWebView {
     }
 
     var onVisibilityChanged: (() -> Void)?
+    var onEditorFocusRestored: (() -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { onEditorFocusRestored?() }
+        return accepted
+    }
+
     private lazy var wheelGlide = WheelGlide(self)
 
     override func otherMouseDown(with event: NSEvent) {

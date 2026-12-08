@@ -125,9 +125,13 @@ package enum PageActivity {
           return !/^(checkbox|radio|range|color|file|submit|button|reset|image|hidden)$/i.test(el.type);
         // Focus events from a closed shadow root expose only its host. WebKit
         // can still identify the active editing selection without reading text.
-        return el === document.activeElement && document.queryCommandEnabled('insertText');
+        return el !== document.body && el !== document.documentElement &&
+          el === document.activeElement && document.queryCommandEnabled('insertText');
       }
+      var lastEditing, focusCheck = 0;
       function reportEditing(value) {
+        if (lastEditing === value) return;
+        lastEditing = value;
         try { webkit.messageHandlers.\(messageName).postMessage({ frame: frame, editing: value }); } catch (e) {}
       }
       function focusedElement() {
@@ -135,13 +139,35 @@ package enum PageActivity {
         while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
         return el;
       }
-      document.addEventListener('focusin', function (e) {
-        var path = e.composedPath ? e.composedPath() : [];
-        reportEditing(editing(path[0] || focusedElement() || e.target));
-      }, true);
-      document.addEventListener('focusout', function () { reportEditing(false); }, true);
-      window.addEventListener('blur', function () { reportEditing(false); });
-      window.addEventListener('focus', function () { reportEditing(editing(focusedElement())); });
+      function checkFocus() {
+        reportEditing((window === window.top || document.hasFocus()) && editing(focusedElement()));
+      }
+      function focusEntered() {
+        checkFocus();
+        // Closed shadow hosts can receive focus before WebKit updates the editing selection.
+        clearTimeout(focusCheck);
+        focusCheck = setTimeout(checkFocus, 0);
+      }
+      function focusLeft() {
+        clearTimeout(focusCheck);
+        reportEditing(false);
+      }
+      document.addEventListener('focusin', focusEntered, true);
+      document.addEventListener('focusout', focusLeft, true);
+      window.addEventListener('focus', focusEntered);
+      window.addEventListener('blur', function () {
+        focusLeft();
+        // A detached tab can keep its DOM editor even while its window is inactive.
+        // Recheck after WebKit finishes the focus transition.
+        focusCheck = setTimeout(checkFocus, 0);
+      });
+      window.__arkRefreshEditing = focusEntered;
+      document.addEventListener('selectionchange', function () {
+        // Open-root and ordinary fields are already identified by their focus events.
+        var el = document.activeElement;
+        if (el && el !== document.body && el !== document.documentElement && !el.shadowRoot &&
+            !(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) checkFocus();
+      });
 
       // Coalesce repeated media events so a feed is scanned once per burst.
       var pending = 0;
@@ -171,9 +197,15 @@ package enum PageActivity {
       }, true);
       window.addEventListener('pagehide', function () {
         if (pending) { clearTimeout(pending); pending = 0; }
+        clearTimeout(focusCheck);
         last = ''; post(false, false, false); unregisterFrame();
       });
-      window.addEventListener('pageshow', function (e) { if (e.persisted) { registerFrame(); last = '-'; report(); } });
+      window.addEventListener('pageshow', function (e) {
+        if (e.persisted) {
+          registerFrame(); last = '-'; report();
+          lastEditing = undefined; focusEntered();
+        }
+      });
       registerFrame();
     })();
     """

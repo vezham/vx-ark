@@ -780,8 +780,6 @@ struct SnapshotTour {
                 await pause(0.3)
             }
             for redo in [false, true] {
-                let responder = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
-                note("Before editor key: responder=\(responder) editing=\(browser.currentController?.page.state.isEditingText == true) undo=\(web.undoManager?.canUndo == true) redo=\(web.undoManager?.canRedo == true)")
                 await postEditorKey(redo: redo)
                 let value = (try? await web.evaluateJavaScript("\(field).value")) as? String
                 let correct = browser.currentTab === edited && browser.currentController?.page.state.isEditingText == true && value == (redo ? "abc" : "")
@@ -805,6 +803,18 @@ struct SnapshotTour {
             for _ in 0..<20 where browser.currentController?.page.state.isEditingText == true { await pause(0.05) }
             await postEditorKey(redo: false)
             note("Undo after leaving editor restores both pins: \(!browser.canUndoSidebarPinMove && first.pinFolderID == source.id && second.pinFolderID == source.id && browser.currentTab === edited)")
+            _ = try? await web.evaluateJavaScript(insert)
+            let closedURL = base.appendingPathComponent("closed-tab")
+            let closed = browser.newTab(url: closedURL)
+            await pause(0.4)
+            browser.close(closed)
+            await pause(0.4)
+            window.makeFirstResponder(web)
+            _ = try? await web.evaluateJavaScript("document.body.appendChild(document.createElement('button')).focus()")
+            for _ in 0..<20 where browser.currentController?.page.state.isEditingText == true { await pause(0.05) }
+            let hasTextUndo = web.undoManager?.canUndo == true
+            await postEditorKey(redo: false)
+            note("Undo on a page button reopens the closed tab despite editor history: \(hasTextUndo && browser.currentTab?.url == closedURL)")
             return
         }
         if ProcessInfo.processInfo.environment["ARK_SHORTCUT_OBSERVATION_CHECK"] == "1" {

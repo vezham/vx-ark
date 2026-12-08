@@ -529,9 +529,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         if isUndo, browser.undoPeekDismissal(in: window) { return true }
+        // WebKit keeps an editor's undo stack after focus moves to a link or button.
+        // Only a focused web editor can claim Undo on behalf of that stack.
         if isUndo, let id = browser.immediateClosedTabUndoID,
            browser.recentlyClosed.last?.id == id, browser.commandBar == nil, browser.find == nil,
-           window.firstResponder?.undoManager?.canUndo != true, window.undoManager?.canUndo != true,
+           (responder is WKWebView && responder === browser.currentController?.page.view && browser.currentController?.page.state.isEditingText == false)
+            || (window.firstResponder?.undoManager?.canUndo != true && window.undoManager?.canUndo != true),
            !(window.firstResponder is NSText), !(window.firstResponder is NSTextField) {
             browser.immediateClosedTabUndoID = nil
             if !event.isARepeat { browser.reopenClosedTab() }
