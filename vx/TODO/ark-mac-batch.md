@@ -3,7 +3,7 @@
 ## Mac beta roadmap checkpoint
 
 - [x] Milestones 1 and 2 verified. Ark 1.1.0 passed the Arc import, daily browsing, quit and session-restore path in a disposable installation.
-- [ ] Milestone 3 has three deferred checks: physical cross-device sync, passkey sign-in and DRM playback. Milestone 4 packaged-app verification passed for Ark QA 1.1.0 (4) on clean and previously populated profiles. Keep Rex’s sidebar glass, Space colors and four tab placements. [Mac sidebar roadmap](../goals/ark-mac-sidebar.md)
+- [ ] Milestone 3 has two remaining QA checks, passkey sign-in and DRM playback. Two-Mac CloudKit sync passed. Milestone 4 packaged-app verification passed for Ark QA 1.1.0 (4) on clean and previously populated profiles. Keep Rex’s sidebar glass, Space colors and four tab placements. [Mac sidebar roadmap](../goals/ark-mac-sidebar.md)
 
 This is the execution queue for the Mac pass. The [comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx) remains the source of feature ratings and evidence. A build or upstream review alone does not establish parity. Group compatible changes and run the existing Mac build and focused runtime tour after each substantial batch; do not add new test files or push commits.
 
@@ -20,12 +20,12 @@ This is the execution queue for the Mac pass. The [comparison](../../apps-docs/d
 - **Chrome extensions / MV2 / MV3 / Firefox / Safari extensions:** local MV2 fixtures loaded a popup, completed a storage API round trip, and checked a nonpersistent background script’s storage and popup replies immediately and after 25 seconds with Ark’s keep-alive running. Verify representative extensions and their actual required APIs; track missing APIs and format limitations individually. These rows overlap; one extension cannot prove all compatibility.
 - **Arc import:** an isolated Mac import-panel check read the local Arc sidebar, invoked Import, checked Space, folder, pin and open-tab totals, and rendered the expected visible folder rows. Imported browsing data stayed in memory. The current Arc split-layout check covers import, quit and relaunch. The installed sidebar and 24 local backups also passed split parsing, layout conversion and session-codec round trips against their source records; the comparison records coverage.
 - **Export Spaces / Shared Collections:** an isolated Mac Save/Open panel round trip restored Spaces, a pin folder, pinned link and grouped tab; Chrome bookmark import also has fixture evidence. The Mac Space menu supports publishing a read-only snapshot through the collection service. Local checks covered publisher-only management, restart, revocation and reissue. Public HTTPS QA passed on Neon in Singapore. A fresh nonpersistent WebKit session displayed the published collection, then received HTTP 404 at the same URL after native revocation.
-- **Sync:** verify real cross-device propagation and profile transitions; local folder-coordinator fixtures do not prove device convergence.
+- **Sync:** the QA Space propagated to the second Mac and its rename to `QA-RETURN-7429` arrived on the build Mac.
 
 ## External or informational rows
 
-- **DRM streaming:** verify on a supported signed build and service; record any entitlement or service restriction with evidence.
-- **Passkeys:** verify the platform credential entitlement and a real WebAuthn flow; record any external restriction.
+- **DRM streaming:** on signed QA 1.1.18 (4), EZDRM acquired a FairPlay license. Both EZDRM and Bitmovin showed zero elapsed after Play. Confirm sustained protected playback on the physical display.
+- **Passkeys:** WebAuthn.io registration was rejected before the credential prompt on signed QA 1.1.18 (4). Its signature lacks the managed macOS browser passkey entitlement. Retest registration and sign-in after provisioning it.
 - **Address bar, Mobile app, Imported by, Imports from, Built-in AI, Bloat, Maintained:** these use descriptive or non-Yes values; assess their stated behavior and applicability, not as missing checkboxes. Bloat needs a representative before/after workload before claiming an optimization.
 
 ## Consolidated verification

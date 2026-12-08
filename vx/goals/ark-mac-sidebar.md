@@ -5,8 +5,8 @@
 Use Arc as the interaction reference and preserve Ark’s Rex sidebar glass, Space colors and four tab placements. The [Mac work queue](../TODO/ark-mac-batch.md) has the individual cases. Record verified behavior, missing behavior and external dependencies in the [feature comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx).
 
 - **On hold · Easels redesign.** The existing Mac editor received maintenance fixes in 1.1.1. Reassess interaction, accessibility, persistence, editing and sync against the new design.
-- **Deferred for later QA.** Resume physical cross-device sync when a second device shares the QA sync folder. Resume passkey sign-in and DRM playback when a suitably signed build is available. These checks remain unverified.
-- **Beta scope.** Proceed to packaged Mac QA with the three deferred checks recorded. Hosted account sync and the Easels redesign remain deferred.
+- **Verified · Two-Mac CloudKit sync.** On December 9, 2026, the QA Space reached the second Mac and its rename to `QA-RETURN-7429` returned to the build Mac on Ark QA 1.1.18 (4).
+- **Remaining QA.** Passkey sign-in and protected DRM playback. Hosted account sync remains deferred.
 
 ## Milestone 4 · Packaged Mac beta verified
 
