@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import BrowserCore
 import BrowserEngine
 import Testing
 import WebKit
@@ -7,6 +8,58 @@ import WebKit
 
 @Suite(.serialized)
 struct WebsiteDataStoreTests {
+    @Test @MainActor func savedArchiveSurvivesNavigationAndSessionRestore() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("article.html")
+        let archive = folder.appendingPathComponent("article.mhtml")
+        let after = folder.appendingPathComponent("after.html")
+        try "<title>Saved article</title><p>Offline body</p>".write(to: source, atomically: true, encoding: .utf8)
+        try "<title>After article</title>".write(to: after, atomically: true, encoding: .utf8)
+        let engine = WebKitEngine()
+        let delegate = TestPageDelegate()
+        func waitForPage(_ page: WebKitPage, at url: URL, title: String) async throws {
+            for _ in 0..<160 {
+                if page.state.url == url, page.webView.title == title, !page.webView.isLoading { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw NSError(domain: "ArchiveNavigationTest", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Expected " + url.lastPathComponent + ", got " + (page.state.url?.lastPathComponent ?? "nil")
+            ])
+        }
+
+        let page = try #require(engine.makePage(options: PageOptions(profile: .ephemeral), delegate: delegate) as? WebKitPage)
+        defer { page.close() }
+        page.load(source)
+        try await waitForPage(page, at: source, title: "Saved article")
+        let data: Data = try await withCheckedThrowingContinuation { continuation in
+            page.webView.createWebArchiveData { continuation.resume(with: $0) }
+        }
+        try MHTMLArchive.encode(data).write(to: archive)
+        try FileManager.default.removeItem(at: source)
+        page.load(archive)
+        try await waitForPage(page, at: archive, title: "Saved article")
+        page.load(after)
+        try await waitForPage(page, at: after, title: "After article")
+        page.goBack()
+        try await waitForPage(page, at: archive, title: "Saved article")
+        let session = try #require(page.sessionState())
+        page.close()
+
+        let restored = try #require(engine.makePage(options: PageOptions(profile: .ephemeral, url: archive, sessionState: session),
+                                                    delegate: delegate) as? WebKitPage)
+        defer { restored.close() }
+        try await waitForPage(restored, at: archive, title: "Saved article")
+        #expect(restored.webView.backForwardList.backList.map(\.url) == [source])
+        #expect(restored.webView.backForwardList.forwardList.map(\.url) == [after])
+        restored.goForward()
+        try await waitForPage(restored, at: after, title: "After article")
+        restored.goBack()
+        try await waitForPage(restored, at: archive, title: "Saved article")
+        #expect(try await restored.webView.evaluateJavaScript("document.body.innerText") as? String == "Offline body")
+    }
+
     @Test @MainActor func shortcutReportsArePageScopedAndOneShot() async throws {
         let engine = WebKitEngine()
         let page = try #require(engine.makePage(options: PageOptions(), delegate: TestPageDelegate()) as? WebKitPage)

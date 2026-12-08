@@ -1019,17 +1019,26 @@ extension Browser {
                 let html = ["text/html", "application/xhtml+xml"].contains(mime ?? "")
                     ? resource?["WebResourceData"] as? Data : nil
                 let panel = NSSavePanel()
-                let formats = PageSaveFormats(panel: panel, allowsHTML: html != nil)
                 panel.nameFieldStringValue = name + ".webarchive"
+                let formats = PageSaveFormats(panel: panel, allowsHTML: html != nil)
                 panel.accessoryView = formats
                 panel.beginSheetModal(for: window) { [weak self] response in
                     guard response == .OK, let url = panel.url, let self else { return }
-                    do {
-                        let contents = formats.savesHTML ? (html ?? data) : data
-                        try contents.write(to: url, options: .atomic)
-                        self.showToast("Page saved")
-                    } catch {
-                        self.showToast("Couldn’t save the page")
+                    let format = formats.selection
+                    Task { @MainActor in
+                        do {
+                            let contents: Data
+                            switch format {
+                            case .webArchive: contents = data
+                            case .html: guard let html else { throw PageSaveError.invalidArchive }; contents = html
+                            case .mhtml:
+                                contents = try await Task.detached { try MHTMLArchive.encode(data) }.value
+                            }
+                            try contents.write(to: url, options: .atomic)
+                            self.showToast("Page saved")
+                        } catch {
+                            self.showToast("Couldn’t save the page")
+                        }
                     }
                 }
             }
@@ -1134,9 +1143,10 @@ extension Browser {
 /// The archive is a single-file WebKit format; HTML omits dependent resources.
 @MainActor
 private final class PageSaveFormats: NSView {
+    enum Format: Int { case webArchive, mhtml, html }
     private weak var panel: NSSavePanel?
     private let selector = NSPopUpButton(frame: .zero, pullsDown: false)
-    var savesHTML: Bool { selector.indexOfSelectedItem == 1 }
+    var selection: Format { Format(rawValue: selector.indexOfSelectedItem) ?? .webArchive }
 
     init(panel: NSSavePanel, allowsHTML: Bool) {
         self.panel = panel
@@ -1145,6 +1155,7 @@ private final class PageSaveFormats: NSView {
         label.frame = NSRect(x: 0, y: 4, width: 55, height: 20)
         selector.frame = NSRect(x: 60, y: 1, width: 250, height: 26)
         selector.addItem(withTitle: "Web Archive (single file)")
+        selector.addItem(withTitle: "MHTML (single file)")
         if allowsHTML { selector.addItem(withTitle: "HTML only") }
         selector.target = self
         selector.action = #selector(changeFormat)
@@ -1156,9 +1167,24 @@ private final class PageSaveFormats: NSView {
     required init?(coder: NSCoder) { nil }
 
     @objc private func changeFormat() {
-        panel?.allowedContentTypes = [savesHTML ? .html : (UTType(filenameExtension: "webarchive") ?? .data)]
+        let contentType: UTType
+        switch selection {
+        case .webArchive: contentType = UTType(filenameExtension: "webarchive") ?? .data
+        case .mhtml: contentType = UTType(filenameExtension: "mhtml") ?? .data
+        case .html: contentType = .html
+        }
+        guard let panel else { return }
+        let filename = panel.nameFieldStringValue as NSString
+        let previousExtension = panel.allowedContentTypes.first?.preferredFilenameExtension
+        panel.allowedContentTypes = [contentType]
+        if let previousExtension, filename.pathExtension.lowercased() == previousExtension.lowercased(),
+           let suffix = contentType.preferredFilenameExtension {
+            panel.nameFieldStringValue = filename.deletingPathExtension + "." + suffix
+        }
     }
 }
+
+private enum PageSaveError: Error { case invalidArchive }
 
 /// Distinguishes an automatic new-tab field from a later explicit address-bar request.
 struct ExtensionNewTabFocusWatch {

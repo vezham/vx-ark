@@ -165,6 +165,8 @@ public final class WebKitPage: NSObject, EnginePage {
     private let playbackAtCreation: WKAudiovisualMediaTypes
     private(set) weak var engine: WebKitEngine?
     private(set) var isClosed = false
+    private var provisionalNavigation: WKNavigation?
+    private var archiveToDisplay: (url: URL, bytes: Data)?
     private var observations: [NSKeyValueObservation] = []
     private let audioWatch = WebKitAudioWatch()
     private var webKitPlayingAudio = false
@@ -596,6 +598,7 @@ public final class WebKitPage: NSObject, EnginePage {
 
     public func load(_ url: URL) {
         awaitingRestore = false
+        provisionalNavigation = nil
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
             BackgroundLoadTurns.shared.cancel(self)
             webView.load(URLRequest(url: url))
@@ -604,9 +607,10 @@ public final class WebKitPage: NSObject, EnginePage {
         BackgroundLoadTurns.shared.start(self, url: url)
     }
 
-    public func loadHTML(_ html: String, baseURL: URL?) { BackgroundLoadTurns.shared.cancel(self); webView.loadHTMLString(html, baseURL: baseURL) }
+    public func loadHTML(_ html: String, baseURL: URL?) { provisionalNavigation = nil; BackgroundLoadTurns.shared.cancel(self); webView.loadHTMLString(html, baseURL: baseURL) }
 
     public func reload() {
+        provisionalNavigation = nil
         BackgroundLoadTurns.shared.cancel(self)
         if awaitingRestore, let url = webView.url ?? state.url {
             // The restored entry never loaded: start over with a plain request instead.
@@ -617,10 +621,10 @@ public final class WebKitPage: NSObject, EnginePage {
         else if let url = state.url { load(url) }
     }
 
-    public func reloadFromOrigin() { BackgroundLoadTurns.shared.cancel(self); webView.reloadFromOrigin() }
-    public func stopLoading() { BackgroundLoadTurns.shared.cancel(self); webView.stopLoading() }
-    public func goBack() { BackgroundLoadTurns.shared.cancel(self); webView.goBack() }
-    public func goForward() { BackgroundLoadTurns.shared.cancel(self); webView.goForward() }
+    public func reloadFromOrigin() { provisionalNavigation = nil; BackgroundLoadTurns.shared.cancel(self); webView.reloadFromOrigin() }
+    public func stopLoading() { provisionalNavigation = nil; BackgroundLoadTurns.shared.cancel(self); webView.stopLoading() }
+    public func goBack() { provisionalNavigation = nil; BackgroundLoadTurns.shared.cancel(self); webView.goBack() }
+    public func goForward() { provisionalNavigation = nil; BackgroundLoadTurns.shared.cancel(self); webView.goForward() }
 
     public var zoom: Double {
         get { webView.pageZoom }
@@ -765,6 +769,7 @@ public final class WebKitPage: NSObject, EnginePage {
         handoffBackgroundPlayback()
         isClosed = true
         cancelShortcutObservation()
+        provisionalNavigation = nil
         BackgroundLoadTurns.shared.cancel(self)
         finishDisplayCapture(0)
         // AppKit can retain a dismissed view during a transition. Release its
@@ -791,6 +796,8 @@ public final class WebKitPage: NSObject, EnginePage {
 extension WebKitPage: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         cancelShortcutObservation()
+        provisionalNavigation = navigation
+        archiveToDisplay = nil
         editingFrame = nil
         state.isEditingText = false
         mainDocumentHTTPStatus = nil
@@ -935,7 +942,24 @@ extension WebKitPage: WKNavigationDelegate {
            disposition.lowercased().hasPrefix("attachment") {
             return .download
         }
-        return navigationResponse.canShowMIMEType ? .allow : .download
+        if navigationResponse.canShowMIMEType { return .allow }
+        // Read a file only after WebKit has granted this main-frame navigation access.
+        if navigationResponse.isForMainFrame, let url = navigationResponse.response.url,
+           url.isFileURL, ["mht", "mhtml"].contains(url.pathExtension.lowercased()),
+           let navigation = provisionalNavigation {
+            let archive = await Task.detached(priority: .userInitiated) { () -> Data? in
+                guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                      info.isRegularFile == true, let size = info.fileSize, size <= 256 * 1024 * 1024,
+                      let file = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+                return try? MHTMLArchive.webArchive(from: file)
+            }.value
+            guard provisionalNavigation === navigation, !isClosed else { return .cancel }
+            if let archive {
+                archiveToDisplay = (url, archive)
+                return .cancel
+            }
+        }
+        return .download
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -961,6 +985,23 @@ extension WebKitPage: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        let ns = error as NSError
+        if let navigation, provisionalNavigation === navigation, let archive = archiveToDisplay,
+           ns.domain == "WebKitErrorDomain", ns.code == 102 {
+            archiveToDisplay = nil
+            awaitingRestore = false
+            let mime = "application/x-webarchive"
+            if webView.backForwardList.currentItem?.url == archive.url {
+                // Reload and restored history already have an entry. Filling it preserves Forward.
+                webView.load(archive.bytes, mimeType: mime, characterEncodingName: "utf-8", baseURL: archive.url)
+            } else {
+                // A simulated request creates a native history entry at the original MHTML URL.
+                let response = URLResponse(url: archive.url, mimeType: mime,
+                                           expectedContentLength: archive.bytes.count, textEncodingName: nil)
+                webView.loadSimulatedRequest(URLRequest(url: archive.url), response: response, responseData: archive.bytes)
+            }
+            return
+        }
         report(error)
     }
 
