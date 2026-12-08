@@ -877,6 +877,8 @@ extension Browser {
         case .reopen: reopenClosedTab()
         case .closeOthers: if let t = currentTab { closeOtherTabs(than: t) }
         case .clearToday: withAnimation(Motion.snappy) { clearToday() }
+        case .tabSwitcherForward: controlTab(1, modifiers: NSEvent.modifierFlags)
+        case .tabSwitcherBackward: controlTab(-1, modifiers: NSEvent.modifierFlags)
         case .nextTab: selectAdjacentTab(1)
         case .previousTab: selectAdjacentTab(-1)
         case .lastUsedTab: selectLastUsedTab()

@@ -148,14 +148,14 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
 
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let window, event.window === window, window.attachedSheet == nil else { return false }
-        let flags = event.modifierFlags.intersection([.control, .shift, .option, .command])
-        if event.keyCode == 48, flags == .control || flags == [.control, .shift] {
+        let action = Shortcuts.shared.action(for: event)
+        if let direction = action?.tabSwitcherDirection {
             if !event.isARepeat {
                 if Preferences.controlTabRecentOrder, let browser = library?.activeWindow {
                     cycleBrowser = browser
-                    browser.controlTab(flags.contains(.shift) ? -1 : 1, from: self)
+                    browser.controlTab(direction, from: self, modifiers: event.modifierFlags)
                 } else {
-                    step(by: flags.contains(.shift) ? -1 : 1)
+                    step(by: direction)
                 }
             }
             return true
@@ -164,7 +164,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             cancelCycle()
             return true
         }
-        switch Shortcuts.shared.action(for: event) {
+        switch action {
         case .keepPreview where !isPopup:
             if !event.isARepeat { keep() }
             return true

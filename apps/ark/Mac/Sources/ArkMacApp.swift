@@ -230,7 +230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               responder === web || responder.isDescendant(of: web) else { return false }
         if event.isARepeat { return true }
         if priority == .browser {
-            browser.perform(action)
+            if let direction = action.tabSwitcherDirection { browser.controlTab(direction, modifiers: event.modifierFlags) }
+            else { browser.perform(action) }
             return true
         }
         guard let code = WebKitPage.shortcutDOMCode(for: event.keyCode) else { return false }
@@ -291,7 +292,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Arc counts successive claimed presses. An unclaimed press runs
                 // the browser shortcut without using up the pending claimed press.
                 if claimed { self.shortcutConflictSequence[windowID] = nil }
-                browser.perform(action)
+                if let direction = action.tabSwitcherDirection {
+                    browser.controlTab(direction, modifiers: event.modifierFlags.intersection(NSEvent.modifierFlags))
+                } else {
+                    browser.perform(action)
+                }
             case .awaitSecondPress:
                 self.shortcutConflictSequence[windowID] = (page.id, generation, selectionGeneration, settingsGeneration, action)
             case .website:
@@ -452,12 +457,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let number = modifiers == tabModifier ? Int(key) : nil
             let action = Shortcuts.shared.action(for: event)
             let shortcut = action.map { [.newTab, .nextTab, .previousTab, .lastUsedTab].contains($0) } ?? false
-            let controlTab = event.keyCode == 48 && (modifiers == .control || modifiers == [.control, .shift])
-            if controlTab || shortcut || (number.map { (1...9).contains($0) } ?? false) {
+            let cycle = action?.tabSwitcherDirection
+            if cycle != nil || shortcut || (number.map { (1...9).contains($0) } ?? false) {
                 guard !event.isARepeat else { return true }
                 page.evaluateJavaScript("if (document.fullscreenElement) document.exitFullscreen(); void 0")
                 browser.nsWindow?.makeKeyAndOrderFront(nil)
-                if controlTab { browser.controlTab(modifiers.contains(.shift) ? -1 : 1) }
+                if let cycle { browser.controlTab(cycle, modifiers: modifiers) }
                 else if let number, (1...9).contains(number) { browser.selectTab(number: number) }
                 else if let action { browser.perform(action) }
                 return true
@@ -503,11 +508,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             browser.immediatePeekUndoID = nil
             browser.immediateClosedTabUndoID = nil
         }
-        let switchFlags = flags.intersection([.control, .shift, .command, .option])
-        if event.keyCode == 48, switchFlags == .control || switchFlags == [.control, .shift] {
-            if !event.isARepeat { browser.controlTab(switchFlags.contains(.shift) ? -1 : 1) }
-            return true
-        }
         // A failed page can retain first responder behind Ark's error overlay. Release it so
         // menu shortcuts and the retry control do not wait for a dead WebKit process.
         var responder = window.firstResponder as? NSView
@@ -534,6 +534,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if !isUndo, !isRedo, let action, let pagePriority,
            routePageShortcut(event, action: action, priority: pagePriority, browser: browser, window: window) {
+            return true
+        }
+        if let direction = action?.tabSwitcherDirection {
+            if !event.isARepeat { browser.controlTab(direction, modifiers: flags) }
             return true
         }
         // Browser reload takes precedence over a page's own key handler, while an

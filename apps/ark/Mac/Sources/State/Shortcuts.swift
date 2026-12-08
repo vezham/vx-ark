@@ -132,8 +132,6 @@ struct KeyCombo: Codable, Hashable, Sendable {
             r[KeyCombo(k)] = name
         }
         r[KeyCombo("z", [.command, .shift])] = "Redo"
-        r[KeyCombo("tab", .control)] = "Next Tab"
-        r[KeyCombo("tab", [.control, .shift])] = "Previous Tab"
         let spacesOnCommand = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
         for n in 1...9 {
             let tab = n == 9 && !UserDefaults.standard.bool(forKey: Preferences.ninthTabKey) ? "Last Tab" : "Tab \(n)"
@@ -175,6 +173,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case newWindow = "new-window", blankWindow = "blank-window", privateTab = "private", littleArk = "little-ark"
     case close, closeWindow = "close-window", reopen, closeOthers = "close-others", clearToday = "clear-today"
     case nextTab = "next-tab", previousTab = "previous-tab", lastUsedTab = "last-used-tab"
+    case tabSwitcherForward = "tab-switcher-forward", tabSwitcherBackward = "tab-switcher-backward"
     case recentTabs = "recent-tabs"
     case addSplitPane = "add-split-pane", closeSplitPane = "close-split-pane", separateSplitPane = "separate-split-pane"
     case newEasel = "new-easel", newNote = "new-note", newNoteInSplit = "new-note-in-split"
@@ -207,6 +206,14 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
+    var tabSwitcherDirection: Int? {
+        switch self {
+        case .tabSwitcherForward: 1
+        case .tabSwitcherBackward: -1
+        default: nil
+        }
+    }
+
     enum Group: String, CaseIterable, Identifiable {
         case tabs = "Tabs", spaces = "Spaces and Window", profiles = "Profiles", page = "Page"
         var id: String { rawValue }
@@ -215,7 +222,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     var group: Group {
         switch self {
         case .chatGPTMessage, .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .closeWindow, .reopen, .closeOthers,
-             .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .addSplitPane, .closeSplitPane, .separateSplitPane, .newEasel, .newNote, .newNoteInSplit,
+             .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .tabSwitcherForward, .tabSwitcherBackward, .addSplitPane, .closeSplitPane, .separateSplitPane, .newEasel, .newNote, .newNoteInSplit,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library, .resetPinnedTab, .keepPreview, .previewDestination, .renameCurrentTab, .duplicateTab, .clearArchive: .tabs
@@ -256,6 +263,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .reopen: "Reopen Closed Tab"
         case .closeOthers: "Close Other Tabs"
         case .clearToday: "Clear Today's Tabs"
+        case .tabSwitcherForward: "Tab Switcher (Forward)"
+        case .tabSwitcherBackward: "Tab Switcher (Backward)"
         case .nextTab: "Next Tab"
         case .previousTab: "Previous Tab"
         case .lastUsedTab: "Switch to Last Used Tab"
@@ -373,6 +382,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.previousTab, .ark): return [k("up", optCmd), k("[", shiftCmd)]
         case (.previousTab, .chrome): return [k("left", optCmd), k("[", shiftCmd)]
         case (.previousTab, .safari): return [k("[", shiftCmd)]
+        case (.tabSwitcherForward, _): return [k("tab", .control)]
+        case (.tabSwitcherBackward, _): return [k("tab", [.control, .shift])]
         case (.lastUsedTab, _): return [k("`", .control)]
         case (.recentTabs, _): return [k("a", shiftCmd)]
         case (.pin, .ark): return [k("d")]
@@ -492,7 +503,7 @@ final class Shortcuts {
         guard preset == .ark else { return nil }
         switch action {
         case .newTab, .newWindow, .privateTab, .littleArk, .close, .closeWindow,
-             .openLocation, .nextTab, .previousTab, .reopen, .copyLink, .copyQuote, .copyMarkdown:
+             .openLocation, .nextTab, .previousTab, .tabSwitcherForward, .tabSwitcherBackward, .reopen, .copyLink, .copyQuote, .copyMarkdown:
             return .browser
         case .sidebar, .newNote, .newNoteInSplit, .revealCurrentTab, .addSplitPane,
              .closeSplitPane, .pin, .inspector, .inspectElement, .viewSource, .printPage:

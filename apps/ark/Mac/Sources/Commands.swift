@@ -457,10 +457,10 @@ struct BrowserCommands: Commands {
             .keyboardShortcut(keys.shortcut(.separateSplitPane))
             .disabled(browser?.activeSplit == nil)
             Divider()
-            Button("Switch Tab") { browser?.controlTab(1) }
-                .keyboardShortcut(.tab, modifiers: .control)
-            Button("Switch Tab Backwards") { browser?.controlTab(-1) }
-                .keyboardShortcut(.tab, modifiers: [.control, .shift])
+            Button(ShortcutAction.tabSwitcherForward.title) { browser?.controlTab(1) }
+                .keyboardShortcut(keys.shortcut(.tabSwitcherForward))
+            Button(ShortcutAction.tabSwitcherBackward.title) { browser?.controlTab(-1) }
+                .keyboardShortcut(keys.shortcut(.tabSwitcherBackward))
             Button("Next Tab") { browser?.selectAdjacentTab(1) }
                 .keyboardShortcut(keys.shortcut(.nextTab))
             Button("Previous Tab") { browser?.selectAdjacentTab(-1) }

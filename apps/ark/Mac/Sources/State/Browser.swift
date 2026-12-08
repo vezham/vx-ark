@@ -1482,7 +1482,7 @@ final class Browser {
         var index: Int
     }
 
-    func controlTab(_ delta: Int, from preview: LinkPreviewWindow? = nil) {
+    func controlTab(_ delta: Int, from preview: LinkPreviewWindow? = nil, modifiers: NSEvent.ModifierFlags = []) {
         guard Preferences.controlTabRecentOrder else {
             selectAdjacentTab(delta)
             return
@@ -1516,14 +1516,14 @@ final class Browser {
         }
         cycle.index = (cycle.index + delta + cycle.tabs.count) % cycle.tabs.count
         recentTabCycle = cycle
-        let flags = NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
-        guard flags.contains(.control) else {
+        let holdModifiers: [NSEvent.ModifierFlags] = [.control, .command, .option, .shift]
+        guard let hold = holdModifiers.first(where: { modifiers.contains($0) }) else {
             finishRecentTabCycle()
             return
         }
         if recentTabCycleMonitor == nil {
             recentTabCycleMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
-                if event.type == .flagsChanged, !event.modifierFlags.contains(.control) {
+                if event.type == .flagsChanged, !event.modifierFlags.contains(hold) {
                     self?.finishRecentTabCycle()
                 } else if event.type == .keyDown, event.charactersIgnoringModifiers?.lowercased() == "w",
                           event.modifierFlags.intersection([.control, .shift, .option, .command]) == .control,
