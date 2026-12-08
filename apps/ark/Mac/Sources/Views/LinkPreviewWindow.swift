@@ -164,7 +164,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             cancelCycle()
             return true
         }
-        switch action {
+        switch action?.primaryAction {
         case .keepPreview where !isPopup:
             if !event.isARepeat { keep() }
             return true

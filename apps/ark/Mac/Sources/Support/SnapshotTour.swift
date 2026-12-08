@@ -430,6 +430,13 @@ struct SnapshotTour {
             let second = browser.newTab(url: base.deletingLastPathComponent().appending(path: "middle.html"))
             let pair = browser.orderedTabs.filter { $0 === first || $0 === second }
             guard pair.count == 2 else { return }
+            // Posted events test keyboard-layout translation. Real keypresses exercise
+            // the website's trusted-event observer in a separate check.
+            let keys = Shortcuts.shared
+            let alternates: [ShortcutAction] = [.nextTabAlternate, .previousTabAlternate]
+            let saved = alternates.map { ($0, keys.conflictPreference(for: $0)) }
+            for action in alternates { keys.setConflictPreference(.browser, for: action) }
+            defer { for (action, priority) in saved { keys.setConflictPreference(priority, for: action) } }
             browser.select(pair[0])
             await pause(0.5)
             for (code, expected) in [(UInt16(30), pair[1]), (UInt16(33), pair[0])] {

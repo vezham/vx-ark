@@ -2339,12 +2339,12 @@ private struct ShortcutSettings: View {
                     .onChange(of: ninthTab) { _, _ in
                         DispatchQueue.main.async { NumberedShortcuts.refreshMenus(spacesOnCommand: spacesOnCommand) }
                     }
-                LabeledContent("Always") {
+                LabeledContent("Number keys") {
                     let tabKey = spacesOnCommand ? "⌃" : "⌘"
                     let spaceKey = spacesOnCommand ? "⌘" : "⌃"
-                    Text("\(tabKey)1–8 tabs · \(tabKey)9 \(ninthTab ? "ninth tab" : "last tab") · \(spaceKey)1–9 spaces · ⌃⇥ next tab · ⌘+ ⌘− ⌘0 zoom")
+                    Text("\(tabKey)1–8 tabs · \(tabKey)9 \(ninthTab ? "ninth tab" : "last tab") · \(spaceKey)1–9 spaces")
                         .foregroundStyle(.secondary)
-                }.id("Always")
+                }.id("Number keys")
             } footer: {
                 HStack {
                     Text("Click a shortcut, then press the keys. Delete removes it, Esc cancels.")
@@ -2479,9 +2479,9 @@ private struct ShortcutRecorder: View {
             stop()
             return
         }
-        // A shortcut needs ⌘ or ⌃, so typing on a page never sets one off.
+        // Printable keys require a command modifier. F12 is also a standalone inspector key.
         guard let combo = KeyCombo(event: event),
-              !combo.modifiers.isDisjoint(with: [.command, .control]) else { NSSound.beep(); return }
+              !combo.modifiers.isDisjoint(with: [.command, .control]) || (combo.key == "f12" && combo.modifiers.isEmpty) else { NSSound.beep(); return }
         if let owner = KeyCombo.reserved[combo] {
             recorded("\(combo.display) is kept for \(owner)")
             stop()

@@ -456,7 +456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let tabModifier: NSEvent.ModifierFlags = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .control : .command
             let number = modifiers == tabModifier ? Int(key) : nil
             let action = Shortcuts.shared.action(for: event)
-            let shortcut = action.map { [.newTab, .nextTab, .previousTab, .lastUsedTab].contains($0) } ?? false
+            let shortcut = action.map { [.newTab, .nextTab, .previousTab, .lastUsedTab].contains($0.primaryAction) } ?? false
             let cycle = action?.tabSwitcherDirection
             if cycle != nil || shortcut || (number.map { (1...9).contains($0) } ?? false) {
                 guard !event.isARepeat else { return true }
@@ -474,7 +474,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isUndo = flags == .command && key.lowercased() == "z"
         let isRedo = flags == [.command, .shift] && key.lowercased() == "z"
         let shortcuts = Shortcuts.shared
-        let action = flags.intersection([.command, .control, .option]).isEmpty ? nil : shortcuts.action(for: event)
+        let hasCommandModifier = !flags.intersection([.command, .control, .option]).isEmpty
+        let action = hasCommandModifier || event.keyCode == 111 ? shortcuts.action(for: event) : nil
         // Preview-only equivalents belong to the preview window's own monitor.
         if action == .keepPreview || action == .previewDestination { return false }
         // Keyboard and accessibility focus can move into another pane without a mouse click.
@@ -524,7 +525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.makeFirstResponder(nil)
         }
         // Command-arrows belong to the focused editor even if the tab has history.
-        if (action == .back || action == .forward), flags.intersection([.command, .control, .option, .shift]) == .command,
+        if (action?.primaryAction == .back || action?.primaryAction == .forward), flags.intersection([.command, .control, .option, .shift]) == .command,
            event.keyCode == 123 || event.keyCode == 124 {
             if window.firstResponder is NSText || window.firstResponder is NSTextField { return false }
             if let web = responder as? WKWebView,
@@ -630,7 +631,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !event.isARepeat { browser.togglePanel() }
             return true
         }
-        if shortcuts.matches(.revealCurrentTab, event) {
+        if action == .revealCurrentTab || action == .revealTabInSidebar {
             if !event.isARepeat { browser.revealCurrentTab() }
             return true
         }
@@ -645,6 +646,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Control-Option-N can be consumed by a page editor before the menu receives it.
         if browser.commandBar == nil, shortcuts.matches(.newNoteInSplit, event) {
             if !event.isARepeat { browser.perform(.newNoteInSplit) }
+            return true
+        }
+        if let action, action.primaryAction != action || action == .back || action == .forward {
+            if !event.isARepeat { browser.perform(action) }
             return true
         }
         // A menu item shows one key; an action's other keys (⇧⌘] beside ⌥⌘↓) are handled here.

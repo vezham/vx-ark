@@ -397,10 +397,10 @@ struct BrowserCommands: Commands {
 
         CommandMenu("Archive") {
             Button("Go Back") { browser?.goBack() }
-                .keyboardShortcut(keys.shortcut(.back))
+                .keyboardShortcut(keys.historyMenuShortcut(for: .back))
                 .disabled(browser?.glance.map { !$0.page.state.canGoBack } ?? (tab?.canGoBack != true && browser?.isReaderShowing != true))
             Button("Go Forward") { browser?.goForward() }
-                .keyboardShortcut(keys.shortcut(.forward))
+                .keyboardShortcut(keys.historyMenuShortcut(for: .forward))
                 .disabled(browser?.glance.map { !$0.page.state.canGoForward } ?? (tab?.canGoForward != true))
             Divider()
             Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }

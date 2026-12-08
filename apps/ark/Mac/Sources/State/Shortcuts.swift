@@ -174,6 +174,9 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case close, closeWindow = "close-window", reopen, closeOthers = "close-others", clearToday = "clear-today"
     case nextTab = "next-tab", previousTab = "previous-tab", lastUsedTab = "last-used-tab"
     case tabSwitcherForward = "tab-switcher-forward", tabSwitcherBackward = "tab-switcher-backward"
+    case revealTabInSidebar = "reveal-tab-in-sidebar"
+    case nextTabAlternate = "next-tab-alternate", previousTabAlternate = "previous-tab-alternate"
+    case backAlternate = "back-alternate", forwardAlternate = "forward-alternate", inspectorAlternate = "inspector-alternate"
     case recentTabs = "recent-tabs"
     case addSplitPane = "add-split-pane", closeSplitPane = "close-split-pane", separateSplitPane = "separate-split-pane"
     case newEasel = "new-easel", newNote = "new-note", newNoteInSplit = "new-note-in-split"
@@ -206,6 +209,17 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
+    var primaryAction: ShortcutAction {
+        switch self {
+        case .nextTabAlternate: .nextTab
+        case .previousTabAlternate: .previousTab
+        case .backAlternate: .back
+        case .forwardAlternate: .forward
+        case .inspectorAlternate: .inspector
+        default: self
+        }
+    }
+
     var tabSwitcherDirection: Int? {
         switch self {
         case .tabSwitcherForward: 1
@@ -222,11 +236,11 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     var group: Group {
         switch self {
         case .chatGPTMessage, .newTab, .openLocation, .commands, .newWindow, .blankWindow, .privateTab, .littleArk, .close, .closeWindow, .reopen, .closeOthers,
-             .clearToday, .nextTab, .previousTab, .lastUsedTab, .recentTabs, .tabSwitcherForward, .tabSwitcherBackward, .addSplitPane, .closeSplitPane, .separateSplitPane, .newEasel, .newNote, .newNoteInSplit,
+             .clearToday, .nextTab, .previousTab, .nextTabAlternate, .previousTabAlternate, .lastUsedTab, .recentTabs, .tabSwitcherForward, .tabSwitcherBackward, .addSplitPane, .closeSplitPane, .separateSplitPane, .newEasel, .newNote, .newNoteInSplit,
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library, .resetPinnedTab, .keepPreview, .previewDestination, .renameCurrentTab, .duplicateTab, .clearArchive: .tabs
-        case .nextSpace, .previousSpace, .sidebar, .toolbar, .panel, .notes, .downloads, .revealCurrentTab, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
+        case .nextSpace, .previousSpace, .sidebar, .toolbar, .panel, .notes, .downloads, .revealCurrentTab, .revealTabInSidebar, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
         }
@@ -265,6 +279,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .clearToday: "Clear Today's Tabs"
         case .tabSwitcherForward: "Tab Switcher (Forward)"
         case .tabSwitcherBackward: "Tab Switcher (Backward)"
+        case .nextTabAlternate, .previousTabAlternate, .backAlternate, .forwardAlternate, .inspectorAlternate: "\(primaryAction.title) (Alternate)"
         case .nextTab: "Next Tab"
         case .previousTab: "Previous Tab"
         case .lastUsedTab: "Switch to Last Used Tab"
@@ -296,6 +311,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .sidebar: "Show or Hide Sidebar"
         case .toolbar: "Show or Hide Toolbar"
         case .revealCurrentTab: "Reveal Current Tab"
+        case .revealTabInSidebar: "Reveal Tab in Sidebar"
         case .panel: "Show or Hide Panel"
         case .notes: "Notes"
         case .downloads: "Downloads"
@@ -376,11 +392,14 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.reopen, _): return [k("t", shiftCmd)]
         case (.closeOthers, _): return [k("w", optCmd)]
         case (.clearToday, _): return [k("k", shiftCmd)]
-        case (.nextTab, .ark): return [k("down", optCmd), k("]", shiftCmd)]
-        case (.nextTab, .chrome): return [k("right", optCmd), k("]", shiftCmd)]
+        case (.nextTabAlternate, .safari), (.previousTabAlternate, .safari): return []
+        case (.nextTabAlternate, _): return [k("]", shiftCmd)]
+        case (.previousTabAlternate, _): return [k("[", shiftCmd)]
+        case (.nextTab, .ark): return [k("down", optCmd)]
+        case (.nextTab, .chrome): return [k("right", optCmd)]
         case (.nextTab, .safari): return [k("]", shiftCmd)]
-        case (.previousTab, .ark): return [k("up", optCmd), k("[", shiftCmd)]
-        case (.previousTab, .chrome): return [k("left", optCmd), k("[", shiftCmd)]
+        case (.previousTab, .ark): return [k("up", optCmd)]
+        case (.previousTab, .chrome): return [k("left", optCmd)]
         case (.previousTab, .safari): return [k("[", shiftCmd)]
         case (.tabSwitcherForward, _): return [k("tab", .control)]
         case (.tabSwitcherBackward, _): return [k("tab", [.control, .shift])]
@@ -406,15 +425,18 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.sidebar, .safari): return [k("l", shiftCmd)]
         case (.sidebar, _): return [k("s")]
         case (.revealCurrentTab, .ark): return [k("space", .control)]
-        case (.revealCurrentTab, _): return []
+        case (.revealCurrentTab, _), (.revealTabInSidebar, _): return []
         case (.panel, _): return [k("s", optCmd)]
         case (.notes, _): return [k("m", shiftCmd)]
         case (.downloads, .safari): return [k("l", optCmd)]
         case (.downloads, _): return [k("j", shiftCmd)]
         // Keep bracket equivalents on the menu. Command-arrows are contextual
         // because native and web editors use them to reach a line boundary.
-        case (.back, .ark): return [k("["), k("left")]
-        case (.forward, .ark): return [k("]"), k("right")]
+        case (.back, .ark): return [k("left")]
+        case (.backAlternate, .ark): return [k("[")]
+        case (.forward, .ark): return [k("right")]
+        case (.forwardAlternate, .ark): return [k("]")]
+        case (.backAlternate, _), (.forwardAlternate, _): return []
         case (.back, _): return [k("[")]
         case (.forward, _): return [k("]")]
         case (.reload, _): return [k("r")]
@@ -442,7 +464,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.reader, _): return [k("r", shiftCmd)]
         case (.extensionsMenu, .ark): return [k("e")]
         case (.extensionsMenu, _): return []
-        case (.inspector, .ark): return [k("i", optCmd), k("f12", [])]
+        case (.inspectorAlternate, .ark): return [k("f12", [])]
+        case (.inspectorAlternate, _): return []
         case (.inspector, _): return [k("i", optCmd)]
         case (.viewSource, .ark): return [k("u", optCmd)]
         case (.viewSource, _): return []
@@ -490,8 +513,24 @@ final class Shortcuts {
            let raw = try? JSONDecoder().decode([String: [KeyCombo]].self, from: data) {
             for (id, keys) in raw { if let a = ShortcutAction(rawValue: id) { loaded[a] = keys } }
         }
+        var priorities = d.dictionary(forKey: Self.conflictsKey) as? [String: String] ?? [:]
+        let migrationKey = "independentShortcutAlternates"
+        if !d.bool(forKey: migrationKey) {
+            // An explicit binding used to replace every key for its action, including its aliases.
+            for alternate in ShortcutAction.allCases where alternate != alternate.primaryAction {
+                let primary = alternate.primaryAction
+                if loaded[primary] != nil, loaded[alternate] == nil { loaded[alternate] = [] }
+                if priorities[alternate.rawValue] == nil { priorities[alternate.rawValue] = priorities[primary.rawValue] }
+            }
+            if !loaded.isEmpty {
+                let raw = Dictionary(uniqueKeysWithValues: loaded.map { ($0.key.rawValue, $0.value) })
+                d.set(try? JSONEncoder().encode(raw), forKey: Self.overridesKey)
+            }
+            if !priorities.isEmpty { d.set(priorities, forKey: Self.conflictsKey) }
+            d.set(true, forKey: migrationKey)
+        }
         overrides = loaded
-        conflictPreferences = d.dictionary(forKey: Self.conflictsKey) as? [String: String] ?? [:]
+        conflictPreferences = priorities
     }
 
     func conflictPreference(for action: ShortcutAction) -> ShortcutConflictPolicy.Priority? {
@@ -502,6 +541,9 @@ final class Shortcuts {
         if let preference = conflictPreference(for: action) { return preference }
         guard preset == .ark else { return nil }
         switch action {
+        case .backAlternate, .forwardAlternate: return .browser
+        case .nextTabAlternate, .previousTabAlternate: return .website
+        case .inspectorAlternate: return .both
         case .newTab, .newWindow, .privateTab, .littleArk, .close, .closeWindow,
              .openLocation, .nextTab, .previousTab, .tabSwitcherForward, .tabSwitcherBackward, .reopen, .copyLink, .copyQuote, .copyMarkdown:
             return .browser
@@ -535,6 +577,17 @@ final class Shortcuts {
     /// For the menu: the first key, if there is one.
     func shortcut(_ action: ShortcutAction) -> KeyboardShortcut? {
         keys(for: action).first?.keyboardShortcut
+    }
+
+    /// Leave Command-arrows to the first responder when editing. The window dispatcher
+    /// handles them for the page, while the menu can advertise the independent alternate.
+    func historyMenuShortcut(for action: ShortcutAction) -> KeyboardShortcut? {
+        let arrow = KeyCombo(action == .back ? "left" : "right")
+        if keys(for: action).first == arrow {
+            let alternate: ShortcutAction = action == .back ? .backAlternate : .forwardAlternate
+            return keys(for: alternate).first(where: { $0 != arrow })?.keyboardShortcut
+        }
+        return shortcut(action)
     }
 
     func display(_ action: ShortcutAction) -> String? {
