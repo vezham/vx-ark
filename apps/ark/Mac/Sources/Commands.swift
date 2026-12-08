@@ -362,11 +362,11 @@ struct BrowserCommands: Commands {
                 .disabled(browser?.glance.map { !$0.page.state.isLoading } ?? (tab?.isLoading != true))
             Divider()
             Button("Zoom In") { browser?.zoom(1) }
-                .keyboardShortcut("+")
+                .keyboardShortcut(keys.shortcut(.zoomIn))
             Button("Zoom Out") { browser?.zoom(-1) }
-                .keyboardShortcut("-")
+                .keyboardShortcut(keys.shortcut(.zoomOut))
             Button(browser?.isReaderShowing == true ? "Actual Size" : PageZoom.resetTitle) { browser?.zoom(0) }
-                .keyboardShortcut("0")
+                .keyboardShortcut(keys.shortcut(.zoomReset))
             Divider()
             Button(browser?.blockingDisabledForCurrentSite == true ? "Turn Blockers On for This Site" : "Turn Blockers Off for This Site") {
                 browser?.toggleBlockingForCurrentSite()

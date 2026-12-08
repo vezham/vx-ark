@@ -128,11 +128,10 @@ struct KeyCombo: Codable, Hashable, Sendable {
         var r: [KeyCombo: String] = [:]
         for (k, name) in [("q", "Quit"), ("h", "Hide"), ("m", "Minimise"), (",", "Settings"), ("c", "Copy"),
                           ("v", "Paste"), ("x", "Cut"), ("z", "Undo"), ("a", "Select All"), ("`", "Cycle Windows"),
-                          ("=", "Zoom In"), ("-", "Zoom Out"), ("0", "Actual Size"), ("tab", "Switch Apps")] {
+                          ("tab", "Switch Apps")] {
             r[KeyCombo(k)] = name
         }
         r[KeyCombo("z", [.command, .shift])] = "Redo"
-        r[KeyCombo("=", [.command, .shift])] = "Zoom In"
         r[KeyCombo("tab", .control)] = "Next Tab"
         r[KeyCombo("tab", [.control, .shift])] = "Previous Tab"
         let spacesOnCommand = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
@@ -198,6 +197,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case sidebar, toolbar, panel, notes, downloads, revealCurrentTab = "reveal-current-tab"
     // Page
     case clearCookiesAndRefresh = "clear-cookies-and-refresh"
+    case zoomIn = "zoom-in", zoomOut = "zoom-out", zoomReset = "zoom-reset"
     case back, forward, reload, hardReload = "hard-reload", stop
     case find, findNext = "find-next", findPrevious = "find-previous"
     case pasteURLAsNewTab = "paste-url-as-new-tab", pasteMatchStyle = "paste-match-style"
@@ -314,6 +314,9 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .capture: "Capture Page Area"
         case .captureFullPage: "Capture Full Page"
         case .capturePortrait: "Capture in Portrait Mode"
+        case .zoomIn: "Zoom In"
+        case .zoomOut: "Zoom Out"
+        case .zoomReset: "Zoom to Actual Size"
         case .savePage: "Save Page As"
         case .printPage: "Print Page"
         case .pictureInPicture: "Picture in Picture"
@@ -437,6 +440,9 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.inspectElement, .ark): return [k("c", optCmd)]
         case (.capture, .ark): return [k("2", shiftCmd)]
         case (.captureFullPage, _), (.capturePortrait, _): return []
+        case (.zoomIn, _): return [k("+"), k("=", shiftCmd), k("=")]
+        case (.zoomOut, _): return [k("-")]
+        case (.zoomReset, _): return [k("0")]
         case (.savePage, _): return [k("s", shiftCmd)]
         case (.printPage, _): return [k("p")]
         case (.developerMode, _), (.console, _), (.inspectElement, _), (.capture, _): return []
@@ -495,7 +501,7 @@ final class Shortcuts {
              .console, .newEasel, .nextSpace, .previousSpace, .extensionsMenu,
              .reload, .savePage, .stop, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusNextSplitPane, .focusPreviousSplitPane,
-             .library, .capture:
+             .library, .capture, .zoomIn, .zoomOut, .zoomReset:
             return .website
         default:
             return nil

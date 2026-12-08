@@ -472,6 +472,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let action = flags.intersection([.command, .control, .option]).isEmpty ? nil : shortcuts.action(for: event)
         // Preview-only equivalents belong to the preview window's own monitor.
         if action == .keepPreview || action == .previewDestination { return false }
+        // Keyboard and accessibility focus can move into another pane without a mouse click.
+        if (action != nil || isUndo || isRedo), browser.commandBar == nil, browser.find == nil,
+           browser.glance == nil, !browser.isReaderShowing, let split = browser.activeSplit,
+           let responder = window.firstResponder as? NSView,
+           let panes = browser.splitMembers(of: split, in: browser.currentSpace),
+           let focused = panes.first(where: { tab in
+               guard let view = library.existingController(for: tab)?.page?.view else { return false }
+               return view === responder || responder.isDescendant(of: view)
+           }), focused.id != browser.currentTab?.id {
+            browser.focusSplitPane(focused)
+        }
         let pagePriority = action.flatMap { shortcuts.pagePriority(for: $0) }
         // Dismissing the address field can leave the window itself as responder,
         // even after an accessibility click has focused a control in the page.
@@ -558,7 +569,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         browser.immediateClosedTabUndoID = nil
         browser.immediatePeekUndoID = nil
         browser.clearSidebarMoveUndo()
-        if flags == .command, key == "=" { browser.zoom(1); return true }
         // Mount the native editor before WebKit can receive the next keystroke.
         if shortcuts.matches(.newTab, event) { browser.perform(.newTab); return true }
         if shortcuts.matches(.openLocation, event) { browser.perform(.openLocation); return true }

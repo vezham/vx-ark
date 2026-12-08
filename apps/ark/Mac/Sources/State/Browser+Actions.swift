@@ -955,6 +955,9 @@ extension Browser {
         case .capture: selectPageArea(markup: true)
         case .captureFullPage: copyFullPageImage(markup: true)
         case .capturePortrait: captureVisiblePage(markup: true, portrait: true)
+        case .zoomIn: zoom(1)
+        case .zoomOut: zoom(-1)
+        case .zoomReset: zoom(0)
         case .savePage: saveCurrentPage()
         case .printPage: printCurrentPage()
         case .pictureInPicture:
