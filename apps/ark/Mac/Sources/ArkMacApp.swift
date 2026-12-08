@@ -216,93 +216,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private var keyMonitor: Any?
     private var archiveTimer: Timer?
-    // WebKit can return an unhandled event through AppKit even after a slow page
-    // has timed out. Physical key timestamps increase; a replay keeps its timestamp.
-    private let deliveredShortcutTimes = NSMapTable<NSWindow, NSMutableDictionary>.weakToStrongObjects()
-    private var shortcutQueues: [UUID: (id: UUID, task: Task<Void, Never>)] = [:]
-    private var shortcutConflictSequence: [UUID: (page: UUID, navigation: UInt, selection: UInt, settings: UInt, action: ShortcutTarget)] = [:]
-
     private func routePageShortcut(_ event: NSEvent, action: ShortcutTarget, priority: ShortcutConflictPolicy.Priority,
                                    browser: Browser, window: NSWindow) -> Bool {
         let glance = browser.glance
         let controller = browser.currentController
         guard browser.commandBar == nil, browser.find == nil, !browser.isReaderShowing,
               glance == nil || action == .command(.exitContext),
-              let page = (glance?.page ?? controller?.page) as? WebKitPage,
-              let web = page.view as? WKWebView, let responder = window.firstResponder as? NSView,
-              responder === web || responder.isDescendant(of: web) else { return false }
-        if event.isARepeat { return true }
-        if priority == .browser {
-            browser.performShortcut(action, flags: event.modifierFlags)
-            return true
-        }
-        guard let code = WebKitPage.shortcutDOMCode(for: event.keyCode) else { return false }
-        let id = UUID(), generation = glance?.navigationGeneration ?? controller?.navigationGeneration ?? 0
-        let selectionGeneration = browser.shortcutSelectionGeneration
-        let settingsGeneration = Shortcuts.shared.shortcutSettingsGeneration
-        let flags = event.modifierFlags
-        let modifiers = (flags.contains(.command) ? 1 : 0) | (flags.contains(.shift) ? 2 : 0) |
-                        (flags.contains(.option) ? 4 : 0) | (flags.contains(.control) ? 8 : 0)
-        let windowID = browser.windowKey
-        let previous = shortcutQueues[windowID]?.task
-        let task = Task { @MainActor [weak self, weak browser, weak window, weak controller, weak page, weak web, weak glance] in
-            await previous?.value
-            guard let self else { return }
-            defer {
-                if self.shortcutQueues[windowID]?.id == id { self.shortcutQueues[windowID] = nil }
-            }
-            guard let browser, let window, let page, let web else { return }
-            @MainActor func valid() -> Bool {
-                guard window.isKeyWindow, NSApp.isActive, self.library.window(for: window) === browser,
-                      browser.currentController === controller, (glance?.page ?? controller?.page) === page,
-                      (glance?.navigationGeneration ?? controller?.navigationGeneration) == generation,
-                      browser.shortcutSelectionGeneration == selectionGeneration, browser.commandBar == nil,
-                      browser.find == nil, browser.glance === glance, !browser.isReaderShowing,
-                      window.attachedSheet == nil, web.window === window, !web.isHiddenOrHasHiddenAncestor,
-                      Shortcuts.shared.shortcutSettingsGeneration == settingsGeneration,
-                      Shortcuts.shared.keys(for: action, in: browser.shownSpaces).contains(where: { $0 == KeyCombo(event: event) }),
-                      let current = window.firstResponder as? NSView else { return false }
-                return current === web || current.isDescendant(of: web)
-            }
-            @MainActor func invalidateSequence() {
-                let prior = self.shortcutConflictSequence[windowID]
-                if prior?.page == page.id && prior?.navigation == generation && prior?.selection == selectionGeneration &&
-                    prior?.settings == settingsGeneration {
-                    self.shortcutConflictSequence[windowID] = nil
-                }
-            }
-            guard valid() else { invalidateSequence(); return }
-            var result: Bool?
-            await page.armShortcutObservation(id: id, code: code, modifiers: modifiers) { claimed in result = claimed }
-            guard valid() else { page.cancelShortcutObservation(); invalidateSequence(); return }
-            let times = self.deliveredShortcutTimes.object(forKey: window) ?? NSMutableDictionary()
-            times[NSNumber(value: event.keyCode)] = NSNumber(value: event.timestamp)
-            self.deliveredShortcutTimes.setObject(times, forKey: window)
-            if !web.performKeyEquivalent(with: event) { web.keyDown(with: event) }
-            // Do not arm the next event until this one has reported or expired: both the
-            // native and isolated-world observers currently support one outstanding arm.
-            for _ in 0..<50 where result == nil && valid() {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            guard valid(), let claimed = result else { page.cancelShortcutObservation(); invalidateSequence(); return }
-            let prior = self.shortcutConflictSequence[windowID]
-            let second = prior?.page == page.id && prior?.navigation == generation &&
-                         prior?.selection == selectionGeneration && prior?.settings == settingsGeneration && prior?.action == action
-            switch ShortcutConflictPolicy.decide(priority: priority, observation: claimed ? .claimed : .unclaimed,
-                                                secondPress: second) {
-            case .browser:
-                // Arc counts successive claimed presses. An unclaimed press runs
-                // the browser shortcut without using up the pending claimed press.
-                if claimed { self.shortcutConflictSequence[windowID] = nil }
-                browser.performShortcut(action, flags: event.modifierFlags)
-            case .awaitSecondPress:
-                self.shortcutConflictSequence[windowID] = (page.id, generation, selectionGeneration, settingsGeneration, action)
-            case .website:
-                self.shortcutConflictSequence[windowID] = nil
-            }
-        }
-        shortcutQueues[windowID] = (id, task)
-        return true
+              let page = (glance?.page ?? controller?.page) as? WebKitPage else { return false }
+        let generation = glance?.navigationGeneration ?? controller?.navigationGeneration ?? 0
+        let selection = browser.shortcutSelectionGeneration
+        return WebShortcutDelivery.shared.route(event, action: action, priority: priority, page: page,
+            window: window, windowID: browser.windowKey, generation: generation, selectionGeneration: selection,
+            isCurrent: { [weak self, weak window, weak browser, weak controller, weak glance, weak page] in
+                guard let browser, let window, let page else { return false }
+                return self?.library.window(for: window) === browser && browser.currentController === controller &&
+                    (glance?.page ?? controller?.page) === page && browser.glance === glance &&
+                    (glance?.navigationGeneration ?? controller?.navigationGeneration) == generation &&
+                    browser.shortcutSelectionGeneration == selection && browser.commandBar == nil &&
+                    browser.find == nil && !browser.isReaderShowing &&
+                    Shortcuts.shared.keys(for: action, in: browser.shownSpaces).contains { $0 == KeyCombo(event: event) }
+            }, perform: { [weak browser] in browser?.performShortcut(action, flags: event.modifierFlags) })
     }
 
     /// tools/audio-bench: open its page once a window is up (it can take a moment, and longer while the
@@ -446,9 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handle(_ event: NSEvent) -> Bool {
         // A replay can return after focus, tabs, or windows have changed. Suppress it
         // before routing based on the current responder or browser selection.
-        if let window = event.window,
-           let delivered = deliveredShortcutTimes.object(forKey: window)?[NSNumber(value: event.keyCode)] as? NSNumber,
-           event.timestamp <= delivered.doubleValue { return true }
+        if WebShortcutDelivery.shared.isReplay(event) { return true }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers ?? ""
         if flags.isEmpty, event.keyCode == 53, PointerLock.shared.escape(in: event.window) { return false }

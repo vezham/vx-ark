@@ -2,6 +2,7 @@ import AppKit
 import BrowserCore
 import BrowserEngine
 import SwiftUI
+import WebKitEngine
 import Suggest
 
 @MainActor
@@ -129,6 +130,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        WebShortcutDelivery.shared.forgetWindow(tab.id)
         cancelCycle()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
@@ -148,6 +150,7 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
 
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let window, event.window === window, window.attachedSheet == nil else { return false }
+        if WebShortcutDelivery.shared.isReplay(event) { return true }
         let action = Shortcuts.shared.action(for: event)
         if let direction = action?.tabSwitcherDirection {
             if !event.isARepeat {
@@ -164,6 +167,36 @@ final class LinkPreviewWindow: NSWindowController, NSWindowDelegate {
             cancelCycle()
             return true
         }
+        if (action?.primaryAction == .back || action?.primaryAction == .forward),
+           event.keyCode == 123 || event.keyCode == 124,
+           event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+           address.editing || controller.page.state.isEditingText { return false }
+        if let action, let priority = Shortcuts.shared.pagePriority(for: action),
+           !address.choosingSpace, !address.editing, let page = controller.page as? WebKitPage,
+           handlesInPage(action) {
+            let generation = controller.navigationGeneration
+            if WebShortcutDelivery.shared.route(event, action: .command(action), priority: priority, page: page,
+                window: window, windowID: tab.id, generation: generation, selectionGeneration: 0,
+                isCurrent: { [weak self, weak page] in
+                    guard let self, let page else { return false }
+                    return self.controller.page === page && self.controller.navigationGeneration == generation &&
+                        !self.address.choosingSpace && !self.address.editing && self.library?.linkWindows[self.tab.id] === self &&
+                        Shortcuts.shared.matches(action, event)
+                }, perform: { [weak self] in _ = self?.performKey(action, event: event, window: window) }) { return true }
+        }
+        return performKey(action, event: event, window: window)
+    }
+
+    private func handlesInPage(_ action: ShortcutAction) -> Bool {
+        switch action.primaryAction {
+        case .exitContext, .close, .back, .forward, .reload, .nextTab, .previousTab: true
+        case .keepPreview, .openLocation: !isPopup
+        case .previewDestination: !eligibleSpaces.isEmpty && tab.url != nil
+        default: false
+        }
+    }
+
+    private func performKey(_ action: ShortcutAction?, event: NSEvent, window: NSWindow) -> Bool {
         switch action?.primaryAction {
         case .exitContext:
             if address.choosingSpace { address.choosingSpace = false }

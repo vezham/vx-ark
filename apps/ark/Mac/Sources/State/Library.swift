@@ -469,6 +469,7 @@ final class Library {
     }
 
     func unregister(_ window: Browser) {
+        WebShortcutDelivery.shared.forgetWindow(window.windowKey)
         // AppKit's close and SwiftUI's onDisappear both land here; the first one counts.
         guard windowsByAge.contains(where: { $0 === window }) else { return }
         window.closeGlance()
