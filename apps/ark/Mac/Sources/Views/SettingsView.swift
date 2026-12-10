@@ -240,6 +240,14 @@ struct SettingsView: View {
         "Show Inspect Element": "developer inspector",
     ]
 
+    private static var audioSearchTerms: [String] {
+        #if DEBUG || ARK_CALL_RECORDING
+        ["Ark Audio Engine", "Record calls for tuning"]
+        #else
+        ["Ark Audio Engine"]
+        #endif
+    }
+
     private static let searchIndex: [String: [String]] = [
         "app": [
             "Check for Updates…",
@@ -399,9 +407,7 @@ struct SettingsView: View {
             "Clear Cache",
             "Clear History",
         ],
-        "audio": [
-            "Record calls for tuning",
-        ],
+        "audio": audioSearchTerms,
         "engine": [
             "Web engine",
             "Safari extensions from apps",
