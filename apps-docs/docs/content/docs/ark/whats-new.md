@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.20 · Sidebar hover reveal
+
+Favorites and pinned tabs now slide in with the floating sidebar when you hover at either window edge.
+
 ## 1.1.19 · Floating sidebar
 
 Hover at the window edge to reveal the sidebar. Click a Space icon or swipe between Spaces while it stays open. Drag its inner edge to resize it, double-click the edge to restore the default width, or choose Lock Sidebar to dock it at that width.

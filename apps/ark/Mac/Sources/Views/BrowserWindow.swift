@@ -308,6 +308,8 @@ private struct SidebarPeekOverlay: View {
                     }
                     .padding(6)
                     .contentShape(.rect)
+                    // Move the laid-out panel as a unit, including the lazy Favorites grid.
+                    .geometryGroup()
                     .transition(.move(edge: onRight ? .trailing : .leading))
             }
         }
