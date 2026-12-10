@@ -77,6 +77,7 @@ struct ColumnsCheck {
         await pause(1)
         checkPlacement(open: true)
         func probe(in view: NSView) -> HorizontalSwipeArea.Probe? {
+            guard !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else { return nil }
             if let p = view as? HorizontalSwipeArea.Probe { return p }
             return view.subviews.lazy.compactMap { probe(in: $0) }.first
         }
@@ -133,6 +134,66 @@ struct ColumnsCheck {
         guard browser.panel == nil else { note("Space switch reopened Tools"); exit(1) }
         checkPlacement(open: false)
         if horizontal { exit(0) }
+        // Switching Spaces from the overlay must keep its controls under the pointer.
+        browser.toggleSidebar()
+        await pause(1)
+        let hiddenPageWidth = page.frame.width
+        var edgeHoverPassed = true
+        if ProcessInfo.processInfo.environment["ARK_CHECK_EDGE_HOVER"] == "1" {
+            let passed = await checkEdgeHover(window, browser: browser, right: right)
+            note("Pointer edge reveal and dismissal on \(layout): \(passed)")
+            edgeHoverPassed = passed
+        }
+        browser.sidebarRevealHoldUntil = .now.addingTimeInterval(6)
+        browser.isSidebarPeeking = true
+        await pause(0.5)
+        guard let content = window.contentView, let floating = probe(in: content),
+              let startSpace = browser.shownSpaces.first(where: { $0.id == originalSpace }),
+              let icon = browser.sidebarDragging?.spaceFrames[startSpace.id] else {
+            note("Missing floating sidebar or Space icon"); exit(1)
+        }
+        let floatFrame = floating.convert(floating.bounds, to: nil)
+        let iconPoint = NSPoint(x: floatFrame.minX + icon.midX, y: floatFrame.maxY - icon.midY)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(with: type, location: iconPoint, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        await pause(0.4)
+        guard browser.currentSpace.id == originalSpace, browser.isSidebarPeeking else { note("Floating Space icon failed"); exit(1) }
+        send(floating, .began, 0)
+        send(floating, .changed, -65)
+        send(floating, .ended, 0)
+        await pause(0.4)
+        guard browser.currentSpace.id != originalSpace, browser.isSidebarPeeking,
+              abs(page.frame.width - hiddenPageWidth) <= 1 else { note("Floating swipe failed"); exit(1) }
+        let width = browser.sidebarWidth
+        let amount: CGFloat = width > 320 ? -32 : 32
+        let edge = NSPoint(x: right ? floatFrame.minX + 2 : floatFrame.maxX - 2, y: floatFrame.midY)
+        await drag(window, split, from: split.convert(edge, from: nil), by: right ? -amount : amount, label: "floating sidebar")
+        await pause(0.4)
+        guard abs(browser.sidebarWidth - width - amount) <= 1, abs(page.frame.width - hiddenPageWidth) <= 1 else {
+            note("Floating resize failed: expected \(width + amount), got \(browser.sidebarWidth)"); exit(1)
+        }
+        browser.toggleSidebar()
+        await pause(1)
+        guard !browser.isSidebarPeeking, abs(sidebar.frame.width - browser.sidebarWidth) <= 1 else { note("Docked width mismatch"); exit(1) }
+        let divider = NSPoint(x: dividerX(split, for: sidebarIndex), y: split.bounds.midY)
+        if let doubleClick = NSEvent.mouseEvent(with: .leftMouseDown, location: split.convert(divider, to: nil),
+                                                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, eventNumber: 0, clickCount: 2, pressure: 1) {
+            if let release = NSEvent.mouseEvent(with: .leftMouseUp, location: doubleClick.locationInWindow, modifierFlags: [],
+                                                timestamp: doubleClick.timestamp + 0.01, windowNumber: window.windowNumber,
+                                                context: nil, eventNumber: 0, clickCount: 2, pressure: 0) {
+                NSApp.postEvent(release, atStart: false)
+            }
+            window.sendEvent(doubleClick)
+        }
+        await pause(0.2)
+        guard abs(sidebar.frame.width - Sidebar.defaultWidth) <= 1,
+              abs(browser.sidebarWidth - Sidebar.defaultWidth) <= 1 else { note("Divider width reset failed"); exit(1) }
+        note("Floating icon, swipe, resize and dock passed on \(layout)")
         func checkSidebarDrag() async {
             let before = split.subviews[sidebarIndex].frame.width
             let delta: CGFloat = before > 320 ? -40 : 40
@@ -184,7 +245,41 @@ struct ColumnsCheck {
         await pause(1)
         await checkSidebarDrag()
         save(window, "2-sidebar")
-        exit(0)
+        exit(edgeHoverPassed ? 0 : 1)
+    }
+
+    private func checkEdgeHover(_ window: NSWindow, browser: Browser, right: Bool) async -> Bool {
+        guard let screen = NSScreen.screens.first, let bounds = window.contentView?.bounds,
+              let original = CGEvent(source: nil)?.location else { return false }
+        let acceptedMouseMoves = window.acceptsMouseMovedEvents
+        window.acceptsMouseMovedEvents = true
+        defer {
+            CGWarpMouseCursorPosition(original)
+            window.acceptsMouseMovedEvents = acceptedMouseMoves
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        await pause(0.3)
+        func move(to x: CGFloat) {
+            let point = window.convertPoint(toScreen: NSPoint(x: x, y: bounds.midY))
+            let target = CGPoint(x: point.x, y: screen.frame.maxY - point.y)
+            CGWarpMouseCursorPosition(target)
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                    mouseButton: .left)?.post(tap: .cghidEventTap)
+        }
+        move(to: bounds.midX)
+        await pause(0.6)
+        guard !browser.isSidebarPeeking else { return false }
+        move(to: right ? bounds.maxX - 3 : 3)
+        await pause(0.6)
+        guard browser.isSidebarPeeking else {
+            let point = window.mouseLocationOutsideOfEventStream
+            note("Hover miss at \(point), window key=\(window.isKeyWindow), front=\(NSApp.isActive), bounds=\(bounds)")
+            return false
+        }
+        move(to: bounds.midX)
+        await pause(0.7)
+        return !browser.isSidebarPeeking
     }
 
     /// Mouse down at `start` (split view coordinates), drags to the requested offset, mouse up. NSSplitView tracks the

@@ -23,6 +23,8 @@ struct Sidebar: View {
 
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
     static let minimumWidth: CGFloat = 12 + WindowButtons.width + 4 * 28 + 4 * 2 + 12
+    static let maximumWidth: CGFloat = 420
+    nonisolated static let defaultWidth: CGFloat = 260
 
     var body: some View {
         // Read Browser-backed child views before entering the SwiftUI builder closure. This keeps
@@ -84,7 +86,7 @@ struct Sidebar: View {
     /// Place the sidebar toggle at the window edge and navigation beside the page.
     private var topRow: some View {
         let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
-        let sidebarHelp = horizontal ? "Close Sidebar" : (browser.isSidebarDocked ? "Hide Sidebar" : "Keep Sidebar Open")
+        let sidebarHelp = horizontal ? "Close Sidebar" : (browser.isSidebarDocked ? "Hide Sidebar" : "Lock Sidebar")
         let canGoBack = browser.currentTab?.canGoBack == true
         let canGoForward = browser.currentTab?.canGoForward == true
         let isLoading = browser.currentTab?.isLoading == true
@@ -1115,6 +1117,7 @@ struct SpaceSwitcher: View {
                 }
                 .animation(Motion.bouncy, value: dragging.target == .space(s.id))
                 .accessibilityLabel(s.name)
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .offset(x: shift(i))
                 .zIndex(source == s.id ? 1 : 0)
                 .highPriorityGesture(drag(s))

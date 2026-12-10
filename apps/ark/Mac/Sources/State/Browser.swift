@@ -2299,7 +2299,7 @@ enum Preferences {
     }
 
     static var sidebarWidth: CGFloat {
-        get { (d.object(forKey: "sidebarWidth") as? Double).map { CGFloat($0) } ?? 260 }
+        get { (d.object(forKey: "sidebarWidth") as? Double).map { CGFloat($0) } ?? Sidebar.defaultWidth }
         set { d.set(Double(newValue), forKey: "sidebarWidth") }
     }
 

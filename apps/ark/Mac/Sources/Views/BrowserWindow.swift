@@ -161,7 +161,6 @@ struct BrowserWindow: View {
         .environment(\.folderPreviewTabIcon, { AnyView(TabIcon(tab: $0)) })
         .onChange(of: sidebarPosition) { browser.isSidebarPeeking = false }
         .onChange(of: browser.selectedSpaceID) {
-            browser.isSidebarPeeking = false
             browser.commandFolderID = nil
         }
         // Include the Space even when both Spaces have the same visible tabs (or neither
@@ -257,6 +256,7 @@ private struct SidebarPeekOverlay: View {
     @Environment(Browser.self) private var browser
     @Environment(\.colorScheme) private var scheme
     @State private var peekReveal: Task<Void, Never>?
+    @State private var resizeDelta: CGFloat = 0
     let docked: Bool
     let revealAtEdge: Bool
     var onRight = false
@@ -268,20 +268,18 @@ private struct SidebarPeekOverlay: View {
     /// With the sidebar hidden, pointing at the window's left edge slides it over the page, like Arc.
     private var peekingSidebar: some View {
         ZStack(alignment: onRight ? .trailing : .leading) {
-            // Keep a usable target at the window edge. A very narrow strip is
-            // difficult to catch with a fast pointer, especially after a
-            // full-window gesture. It remains transparent and does not cover
-            // page controls until the pointer reaches the actual edge.
+            // The window gutter is outside the page. Keep the page's own edge clickable.
             if revealAtEdge {
                 Color.clear
-                    .frame(width: 28)
+                    .frame(width: PageCard.inset)
                     .contentShape(.rect)
                     .onHover { inside in
                         peekReveal?.cancel()
                         guard inside, !browser.isSidebarPeeking else { return }
                         peekReveal = Task { @MainActor in
                             try? await Task.sleep(for: .seconds(SidebarPeek.revealDwell))
-                            guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0, pointerInside(width: 28) else { return }
+                            guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0,
+                                  pointerInside(width: PageCard.inset) else { return }
                             withAnimation(Motion.peek) { browser.isSidebarPeeking = true }
                         }
                     }
@@ -291,7 +289,7 @@ private struct SidebarPeekOverlay: View {
                 let surface = SpacePalette.surface(for: space, dark: scheme == .dark)
                 Sidebar(isFloating: true)
                     .spaceContrast()
-                    .frame(width: browser.sidebarWidth)
+                    .frame(width: floatingWidth(delta: resizeDelta))
                     .background(BrowserWindowBackground(
                         gradient: space.isPrivate ? nil : space.gradient,
                         color: Color(nsColor: surface.color), opacity: surface.opacity,
@@ -299,7 +297,15 @@ private struct SidebarPeekOverlay: View {
                         presentation: .floating
                     ))
                     .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                    .shadow(color: .black.opacity(0.2), radius: 16, x: 4)
+                    .shadow(color: .black.opacity(0.2), radius: 16, x: onRight ? -4 : 4)
+                    .overlay(alignment: onRight ? .leading : .trailing) {
+                        FloatingSidebarDivider(onDrag: { resizeDelta = $0 }, onEnd: { delta in
+                            browser.sidebarWidth = floatingWidth(delta: delta)
+                            resizeDelta = 0
+                        }, onReset: { browser.sidebarWidth = Sidebar.defaultWidth })
+                            .frame(width: PageCard.inset)
+                            .accessibilityHidden(true)
+                    }
                     .padding(6)
                     .contentShape(.rect)
                     .transition(.move(edge: onRight ? .trailing : .leading))
@@ -326,6 +332,10 @@ private struct SidebarPeekOverlay: View {
         }
     }
 
+    private func floatingWidth(delta: CGFloat) -> CGFloat {
+        min(Sidebar.maximumWidth, max(Sidebar.minimumWidth, browser.sidebarWidth + (onRight ? -delta : delta)))
+    }
+
     /// Where the pointer really is, rather than what the last hover event said.
     private func pointerInside(width: CGFloat) -> Bool {
         guard let window = browser.nsWindow, let content = window.contentView else { return false }
@@ -339,6 +349,40 @@ private struct SidebarPeekOverlay: View {
         browser.nsWindow?.childWindows?.contains {
             $0.isVisible && String(describing: type(of: $0)).contains("Popover")
         } == true
+    }
+}
+
+private struct FloatingSidebarDivider: NSViewRepresentable {
+    var onDrag: (CGFloat) -> Void
+    var onEnd: (CGFloat) -> Void
+    var onReset: () -> Void
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ view: Handle, context: Context) { view.divider = self }
+
+    final class Handle: NSView {
+        var divider: FloatingSidebarDivider?
+        private var startX: CGFloat?
+
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 {
+                startX = nil
+                divider?.onReset()
+            } else {
+                startX = event.locationInWindow.x
+            }
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            if let startX { divider?.onDrag(event.locationInWindow.x - startX) }
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            if let startX { divider?.onEnd(event.locationInWindow.x - startX) }
+            startX = nil
+        }
     }
 }
 

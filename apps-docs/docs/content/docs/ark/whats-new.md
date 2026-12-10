@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.19 · Floating sidebar
+
+Hover at the window edge to reveal the sidebar. Click a Space icon or swipe between Spaces while it stays open. Drag its inner edge to resize it, double-click the edge to restore the default width, or choose Lock Sidebar to dock it at that width.
+
 ## 1.1.18 · Space colors on empty pages
 
 Empty pages and empty split panes pick up a subtle tint from your Space color or gradient. Turn off Space tint for a neutral background.

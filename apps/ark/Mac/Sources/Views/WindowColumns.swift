@@ -49,7 +49,7 @@ final class ColumnsController: NSSplitViewController {
 
         sidebarItem.canCollapse = true
         sidebarItem.minimumThickness = Sidebar.minimumWidth
-        sidebarItem.maximumThickness = 420
+        sidebarItem.maximumThickness = Sidebar.maximumWidth
         // The page takes up a window resize; the side columns keep their widths.
         sidebarItem.holdingPriority = .init(sidebarOnRight ? 250 : 260)
         pageItem.holdingPriority = .init(240)
@@ -83,6 +83,17 @@ final class ColumnsController: NSSplitViewController {
         split.dividerStyle = .thin
         split.pageView = { [weak self] in self?.pageItem.viewController.view }
         split.onDragEnded = { [weak self] moved in if moved { self?.saveWidths() } }
+        split.resetSidebarAt = { [weak self] x in
+            guard let self, !sidebarItem.isCollapsed else { return false }
+            let sidebar = sidebarItem.viewController.view
+            let frame = sidebar.convert(sidebar.bounds, to: splitView)
+            let edge = sidebarOnRight ? frame.minX : frame.maxX
+            let intoDivider = sidebarOnRight ? edge - x : x - edge
+            guard (-3...(splitView.dividerThickness + 3)).contains(intoDivider) else { return false }
+            setWidth(Sidebar.defaultWidth, onRight: sidebarOnRight)
+            saveWidths()
+            return true
+        }
         splitView = split
         super.loadView()
     }
@@ -191,6 +202,7 @@ final class ColumnsSplitView: NSSplitView {
     var pageView: () -> NSView? = { nil }
     /// After a click on a divider: whether it actually moved anything.
     var onDragEnded: (_ moved: Bool) -> Void = { _ in }
+    var resetSidebarAt: (CGFloat) -> Bool = { _ in false }
 
     override var dividerThickness: CGFloat { PageCard.inset }
     override var dividerColor: NSColor { .clear }
@@ -198,6 +210,7 @@ final class ColumnsSplitView: NSSplitView {
 
     /// NSSplitView tracks a divider drag inside `mouseDown`, so this brackets the whole drag.
     override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2, resetSidebarAt(convert(event.locationInWindow, from: nil).x) { return }
         let webViews = beginLiveResize()
         let before = subviews.map(\.frame)
         super.mouseDown(with: event)
