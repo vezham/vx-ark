@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.21 · Close the active tab from the floating sidebar
+
+The active tab’s close button appears as soon as you reveal the sidebar. You can click it without first hovering over the tab title.
+
 ## 1.1.20 · Sidebar hover reveal
 
 Favorites and pinned tabs now slide in with the floating sidebar when you hover at either window edge.

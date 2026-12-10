@@ -889,7 +889,8 @@ struct TabRow: View {
                     shortcutNumber(number)
                 }
                 if paneMembers.isEmpty || tab.isPinned {
-                    tabActionButton(for: tab, visible: hovering || isLifted || (selected && !paneMembers.isEmpty))
+                    let showSelectedAction = selected && (browser.isSidebarPeeking || !paneMembers.isEmpty)
+                    tabActionButton(for: tab, visible: hovering || isLifted || showSelectedAction)
                 }
             }
 

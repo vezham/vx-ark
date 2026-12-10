@@ -42,6 +42,36 @@ struct ColumnsCheck {
             exit(0)
         }
         let right = layout == "right"
+        if ProcessInfo.processInfo.environment["ARK_CHECK_HOVER_CLOSE"] == "1" {
+            let first = browser.newTab(url: URL(string: "about:blank#first"))
+            let second = browser.newTab(url: URL(string: "about:blank#second"))
+            await pause(1)
+            if browser.isSidebarDocked { browser.toggleSidebar(); await pause(1) }
+            // Click at the trailing action without ever moving the pointer off the window edge.
+            for expected in [second, first] {
+                let passed = await checkEdgeHover(window, browser: browser, right: right) {
+                    guard let dragging = browser.sidebarDragging,
+                          let row = dragging.rowFrames[expected.id], let content = window.contentView else { return false }
+                    let point = NSPoint(x: dragging.originInWindow.x + row.maxX - 17,
+                                        y: content.bounds.height - dragging.originInWindow.y - row.midY)
+                    guard browser.currentTab?.id == expected.id else { note("Unexpected active Today tab"); return false }
+                    save(window, expected.id == second.id ? "first-reveal" : "second-reveal")
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                context: nil, eventNumber: 0, clickCount: 1, pressure: 0) {
+                            NSApp.postEvent(event, atStart: false)
+                        }
+                    }
+                    await pause(0.4)
+                    let closed = !browser.currentSpace.today.contains { $0.id == expected.id }
+                    note("\(layout) close selected Today tab at stationary edge: \(closed)")
+                    return closed
+                }
+                if !passed { exit(1) }
+            }
+            exit(0)
+        }
         let horizontal = layout == "top" || layout == "bottom"
         let sidebarIndex = right ? 2 : 0
         let panelIndex = right ? 0 : 2
@@ -248,7 +278,8 @@ struct ColumnsCheck {
         exit(edgeHoverPassed ? 0 : 1)
     }
 
-    private func checkEdgeHover(_ window: NSWindow, browser: Browser, right: Bool) async -> Bool {
+    private func checkEdgeHover(_ window: NSWindow, browser: Browser, right: Bool,
+                                whileRevealed: @MainActor () async -> Bool = { true }) async -> Bool {
         guard let screen = NSScreen.screens.first, let bounds = window.contentView?.bounds,
               let original = CGEvent(source: nil)?.location else { return false }
         let acceptedMouseMoves = window.acceptsMouseMovedEvents
@@ -277,6 +308,7 @@ struct ColumnsCheck {
             note("Hover miss at \(point), window key=\(window.isKeyWindow), front=\(NSApp.isActive), bounds=\(bounds)")
             return false
         }
+        guard await whileRevealed() else { return false }
         move(to: bounds.midX)
         await pause(0.7)
         return !browser.isSidebarPeeking
