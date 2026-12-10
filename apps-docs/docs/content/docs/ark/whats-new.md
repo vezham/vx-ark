@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.22 · Floating sidebar checks
+
+Mac QA now checks each pane’s close button in two- and three-pane splits. It also unloads a folder pin and reopens the saved page from the same row. Both checks cover left and right sidebars.
+
 ## 1.1.21 · Close the active tab from the floating sidebar
 
 The active tab’s close button appears as soon as you reveal the sidebar. You can click it without first hovering over the tab title.

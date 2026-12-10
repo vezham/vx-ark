@@ -15,6 +15,10 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if ProcessInfo.processInfo.environment["ARK_CHECK_HOVER_SPLIT"] == "1" {
+            let passed = await checkSplitCloses(window, browser: browser, right: layout == "right")
+            exit(passed ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["ARK_CHECK_FULLSCREEN_CONTROLS"] == "1" {
             func hasVisibleControls(_ view: NSView) -> Bool {
                 guard !view.isHiddenOrHasHiddenAncestor else { return false }
@@ -42,6 +46,10 @@ struct ColumnsCheck {
             exit(0)
         }
         let right = layout == "right"
+        if ProcessInfo.processInfo.environment["ARK_CHECK_HOVER_FOLDER"] == "1" {
+            let passed = await checkFolderPinHover(window, browser: browser, right: right)
+            exit(passed ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["ARK_CHECK_HOVER_CLOSE"] == "1" {
             let first = browser.newTab(url: URL(string: "about:blank#first"))
             let second = browser.newTab(url: URL(string: "about:blank#second"))
@@ -56,14 +64,7 @@ struct ColumnsCheck {
                                         y: content.bounds.height - dragging.originInWindow.y - row.midY)
                     guard browser.currentTab?.id == expected.id else { note("Unexpected active Today tab"); return false }
                     save(window, expected.id == second.id ? "first-reveal" : "second-reveal")
-                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                        if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                                context: nil, eventNumber: 0, clickCount: 1, pressure: 0) {
-                            NSApp.postEvent(event, atStart: false)
-                        }
-                    }
-                    await pause(0.4)
+                    await Self.clickHoverAction(window, point: point)
                     let closed = !browser.currentSpace.today.contains { $0.id == expected.id }
                     note("\(layout) close selected Today tab at stationary edge: \(closed)")
                     return closed
@@ -278,6 +279,49 @@ struct ColumnsCheck {
         exit(edgeHoverPassed ? 0 : 1)
     }
 
+    private func checkSplitCloses(_ window: NSWindow, browser: Browser, right: Bool) async -> Bool {
+        let space = browser.currentSpace
+        let control = browser.newTab(url: nil)
+        if browser.isSidebarDocked { browser.toggleSidebar(); await pause(1) }
+        for count in [2, 3] {
+            for index in 0..<count {
+                let panes = (0..<count).map { _ in browser.newTab(url: nil) }
+                browser.openSidebarSelectionInSplit(panes)
+                let ids = panes.map(\.id)
+                let target = ids[index]
+                let survivors = ids.filter { $0 != target }
+                guard browser.activeSplit?.tabs == ids, let focused = browser.currentTab?.id else {
+                    note("Failed to set up a \(count)-pane Today split"); return false
+                }
+                let initialTabs = Set(space.today.map(\.id))
+                let passed = await checkEdgeHover(window, browser: browser, right: right) {
+                    guard let rowTab = browser.visibleSidebarTodayTabs(in: space).first(where: { ids.contains($0.id) }),
+                          let dragging = browser.sidebarDragging, let row = dragging.rowFrames[rowTab.id],
+                          let content = window.contentView else { return false }
+                    if index == 0 { save(window, "hover-split-\(count)") }
+                    // Equal titles give each split member the same width. Each pair of members
+                    // has a divider and two 4-point gaps; the close target is 18 points wide.
+                    let dividerGap: CGFloat = 9
+                    let memberWidth = (row.width - 16 - CGFloat(count - 1) * dividerGap) / CGFloat(count)
+                    let closeX = row.minX + 8 + CGFloat(index + 1) * memberWidth + CGFloat(index) * dividerGap - 9
+                    let point = NSPoint(x: dragging.originInWindow.x + closeX,
+                                        y: content.bounds.height - dragging.originInWindow.y - row.midY)
+                    await Self.clickHoverAction(window, point: point)
+                    let remaining = browser.activeSplit?.tabs ?? [browser.currentTab?.id].compactMap { $0 }
+                    let correctFocus = browser.currentTab.map { survivors.contains($0.id) && (focused == target || $0.id == focused) } ?? false
+                    let closedOnlyTarget = Set(space.today.map(\.id)) == initialTabs.subtracting([target])
+                    let valid = remaining == survivors && correctFocus && closedOnlyTarget
+                    note("Closed pane \(index + 1)/\(count) from hover: survivors and focus correct=\(valid)")
+                    return valid
+                }
+                guard passed else { return false }
+                browser.select(control)
+                for pane in panes where pane.id != target { browser.close(pane) }
+            }
+        }
+        return true
+    }
+
     private func checkEdgeHover(_ window: NSWindow, browser: Browser, right: Bool,
                                 whileRevealed: @MainActor () async -> Bool = { true }) async -> Bool {
         guard let screen = NSScreen.screens.first, let bounds = window.contentView?.bounds,
@@ -314,6 +358,18 @@ struct ColumnsCheck {
         return !browser.isSidebarPeeking
     }
 
+    /// Deliver a click to the visible row control while the system pointer stays at the reveal edge.
+    private static func clickHoverAction(_ window: NSWindow, point: NSPoint) async {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                              context: nil, eventNumber: 0, clickCount: 1, pressure: 0) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(400))
+    }
+
     /// Mouse down at `start` (split view coordinates), drags to the requested offset, mouse up. NSSplitView tracks the
     /// drag inside mouseDown by pulling the queued events, so they're queued first.
     private func drag(_ window: NSWindow, _ split: NSSplitView, from start: NSPoint, by dx: Double, label: String) async {
@@ -330,6 +386,50 @@ struct ColumnsCheck {
         if let down = event(.leftMouseDown, p0) {
             note("\(label): mouse down at x=\(Int(start.x)), hit \(split.hitTest(start).map { "\(type(of: $0))" } ?? "nil")")
             window.sendEvent(down)
+        }
+    }
+
+    private func checkFolderPinHover(_ window: NSWindow, browser: Browser, right: Bool) async -> Bool {
+        let space = browser.currentSpace
+        let url = directory.appending(path: "folder-pin.html")
+        let title = "Folder pin hover check"
+        do { try "<title>\(title)</title>".write(to: url, atomically: true, encoding: .utf8) }
+        catch { note("Could not create folder-pin fixture: \(error)"); return false }
+        let sibling = browser.newTab(url: URL(string: "about:blank#sibling"))
+        let pin = browser.newTab(url: url)
+        @MainActor func loaded() -> Bool {
+            pin.hasLiveMacPage && browser.library.existingController(for: pin)?.page.state.title == title
+        }
+        for _ in 0..<50 where !loaded() { await pause(0.1) }
+        guard loaded(), browser.currentTab === pin else { note("Folder pin did not load"); return false }
+        browser.createFolder(named: "Hover QA", with: [sibling, pin], in: space)
+        guard let folderID = pin.pinFolderID, sibling.pinFolderID == folderID else { return false }
+        let order = space.pinned.map(\.id)
+        guard pin.pinnedHomeURL?.absoluteString == url.absoluteString else { note("Missing saved pin address before reveal"); return false }
+        if browser.isSidebarDocked { browser.toggleSidebar(); await pause(1) }
+        return await checkEdgeHover(window, browser: browser, right: right) {
+            @MainActor func point(forAction: Bool) -> NSPoint? {
+                guard let dragging = browser.sidebarDragging, let row = dragging.rowFrames[pin.id],
+                      let content = window.contentView else { return nil }
+                return NSPoint(x: dragging.originInWindow.x + (forAction ? row.maxX - 17 : row.midX),
+                               y: content.bounds.height - dragging.originInWindow.y - row.midY)
+            }
+            guard let minus = point(forAction: true) else { note("Missing active folder-pin row"); return false }
+            save(window, "folder-pin-minus")
+            await Self.clickHoverAction(window, point: minus)
+            for _ in 0..<50 where pin.hasLiveMacPage { await pause(0.1) }
+            let samePin = space.pinned.contains { $0 === pin } && pin.isPinned && pin.pinFolderID == folderID
+            let sameOrder = space.pinned.map(\.id) == order
+            let sameAddress = pin.url?.absoluteString == url.absoluteString && pin.pinnedHomeURL?.absoluteString == url.absoluteString
+            let retained = samePin && sameOrder && sameAddress
+            let unloaded = !pin.hasLiveMacPage && browser.library.existingController(for: pin) == nil
+            note("Folder pin minus unloaded page=\(unloaded), retained pin, folder, order and URL=\(retained)")
+            guard unloaded, retained, browser.currentTab !== pin, let row = point(forAction: false) else { return false }
+            await Self.clickHoverAction(window, point: row)
+            for _ in 0..<50 where !loaded() { await pause(0.1) }
+            let reopened = browser.currentTab === pin && loaded()
+            note("Folder pin reopened from same row=\(reopened)")
+            return reopened
         }
     }
 
