@@ -35,8 +35,8 @@ struct SpaceTabs: View {
     @State private var shortcutModifierMonitor: Any?
     @State private var addingRootFeed = false
     @State private var spaceHeaderHovered = false
-    @FocusState private var spaceHeaderFocus: HeaderControl?
-    private enum HeaderControl { case disclosure, options }
+    @FocusState private var spaceOptionsFocused: Bool
+    @State private var showFocusedSpaceOptions = false
     @State private var renamingSpace: Space?
     @State private var editingSpaceTheme: Space?
     @State private var editingSpaceIcon: Space?
@@ -110,12 +110,11 @@ struct SpaceTabs: View {
                         SpaceHeader(space: space)
                             .padding(.bottom, 4)
                     } else {
-                        let highlighted = spaceHeaderHovered || spaceHeaderFocus != nil
                         let action = space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs"
                         HStack(spacing: 3) {
                             Button { browser.togglePinnedSection() } label: {
                                 Group {
-                                    if space.pinsCollapsed || highlighted {
+                                    if space.pinsCollapsed || spaceHeaderHovered {
                                         Image(systemName: space.pinsCollapsed ? "chevron.right" : "chevron.down")
                                             .font(.system(size: 12, weight: .bold))
                                     } else {
@@ -129,7 +128,6 @@ struct SpaceTabs: View {
                             }
                             .buttonStyle(.plain)
                             .focusable(true, interactions: .activate)
-                            .focused($spaceHeaderFocus, equals: .disclosure)
                             .accessibilityLabel(Text(action))
                             .chromeIconHint(action, showsHoverCircle: false)
                             if renamingSpace === space {
@@ -163,18 +161,30 @@ struct SpaceTabs: View {
                             .menuStyle(.borderlessButton)
                             .menuIndicator(.hidden)
                             .fixedSize()
+                            .opacity(spaceHeaderHovered || showFocusedSpaceOptions ? 1 : 0)
                             .focusable(true, interactions: .activate)
-                            .focused($spaceHeaderFocus, equals: .options)
-                            .opacity(highlighted ? 1 : 0)
+                            .focused($spaceOptionsFocused)
+                            .onChange(of: spaceOptionsFocused) { _, focused in
+                                showFocusedSpaceOptions = focused && !spaceHeaderHovered
+                            }
                             .accessibilityLabel("Edit \(space.name)")
                             .chromeIconHint("Space Options")
                         }
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
                         .frame(height: 36)
-                        .background(.primary.opacity(highlighted ? 0.09 : 0), in: .rect(cornerRadius: 10))
+                        .background(.primary.opacity(spaceHeaderHovered ? 0.09 : 0), in: .rect(cornerRadius: 10))
                         .contentShape(.rect)
-                        .onHover { spaceHeaderHovered = $0 }
+                        .background {
+                            MacHoverArea { inside in
+                                spaceHeaderHovered = inside
+                                if inside { showFocusedSpaceOptions = false }
+                            }
+                        }
+                        .onDisappear {
+                            spaceHeaderHovered = false
+                            showFocusedSpaceOptions = false
+                        }
                         .dropDestination(for: String.self) { items, _ in
                             guard let value = items.first else { return false }
                             let moved = PinFolderDragItem.moveToRoot(value, in: space)

@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 extension EnvironmentValues {
@@ -30,7 +31,7 @@ private struct ChromeIconHint: ViewModifier {
                         .allowsHitTesting(false)
                 }
             }
-            .background(HintAnchor(anchor: anchor, updateHover: { hovering = $0 }))
+            .background(MacHoverArea(updateAnchor: { anchor.view = $0 }) { hovering = $0 })
             .accessibilityHint(Text(verbatim: [title, shortcut].compactMap { $0 }.joined(separator: ", ")))
             .task(id: hovering && enabled) {
                 guard hovering, enabled else { return }
@@ -42,44 +43,6 @@ private struct ChromeIconHint: ViewModifier {
                 defer { hint.dismiss() }
                 do { try await Task.sleep(for: .seconds(6)) } catch {}
             }
-    }
-}
-
-private struct HintAnchor: NSViewRepresentable {
-    let anchor: PopupAnchor
-    let updateHover: (Bool) -> Void
-
-    func makeNSView(context: Context) -> TrackingView { TrackingView() }
-
-    func updateNSView(_ view: TrackingView, context: Context) {
-        anchor.view = view
-        view.updateHover = updateHover
-    }
-
-    final class TrackingView: NSView {
-        var updateHover: ((Bool) -> Void)?
-        private var area: NSTrackingArea?
-        private var inside = false
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            if let area { removeTrackingArea(area) }
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect], owner: self)
-            addTrackingArea(area)
-            self.area = area
-        }
-
-        override func mouseEntered(with event: NSEvent) { setInside(true) }
-        override func mouseMoved(with event: NSEvent) { setInside(true) }
-        override func mouseExited(with event: NSEvent) { setInside(false) }
-
-        private func setInside(_ value: Bool) {
-            guard inside != value else { return }
-            inside = value
-            updateHover?(value)
-        }
     }
 }
 

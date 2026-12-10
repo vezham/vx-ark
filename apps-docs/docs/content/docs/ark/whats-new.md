@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.23 · Sidebar hover highlights
+
+Space and folder headers now clear their highlight as soon as the pointer leaves, including when the sidebar is revealed from the window edge.
+
 ## 1.1.22 · Floating sidebar checks
 
 Mac QA now checks each pane’s close button in two- and three-pane splits. It also unloads a folder pin and reopens the saved page from the same row. Both checks cover left and right sidebars.

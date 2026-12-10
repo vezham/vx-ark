@@ -15,6 +15,10 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SPACE_HOVER"] {
+            let passed = await checkSpaceHover(window, browser: browser, right: layout == "right", floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["ARK_CHECK_HOVER_SPLIT"] == "1" {
             let passed = await checkSplitCloses(window, browser: browser, right: layout == "right")
             exit(passed ? 0 : 1)
@@ -277,6 +281,106 @@ struct ColumnsCheck {
         await checkSidebarDrag()
         save(window, "2-sidebar")
         exit(edgeHoverPassed ? 0 : 1)
+    }
+
+    private func checkSpaceHover(_ window: NSWindow, browser: Browser, right: Bool, floating: Bool) async -> Bool {
+        guard let content = window.contentView, let screen = NSScreen.screens.first,
+              let original = CGEvent(source: nil)?.location else { return false }
+        let acceptedMoves = window.acceptsMouseMovedEvents
+        defer {
+            CGWarpMouseCursorPosition(original)
+            window.acceptsMouseMovedEvents = acceptedMoves
+        }
+        window.acceptsMouseMovedEvents = true
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let space = browser.currentSpace
+        let other = browser.newTab(url: URL(string: "about:blank#other"))
+        let pin = browser.newTab(url: URL(string: "about:blank#child"))
+        browser.createFolder(named: "Hover QA", with: [pin, other], in: space)
+        guard let folderID = pin.pinFolderID else { note("Missing hover-test folder"); return false }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        await pause(1)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let bounds = content.bounds
+        @MainActor func move(_ x: CGFloat, _ y: CGFloat) async {
+            let p = window.convertPoint(toScreen: NSPoint(x: x, y: bounds.height - y))
+            let target = CGPoint(x: p.x, y: screen.frame.maxY - p.y)
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                    mouseButton: .left)?.post(tap: .cghidEventTap)
+            await pause(0.5)
+        }
+        await move(bounds.midX, bounds.midY)
+        if floating {
+            await move(right ? bounds.maxX - 3 : 3, bounds.midY)
+            guard browser.isSidebarPeeking else { note("Floating header did not reveal"); return false }
+        }
+        guard let dragging = browser.sidebarDragging, let folder = dragging.folderFrames[folderID],
+              let row = dragging.rowFrames[pin.id] else { note("Missing expanded header or pin geometry"); return false }
+        // The expanded Space header is 36 pt high, with 2 pt between the header and the first folder.
+        let x = dragging.originInWindow.x + folder.midX
+        let y = dragging.originInWindow.y + folder.minY - 20
+        let blankY = bounds.maxY - 65
+        @MainActor func sample(_ name: String, centerY: CGFloat) -> Double? {
+            guard let view = content.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            guard let image = rep.cgImage else { return nil }
+            let scale = CGFloat(image.width) / view.bounds.width
+            let header = CGRect(x: (x - folder.width / 2) * scale, y: (centerY - 18) * scale,
+                                width: folder.width * scale, height: 36 * scale)
+            guard let crop = image.cropping(to: header.integral) else { return nil }
+            let pixels = NSBitmapImageRep(cgImage: crop)
+            try? pixels.representation(using: .png, properties: [:])?.write(to: directory.appending(path: "space-\(name).png"))
+            guard let color = pixels.colorAt(x: pixels.pixelsWide * 2 / 3, y: pixels.pixelsHigh / 2)?.usingColorSpace(.sRGB) else { return nil }
+            return Double(color.redComponent + color.greenComponent + color.blueComponent) / 3
+        }
+        await move(x, blankY)
+        let folderY = dragging.originInWindow.y + folder.midY
+        guard let idle = sample("idle", centerY: y), let folderIdle = sample("folder-idle", centerY: folderY) else { return false }
+        let disclosureX = dragging.originInWindow.x + folder.minX + 18
+        let labelX = dragging.originInWindow.x + folder.minX + 58
+        await move(labelX, y)
+        guard let hover = sample("hover", centerY: y), abs(hover - idle) > 0.025 else {
+            let screenPoint = NSEvent.mouseLocation
+            let eventWindow = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0)
+            note("Windows: target=\(window.windowNumber) top=\(eventWindow) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown") sheet=\(window.attachedSheet?.className ?? "none")")
+            note("Space hover missing: target=\(labelX),\(y) pointer=\(window.mouseLocationOutsideOfEventStream) key=\(window.isKeyWindow) peeking=\(browser.isSidebarPeeking)")
+            save(window, "missing-space-hover")
+            return false
+        }
+        await move(disclosureX, y)
+        let disclosure = NSPoint(x: disclosureX, y: bounds.height - y)
+        await Self.clickHoverAction(window, point: disclosure)
+        guard space.pinsCollapsed else { note("Disclosure did not collapse"); return false }
+        await Self.clickHoverAction(window, point: disclosure)
+        guard !space.pinsCollapsed else { note("Disclosure did not expand"); return false }
+        for (name, targetY) in [("child", dragging.originInWindow.y + row.midY), ("blank", blankY)] {
+            await move(labelX, y)
+            await move(x, targetY)
+            guard let after = sample(name, centerY: y), abs(after - idle) < abs(hover - idle) * 0.45 else {
+                note("Space header stayed highlighted over \(name)"); return false
+            }
+        }
+        await move(labelX, folderY)
+        guard let folderHover = sample("folder-hover", centerY: folderY), abs(folderHover - folderIdle) > 0.025 else {
+            note("Folder hover did not appear"); return false
+        }
+        await move(labelX, dragging.originInWindow.y + row.midY)
+        guard let folderAfter = sample("folder-exit", centerY: folderY), abs(folderAfter - folderIdle) < abs(folderHover - folderIdle) * 0.45 else {
+            note("Folder stayed highlighted over its child"); return false
+        }
+        await move(labelX, y)
+        await move(bounds.midX, bounds.midY)
+        if floating {
+            guard !browser.isSidebarPeeking else { note("Sidebar stayed open over page"); return false }
+            await move(right ? bounds.maxX - 3 : 3, bounds.midY)
+        }
+        guard let after = sample("page-exit", centerY: y), abs(after - idle) < abs(hover - idle) * 0.45 else {
+            note("Space header stayed highlighted after page exit"); return false
+        }
+        note("Space and folder hover cleared (floating=\(floating), right=\(right))")
+        return true
     }
 
     private func checkSplitCloses(_ window: NSWindow, browser: Browser, right: Bool) async -> Bool {

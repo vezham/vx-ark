@@ -284,7 +284,6 @@ public struct PinFolderList<TabRow: View>: View {
     @State private var creatingInline = false
     @State private var inlineRenameID: UUID?
     @State private var previewFolderID: UUID?
-    @FocusState private var focusedFolderID: UUID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hoveredFolderID: UUID?
     #endif
@@ -600,9 +599,6 @@ public struct PinFolderList<TabRow: View>: View {
     }
 
     private func folderLabel<Title: View>(_ folder: PinFolder, @ViewBuilder title: () -> Title) -> some View {
-        #if os(macOS)
-        let highlighted = hoveredFolderID == folder.id || focusedFolderID == folder.id
-        #endif
         return HStack(spacing: 7) {
             #if os(macOS)
             PinFolderIcon(folder: folder)
@@ -621,7 +617,7 @@ public struct PinFolderList<TabRow: View>: View {
         #if os(macOS)
         .frame(height: 34)
         .background {
-            if highlighted {
+            if hoveredFolderID == folder.id {
                 RoundedRectangle(cornerRadius: 10).fill(SidebarDragRowBackground.hoverFill)
             }
         }
@@ -675,7 +671,6 @@ public struct PinFolderList<TabRow: View>: View {
         .contentShape(Rectangle())
         #if os(macOS)
         .focusable(true, interactions: .activate)
-        .focused($focusedFolderID, equals: folder.id)
         .popover(isPresented: Binding(
             get: { editingIcon && iconFolderID == folder.id },
             set: { if !$0 { editingIcon = false; iconFolderID = nil } }
@@ -687,9 +682,11 @@ public struct PinFolderList<TabRow: View>: View {
                 iconFolderID = nil
             }
         }
-        .onHover { hovered in
-            if hovered { hoveredFolderID = folder.id }
-            else if hoveredFolderID == folder.id { hoveredFolderID = nil }
+        .background {
+            MacHoverArea { hovered in
+                if hovered { hoveredFolderID = folder.id }
+                else if hoveredFolderID == folder.id { hoveredFolderID = nil }
+            }
         }
         .popover(isPresented: Binding(
             get: { previewFolderID == folder.id && folder.isCollapsed },
