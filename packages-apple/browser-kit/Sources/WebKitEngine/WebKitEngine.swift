@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import Security
 import WebKit
 import OSLog
 import BrowserEngine
@@ -223,8 +224,10 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         }
         let os = ProcessInfo.processInfo.operatingSystemVersion
         var caps: EngineCapabilities = [.contentBlocking, .isolatedScripts, .sessionRestore, .pageZoom, .findInPage, .developerTools]
-        // WebKit only runs passkeys for apps Apple has granted the web browser entitlement.
-        if Bundle.main.object(forInfoDictionaryKey: "ArkHasBrowserEntitlement") as? Bool == true { caps.insert(.passkeys) }
+        if let task = SecTaskCreateFromSelf(nil),
+           SecTaskCopyValueForEntitlement(task, "com.apple.developer.web-browser.public-key-credential" as CFString, nil) as? Bool == true {
+            caps.insert(.passkeys)
+        }
         standardConfiguration = Self.makeConfiguration(store: .default())
         ephemeralConfiguration = Self.makeConfiguration(store: .nonPersistent())
         // Extensions only reach web views made from a configuration that already has the controller.

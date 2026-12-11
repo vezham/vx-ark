@@ -16,5 +16,6 @@ targets:
     release:
       scheme: ArkMac
       productName: Ark
-      # vx-bot/NOTE: Set teamId and sparkle when signing and update hosting are configured.
+      teamId: P9W66784XL
+      # vx-bot/NOTE: Set sparkle when update hosting is configured.
       # sparkle: { feedUrl, publicKey, downloadBaseUrl, bucket }

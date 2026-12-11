@@ -115,16 +115,6 @@ targets:
       - package: BrowserKit
         product: Extensibility
       - package: Sparkle
-    entitlements:
-      path: Mac/Ark.generated.entitlements
-      properties:
-        # vx-bot/NOTE: Not sandboxed: Ark ships outside the App Store (Developer ID), and Radar has to see
-        # vx-bot/NOTE: other processes and project folders to find dev servers. Data that lived in the old
-        # vx-bot/NOTE: container is copied out on first launch (SandboxMigration). Hardened Runtime stays on,
-        # vx-bot/NOTE: and these are its keys for what sites can ask for.
-        com.apple.security.device.camera: true
-        com.apple.security.device.audio-input: true
-        com.apple.security.personal-information.location: true
     info:
       path: Mac/Info.plist
       properties:
@@ -167,6 +157,7 @@ targets:
             LSItemContentTypes: [public.html, public.xhtml]
     settings:
       base:
+        CODE_SIGN_ENTITLEMENTS: Mac/Ark.generated.entitlements
         PRODUCT_NAME: $(VX_MAC_PRODUCT_NAME)
         # vx-bot/NOTE: Only Release builds use it: that's the copy in ~/Applications (tools/install-mac.sh),
         # vx-bot/NOTE: whose data (~/Library/Application Support/app.vezham.ark, ~/Library/WebKit and
@@ -185,9 +176,14 @@ targets:
         # vx-bot/NOTE: Xcode runs and test builds get their own ID, so their data lives in a separate container
         # vx-bot/NOTE: and never touches (or overwrites) the daily-driver app's.
         Debug:
+          DEVELOPMENT_TEAM: ''
           PRODUCT_BUNDLE_IDENTIFIER: $(VX_APP_BUNDLE_IDENTIFIER).dev
           ARK_APP_NAME: $(VX_APP_NAME) Dev
           INFOPLIST_FILE: Mac/Info.dev.generated.plist
+        Release:
+          CODE_SIGN_STYLE: Automatic
+          CODE_SIGN_IDENTITY: Apple Development
+          CODE_SIGN_ENTITLEMENTS: Mac/Ark.release.generated.entitlements
   ArkResourceTiming:
     type: bundle
     platform: macOS

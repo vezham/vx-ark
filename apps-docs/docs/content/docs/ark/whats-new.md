@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.29 · Mac passkey support
+
+On supported websites, you can now create a passkey in macOS Passwords and use it to sign in from the signed Mac app.
+
 ## 1.1.28 · Split tabs in collapsed folders
 
 Return to a split inside a collapsed folder to see its panes together in one sidebar row. The last individual tab you visited stays visible alongside the split, including in nested folders.

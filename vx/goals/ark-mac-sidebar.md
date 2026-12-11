@@ -1,12 +1,12 @@
-# Ark for Mac · Remaining work
+# Ark for Mac · Beta verified
 
-## Milestone 3 · Close Mac feature gaps
+## Milestone 3 · Mac feature checks complete
 
 Use Arc as the interaction reference and preserve Ark’s Rex sidebar glass, Space colors and four tab placements. The [Mac work queue](../TODO/ark-mac-batch.md) has the individual cases. Record verified behavior, missing behavior and external dependencies in the [feature comparison](../../apps-docs/docs/content/docs/ark/comparison.mdx).
 
 - **On hold · Easels redesign.** The existing Mac editor received maintenance fixes in 1.1.1. Reassess interaction, accessibility, persistence, editing and sync against the new design.
 - **Verified · Two-Mac CloudKit sync.** On December 9, 2026, the QA Space reached the second Mac and its rename to `QA-RETURN-7429` returned to the build Mac on Ark QA 1.1.18 (4).
-- **Passkeys · Waiting for Apple approval.** Vezham submitted the macOS browser passkey entitlement request for `app.vezham.ark` (request `WQ67H9UQU9`). After approval, provision a signed build and verify passkey registration and sign-in.
+- **Verified · Native passkeys.** On December 12, 2026, Ark 1.1.29 (4) created a passkey in macOS Passwords and signed in with it. The localhost test server confirmed user verification during registration and sign-in. It checked the sign-in signature against a fresh challenge using the registered public key. The Apple Development signature and embedded profile both grant the browser passkey entitlement to `app.vezham.ark` (Apple request `WQ67H9UQU9`).
 - **Verified · EZDRM FairPlay playback.** On the second QA Mac, the operator confirmed picture movement and saw the player clock advance from 1:01 to 2:00 (end) in signed Ark QA 1.1.18 (4). Hosted account sync remains deferred.
 
 ## Milestone 4 · Packaged Mac beta verified
