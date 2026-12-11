@@ -261,36 +261,37 @@ public enum PinFolderSidebarRow: Identifiable {
 }
 
 public extension Space {
-    func revealedPin(in folder: PinFolder, remembered: [UUID: UUID]) -> BrowserTab? {
-        guard folder.isCollapsed, let id = remembered[folder.id],
-              let tab = pinned.first(where: { $0.id == id }), let parent = tab.pinFolderID,
-              parent == folder.id || pinFolderTreeIDs(folder.id).contains(parent) else { return nil }
-        return tab
+    func hasRevealedPin(in folder: PinFolder, remembered: [UUID: Set<UUID>]) -> Bool {
+        guard folder.isCollapsed, let ids = remembered[folder.id], !ids.isEmpty else { return false }
+        return pinnedTabs(inFolder: folder.id).contains { ids.contains($0.id) }
     }
 
-    func sidebarFolderRows(includeArticles: Bool, revealedTabs: [UUID: UUID] = [:], splitGroups: ([BrowserTab]) -> [[BrowserTab]]) -> [PinFolderSidebarRow] {
+    func sidebarFolderRows(includeArticles: Bool, revealedTabs: [UUID: Set<UUID>] = [:], splitGroups: ([BrowserTab]) -> [[BrowserTab]]) -> [PinFolderSidebarRow] {
         guard !pinFolders.isEmpty else { return [] }
         let children = Dictionary(grouping: pinFolders, by: \.parentID)
         let pins = Dictionary(grouping: pinned, by: \.pinFolderID)
         var result: [PinFolderSidebarRow] = []
+        func appendPinRows(_ tabs: [BrowserTab], depth: Int, showing returned: Set<UUID>? = nil) {
+            let groups = splitGroups(tabs)
+            var shown = Set<Int>()
+            for tab in tabs {
+                let group = groups.firstIndex { $0.contains { $0.id == tab.id } }
+                if let group, !shown.insert(group).inserted { continue }
+                let members = group.map { groups[$0] } ?? [tab]
+                if let returned, !members.contains(where: { returned.contains($0.id) }) { continue }
+                result.append(.tab(tab, depth: depth, paneCount: members.count))
+            }
+        }
         func addChildren(of parent: UUID?, depth: Int) {
             for folder in children[parent] ?? [] {
                 result.append(.folder(folder, depth: depth))
                 if folder.isCollapsed {
-                    if let tab = revealedPin(in: folder, remembered: revealedTabs) {
-                        result.append(.tab(tab, depth: depth + 1, paneCount: 1))
+                    if let returned = revealedTabs[folder.id], !returned.isEmpty {
+                        appendPinRows(pinnedTabs(inFolder: folder.id), depth: depth + 1, showing: returned)
                     }
                 } else {
                     addChildren(of: folder.id, depth: depth + 1)
-                    let folderPins = pins[folder.id] ?? []
-                    let groups = splitGroups(folderPins)
-                    var shown = Set<Int>()
-                    for tab in folderPins {
-                        let group = groups.firstIndex { $0.contains { $0.id == tab.id } }
-                        if let group, !shown.insert(group).inserted { continue }
-                        let paneCount = group.map { groups[$0].count } ?? 1
-                        result.append(.tab(tab, depth: depth + 1, paneCount: paneCount))
-                    }
+                    appendPinRows(pins[folder.id] ?? [], depth: depth + 1)
                     if includeArticles, folder.feed != nil {
                         for article in folder.visibleArticles { result.append(.article(folder.id, article, depth: depth + 1)) }
                     }
@@ -307,7 +308,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let space: Space
     private let save: () -> Void
     private let dropTarget: UUID?
-    @Binding private var revealedTabs: [UUID: UUID]
+    @Binding private var revealedTabs: [UUID: Set<UUID>]
     private let folderLayout: ((UUID, CGRect?) -> Void)?
     private let coordinateSpace: String?
     private let openArticle: ((URL) -> Void)?
@@ -361,7 +362,7 @@ public struct PinFolderList<TabRow: View>: View {
     public init(
         space: Space, save: @escaping () -> Void,
         dropTarget: UUID? = nil, coordinateSpace: String? = nil,
-        revealedTabs: Binding<[UUID: UUID]> = .constant([:]),
+        revealedTabs: Binding<[UUID: Set<UUID>]> = .constant([:]),
         folderLayout: ((UUID, CGRect?) -> Void)? = nil,
         openArticle: ((URL) -> Void)? = nil,
         openAllFolderTabs: ((PinFolder) -> Void)? = nil,
@@ -636,7 +637,7 @@ public struct PinFolderList<TabRow: View>: View {
     private func folderLabel<Title: View>(_ folder: PinFolder, @ViewBuilder title: () -> Title) -> some View {
         return HStack(spacing: 7) {
             #if os(macOS)
-            PinFolderIcon(folder: folder, showsRevealedTab: space.revealedPin(in: folder, remembered: revealedTabs) != nil)
+            PinFolderIcon(folder: folder, showsRevealedTab: space.hasRevealedPin(in: folder, remembered: revealedTabs))
                 .fixedSize()
                 .frame(width: 22)
             #else

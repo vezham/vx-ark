@@ -51,8 +51,8 @@ final class Browser {
             if tabSelection != oldValue { shortcutSelectionGeneration &+= 1 }
         }
     }
-    /// A pin reached through a collapsed folder stays visible there until the folder is toggled.
-    var revealedFolderTabs: [UUID: UUID] = [:]
+    /// Each collapsed folder remembers the last individual pin and the splits visited in this window.
+    var revealedFolderTabs: [UUID: Set<UUID>] = [:]
     private var lastUsedTabIDs: [UUID: UUID] = [:]
     private var backgroundLinksBySpace: [UUID: [UUID]] = [:]
     /// Links opened consecutively from one page stay in click order.
@@ -1161,10 +1161,26 @@ final class Browser {
 
     private func revealFolderPin(_ tab: BrowserTab?, in space: Space) {
         guard let tab else { return }
+        var collapsed: [UUID] = []
         var id = tab.pinFolderID
         while let folderID = id, let folder = space.pinFolders.first(where: { $0.id == folderID }) {
-            if folder.isCollapsed, revealedFolderTabs[folderID] != tab.id { revealedFolderTabs[folderID] = tab.id }
+            if folder.isCollapsed { collapsed.append(folderID) }
             id = folder.parentID
+        }
+        guard !collapsed.isEmpty else { return }
+        let groups = sidebarSplitGroups(in: space.pinned, space: space)
+        let selectedGroup = groups.first { $0.contains { $0.id == tab.id } }
+        let splitPinIDs = Set(groups.joined().map(\.id))
+        for folderID in collapsed {
+            let previous = revealedFolderTabs[folderID] ?? []
+            let returned: Set<UUID>
+            if let selectedGroup {
+                returned = previous.union(selectedGroup.map(\.id))
+            } else {
+                // Each collapsed ancestor keeps its returned splits and its most recent individual pin.
+                returned = previous.intersection(splitPinIDs).union([tab.id])
+            }
+            if returned != previous { revealedFolderTabs[folderID] = returned }
         }
     }
 
@@ -1215,7 +1231,12 @@ final class Browser {
     /// `tab` is going away from this window (closed, moved, or opened in another window).
     /// Arc moves to the tab below, then above.
     func moveOff(_ tab: BrowserTab, in space: Space, closing: Bool = false) {
-        if tab.isPinned { revealedFolderTabs = revealedFolderTabs.filter { $0.value != tab.id } }
+        if tab.isPinned {
+            for (folderID, pins) in revealedFolderTabs where pins.contains(tab.id) {
+                let remaining = pins.subtracting([tab.id])
+                revealedFolderTabs[folderID] = remaining.isEmpty ? nil : remaining
+            }
+        }
         let partner = detachSplit(containing: tab, in: space)
         guard tabSelection[space.id] == tab.id else { return }
         if selectedSpaceID == space.id { dismissFind(); reader = nil }

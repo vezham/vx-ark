@@ -90,7 +90,7 @@ struct SpaceSwipePreview: View {
                 switch row {
                 case .folder(let folder, let depth):
                     HStack(spacing: 7) {
-                        PinFolderIcon(folder: folder, showsRevealedTab: space.revealedPin(in: folder, remembered: browser.revealedFolderTabs) != nil)
+                        PinFolderIcon(folder: folder, showsRevealedTab: space.hasRevealedPin(in: folder, remembered: browser.revealedFolderTabs))
                             .frame(width: 22)
                         Text(folder.name).fontWeight(.semibold).lineLimit(1)
                     }

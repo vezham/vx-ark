@@ -33,19 +33,46 @@ struct PinFolderTests {
         space.setPinFolder(inner.id, for: first)
         space.setPinFolder(outer.id, for: second)
         space.togglePinFolder(outer.id)
-        func tabs(_ returned: [UUID: UUID]) -> [UUID] {
+        func tabs(_ returned: [UUID: Set<UUID>]) -> [UUID] {
             space.sidebarFolderRows(includeArticles: true, revealedTabs: returned) { _ in [] }.compactMap {
                 if case .tab(let tab, _, _) = $0 { return tab.id }
                 return nil
             }
         }
         #expect(tabs([:]).isEmpty)
-        #expect(tabs([outer.id: first.id]) == [first.id])
-        #expect(tabs([outer.id: second.id]) == [second.id])
+        #expect(tabs([outer.id: [first.id]]) == [first.id])
+        #expect(tabs([outer.id: [second.id]]) == [second.id])
         space.setPinFolder(nil, for: first)
-        #expect(tabs([outer.id: first.id]).isEmpty)
+        #expect(tabs([outer.id: [first.id]]).isEmpty)
         space.togglePinFolder(outer.id)
-        #expect(tabs([outer.id: first.id]) == [second.id])
+        #expect(tabs([outer.id: [first.id]]) == [second.id])
+    }
+
+    @Test @MainActor func collapsedFolderKeepsReturnedPinAndGroupsBothSplitPanes() throws {
+        let birch = BrowserTab(url: nil, title: "Birch", isPinned: true)
+        let amber = BrowserTab(url: nil, title: "Amber", isPinned: true)
+        let indigo = BrowserTab(url: nil, title: "Indigo", isPinned: true)
+        let other = BrowserTab(url: nil, title: "Other", isPinned: true)
+        let space = Space(name: "Work", pinned: [birch, amber, indigo, other])
+        let parent = try #require(space.addPinFolder(named: "Notes"))
+        let child = try #require(space.addPinFolder(named: "Branch", inside: parent.id))
+        for tab in space.pinned { space.setPinFolder(child.id, for: tab) }
+        space.togglePinFolder(child.id)
+        space.togglePinFolder(parent.id)
+
+        func checkRows(under folder: PinFolder, depth: Int, returned: Set<UUID>) {
+            let rows = space.sidebarFolderRows(includeArticles: false, revealedTabs: [folder.id: returned]) { pins in
+                pins.contains { $0.id == amber.id } ? [[amber, indigo]] : []
+            }
+            let visible = rows.compactMap { row -> String? in
+                guard case let .tab(tab, depth, count) = row else { return nil }
+                return "\(tab.displayTitle) \(depth) \(count)"
+            }
+            #expect(visible == ["Birch \(depth) 1", "Amber \(depth) 2"])
+        }
+        checkRows(under: parent, depth: 1, returned: [birch.id, indigo.id])
+        space.togglePinFolder(parent.id)
+        checkRows(under: child, depth: 2, returned: [birch.id, amber.id, indigo.id])
     }
 
     @Test @MainActor func repairsCyclicParentsAndMissingMembership() throws {

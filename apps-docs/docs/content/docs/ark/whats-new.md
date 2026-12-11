@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.28 · Split tabs in collapsed folders
+
+Return to a split inside a collapsed folder to see its panes together in one sidebar row. The last individual tab you visited stays visible alongside the split, including in nested folders.
+
 ## 1.1.27 · Liquid Glass folder preview
 
 The collapsed-folder preview uses macOS Liquid Glass and follows the browser window’s light or dark appearance across Space themes.
