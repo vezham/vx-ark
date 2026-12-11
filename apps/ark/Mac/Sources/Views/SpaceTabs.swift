@@ -107,8 +107,7 @@ struct SpaceTabs: View {
                             .frame(height: 36, alignment: .leading)
                             .accessibilityAddTraits(.isHeader)
                     } else if space.isPrivate {
-                        SpaceHeader(space: space)
-                            .padding(.bottom, 4)
+                        TodaySectionHeader(space: space)
                     } else {
                         let action = space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs"
                         HStack(spacing: 3) {
@@ -275,12 +274,11 @@ struct SpaceTabs: View {
                         }
                     }
 
-                    // A little air between pinned and Today, rather than a rule.
-                    if pinned.contains(where: { !$0.collapsed }) {
-                        Color.clear.frame(height: 8)
+                    if !space.isPrivate {
+                        TodaySectionHeader(space: space)
+                            .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
                     }
-
-                    NewTabRow(space: space)
+                    NewTabRow()
                         .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                             dragging.newTabFrame = $0
@@ -311,10 +309,14 @@ struct SpaceTabs: View {
                         row(slot, in: space, split: todaySplit)
                     }
 
-                    Color.clear.frame(maxWidth: .infinity, minHeight: 40)
+                    Spacer(minLength: 40)
+                        .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { browser.showCommandBar(.newTab) }
                         .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
+                        .padding(.horizontal, -10)
                 }
+                .frame(minHeight: listFrame.height, alignment: .top)
                 .padding(.horizontal, 10)
             }
             .contextMenu {
@@ -636,74 +638,58 @@ private struct DraggableTabRow: View {
     }
 }
 
-private struct SpaceHeader: View {
+struct TodaySectionHeader: View {
     @Environment(Browser.self) private var browser
     let space: Space
 
     var body: some View {
-        HStack(spacing: 6) {
-            SpaceSymbolView(space.symbol)
-                .font(.system(size: 11, weight: .semibold))
-            Text(space.name)
-                .font(.system(size: 13, weight: .bold))
-            Spacer()
+        HStack(spacing: space.isPrivate ? 6 : 8) {
             if space.isPrivate {
-                Button("Close All") { withAnimation(Motion.spring) { browser.closePrivateSpace() } }
+                SpaceSymbolView(space.symbol).font(.system(size: 11, weight: .semibold))
+                Text(space.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                Spacer()
+            } else {
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
+                    .accessibilityHidden(true)
+            }
+            if !browser.clearableTodayTabs(in: space).isEmpty {
+                Button { withAnimation(Motion.spring) { browser.clearToday() } } label: {
+                    Text("Clear")
+                        .frame(minWidth: 32, minHeight: 20)
+                        .contentShape(.rect)
+                }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Clear Tabs")
+                    .help("Close the other Today tabs in this space")
             }
         }
-        .foregroundStyle(.primary)
         .padding(.horizontal, 8)
-        .padding(.top, 4)
+        .frame(height: space.isPrivate ? 28 : 20)
     }
 }
 
-/// New Tab, with Clear on hover: closes this Space's Today tabs except the ones on screen.
 private struct NewTabRow: View {
     @Environment(Browser.self) private var browser
-    let space: Space
     @State private var hovering = false
-    @State private var clearHovering = false
-
-    private var canClear: Bool {
-        !browser.clearableTodayTabs(in: space).isEmpty
-    }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button { browser.showCommandBar(.newTab) } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(width: 16, height: 16)
-                    Text("New Tab")
-                }
-                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-                .contentShape(.rect)
+        Button { browser.showCommandBar(.newTab) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 16, height: 16)
+                Text("New Tab")
             }
-            .buttonStyle(.plain)
-            .help(Shortcuts.shared.help("New Tab", .newTab))
-            if hovering, canClear, !space.isPrivate {
-                Button { withAnimation(Motion.spring) { browser.clearToday() } } label: {
-                    Text("Clear Tabs")
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 8)
-                        .frame(height: 22)
-                        .background(.primary.opacity(clearHovering ? 0.12 : 0.07), in: .capsule)
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .onHover { clearHovering = $0 }
-                .help("Close the other Today tabs in this space")
-                .transition(.opacity)
-            }
+            .padding(.leading, 8)
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .help(Shortcuts.shared.help("New Tab", .newTab))
         .font(.system(size: 13))
         .foregroundStyle(.primary)
-        .padding(.leading, 8)
-        .padding(.trailing, 6)
-        .frame(height: 34)
         .background(.primary.opacity(hovering ? 0.06 : 0), in: .rect(cornerRadius: 8, style: .continuous))
         .contentShape(.rect)
         .onHover { h in withAnimation(Motion.snappy) { hovering = h } }
@@ -899,7 +885,7 @@ struct TabRow: View {
                     shortcutNumber(number)
                 }
                 if paneMembers.isEmpty || tab.isPinned {
-                    let showSelectedAction = selected && (browser.isSidebarPeeking || !paneMembers.isEmpty)
+                    let showSelectedAction = selected && (!paneMembers.isEmpty || (tab.isPinned && browser.isSidebarPeeking))
                     tabActionButton(for: tab, visible: hovering || isLifted || showSelectedAction)
                 }
             }
@@ -963,11 +949,19 @@ struct TabRow: View {
         // Moving to another tab, however it happens, finishes a rename left open (clicking a row
         // doesn't take focus from the field, so its own focus change never comes).
         .onChange(of: selected) { if !selected { commitRename() } }
-        .onHover { h in
-            hovering = h
-            updatePinPreview(hovered: h)
+        .background {
+            MacHoverArea { inside in
+                hovering = inside
+                updatePinPreview(hovered: inside)
+            }
         }
-        .onDisappear { pinPreviewTask?.cancel(); pinPreviewShown = false; pinPreview = nil }
+        .onDisappear {
+            hovering = false
+            hoveringClose = false
+            pinPreviewTask?.cancel()
+            pinPreviewShown = false
+            pinPreview = nil
+        }
         .onChange(of: offersThumbnail) { _, enabled in
             updatePinPreview(hovered: enabled && hovering)
         }

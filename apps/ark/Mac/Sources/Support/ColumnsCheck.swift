@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import Vision
+import WebKit
 
 /// Debug only: with ARK_COLUMNS_CHECK=<folder>, opens the right panel and drags its divider (and the
 /// sidebar's) with AppKit mouse events, logging the columns' frames as they go. Writes columns.txt and
@@ -16,6 +17,10 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if ProcessInfo.processInfo.environment["ARK_CHECK_FOCUSED_TAB_RETURN"] == "1" {
+            let passed = await checkFocusedTabReturn(window, browser: browser)
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SPACE_SWIPE"] {
             let passed = await checkSpaceSwipe(window, browser: browser, right: layout == "right", floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -64,7 +69,6 @@ struct ColumnsCheck {
             let second = browser.newTab(url: URL(string: "about:blank#second"))
             await pause(1)
             if browser.isSidebarDocked { browser.toggleSidebar(); await pause(1) }
-            // Click at the trailing action without ever moving the pointer off the window edge.
             for expected in [second, first] {
                 let passed = await checkEdgeHover(window, browser: browser, right: right) {
                     guard let dragging = browser.sidebarDragging,
@@ -74,8 +78,18 @@ struct ColumnsCheck {
                     guard browser.currentTab?.id == expected.id else { note("Unexpected active Today tab"); return false }
                     save(window, expected.id == second.id ? "first-reveal" : "second-reveal")
                     await Self.clickHoverAction(window, point: point)
+                    guard browser.currentSpace.today.contains(where: { $0 === expected }) else {
+                        note("An unhovered close button took the click"); return false
+                    }
+                    guard let primary = NSScreen.screens.first else { return false }
+                    let screenPoint = window.convertPoint(toScreen: point)
+                    let target = CGPoint(x: screenPoint.x, y: primary.frame.maxY - screenPoint.y)
+                    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                            mouseButton: .left)?.post(tap: .cghidEventTap)
+                    await pause(0.35)
+                    await Self.clickHoverAction(window, point: point)
                     let closed = !browser.currentSpace.today.contains { $0.id == expected.id }
-                    note("\(layout) close selected Today tab at stationary edge: \(closed)")
+                    note("\(layout) close selected Today tab after hovering its row: \(closed)")
                     return closed
                 }
                 if !passed { exit(1) }
@@ -276,6 +290,47 @@ struct ColumnsCheck {
         await checkSidebarDrag()
         save(window, "2-sidebar")
         exit(edgeHoverPassed ? 0 : 1)
+    }
+
+    private func checkFocusedTabReturn(_ window: NSWindow, browser: Browser) async -> Bool {
+        let url = directory.appending(path: "focused-input.html")
+        let fixture = """
+        <!doctype html><meta charset="utf-8"><title>Focused tab</title>
+        <style>body{height:6000px}header{position:fixed;top:0}</style>
+        <header><input id="draft"></header><script>window.documentToken = crypto.randomUUID()</script>
+        """
+        do {
+            try fixture.write(to: url, atomically: true, encoding: .utf8)
+            window.makeKeyAndOrderFront(nil)
+            let other = browser.newTab(url: URL(string: "about:blank#other"))
+            let source = browser.newTab(url: url)
+            guard let web = browser.currentController?.page.view as? WKWebView else { return false }
+            for _ in 0..<60 {
+                if web.title == "Focused tab", !web.isLoading { break }
+                await pause(0.1)
+            }
+            window.makeFirstResponder(web)
+            _ = try await web.evaluateJavaScript("const draft = document.getElementById('draft'); draft.focus(); draft.value = 'unsent text';")
+            let snapshot = "[documentToken, document.activeElement.id, draft.value, scrollY].join('|')"
+            for offset in [780, 1560] {
+                _ = try await web.evaluateJavaScript("window.scrollTo(0, \(offset))")
+                await pause(0.2)
+                let before = try await web.evaluateJavaScript(snapshot) as? String
+                guard let before, before.hasSuffix("|draft|unsent text|\(offset)") else {
+                    note("Could not establish a focused draft at \(offset) px"); return false
+                }
+                browser.select(other)
+                await pause(0.5)
+                browser.select(source)
+                await pause(0.8)
+                let after = try await web.evaluateJavaScript(snapshot) as? String
+                guard after == before else { note("Focused tab return: \(before) -> \(after ?? "missing")"); return false }
+                note("Retained the same document, focused draft and \(offset) px scroll position")
+            }
+            return true
+        } catch {
+            note("Focused tab fixture failed: \(error)"); return false
+        }
     }
 
     /// Drives the mounted sidebar probe with trackpad phases and checks the pixels of its in-flight page.
@@ -597,7 +652,7 @@ struct ColumnsCheck {
         return !browser.isSidebarPeeking
     }
 
-    /// Deliver a click to the visible row control while the system pointer stays at the reveal edge.
+    /// Deliver a click at a window point without changing the physical pointer position.
     private static func clickHoverAction(_ window: NSWindow, point: NSPoint) async {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],

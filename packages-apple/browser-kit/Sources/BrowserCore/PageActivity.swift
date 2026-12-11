@@ -162,6 +162,27 @@ package enum PageActivity {
         focusCheck = setTimeout(checkFocus, 0);
       });
       window.__arkRefreshEditing = focusEntered;
+      if (\(reportInteractions)) {
+        // WebKit can move the viewport back to an editor when its live tab regains
+        // keyboard focus. Keep the viewport with this document, without blurring the field.
+        var editorViewport;
+        window.__arkRememberEditorViewport = function () {
+          var field = focusedElement();
+          editorViewport = editing(field) || field instanceof HTMLIFrameElement ?
+            { field: field, x: scrollX, y: scrollY } : null;
+        };
+        window.__arkRestoreEditorViewport = function () {
+          var saved = editorViewport;
+          editorViewport = null;
+          if (saved && saved.field === focusedElement() && (saved.x !== scrollX || saved.y !== scrollY))
+            window.scrollTo({ left: saved.x, top: saved.y, behavior: 'instant' });
+        };
+        function discardViewport(event) { if (event.isTrusted) editorViewport = null; }
+        addEventListener('wheel', discardViewport, { capture: true, passive: true });
+        addEventListener('pointerdown', discardViewport, true);
+        addEventListener('keydown', discardViewport, true);
+        addEventListener('pagehide', function () { editorViewport = null; });
+      }
       document.addEventListener('selectionchange', function () {
         // Open-root and ordinary fields are already identified by their focus events.
         var el = document.activeElement;

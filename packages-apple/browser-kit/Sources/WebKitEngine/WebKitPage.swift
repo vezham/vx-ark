@@ -194,12 +194,11 @@ public final class WebKitPage: NSObject, EnginePage {
             guard let self else { return }
             BackgroundLoadTurns.shared.shown(self)
         }
+        webView.onEditorWillDetach = { [weak self] in
+            self?.evaluateInActivityFrames("window.__arkRememberEditorViewport?.()")
+        }
         webView.onEditorFocusRestored = { [weak self] in
-            guard let self, !isClosed, webView.window != nil else { return }
-            let frames: [WKFrameInfo?] = [nil] + frameInfos.values.filter { !$0.isMainFrame }
-            for frame in frames {
-                webView.evaluateJavaScript("window.__arkRefreshEditing?.(); void 0", in: frame, in: PageActivity.world) { _ in }
-            }
+            self?.evaluateInActivityFrames("window.__arkRestoreEditorViewport?.(); window.__arkRefreshEditing?.()")
         }
         webView.canOpenLinkWindow = { [weak self] kind in
             guard let self else { return false }
@@ -458,6 +457,14 @@ public final class WebKitPage: NSObject, EnginePage {
 
     /// Tokens for live main and subframes registered by Ark's isolated page-activity script.
     public var registeredFrameIDs: [String] { Array(frameInfos.keys) }
+
+    private func evaluateInActivityFrames(_ script: String) {
+        guard !isClosed, webView.window != nil else { return }
+        let frames: [WKFrameInfo?] = [nil] + frameInfos.values.filter { !$0.isMainFrame }
+        for frame in frames {
+            webView.evaluateJavaScript(script, in: frame, in: PageActivity.world) { _ in }
+        }
+    }
 
     /// Runs code in a registered frame's isolated world, including a cross-origin iframe.
     public func evaluate(_ body: String, arguments: [String: Any] = [:], inFrame frameID: String?, inWorld world: String) async throws -> Any? {
@@ -1288,6 +1295,7 @@ final class ArkWebView: WKWebView {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if window != nil, newWindow == nil { onEditorWillDetach?() }
         // WebKit clears its entries from the old window's undo manager here.
         // The page owns these entries, including while its tab is detached.
         isMovingBetweenWindows = true
@@ -1296,6 +1304,7 @@ final class ArkWebView: WKWebView {
     }
 
     var onVisibilityChanged: (() -> Void)?
+    var onEditorWillDetach: (() -> Void)?
     var onEditorFocusRestored: (() -> Void)?
 
     override func becomeFirstResponder() -> Bool {

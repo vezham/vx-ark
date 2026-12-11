@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.25 · Returning to tabs and using the sidebar
+
+Switch back to a page with a focused text field and keep your place. In the floating sidebar, hover over a Today tab to see its close button. Double-click the empty space below your tabs to open New Tab, or use Clear above the New Tab row to close eligible background tabs.
+
 ## 1.1.24 · Swipe between Spaces
 
 Drag sideways on the trackpad to preview the neighboring Space. Lift to switch, or slide back to stay in the current Space.

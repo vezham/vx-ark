@@ -24,24 +24,27 @@ struct SpaceSwipePreview: View {
             }
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 3) {
-                        Group {
-                            if space.pinsCollapsed {
-                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
-                            } else {
-                                SpaceSymbolView(space.symbol).font(.system(size: 15))
-                            }
-                        }.frame(width: 22)
-                        Text(space.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
-                        Spacer(minLength: 0)
+                    if !space.isPrivate {
+                        HStack(spacing: 3) {
+                            Group {
+                                if space.pinsCollapsed {
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                                } else {
+                                    SpaceSymbolView(space.symbol).font(.system(size: 15))
+                                }
+                            }.frame(width: 22)
+                            Text(space.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 36)
+                        .foregroundStyle(.secondary)
+                        if !space.pinsCollapsed {
+                            if showPinnedRows { folders }
+                            rootPins
+                        }
                     }
-                    .padding(.horizontal, 8)
-                    .frame(height: 36)
-                    .foregroundStyle(.secondary)
-                    if !space.pinsCollapsed {
-                        if showPinnedRows { folders }
-                        rootPins
-                    }
+                    TodaySectionHeader(space: space)
                     HStack(spacing: 10) {
                         Image(systemName: "plus").font(.system(size: 12, weight: .medium)).frame(width: 16)
                         Text("New Tab")
@@ -117,7 +120,6 @@ struct SpaceSwipePreview: View {
                         .layoutValue(key: SquarePin.self, value: square)
                 }
             }
-            Color.clear.frame(height: 8)
         }
     }
 
