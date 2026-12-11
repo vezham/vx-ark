@@ -1134,7 +1134,7 @@ private struct FolderHoverPopover<Content: View>: NSViewRepresentable {
             let x = edge == .leading ? row.minX - size.width - 3 : row.maxX + 3
             let origin = CGPoint(x: max(screen.minX, min(x, screen.maxX - size.width)),
                                  y: max(screen.minY, min(row.midY - size.height / 2, screen.maxY - size.height)))
-            panel.appearance = effectiveAppearance
+            panel.appearance = window.appearance
             panel.setFrame(CGRect(origin: origin, size: size), display: true)
             if panel.parent !== window { window.addChildWindow(panel, ordered: .above) }
         }
@@ -1144,11 +1144,15 @@ private struct FolderHoverPopover<Content: View>: NSViewRepresentable {
 
     func updateNSView(_ anchor: Anchor, context: Context) {
         anchor.edge = edge
-        let root = content()
-            .environment(\.folderPreviewTabIcon, context.environment.folderPreviewTabIcon)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.25)) }
-            .fixedSize()
+        let root = Group {
+            if #available(macOS 26, *) {
+                content().glassEffect(in: .rect(cornerRadius: 16))
+            } else {
+                content().background(.regularMaterial, in: .rect(cornerRadius: 16))
+            }
+        }
+        .environment(\.folderPreviewTabIcon, context.environment.folderPreviewTabIcon)
+        .fixedSize()
         if let host = anchor.panel.contentView as? NSHostingView<AnyView> {
             host.rootView = AnyView(root)
         } else {
@@ -1219,7 +1223,7 @@ public struct FolderPreviewContent: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(tab.displayTitle)
                                         Text(tab.lastActive, format: .relative(presentation: .named))
-                                            .font(.caption).foregroundStyle(.secondary)
+                                            .font(.caption)
                                     }
                                 }
                                 .lineLimit(1).padding(.horizontal, 8)

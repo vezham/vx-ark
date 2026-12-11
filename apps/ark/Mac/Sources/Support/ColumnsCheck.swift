@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import ScreenCaptureKit
 import Vision
 import WebKit
 
@@ -459,6 +460,11 @@ struct ColumnsCheck {
 
     /// Measured from the sidebar's leading edge in its rendered bitmap, independent of pager state.
     private func swipeLabelX(_ title: String, in area: NSView, window: NSWindow) -> CGFloat? {
+        labelBounds(title, in: area, window: window).map { $0.minX * area.bounds.width }
+    }
+
+    /// Normalized bounds within the rendered area, with the origin at its lower-left corner.
+    private func labelBounds(_ title: String, in area: NSView, window: NSWindow) -> CGRect? {
         guard let view = window.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let full = rep.cgImage else { return nil }
@@ -474,7 +480,7 @@ struct ColumnsCheck {
         catch { note("Could not read sidebar image: \(error)"); return nil }
         return request.results?.first {
             $0.topCandidates(1).first?.string.localizedCaseInsensitiveContains(title) == true
-        }.map { $0.boundingBox.minX * frame.width }
+        }?.boundingBox
     }
 
     private func checkSpaceHover(_ window: NSWindow, browser: Browser, right: Bool, floating: Bool) async -> Bool {
@@ -695,6 +701,9 @@ struct ColumnsCheck {
         window.makeKeyAndOrderFront(nil)
         if browser.intro != nil { browser.skipIntro() }
         let space = browser.library.addSpace()
+        if ProcessInfo.processInfo.environment["ARK_CHECK_FOLDER_GRADIENT"] == "1" {
+            space.gradient = .init(colours: ["#186C71", "#803875"], angle: 135, grain: false)
+        }
         browser.selectSpace(space)
         let cedar = browser.newTab(url: URL(string: "about:blank#cedar"))
         let orchid = browser.newTab(url: URL(string: "about:blank#orchid"))
@@ -746,11 +755,12 @@ struct ColumnsCheck {
             await pause(0.8)
         }
         await revealFloatingSidebar()
-        guard let dragging = browser.sidebarDragging, let header = dragging.folderFrames[id] else {
-            note("Missing folder geometry"); return false
+        guard let label = labelBounds("Field notes", in: content, window: window) else {
+            note("Folder label is not visible"); return false
         }
-        let heading = window.convertPoint(toScreen: CGPoint(x: dragging.originInWindow.x + header.minX + 60,
-                                                           y: content.bounds.height - dragging.originInWindow.y - header.midY))
+        let bounds = content.convert(content.bounds, to: nil)
+        let heading = window.convertPoint(toScreen: CGPoint(x: bounds.minX + label.midX * bounds.width,
+                                                           y: bounds.minY + label.midY * bounds.height))
         let blank = CGPoint(x: heading.x, y: window.frame.minY + 80)
         func visible(_ name: String) -> Bool {
             guard let sidebar = probe(in: content, sidebarOnly: true) else { return false }
@@ -761,19 +771,23 @@ struct ColumnsCheck {
         await pause(0.4)
         guard !visible("Cedar"), !visible("Orchid") else { note("Folder did not start collapsed"); return false }
         let responder = window.firstResponder
-        guard let panel = await hoverForPreview(at: heading), let panelContent = panel.contentView,
+        guard let panel = await hoverForPreview(at: heading),
               right ? panel.frame.midX < heading.x : panel.frame.midX > heading.x else {
             let children = window.childWindows?.map { "\($0.className) \($0.isVisible) \($0.frame)" } ?? []
             note("No page-facing folder preview at \(heading). Child windows: \(children)")
             return false
         }
-        save(panel, "hover-preview")
-        for text in ["Cedar", "Orchid", cedar.lastActive.formatted(.relative(presentation: .named)),
-                     orchid.lastActive.formatted(.relative(presentation: .named))] {
-            guard swipeLabelX(text, in: panelContent, window: panel) != nil else {
-                note("Missing preview text: \(text)"); return false
-            }
+        let modes: [NSAppearance.Name] = [.aqua, .darkAqua]
+        let mode = panel.effectiveAppearance.bestMatch(from: modes)
+        let expected = UserDefaults.standard.string(forKey: ArkAppearance.key)
+        guard mode == window.effectiveAppearance.bestMatch(from: modes),
+              expected != "light" || mode == .aqua, expected != "dark" || mode == .darkAqua else {
+            note("Preview appearance differs from the requested window appearance"); return false
         }
+        note("Folder preview appearance=\(mode?.rawValue ?? "unknown"), gradient=\(space.gradient != nil)")
+        let labels = [cedar.displayTitle, orchid.displayTitle, cedar.lastActive.formatted(.relative(presentation: .named)),
+                      orchid.lastActive.formatted(.relative(presentation: .named))]
+        guard await checkFolderPreviewImage(panel, in: window, labels: labels) else { return false }
         guard browser.currentTab === outside else { note("Hover switched the active page"); return false }
         guard window.isKeyWindow, window.firstResponder === responder else {
             note("Hover moved keyboard focus: key=\(window.isKeyWindow), same responder=\(window.firstResponder === responder)")
@@ -817,6 +831,44 @@ struct ColumnsCheck {
         }
         note("Hover, relative times, dismissal, Control-Tab return, preview selection and folder expansion passed (right=\(right), floating=\(floating))")
         return true
+    }
+
+    /// Liquid Glass is composited by WindowServer and is missing from an NSView's cached bitmap.
+    private func checkFolderPreviewImage(_ panel: NSWindow, in window: NSWindow, labels: [String]) async -> Bool {
+        do {
+            let content = try await SCShareableContent.currentProcess
+            guard let owner = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else {
+                note("QA window unavailable for capture"); return false
+            }
+            let filter = SCContentFilter(desktopIndependentWindow: owner)
+            let config = SCStreamConfiguration()
+            config.includeChildWindows = true
+            config.ignoreShadowsSingleWindow = true
+            config.showsCursor = false
+            let scale = window.backingScaleFactor
+            let frame = window.frame
+            config.width = Int(frame.width * scale)
+            config.height = Int(frame.height * scale)
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            let rect = CGRect(x: (panel.frame.minX - frame.minX) * scale, y: (frame.maxY - panel.frame.maxY) * scale,
+                              width: panel.frame.width * scale, height: panel.frame.height * scale)
+            guard let preview = image.cropping(to: rect.integral) else { return false }
+            try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                .write(to: directory.appending(path: "folder-window.png"))
+            try NSBitmapImageRep(cgImage: preview).representation(using: .png, properties: [:])?
+                .write(to: directory.appending(path: "hover-preview.png"))
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .fast
+            request.usesLanguageCorrection = false
+            try VNImageRequestHandler(cgImage: preview).perform([request])
+            let text = request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n") ?? ""
+            let missing = labels.filter { !text.localizedCaseInsensitiveContains($0) }
+            if !missing.isEmpty { note("Missing visible preview text: \(missing)") }
+            return missing.isEmpty
+        } catch {
+            note("Could not inspect folder preview: \(error)")
+            return false
+        }
     }
 
     private func checkFolderPinHover(_ window: NSWindow, browser: Browser, right: Bool) async -> Bool {

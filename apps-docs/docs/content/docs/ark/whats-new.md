@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.27 · Liquid Glass folder preview
+
+The collapsed-folder preview uses macOS Liquid Glass and follows the browser window’s light or dark appearance across Space themes.
+
 ## 1.1.26 · Collapsed folders
 
 Hover over a collapsed folder to see its tabs and when you last used them. Returning to a tab shows it beneath the folder while its siblings stay tucked away.
