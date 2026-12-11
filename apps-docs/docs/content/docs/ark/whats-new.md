@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.30 · Ark’s Mac icon
+
+Ark’s new icon appears in Finder, the Dock, and My Ark.
+
 ## 1.1.29 · Mac passkey support
 
 On supported websites, you can now create a passkey in macOS Passwords and use it to sign in from the signed Mac app.

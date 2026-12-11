@@ -101,6 +101,9 @@ targets:
       - Shared/ArkSignupLink.swift
       - Mac/Sources
       - Mac/Resources
+      - path: Mac/AppIcon.icon
+        type: file
+        buildPhase: resources
       - path: ../../apps-docs/docs/content/docs/ark/whats-new.md
         buildPhase: resources
     dependencies:
@@ -157,6 +160,7 @@ targets:
             LSItemContentTypes: [public.html, public.xhtml]
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: Mac/Ark.generated.entitlements
         PRODUCT_NAME: $(VX_MAC_PRODUCT_NAME)
         # vx-bot/NOTE: Only Release builds use it: that's the copy in ~/Applications (tools/install-mac.sh),
