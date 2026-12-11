@@ -167,15 +167,17 @@ private struct OpenDropFolderIcon: View {
 }
 #endif
 
-private struct PinFolderIcon: View {
+public struct PinFolderIcon: View {
     let folder: PinFolder
+
+    public init(folder: PinFolder) { self.folder = folder }
     #if os(macOS)
     @Environment(\.sidebarFolderIconColor) private var expandedColor
     private var iconColor: Color { folder.isCollapsed ? .primary : expandedColor }
     @Environment(\.folderReceivingDrop) private var receivingDrop
     #endif
 
-    var body: some View {
+    public var body: some View {
         #if os(macOS)
         if receivingDrop { OpenDropFolderIcon().foregroundStyle(iconColor) } else { glyph.foregroundStyle(iconColor) }
         #else
@@ -234,6 +236,51 @@ public enum PinFolderDragItem {
 
 public enum PinFolderPreview {
     public static let enabledKey = "ark.pins.folderPreview"
+}
+
+public enum PinFolderSidebarRow: Identifiable {
+    case folder(PinFolder, depth: Int)
+    case tab(BrowserTab, depth: Int, paneCount: Int)
+    case article(UUID, LiveFolderFeed.Article, depth: Int)
+
+    public var id: String {
+        switch self {
+        case .folder(let folder, _): "folder-\(folder.id)"
+        case .tab(let tab, _, _): "tab-\(tab.id)"
+        case .article(let folderID, let article, _): "article-\(folderID)-\(article.id)"
+        }
+    }
+}
+
+public extension Space {
+    func sidebarFolderRows(includeArticles: Bool, splitGroups: ([BrowserTab]) -> [[BrowserTab]]) -> [PinFolderSidebarRow] {
+        guard !pinFolders.isEmpty else { return [] }
+        let children = Dictionary(grouping: pinFolders, by: \.parentID)
+        let pins = Dictionary(grouping: pinned, by: \.pinFolderID)
+        var result: [PinFolderSidebarRow] = []
+        func addChildren(of parent: UUID?, depth: Int) {
+            for folder in children[parent] ?? [] {
+                result.append(.folder(folder, depth: depth))
+                if !folder.isCollapsed {
+                    addChildren(of: folder.id, depth: depth + 1)
+                    let folderPins = pins[folder.id] ?? []
+                    let groups = splitGroups(folderPins)
+                    var shown = Set<Int>()
+                    for tab in folderPins {
+                        let group = groups.firstIndex { $0.contains { $0.id == tab.id } }
+                        if let group, !shown.insert(group).inserted { continue }
+                        let paneCount = group.map { groups[$0].count } ?? 1
+                        result.append(.tab(tab, depth: depth + 1, paneCount: paneCount))
+                    }
+                    if includeArticles, folder.feed != nil {
+                        for article in folder.visibleArticles { result.append(.article(folder.id, article, depth: depth + 1)) }
+                    }
+                }
+            }
+        }
+        addChildren(of: nil, depth: 0)
+        return result
+    }
 }
 
 public struct PinFolderList<TabRow: View>: View {
@@ -334,47 +381,10 @@ public struct PinFolderList<TabRow: View>: View {
         self.tabRow = tabRow
     }
 
-    private enum Row: Identifiable {
-        case folder(PinFolder, depth: Int)
-        case tab(BrowserTab, depth: Int, paneCount: Int)
-        case article(UUID, LiveFolderFeed.Article, depth: Int)
-
-        var id: String {
-            switch self {
-            case .folder(let folder, _): "folder-\(folder.id)"
-            case .tab(let tab, _, _): "tab-\(tab.id)"
-            case .article(let folderID, let article, _): "article-\(folderID)-\(article.id)"
-            }
+    private var rows: [PinFolderSidebarRow] {
+        space.sidebarFolderRows(includeArticles: openArticle != nil) { pins in
+            folderSplitGroups?(pins) ?? [folderSplitMembers?(pins) ?? space.splitMembers(in: pins) ?? []]
         }
-    }
-
-    private var rows: [Row] {
-        guard !space.pinFolders.isEmpty else { return [] }
-        let children = Dictionary(grouping: space.pinFolders, by: \.parentID)
-        let pins = Dictionary(grouping: space.pinned, by: \.pinFolderID)
-        var result: [Row] = []
-        func addChildren(of parent: UUID?, depth: Int) {
-            for folder in children[parent] ?? [] {
-                result.append(.folder(folder, depth: depth))
-                if !folder.isCollapsed {
-                    addChildren(of: folder.id, depth: depth + 1)
-                    let folderPins = pins[folder.id] ?? []
-                    let groups = folderSplitGroups?(folderPins) ?? [folderSplitMembers?(folderPins) ?? space.splitMembers(in: folderPins) ?? []]
-                    var shown = Set<Int>()
-                    for tab in folderPins {
-                        let group = groups.firstIndex { $0.contains { $0.id == tab.id } }
-                        if let group, !shown.insert(group).inserted { continue }
-                        let paneCount = group.map { groups[$0].count } ?? 1
-                        result.append(.tab(tab, depth: depth + 1, paneCount: paneCount))
-                    }
-                    if openArticle != nil, folder.feed != nil {
-                        for article in folder.visibleArticles { result.append(.article(folder.id, article, depth: depth + 1)) }
-                    }
-                }
-            }
-        }
-        addChildren(of: nil, depth: 0)
-        return result
     }
 
     public var body: some View {

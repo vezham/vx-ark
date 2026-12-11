@@ -243,6 +243,7 @@ struct FavoriteIcon: View {
     let url: URL
     let name: String
     var customIcon: String? = nil
+    var cacheOnly = false
 
     var body: some View {
         if let customIcon, customIcon.hasPrefix("emoji:") {
@@ -250,7 +251,7 @@ struct FavoriteIcon: View {
         } else if let customIcon, customIcon.hasPrefix("symbol:") {
             Image(systemName: String(customIcon.dropFirst(7))).font(.system(size: 16, weight: .medium))
         } else {
-            let icon = FaviconView(url: url, size: 16, letter: name)
+            let icon = FaviconView(url: url, size: 16, letter: name, cacheOnly: cacheOnly)
             if colorScheme == .dark && url.host()?.lowercased() == "github.com" {
                 icon.colorInvert()
             } else {
@@ -309,6 +310,7 @@ private struct FaviconImage<Content: View>: View {
 struct TabIcon: View {
     let tab: BrowserTab
     var size: CGFloat = 16
+    var cacheOnly = false
 
     var body: some View {
         if let icon = tab.customIcon, icon.hasPrefix("emoji:") {
@@ -327,7 +329,7 @@ struct TabIcon: View {
                 .interpolation(.high)
                 .frame(width: size, height: size)
         } else if let url = tab.url {
-            FaviconView(url: url, size: size, isPrivate: tab.isPrivate)
+            FaviconView(url: url, size: size, isPrivate: tab.isPrivate, cacheOnly: cacheOnly)
         } else {
             Image(systemName: tab.isPrivate ? "eye.slash" : "globe")
                 .font(.system(size: size * 0.8))

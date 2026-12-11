@@ -1630,12 +1630,15 @@ final class Browser {
         select(tab)
     }
 
-    func selectAdjacentSpace(_ delta: Int) {
+    func adjacentSpace(_ delta: Int) -> Space? {
         let spaces = shownSpaces
-        guard spaces.count > 1, let i = spaces.firstIndex(where: { $0.id == selectedSpaceID }) else { return }
-        let j = i + delta
-        guard spaces.indices.contains(j) else { return }
-        selectSpace(spaces[j])
+        guard spaces.count > 1, let i = spaces.firstIndex(where: { $0.id == selectedSpaceID }),
+              spaces.indices.contains(i + delta) else { return nil }
+        return spaces[i + delta]
+    }
+
+    func selectAdjacentSpace(_ delta: Int) {
+        if let space = adjacentSpace(delta) { selectSpace(space) }
     }
 
     func selectSpace(number n: Int) {

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import BrowserCore
 
 /// Optional profile bookmark shortcuts above the page; the panel remains the editor.
 struct BookmarkBar: View {
@@ -71,10 +72,11 @@ struct BookmarkBar: View {
 
 /// The same profile bookmarks in the sidebar, above pinned and Today tabs.
 struct SidebarBookmarkBar: View {
+    let space: Space
     @Environment(Browser.self) private var browser
     @AppStorage("ark.bookmarks.iconsOnly") private var iconsOnly = false
 
-    private var nodes: [ArkBookmark] { browser.library.bookmarks.nodes(for: browser.currentSpace.websiteProfileID) }
+    private var nodes: [ArkBookmark] { browser.library.bookmarks.nodes(for: space.websiteProfileID) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {

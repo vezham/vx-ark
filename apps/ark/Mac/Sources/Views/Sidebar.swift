@@ -20,6 +20,7 @@ struct Sidebar: View {
     @AppStorage("ark.bookmarks.sidebar") private var bookmarksSidebar = false
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @State private var dragging = SidebarDragging()
+    @State private var swipe = SidebarSpaceSwipe()
 
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
     static let minimumWidth: CGFloat = 12 + WindowButtons.width + 4 * 28 + 4 * 2 + 12
@@ -55,17 +56,33 @@ struct Sidebar: View {
             } else {
             agentDrivingPill
             addressPill
-            favorites
-            if bookmarksBar && bookmarksSidebar && !browser.isStandaloneWindow && !browser.currentSpace.isPrivate && browser.currentTab?.isPrivate != true {
-                SidebarBookmarkBar().padding(.horizontal, 10)
+            SpaceSwipePages(swipe: swipe) {
+                VStack(spacing: 10) {
+                    favorites
+                    if bookmarksBar && bookmarksSidebar && !browser.isStandaloneWindow && !browser.currentSpace.isPrivate && browser.currentTab?.isPrivate != true {
+                        SidebarBookmarkBar(space: browser.currentSpace).padding(.horizontal, 10)
+                    }
+                    tabs
+                }
             }
-            tabs
             backgroundAudio
             if !browser.isPrivateWindow { toolSections }
             bottomRowView
             }
         }
-        .background { HorizontalSwipeArea { browser.selectAdjacentSpace($0) } }
+        .background {
+            HorizontalSwipeArea(onSwipe: { direction in
+                guard browser.draftSpace == nil, dragging.lift == nil else { return }
+                browser.selectAdjacentSpace(direction)
+            }, onChanged: { translation in
+                guard browser.draftSpace == nil, dragging.lift == nil else { return }
+                swipe.track(translation, in: browser)
+            }, onEnded: { translation, velocity, cancelled in
+                swipe.release(translation, velocity: velocity,
+                              cancelled: cancelled || browser.draftSpace != nil || dragging.lift != nil, in: browser)
+            })
+        }
+        .onDisappear { swipe.reset() }
         .overlay(alignment: .topLeading) { LiftedTabRow() }
         .coordinateSpace(.named(SidebarDragging.coordinateSpace))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in

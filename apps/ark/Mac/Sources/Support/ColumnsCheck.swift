@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import Vision
 
 /// Debug only: with ARK_COLUMNS_CHECK=<folder>, opens the right panel and drags its divider (and the
 /// sidebar's) with AppKit mouse events, logging the columns' frames as they go. Writes columns.txt and
@@ -15,6 +16,10 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SPACE_SWIPE"] {
+            let passed = await checkSpaceSwipe(window, browser: browser, right: layout == "right", floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SPACE_HOVER"] {
             let passed = await checkSpaceHover(window, browser: browser, right: layout == "right", floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -111,21 +116,10 @@ struct ColumnsCheck {
         browser.showPanel("downloads")
         await pause(1)
         checkPlacement(open: true)
-        func probe(in view: NSView) -> HorizontalSwipeArea.Probe? {
-            guard !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else { return nil }
-            if let p = view as? HorizontalSwipeArea.Probe { return p }
-            return view.subviews.lazy.compactMap { probe(in: $0) }.first
-        }
         guard let header = probe(in: panel),
               let index = browser.library.workbench.panelTools.firstIndex(where: { $0.id == "downloads" }), browser.library.workbench.panelTools.indices.contains(index + 1) else { note("Missing Downloads or next tool"); exit(1) }
         func send(_ p: HorizontalSwipeArea.Probe, _ phase: NSEvent.Phase, _ dx: CGFloat, inside: Bool = true) {
-            let point = inside ? p.convert(NSPoint(x: p.bounds.midX, y: p.bounds.midY), to: nil) : NSPoint(x: -1, y: -1)
-            let event = LayoutSwipeEvent()
-            event.targetWindow = window
-            event.point = point
-            event.delta = dx
-            event.gesturePhase = phase
-            _ = p.handle(event)
+            LayoutSwipeEvent.send(to: p, phase: phase, dx: dx, inside: inside)
         }
         send(header, .began, 0, inside: false)
         send(header, .changed, -65)
@@ -151,7 +145,8 @@ struct ColumnsCheck {
         else {
             guard let side = probe(in: sidebar) else { exit(1) }
             send(side, .began, 0)
-            send(side, .changed, -65)
+            send(side, .changed, -side.bounds.width * 0.7)
+            send(side, .ended, 0)
         }
         await pause(1)
         guard browser.currentSpace.id != originalSpace, browser.panel == "downloads" else { note("Space switch changed Downloads"); exit(1) }
@@ -198,7 +193,7 @@ struct ColumnsCheck {
         await pause(0.4)
         guard browser.currentSpace.id == originalSpace, browser.isSidebarPeeking else { note("Floating Space icon failed"); exit(1) }
         send(floating, .began, 0)
-        send(floating, .changed, -65)
+        send(floating, .changed, -floating.bounds.width * 0.7)
         send(floating, .ended, 0)
         await pause(0.4)
         guard browser.currentSpace.id != originalSpace, browser.isSidebarPeeking,
@@ -281,6 +276,146 @@ struct ColumnsCheck {
         await checkSidebarDrag()
         save(window, "2-sidebar")
         exit(edgeHoverPassed ? 0 : 1)
+    }
+
+    /// Drives the mounted sidebar probe with trackpad phases and checks the pixels of its in-flight page.
+    private func checkSpaceSwipe(_ window: NSWindow, browser: Browser, right: Bool, floating: Bool) async -> Bool {
+        if browser.intro != nil { browser.skipIntro() }
+        let origin = browser.library.addSpace()
+        let neighbor = browser.library.addSpace()
+        origin.name = "Meadow"
+        neighbor.name = "Lunar"
+        browser.selectSpace(origin)
+        let source = browser.newTab(url: URL(string: "about:blank#swipe-origin"))
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        browser.panel = nil
+        await pause(0.6)
+        if floating {
+            browser.sidebarRevealHoldUntil = .now.addingTimeInterval(60)
+            browser.isSidebarPeeking = true
+            await pause(0.5)
+        }
+        var sidebarProbe: HorizontalSwipeArea.Probe?
+        for _ in 0..<30 {
+            if let content = window.contentView,
+               let candidate = probe(in: content, sidebarOnly: true),
+               browser.sidebarDragging?.spaceFrames[origin.id] != nil {
+                sidebarProbe = candidate
+                break
+            }
+            await pause(0.1)
+        }
+        guard let area = sidebarProbe else {
+            let split = find(window.contentView)
+            note("Sidebar not ready: visible=\(window.isVisible), docked=\(browser.isSidebarDocked), peeking=\(browser.isSidebarPeeking), columns=\(split.map(frames) ?? "none"), probe=\(window.contentView.flatMap { probe(in: $0) } != nil), footerIcons=\(browser.sidebarDragging?.spaceFrames.count ?? -1), intro=\(String(describing: browser.intro))")
+            save(window, "missing-swipe-area")
+            return false
+        }
+        let width = area.bounds.width
+        let iconRect = browser.sidebarDragging?.spaceFrames[origin.id]
+        let initialAddress = browser.currentAddress
+        var time = ProcessInfo.processInfo.systemUptime
+        @discardableResult func send(_ phase: NSEvent.Phase, _ dx: CGFloat = 0, dy: CGFloat = 0,
+                                     after: TimeInterval = 0.02, momentum: NSEvent.Phase = []) -> Bool {
+            time += after
+            return LayoutSwipeEvent.send(to: area, phase: phase, dx: dx, dy: dy, momentum: momentum, time: time)
+        }
+
+        save(window, "swipe-start")
+        let restingX = Motion.reduced ? swipeLabelX(origin.name, in: area, window: window) : nil
+        send(.began)
+        guard !send(.changed, 2, dy: -18), !send(.changed, -width * 0.7, dy: -4) else {
+            note("Vertical scroll was intercepted after its horizontal drift"); return false
+        }
+        send(.ended)
+        guard browser.currentSpace === origin else { return false }
+
+        send(.began)
+        send(.changed, -width * 0.55)
+        await pause(0.15)
+        guard browser.currentSpace === origin, browser.currentTab === source, browser.currentAddress == initialAddress,
+              let iconRect, iconRect == browser.sidebarDragging?.spaceFrames[origin.id] else {
+            note("A partial swipe changed the active page or moved the Space switcher"); return false
+        }
+        save(window, "swipe-half")
+        if Motion.reduced {
+            guard let restingX, let currentX = swipeLabelX(origin.name, in: area, window: window),
+                  abs(currentX - restingX) <= 2, swipeLabelX(neighbor.name, in: area, window: window) == nil else {
+                note("Reduce Motion moved the current title or revealed the neighboring Space"); return false
+            }
+            note("Reduce Motion kept the origin title stationary and the neighboring title offscreen")
+        } else {
+            let firstX = swipeLabelX(neighbor.name, in: area, window: window)
+            send(.changed, -width * 0.22)
+            await pause(0.15)
+            let secondX = swipeLabelX(neighbor.name, in: area, window: window)
+            guard let firstX, let secondX, firstX - secondX > width * 0.10 else {
+                note("Neighboring Space title did not track the swipe: \(String(describing: firstX)) -> \(String(describing: secondX))"); return false
+            }
+            note("In-flight neighboring Space title moved from x=\(Int(firstX)) to \(Int(secondX))")
+        }
+        send(.cancelled)
+        await pause(0.45)
+        guard browser.currentSpace === origin, browser.currentTab === source else { note("Cancelled swipe changed Space"); return false }
+
+        send(.began)
+        send(.changed, -width * 0.65)
+        send(.changed, width * 0.63)
+        send(.ended, after: 0.35)
+        await pause(0.45)
+        guard browser.currentSpace === origin else { note("Reversed swipe selected another Space"); return false }
+
+        send(.began)
+        send(.changed, -width * 0.7)
+        send(.ended, after: 0.35)
+        await pause(0.45)
+        guard browser.currentSpace === neighbor else { note("Released swipe did not select its neighbor"); return false }
+        save(window, "swipe-committed")
+
+        // A short, fast flick back commits once. Its inertial tail cannot start another page.
+        send(.began)
+        send(.changed, width * 0.075, after: 0.012)
+        send(.changed, width * 0.075, after: 0.012)
+        send(.ended, after: 0.006)
+        send([], width, momentum: .began)
+        send([], width, momentum: .changed)
+        send([], momentum: .ended)
+        await pause(0.45)
+        guard browser.currentSpace === origin, browser.currentTab === source,
+              !floating || browser.isSidebarPeeking else { note("Flick or momentum selected the wrong Space or hid the sidebar"); return false }
+        guard let first = browser.shownSpaces.first, let last = browser.shownSpaces.last else { return false }
+        for (edge, pull) in [(first, width), (last, -width)] {
+            browser.selectSpace(edge)
+            await pause(0.25)
+            send(.began)
+            send(.changed, pull)
+            send(.ended)
+            await pause(0.45)
+            guard browser.currentSpace === edge else { note("Boundary swipe wrapped to another Space"); return false }
+        }
+        note("First and last Spaces stayed selected after outward swipes")
+        note("Swipe release, cancellation, reversal, vertical scrolling and flick passed (floating=\(floating), right=\(right), reduced=\(Motion.reduced))")
+        return true
+    }
+
+    /// Measured from the sidebar's leading edge in its rendered bitmap, independent of pager state.
+    private func swipeLabelX(_ title: String, in area: NSView, window: NSWindow) -> CGFloat? {
+        guard let view = window.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let full = rep.cgImage else { return nil }
+        let frame = area.convert(area.bounds, to: view)
+        let scale = CGFloat(full.width) / view.bounds.width
+        let top = view.isFlipped ? frame.minY : view.bounds.maxY - frame.maxY
+        let rect = CGRect(x: frame.minX * scale, y: top * scale, width: frame.width * scale, height: frame.height * scale)
+        guard let sidebar = full.cropping(to: rect.integral) else { return nil }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .fast
+        request.usesLanguageCorrection = false
+        do { try VNImageRequestHandler(cgImage: sidebar, options: [:]).perform([request]) }
+        catch { note("Could not read sidebar image: \(error)"); return nil }
+        return request.results?.first {
+            $0.topCandidates(1).first?.string.localizedCaseInsensitiveContains(title) == true
+        }.map { $0.boundingBox.minX * frame.width }
     }
 
     private func checkSpaceHover(_ window: NSWindow, browser: Browser, right: Bool, floating: Bool) async -> Bool {
@@ -542,6 +677,13 @@ struct ColumnsCheck {
             .joined(separator: " ") + " total=\(Int(split.bounds.width))"
     }
 
+    private func probe(in view: NSView, sidebarOnly: Bool = false) -> HorizontalSwipeArea.Probe? {
+        guard !view.isHiddenOrHasHiddenAncestor else { return nil }
+        if let area = view as? HorizontalSwipeArea.Probe, !area.visibleRect.isEmpty,
+           !sidebarOnly || area.tracksTranslation { return area }
+        return view.subviews.lazy.compactMap { self.probe(in: $0, sidebarOnly: sidebarOnly) }.first
+    }
+
     private func find(_ view: NSView?) -> NSSplitView? {
         guard let view else { return nil }
         if let s = view as? ColumnsSplitView { return s }
@@ -566,12 +708,31 @@ private final class LayoutSwipeEvent: NSEvent, @unchecked Sendable {
     var point = NSPoint.zero
     var delta: CGFloat = 0
     var gesturePhase: NSEvent.Phase = []
+    var verticalDelta: CGFloat = 0
+    var momentum: NSEvent.Phase = []
+    var eventTime: TimeInterval = 0
+
+    @discardableResult @MainActor static func send(to probe: HorizontalSwipeArea.Probe, phase: NSEvent.Phase,
+        dx: CGFloat, dy: CGFloat = 0, momentum: NSEvent.Phase = [], inside: Bool = true,
+        time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        let event = LayoutSwipeEvent()
+        event.targetWindow = probe.window
+        event.point = inside ? probe.convert(NSPoint(x: probe.bounds.midX, y: probe.bounds.midY), to: nil) : NSPoint(x: -1, y: -1)
+        event.delta = dx
+        event.verticalDelta = dy
+        event.gesturePhase = phase
+        event.momentum = momentum
+        event.eventTime = time
+        return probe.handle(event)
+    }
+
     override var window: NSWindow? { targetWindow }
+    override var timestamp: TimeInterval { eventTime }
     override var locationInWindow: NSPoint { point }
     override var phase: NSEvent.Phase { gesturePhase }
-    override var momentumPhase: NSEvent.Phase { [] }
+    override var momentumPhase: NSEvent.Phase { momentum }
     override var hasPreciseScrollingDeltas: Bool { true }
     override var scrollingDeltaX: CGFloat { delta }
-    override var scrollingDeltaY: CGFloat { 0 }
+    override var scrollingDeltaY: CGFloat { verticalDelta }
 }
 #endif

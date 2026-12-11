@@ -516,12 +516,12 @@ struct SpaceTabs: View {
     }
 }
 
-private enum SquarePin: LayoutValueKey {
+enum SquarePin: LayoutValueKey {
     static let defaultValue = false
 }
 
 /// Keep the same view identity while dragging a pin between rows of tiles.
-private struct PinLayout: Layout {
+struct PinLayout: Layout {
     private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
         let side = min(width, 48)
         var x: CGFloat = 0

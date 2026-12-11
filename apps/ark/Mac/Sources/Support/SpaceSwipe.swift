@@ -5,60 +5,106 @@ import AppKit
 struct HorizontalSwipeArea: NSViewRepresentable {
     /// -1 for the previous item, +1 for the next.
     let onSwipe: @MainActor (Int) -> Void
+    fileprivate struct Tracking {
+        let changed: @MainActor (CGFloat) -> Void
+        let ended: @MainActor (CGFloat, CGFloat, Bool) -> Void
+    }
+    fileprivate let tracking: Tracking?
 
-    func makeNSView(context: Context) -> Probe {
-        let v = Probe()
-        v.onSwipe = onSwipe
-        return v
+    init(onSwipe: @escaping @MainActor (Int) -> Void) {
+        self.onSwipe = onSwipe
+        tracking = nil
     }
 
-    func updateNSView(_ v: Probe, context: Context) { v.onSwipe = onSwipe }
+    /// Interactive trackpad gestures report signed translation in points and release velocity in points/sec.
+    /// Wheel notches and other devices without gesture phases use the discrete callback.
+    init(onSwipe: @escaping @MainActor (Int) -> Void,
+         onChanged: @escaping @MainActor (CGFloat) -> Void,
+         onEnded: @escaping @MainActor (CGFloat, CGFloat, Bool) -> Void) {
+        self.onSwipe = onSwipe
+        tracking = Tracking(changed: onChanged, ended: onEnded)
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+
+    func updateNSView(_ view: Probe, context: Context) {
+        view.onSwipe = onSwipe
+        view.tracking = tracking
+    }
 
     final class Probe: NSView {
         var onSwipe: (@MainActor (Int) -> Void)?
+        fileprivate var tracking: Tracking?
+        #if DEBUG
+        var tracksTranslation: Bool { tracking != nil }
+        #endif
+        private enum Axis { case undecided, horizontal, vertical }
+        private var axis = Axis.undecided
         private var monitor: Any?
         private var dx: CGFloat = 0
         private var dy: CGFloat = 0
         private var fired = false
         private var beganInside = false
         private var lastWheelSwitch: TimeInterval = 0
+        private var lastUnphasedEvent: TimeInterval?
+        private var lastMovement: TimeInterval?
+        private var velocity: CGFloat = 0
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            reset()
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
                 MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
             }
         }
 
+        private func reset() {
+            let interruptedTranslation = axis == .horizontal ? dx : nil
+            dx = 0
+            dy = 0
+            axis = .undecided
+            velocity = 0
+            beganInside = false
+            fired = false
+            lastMovement = nil
+            lastUnphasedEvent = nil
+            if let interruptedTranslation { tracking?.ended(interruptedTranslation, 0, true) }
+        }
+
         /// Returns true when horizontal navigation consumes the event.
-        ///
-        /// One space per gesture: `fired` holds from the switch until the fingers next touch down.
-        /// It used to reset when the fingers lifted, and the momentum events that follow a flick
-        /// (no phase of their own) then added up to another switch, and another.
         func handle(_ event: NSEvent) -> Bool {
-            guard event.window === window else { return false }
-            // Every new gesture starts fresh, wherever it begins. This reset used to sit after the
-            // sidebar check, so after a space switch `fired` stayed set until the next gesture over the
-            // sidebar, and every page scroll's momentum in the meantime was swallowed: sticky scrolling.
-            let inside = !isHiddenOrHasHiddenAncestor && visibleRect.contains(convert(event.locationInWindow, from: nil))
-            if event.phase == .began {
-                dx = 0; dy = 0; fired = false
+            guard let window, event.window === window else { return false }
+            let visible = !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty
+            let inside = visible && visibleRect.contains(convert(event.locationInWindow, from: nil))
+            let phase = event.phase
+            if phase.contains(.began) {
+                // A new gesture anywhere releases ownership of momentum from the previous gesture.
+                reset()
                 beganInside = inside
+                lastMovement = event.timestamp
             }
-            // Horizontal scrolling inside a focused sidebar text field belongs to its editor.
-            if let window, let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
-               let field = editor.delegate as? NSTextField, field.window === window,
-               field.convert(field.bounds, to: nil).contains(event.locationInWindow) {
-                dx = 0; dy = 0; fired = false
-                beganInside = false
+            if !visible {
+                if beganInside { reset() }
                 return false
             }
-            // A horizontal mouse-wheel notch has the opposite sign to a trackpad swipe.
-            // Keep vertical list scrolling and text editing in their original controls.
+            // Horizontal scrolling inside a sidebar field belongs to its editor.
+            if let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
+               let field = editor.delegate as? NSTextField, field.window === window,
+               field.convert(field.bounds, to: nil).contains(event.locationInWindow) {
+                reset()
+                return false
+            }
+            // The inertial tail belongs to the gesture that just ended. It must never page again.
+            if !event.momentumPhase.isEmpty {
+                if beganInside, let tracking {
+                    return finishTracking(at: event.timestamp, cancelled: phase.contains(.cancelled), callbacks: tracking)
+                }
+                return fired
+            }
             if !event.hasPreciseScrollingDeltas {
                 let horizontal = event.scrollingDeltaX
                 guard inside, horizontal != 0,
@@ -69,18 +115,72 @@ struct HorizontalSwipeArea: NSViewRepresentable {
                 onSwipe?(horizontal > 0 ? 1 : -1)
                 return true
             }
-            // The glide after the fingers lift: never a new switch. Swallowed if this gesture switched,
-            // so the list doesn't scroll sideways with it.
-            if !event.momentumPhase.isEmpty { return fired }
-            guard beganInside || (event.phase.isEmpty && inside) else { return false }
+            if beganInside, let tracking { return track(event, callbacks: tracking) }
+            guard beganInside || (phase.isEmpty && inside) else { return false }
+            // Some precise wheels never send phases. A pause separates their discrete gestures.
+            if phase.isEmpty && !beganInside {
+                if lastUnphasedEvent.map({ event.timestamp - $0 > 0.25 }) ?? true { reset() }
+                lastUnphasedEvent = event.timestamp
+            }
             dx += event.scrollingDeltaX
             dy += event.scrollingDeltaY
-            if event.phase == .ended || event.phase == .cancelled { beganInside = false; dx = 0; dy = 0; return false }
-            guard !fired, abs(dx) > 50, abs(dx) > abs(dy) * 2 else { return event.phase != .began && abs(dx) > abs(dy) * 2 && abs(dx) > 8 }
+            if phase.contains(.ended) || phase.contains(.cancelled) { beganInside = false; dx = 0; dy = 0; return false }
+            guard !fired, abs(dx) > 50, abs(dx) > abs(dy) * 2 else {
+                return phase != .began && abs(dx) > abs(dy) * 2 && abs(dx) > 8
+            }
             fired = true
-            // Fingers moving left bring in the space to the right.
             onSwipe?(dx < 0 ? 1 : -1)
-            return event.phase != .began
+            return phase != .began
+        }
+
+        private func track(_ event: NSEvent, callbacks: Tracking) -> Bool {
+            if event.phase.contains(.cancelled) {
+                return finishTracking(at: event.timestamp, cancelled: true, callbacks: callbacks)
+            }
+            let delta = event.scrollingDeltaX
+            dx += delta
+            dy += event.scrollingDeltaY
+            if delta != 0 {
+                if let lastMovement, event.timestamp > lastMovement {
+                    let elapsed = event.timestamp - lastMovement
+                    let sample = delta / max(elapsed, 1.0 / 240.0)
+                    // Drop stale velocity immediately on a reversal or after a pause.
+                    if elapsed > 0.1 || sample.sign != velocity.sign || velocity == 0 {
+                        velocity = sample
+                    } else {
+                        let weight = 1 - exp(-elapsed / 0.035)
+                        velocity += weight * (sample - velocity)
+                    }
+                }
+                lastMovement = event.timestamp
+            }
+            if axis == .undecided, max(abs(dx), abs(dy)) >= 5 {
+                if abs(dx) >= abs(dy) * 1.25 {
+                    axis = .horizontal
+                } else if abs(dy) >= abs(dx) || max(abs(dx), abs(dy)) >= 12 {
+                    axis = .vertical
+                }
+            }
+            if event.phase.contains(.ended) {
+                return finishTracking(at: event.timestamp, cancelled: false, callbacks: callbacks)
+            }
+            guard axis == .horizontal else { return false }
+            callbacks.changed(dx)
+            return true
+        }
+
+        private func finishTracking(at time: TimeInterval, cancelled: Bool, callbacks: Tracking) -> Bool {
+            let horizontal = axis == .horizontal
+            let translation = dx
+            let age = max(0, time - (lastMovement ?? time))
+            let releaseVelocity = cancelled ? 0 : velocity * max(0, 1 - age / 0.12)
+            beganInside = false
+            axis = .undecided
+            fired = horizontal
+            dx = 0
+            dy = 0
+            if horizontal { callbacks.ended(translation, releaseVelocity, cancelled) }
+            return horizontal
         }
     }
 }

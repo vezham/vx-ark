@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.24 · Swipe between Spaces
+
+Drag sideways on the trackpad to preview the neighboring Space. Lift to switch, or slide back to stay in the current Space.
+
 ## 1.1.23 · Sidebar hover highlights
 
 Space and folder headers now clear their highlight as soon as the pointer leaves, including when the sidebar is revealed from the window edge.
