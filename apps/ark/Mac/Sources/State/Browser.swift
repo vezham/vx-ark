@@ -51,6 +51,8 @@ final class Browser {
             if tabSelection != oldValue { shortcutSelectionGeneration &+= 1 }
         }
     }
+    /// A pin reached through a collapsed folder stays visible there until the folder is toggled.
+    var revealedFolderTabs: [UUID: UUID] = [:]
     private var lastUsedTabIDs: [UUID: UUID] = [:]
     private var backgroundLinksBySpace: [UUID: [UUID]] = [:]
     /// Links opened consecutively from one page stay in click order.
@@ -762,18 +764,14 @@ final class Browser {
            !UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey) {
             return space.pinned
         }
-        let folders = Dictionary(grouping: space.pinFolders, by: \.parentID)
-        let pins = Dictionary(grouping: space.pinned, by: \.pinFolderID)
-        var visible: [BrowserTab] = []
-        func appendFolders(inside parentID: UUID?) {
-            for folder in folders[parentID] ?? [] where !folder.isCollapsed {
-                appendFolders(inside: folder.id)
-                let folderPins = pins[folder.id] ?? []
-                visible.append(contentsOf: sidebarRows(folderPins, groups: sidebarSplitGroups(in: folderPins, space: space)))
-            }
+        let folderRows = space.sidebarFolderRows(includeArticles: false, revealedTabs: revealedFolderTabs) {
+            sidebarSplitGroups(in: $0, space: space)
         }
-        appendFolders(inside: nil)
-        let rootPins = pins[nil] ?? []
+        var visible = folderRows.compactMap { row -> BrowserTab? in
+            if case .tab(let tab, _, _) = row { return tab }
+            return nil
+        }
+        let rootPins = space.rootPins
         visible.append(contentsOf: sidebarRows(rootPins, groups: sidebarSplitGroups(in: rootPins, space: space)))
         return visible
     }
@@ -1136,6 +1134,7 @@ final class Browser {
 
     /// First visit to a space in this window: show the tab the space last had, unless another window has it.
     private func resolveSelection(in space: Space) {
+        defer { revealFolderPin(currentTab, in: space) }
         if let remembered = tabSelection[space.id] {
             let busy = library.windows.contains { $0 !== self && $0.isShowing(remembered) }
             if var pair = split(containing: remembered, in: space), pair.isOpen, !canShowSplit(pair, in: space) {
@@ -1160,6 +1159,15 @@ final class Browser {
         tabSelection[space.id] = tab.id
     }
 
+    private func revealFolderPin(_ tab: BrowserTab?, in space: Space) {
+        guard let tab else { return }
+        var id = tab.pinFolderID
+        while let folderID = id, let folder = space.pinFolders.first(where: { $0.id == folderID }) {
+            if folder.isCollapsed, revealedFolderTabs[folderID] != tab.id { revealedFolderTabs[folderID] = tab.id }
+            id = folder.parentID
+        }
+    }
+
     private func setSelection(_ tab: BrowserTab?, in space: Space) {
         if tab != nil, tabSelection[space.id] == nil {
             closedPeeks.removeAll { $0.spaceID == space.id && $0.sourceID == nil }
@@ -1168,6 +1176,7 @@ final class Browser {
         if let previous = tabSelection[space.id], previous != tab?.id {
             lastUsedTabIDs[space.id] = previous
         }
+        revealFolderPin(tab, in: space)
         tabSelection[space.id] = tab?.id
         library.videoMiniPlayer.selected(tab, in: self)
         let groups = splits(in: space).map { saved in
@@ -1206,6 +1215,7 @@ final class Browser {
     /// `tab` is going away from this window (closed, moved, or opened in another window).
     /// Arc moves to the tab below, then above.
     func moveOff(_ tab: BrowserTab, in space: Space, closing: Bool = false) {
+        if tab.isPinned { revealedFolderTabs = revealedFolderTabs.filter { $0.value != tab.id } }
         let partner = detachSplit(containing: tab, in: space)
         guard tabSelection[space.id] == tab.id else { return }
         if selectedSpaceID == space.id { dismissFind(); reader = nil }

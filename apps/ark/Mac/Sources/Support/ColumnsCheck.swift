@@ -17,6 +17,10 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_COLLAPSED_FOLDER"] {
+            let passed = await checkCollapsedFolder(window, browser: browser, right: layout == "right", floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["ARK_CHECK_FOCUSED_TAB_RETURN"] == "1" {
             let passed = await checkFocusedTabReturn(window, browser: browser)
             exit(passed ? 0 : 1)
@@ -681,6 +685,138 @@ struct ColumnsCheck {
             note("\(label): mouse down at x=\(Int(start.x)), hit \(split.hitTest(start).map { "\(type(of: $0))" } ?? "nil")")
             window.sendEvent(down)
         }
+    }
+
+    private func checkCollapsedFolder(_ window: NSWindow, browser: Browser, right: Bool, floating: Bool) async -> Bool {
+        guard let content = window.contentView, let screen = NSScreen.screens.first,
+              let original = CGEvent(source: nil)?.location else { return false }
+        defer { CGWarpMouseCursorPosition(original) }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        if browser.intro != nil { browser.skipIntro() }
+        let space = browser.library.addSpace()
+        browser.selectSpace(space)
+        let cedar = browser.newTab(url: URL(string: "about:blank#cedar"))
+        let orchid = browser.newTab(url: URL(string: "about:blank#orchid"))
+        cedar.customTitle = "Cedar"
+        orchid.customTitle = "Orchid"
+        browser.createFolder(named: "Field notes", with: [cedar, orchid], in: space)
+        let outside = browser.newTab(url: URL(string: "about:blank#outside"))
+        outside.customTitle = "Outside"
+        guard let id = cedar.pinFolderID, orchid.pinFolderID == id else { return false }
+        space.togglePinFolder(id)
+        cedar.lastActive = Date.now.addingTimeInterval(-7200)
+        orchid.lastActive = Date.now.addingTimeInterval(-180)
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        await pause(0.8)
+
+        func mouse(_ point: CGPoint, click: Bool = false) {
+            let target = CGPoint(x: point.x, y: screen.frame.maxY - point.y)
+            for type in click ? [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] : [.mouseMoved] {
+                CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: target,
+                        mouseButton: .left)?.post(tap: .cghidEventTap)
+            }
+        }
+        func popover() -> NSWindow? {
+            window.childWindows?.first { $0.isVisible && $0.className.contains("Popover") }
+        }
+        func hoverForPreview(at point: CGPoint) async -> NSWindow? {
+            mouse(point)
+            for _ in 0..<25 {
+                await pause(0.1)
+                if let panel = popover(), panel.frame.width > 0 { return panel }
+            }
+            return nil
+        }
+        func controlTab() async {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: down)
+                event?.flags = .maskControl
+                event?.postToPid(getpid())
+            }
+            await pause(0.12)
+            let release = CGEvent(keyboardEventSource: nil, virtualKey: 59, keyDown: false)
+            release?.type = .flagsChanged
+            release?.flags = []
+            release?.postToPid(getpid())
+        }
+        func revealFloatingSidebar() async {
+            guard floating, !browser.isSidebarPeeking else { return }
+            mouse(window.convertPoint(toScreen: CGPoint(x: right ? content.bounds.maxX - 3 : 3, y: content.bounds.midY)))
+            await pause(0.8)
+        }
+        await revealFloatingSidebar()
+        guard let dragging = browser.sidebarDragging, let header = dragging.folderFrames[id] else {
+            note("Missing folder geometry"); return false
+        }
+        let heading = window.convertPoint(toScreen: CGPoint(x: dragging.originInWindow.x + header.minX + 60,
+                                                           y: content.bounds.height - dragging.originInWindow.y - header.midY))
+        let blank = CGPoint(x: heading.x, y: window.frame.minY + 80)
+        func visible(_ name: String) -> Bool {
+            guard let sidebar = probe(in: content, sidebarOnly: true) else { return false }
+            return swipeLabelX(name, in: sidebar, window: window) != nil
+        }
+        func stillCollapsed() -> Bool { space.pinFolders.first { $0.id == id }?.isCollapsed == true }
+        mouse(blank)
+        await pause(0.4)
+        guard !visible("Cedar"), !visible("Orchid") else { note("Folder did not start collapsed"); return false }
+        let responder = window.firstResponder
+        guard let panel = await hoverForPreview(at: heading), let panelContent = panel.contentView,
+              right ? panel.frame.midX < heading.x : panel.frame.midX > heading.x else {
+            let children = window.childWindows?.map { "\($0.className) \($0.isVisible) \($0.frame)" } ?? []
+            note("No page-facing folder preview at \(heading). Child windows: \(children)")
+            return false
+        }
+        save(panel, "hover-preview")
+        for text in ["Cedar", "Orchid", cedar.lastActive.formatted(.relative(presentation: .named)),
+                     orchid.lastActive.formatted(.relative(presentation: .named))] {
+            guard swipeLabelX(text, in: panelContent, window: panel) != nil else {
+                note("Missing preview text: \(text)"); return false
+            }
+        }
+        guard browser.currentTab === outside else { note("Hover switched the active page"); return false }
+        guard window.isKeyWindow, window.firstResponder === responder else {
+            note("Hover moved keyboard focus: key=\(window.isKeyWindow), same responder=\(window.firstResponder === responder)")
+            return false
+        }
+        mouse(blank)
+        await pause(0.8)
+        guard popover() == nil else { note("Preview stayed after exit"); return false }
+        await controlTab()
+        await pause(0.5)
+        guard browser.currentTab === orchid, stillCollapsed(), visible("Orchid"), !visible("Cedar") else {
+            note("Control-Tab return: active=\(browser.currentTab?.displayTitle ?? "none"), collapsed=\(stillCollapsed()), Orchid=\(visible("Orchid")), Cedar=\(visible("Cedar"))")
+            return false
+        }
+        save(window, "returned-child")
+        await controlTab()
+        await pause(0.5)
+        guard browser.currentTab === outside, visible("Orchid"), !visible("Cedar") else {
+            note("Returned child disappeared on switching away"); return false
+        }
+        guard let reopened = await hoverForPreview(at: heading) else { note("Preview did not reopen"); return false }
+        let lowerRow = CGPoint(x: reopened.frame.midX, y: reopened.frame.minY + 25)
+        mouse(lowerRow)
+        await pause(0.6)
+        guard popover() != nil else { note("Preview closed while crossing into it"); return false }
+        mouse(lowerRow, click: true)
+        await pause(0.6)
+        guard browser.currentTab === cedar, popover() == nil, stillCollapsed() else {
+            note("After choosing Cedar: active=\(browser.currentTab?.displayTitle ?? "none"), preview=\(popover() != nil), collapsed=\(stillCollapsed())")
+            return false
+        }
+        await revealFloatingSidebar()
+        guard visible("Cedar"), !visible("Orchid") else {
+            note("Cedar did not replace Orchid under the collapsed folder"); return false
+        }
+        guard await hoverForPreview(at: heading) != nil else { note("Missing preview before clicking folder"); return false }
+        mouse(heading, click: true)
+        await pause(0.6)
+        guard !stillCollapsed(), popover() == nil, visible("Cedar"), visible("Orchid") else {
+            note("Clicking the folder with its preview open did not expand it"); return false
+        }
+        note("Hover, relative times, dismissal, Control-Tab return, preview selection and folder expansion passed (right=\(right), floating=\(floating))")
+        return true
     }
 
     private func checkFolderPinHover(_ window: NSWindow, browser: Browser, right: Bool) async -> Bool {

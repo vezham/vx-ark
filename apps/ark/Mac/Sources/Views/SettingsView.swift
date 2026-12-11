@@ -1536,6 +1536,7 @@ private struct GeneralSettings: View {
 
 private struct SidebarPreviewSettings: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(PinFolderPreview.enabledKey) private var folderPreviews = true
     @AppStorage(Preferences.pinPreviewsKey) private var pinThumbnails = true
     @AppStorage(MacTabPreviewSettings.accountsKey) private var accountTabs = true
     @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
@@ -1544,11 +1545,12 @@ private struct SidebarPreviewSettings: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Show Ark Previews").font(.title2.bold())
-                Text("Choose what appears when you hover over a pinned tab or Favorite in the sidebar.")
+                Text("Choose what appears when you hover over a folder, pinned tab, or Favorite in the sidebar.")
                     .foregroundStyle(.secondary)
             }
             GroupBox {
                 VStack(alignment: .leading, spacing: 12) {
+                    Toggle("Tabs in collapsed folders", isOn: $folderPreviews)
                     Toggle("Pinned tab thumbnails", isOn: $pinThumbnails)
                     Toggle("Open Gmail and Google Calendar tabs", isOn: $accountTabs)
                     Toggle("Recent pages on Linear, Notion, Figma, and Confluence", isOn: $recentPages)

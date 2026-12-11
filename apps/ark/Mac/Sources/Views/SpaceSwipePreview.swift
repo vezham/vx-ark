@@ -84,13 +84,14 @@ struct SpaceSwipePreview: View {
     }
 
     private var folders: some View {
-        let rows = space.sidebarFolderRows(includeArticles: true) { browser.sidebarSplitGroups(in: $0, space: space) }
+        let rows = space.sidebarFolderRows(includeArticles: true, revealedTabs: browser.revealedFolderTabs) { browser.sidebarSplitGroups(in: $0, space: space) }
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { row in
                 switch row {
                 case .folder(let folder, let depth):
                     HStack(spacing: 7) {
-                        PinFolderIcon(folder: folder).frame(width: 22)
+                        PinFolderIcon(folder: folder, showsRevealedTab: space.revealedPin(in: folder, remembered: browser.revealedFolderTabs) != nil)
+                            .frame(width: 22)
                         Text(folder.name).fontWeight(.semibold).lineLimit(1)
                     }
                     .font(.callout).padding(.leading, 8 + CGFloat(depth) * 12).frame(height: 36)

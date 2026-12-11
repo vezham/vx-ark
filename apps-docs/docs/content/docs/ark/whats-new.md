@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.26 · Collapsed folders
+
+Hover over a collapsed folder to see its tabs and when you last used them. Returning to a tab shows it beneath the folder while its siblings stay tucked away.
+
 ## 1.1.25 · Returning to tabs and using the sidebar
 
 Switch back to a page with a focused text field and keep your place. In the floating sidebar, hover over a Today tab to see its close button. Double-click the empty space below your tabs to open New Tab, or use Clear above the New Tab row to close eligible background tabs.

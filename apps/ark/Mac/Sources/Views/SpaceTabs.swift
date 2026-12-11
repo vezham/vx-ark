@@ -84,6 +84,7 @@ struct SpaceTabs: View {
     }
 
     var body: some View {
+        @Bindable var browser = browser
         let space = browser.currentSpace
         let allRootPins = space.pinsCollapsed || browser.isStandaloneWindow ? [] : (showPinnedRows ? space.rootPins : space.pinned)
         let pinnedSplit = showPinnedRows ? browser.sidebarSplitGroups(in: allRootPins, space: space) : []
@@ -214,6 +215,7 @@ struct SpaceTabs: View {
                         space: space, save: browser.library.scheduleSave,
                         dropTarget: dragging.target?.folderHeaderID,
                         coordinateSpace: SidebarDragging.coordinateSpace,
+                        revealedTabs: $browser.revealedFolderTabs,
                         folderLayout: { dragging.folderFrames[$0] = $1 },
                         openArticle: { _ = browser.newTab(url: $0, in: space, source: .link) },
                         openAllFolderTabs: { browser.openAllPinnedTabs(in: $0, space: space) },

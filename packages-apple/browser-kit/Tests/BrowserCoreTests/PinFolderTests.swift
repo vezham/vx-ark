@@ -24,6 +24,30 @@ struct PinFolderTests {
         #expect(restored.rootPins.map(\.id) == [first.id, second.id])
     }
 
+    @Test @MainActor func collapsedFolderShowsOnlyItsReturnedDescendant() throws {
+        let first = BrowserTab(url: nil, isPinned: true)
+        let second = BrowserTab(url: nil, isPinned: true)
+        let space = Space(name: "Work", pinned: [first, second])
+        let outer = try #require(space.addPinFolder(named: "Work"))
+        let inner = try #require(space.addPinFolder(named: "Notes", inside: outer.id))
+        space.setPinFolder(inner.id, for: first)
+        space.setPinFolder(outer.id, for: second)
+        space.togglePinFolder(outer.id)
+        func tabs(_ returned: [UUID: UUID]) -> [UUID] {
+            space.sidebarFolderRows(includeArticles: true, revealedTabs: returned) { _ in [] }.compactMap {
+                if case .tab(let tab, _, _) = $0 { return tab.id }
+                return nil
+            }
+        }
+        #expect(tabs([:]).isEmpty)
+        #expect(tabs([outer.id: first.id]) == [first.id])
+        #expect(tabs([outer.id: second.id]) == [second.id])
+        space.setPinFolder(nil, for: first)
+        #expect(tabs([outer.id: first.id]).isEmpty)
+        space.togglePinFolder(outer.id)
+        #expect(tabs([outer.id: first.id]) == [second.id])
+    }
+
     @Test @MainActor func repairsCyclicParentsAndMissingMembership() throws {
         let tab = BrowserTab(url: nil, isPinned: true)
         let space = Space(name: "Work", pinned: [tab])
