@@ -27,6 +27,7 @@ struct SettingsView: View {
     @State private var isImportingArc = false
     @State private var importingBackup = false
     @State private var exportFilename = "Ark Space"
+    @State private var confirmCloudSync = false
     @State private var confirmCloudErase = false
     @State private var isChoosingSyncFolder = false
     @State private var spaceFileMessage: String?
@@ -259,11 +260,20 @@ struct SettingsView: View {
                     }
                     .disabled(!browser.syncCoordinator.isConfigured || isSyncing)
                     if BrowserCloudBridge.containerIdentifier != nil {
-                        Button(browser.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync Spaces and pins with my private iCloud database") {
-                            Task {
-                                await browser.syncCoordinator.setCloudEnabled(!browser.syncCoordinator.usesCloud)
-                                if browser.syncCoordinator.isConfigured { await browser.syncNow() }
+                        Button(browser.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync with private iCloud…") {
+                            if browser.syncCoordinator.usesCloud {
+                                Task { await browser.syncCoordinator.setCloudEnabled(false) }
+                            } else { confirmCloudSync = true }
+                        }
+                        .confirmationDialog("Sync Ark with iCloud?", isPresented: $confirmCloudSync, titleVisibility: .visible) {
+                            Button("Start Sync") {
+                                Task {
+                                    await browser.syncCoordinator.setCloudEnabled(true)
+                                    if browser.syncCoordinator.usesCloud { await browser.syncNow() }
+                                }
                             }
+                        } message: {
+                            Text("Sync Spaces, pins, favorites and preferences. Today tabs will mirror across devices, including closures. History & Archive stays off. This replaces shared-folder sync.")
                         }
                         .disabled(isSyncing || browser.syncCoordinator.connectingCloud)
                         if browser.syncCoordinator.usesCloud {
@@ -280,25 +290,13 @@ struct SettingsView: View {
                     if browser.syncCoordinator.isConfigured {
                         Button("Disconnect", role: .destructive) { browser.syncCoordinator.disconnect() }
                     }
-                    Toggle("Share Today tabs with other devices", isOn: Binding(
-                        get: { browser.syncCoordinator.sharesOpenTabs },
-                        set: { enabled in
-                            browser.syncCoordinator.setSharingOpenTabs(enabled)
-                            Task { await browser.syncNow() }
-                        }
-                    ))
-                    .disabled(browser.syncCoordinator.folderName == nil || isSyncing)
-                } header: {
-                    Text("Sync")
-                } footer: {
-                    Text("Choose the same shared folder on each device. Ark syncs Spaces, pinned links, favourites and selected settings. Today tabs stay on this device unless you turn on sharing; private tabs and history never sync. The next successful sync withdraws this device’s shared list; other devices remove it after their next sync. If you switch folders first, the old list stays visible for up to 30 days.")
                 }
-
+                SyncOptionsView(coordinator: browser.syncCoordinator, sync: { await browser.syncNow() })
                 Section("Tabs from other devices") {
                     if browser.syncCoordinator.otherDevices.isEmpty {
                         Text(browser.syncCoordinator.sharesOpenTabs
                              ? "No other devices are sharing Today tabs yet."
-                             : "Turn on tab sharing on another device to see its open pages here.")
+                             : "Choose Show tabs from other devices under Today tabs to see shared links here.")
                             .foregroundStyle(.secondary)
                     }
                     ForEach(browser.syncCoordinator.otherDevices) { device in
@@ -358,7 +356,7 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .confirmationDialog("Clear all browsing history?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
+            .confirmationDialog("Clear history, archived tabs and recently closed tabs?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
                 Button("Clear History", role: .destructive) { Task { await browser.clearHistory() } }
             }
             .confirmationDialog("Clear all cookies and site data?", isPresented: $confirmClearWebsiteData, titleVisibility: .visible) {

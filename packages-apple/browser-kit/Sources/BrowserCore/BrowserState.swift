@@ -93,6 +93,8 @@ public final class BrowserState {
     @ObservationIgnored var isCapturingPage = false
     var pageCaptureTarget: (id: UUID, url: URL, mode: PageSelectionMode)?
     /// Tabs closed this session, newest last, for Cmd-Shift-T. In memory only, never private tabs.
+    @ObservationIgnored private var syncLayouts: [UUID: [BrowserSyncSplit]] = [:]
+    @ObservationIgnored private var displayedSplits: [UUID: TabSplitPair] = [:]
     public private(set) var recentlyClosed: [BrowserTab] = []
     /// Small pictures of each tab's page for the tab grid, taken as you leave a tab.
     /// Saved to disk except for private tabs; a tab without one shows its icon.
@@ -136,8 +138,6 @@ public final class BrowserState {
     public let history: HistoryStore
     let profileHistory: ProfileHistoryStores
     public let syncCoordinator: BrowserSyncCoordinator
-    @ObservationIgnored private var isSyncing = false
-    @ObservationIgnored private var syncRequested = false
     @ObservationIgnored private let suggestionSeeds = SeedProvider.bundled()
     @ObservationIgnored let pool = WebViewPool()
     @ObservationIgnored let siteStyles: SiteStyles
@@ -166,6 +166,8 @@ public final class BrowserState {
         if let snapshotURL, let data = try? Data(contentsOf: snapshotURL),
            let snap = try? JSONDecoder().decode(BrowserSnapshot.self, from: data), !snap.spaces.isEmpty {
             spaces = snap.spaces.map(Space.init)
+            syncLayouts = snap.syncLayouts ?? [:]
+            for space in snap.spaces { displayedSplits[space.id] = space.splitPair }
             startedFresh = UserDefaults.standard.bool(forKey: Space.freshLaunchPreference)
             selectedSpaceID = snap.selectedSpaceID ?? snap.spaces[0].id
             profileFavorites = snap.profileFavorites ?? [FavoriteProfileKey.default: snap.favorites]
@@ -373,6 +375,7 @@ public final class BrowserState {
             if index == nil && tab.isPinned { closedPin = true }
             let splitPartner = space.detachSplitMember(tab.id)
             if let i = index {
+                if !tab.isPrivate { tab.websiteSessionProfileID = space.websiteProfileID }
                 space.today.remove(at: i)
                 if space.selectedTabID == tab.id {
                     let next: BrowserTab? = space.today.indices.contains(i) ? space.today[i] : (space.today.last ?? space.pinned.last)
@@ -434,7 +437,20 @@ public final class BrowserState {
         thumbnailFileTasks[id] = (generation, task)
     }
 
-    /// Cmd-Shift-T: bring back the last closed tab, with its back/forward history.
+    /// Clear both local activity lists and notify other opted-in replicas.
+    public func clearBrowsingActivity() async {
+        syncCoordinator.historyWasCleared()
+        recentlyClosed.removeAll()
+        archive.removeAll()
+        await profileHistory.clearAll(profileIDs: Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)))
+        scheduleSave()
+    }
+
+    public func reopenClosedTab(id: UUID) {
+        guard let index = recentlyClosed.firstIndex(where: { $0.id == id }) else { return }
+        restoreTabInCurrentProfile(recentlyClosed.remove(at: index))
+    }
+
     public func reopenClosedTab() {
         guard let tab = recentlyClosed.popLast() else { return }
         restoreTabInCurrentProfile(tab)
@@ -447,6 +463,7 @@ public final class BrowserState {
             tab.websiteSessionProfileID = nil
             discardTabThumbnail(tab.id)
         }
+        tab.archiveInfo = nil
         tab.lastActive = .now
         space.today.insert(tab, at: 0)
         select(tab)
@@ -530,10 +547,11 @@ public final class BrowserState {
         pool.freezeAll()
         // Private is never saved. Next launch opens in the space you came to it from.
         let selected = currentSpace.isPrivate ? (spaceBeforePrivate ?? regularSpaces.first?.id) : selectedSpaceID
-        let snap = BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
+        var snap = BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
                                    favorites: profileFavorites[FavoriteProfileKey.default] ?? [], archive: archive.map(\.record), settings: settings,
                                    saved: saved, profileFavorites: profileFavorites, profileNewTabTiles: profileNewTabTiles,
                                    foldedTodayGroupIDs: foldedTodayGroupIDs.intersection(Set(regularSpaces.flatMap(\.today).compactMap { $0.todayGroup?.id })))
+        snap.captureMobileLayouts(syncLayouts, displayed: displayedSplits)
         guard let data = try? JSONEncoder().encode(snap) else { return }
         try? FileManager.default.createDirectory(at: snapshotURL.deletingLastPathComponent(),
                                                  withIntermediateDirectories: true)
@@ -547,30 +565,22 @@ public final class BrowserState {
     /// Pulls the selected shared folder and applies changes while retaining live
     /// WebKit sessions for tabs whose stable ID and URL did not change.
     public func syncNow() async {
-        if isSyncing { syncRequested = true; return }
-        isSyncing = true
-        defer { isSyncing = false }
-        repeat {
-            syncRequested = false
-            let local = currentSnapshot()
-            if let merged = await syncCoordinator.synchronize(local) {
-                let current = currentSnapshot()
-                let changed = BrowserSyncItems.values(from: local) != BrowserSyncItems.values(from: current)
-                let reconciled = BrowserSyncItems.reconciling(merged, started: local, current: current)
-                if BrowserSyncItems.values(from: current) != BrowserSyncItems.values(from: reconciled) {
-                    applySyncedSnapshot(reconciled)
-                }
-                if changed { syncRequested = true }
-            }
-        } while syncRequested && syncCoordinator.isConfigured
+        await syncCoordinator.syncSession(history: profileHistory, snapshot: currentSnapshot, activeTabs: {
+            var active = Set(currentSpace.activeSplitMembers?.map(\.id) ?? [])
+            if let tab = currentTab { active.insert(tab.id) }
+            for tab in regularSpaces.flatMap(\.today) where tab.isPlayingAudio || tab.call != nil { active.insert(tab.id) }
+            return active
+        }, apply: applySyncedSnapshot)
     }
 
     private func currentSnapshot() -> BrowserSnapshot {
         let selected = currentSpace.isPrivate ? (spaceBeforePrivate ?? regularSpaces.first?.id) : selectedSpaceID
-        return BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
+        var snapshot = BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
                                favorites: profileFavorites[FavoriteProfileKey.default] ?? [],
                                archive: archive.map(\.record), settings: settings, saved: saved,
                                profileFavorites: profileFavorites, profileNewTabTiles: profileNewTabTiles)
+        snapshot.captureMobileLayouts(syncLayouts, displayed: displayedSplits)
+        return snapshot
     }
 
     private func applySyncedSnapshot(_ snapshot: BrowserSnapshot) {
@@ -607,6 +617,7 @@ public final class BrowserState {
             result.windowKey = record.windowKey
             result.mirroredTabID = record.isPinned || record.favoriteID != nil ? nil : record.mirroredTabID
             result.customTitle = record.customTitle
+            result.customIcon = record.customIcon
             result.todayGroup = record.isPinned ? nil : record.todayGroup
             if let started = record.archiveTimerStartedAt, started > (result.archiveTimerStartedAt ?? .distantPast) {
                 result.archiveTimerStartedAt = started
@@ -659,6 +670,11 @@ public final class BrowserState {
             pool.remove(id)
             discardTabThumbnail(id)
         }
+        syncLayouts = snapshot.syncLayouts ?? [:]
+        displayedSplits = [:]
+        for space in snapshot.spaces { displayedSplits[space.id] = space.splitPair }
+        let removed = Set(archive.map(\.id)).subtracting(snapshot.archive.map(\.id))
+        recentlyClosed.removeAll { retainedTabIDs.contains($0.id) || removed.contains($0.id) }
         spaces = updatedSpaces + spaces.filter(\.isPrivate)
         if !spaces.contains(where: { $0.id == selectedSpaceID }) {
             selectedSpaceID = updatedSpaces.first?.id ?? selectedSpaceID

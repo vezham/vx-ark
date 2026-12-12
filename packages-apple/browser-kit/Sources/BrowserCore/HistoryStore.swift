@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Suggest
 
@@ -44,7 +45,7 @@ public actor HistoryStore: HistoryIndex {
 
     // MARK: Writing
 
-    private nonisolated static func historyKey(for url: URL) -> String {
+    fileprivate nonisolated static func historyKey(for url: URL) -> String {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
         parts.scheme = parts.scheme?.lowercased()
         parts.host = parts.host?.lowercased()
@@ -349,6 +350,85 @@ public final class ProfileHistoryStores {
         await store.saveNow()
         if let file = store.fileURL {
             try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+    }
+}
+
+/// A visit key identifies a URL in one profile. Deletions retain only a digest, never the URL.
+struct SyncedVisit: Codable, Sendable {
+    let url: URL
+    let title: String
+    let date: Date
+    let count: Int
+    let profile: UUID?
+
+    var key: String {
+        let digest = SHA256.hash(data: Data(HistoryStore.historyKey(for: url).utf8))
+        return "visit:\(FavoriteProfileKey.key(for: profile)):" + Data(digest).base64EncodedString()
+    }
+
+    static func decode(_ text: String, key: String) -> Self? {
+        guard let visit = BrowserSyncMerge.value(Self.self, from: text), visit.key == key,
+              BrowserSyncItems.isShareable(visit.url), visit.count > 0, visit.count <= 1_000_000,
+              visit.url.absoluteString.utf8.count <= 8192, visit.title.count <= 512 else { return nil }
+        return visit
+    }
+}
+
+extension HistoryStore {
+    func syncVisits(profile: UUID?) -> [String: String] {
+        var values: [String: String] = [:]
+        for record in records.values where record.visitCount > 0 && BrowserSyncItems.isShareable(record.url)
+            && record.url.absoluteString.utf8.count <= 8192 {
+            let visit = SyncedVisit(url: record.url, title: String(record.title.prefix(512)), date: record.lastUpdate,
+                                    count: min(record.visitCount, 1_000_000), profile: profile)
+            values[visit.key] = BrowserSyncMerge.text(visit)
+        }
+        return values
+    }
+
+    /// A visit or deletion made while the transport was running wins locally.
+    func mergeVisits(profile: UUID?, before: [String: String], incoming: [String: String], cleared: Date?) {
+        if before == incoming && cleared == nil { return }
+        let current = syncVisits(profile: profile)
+        var removed = Set<URL>()
+        var changed = false
+        for key in Set(before.keys).union(incoming.keys) where before[key] == current[key] {
+            let old = before[key].flatMap { SyncedVisit.decode($0, key: key) }
+            if let raw = incoming[key] {
+                guard let visit = SyncedVisit.decode(raw, key: key), visit.profile == profile else { continue }
+                if visit.date <= (cleared ?? .distantPast) {
+                    if let old, old.date <= (cleared ?? .distantPast) { removed.insert(old.url) }
+                    continue
+                }
+                guard raw != before[key], old.map({ $0.date <= visit.date }) ?? true else { continue }
+                let urlKey = Self.historyKey(for: visit.url)
+                records[urlKey] = Record(url: visit.url, title: visit.title, frecency: Double(visit.count).squareRoot(),
+                                         lastUpdate: visit.date, visitCount: visit.count, isBookmark: records[urlKey]?.isBookmark ?? false)
+                changed = true
+            } else if let old { removed.insert(old.url) }
+        }
+        if !removed.isEmpty { _ = removeVisits(at: removed) }
+        if changed { scheduleSave() }
+        if changed || !removed.isEmpty { saveNow() }
+    }
+}
+
+extension ProfileHistoryStores {
+    func syncValues(in snapshot: BrowserSnapshot) async -> [String: String] {
+        var result: [String: String] = [:]
+        for profile in BrowserSyncItems.allowedProfiles(snapshot) {
+            let values = await store(for: profile).syncVisits(profile: profile)
+            result.merge(values) { first, _ in first }
+        }
+        return result
+    }
+
+    func applySync(_ values: [String: String], before: [String: String], in snapshot: BrowserSnapshot, cleared: Date?) async {
+        for profile in BrowserSyncItems.allowedProfiles(snapshot) {
+            let prefix = "visit:\(FavoriteProfileKey.key(for: profile)):"
+            await store(for: profile).mergeVisits(profile: profile, before: before.filter { $0.key.hasPrefix(prefix) },
+                incoming: values.filter { $0.key.hasPrefix(prefix) }, cleared: cleared)
         }
     }
 }

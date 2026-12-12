@@ -28,15 +28,21 @@ struct ArkApp: App {
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL, WebpageHandoff.accepts(url) { browser.openExternal(url) }
                 }
-                .onAppear { browser.archiveStaleTabs() }
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    await browser.syncNow()
+                    browser.archiveStaleTabs()
+                    while !Task.isCancelled {
+                        do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                        if browser.syncCoordinator.isConfigured { await browser.syncNow() }
+                    }
+                }
                 // Links opened from other apps once this is the default browser.
                 .onOpenURL { url in browser.openExternal(url) }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active:
-                browser.archiveStaleTabs()
-                Task { await browser.syncNow() }
+            case .active: break
             // Still on screen, so the picture isn't blank. It's what the tab shows after a relaunch.
             case .inactive: if let tab = browser.currentTab { browser.captureThumbnail(of: tab) }
             case .background: browser.saveNow()

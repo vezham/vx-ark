@@ -179,6 +179,7 @@ extension BrowserState {
         for space in spaces where !space.isPrivate {
             let activePair = space.activeSplitMembers == nil ? nil : space.splitPair
             let staleIDs = settings.archivableTabIDs(in: space, now: now, splits: space.splitPair.map { [$0.tabs] } ?? []) { tab in
+                if self.syncCoordinator.protectsFromArchive(tab.id, now: now) { return true }
                 if activePair?.contains(tab.id) == true || activePrompt?.tabID == tab.id { return true }
                 guard let session = pool.existingSession(for: tab.id) else { return false }
                 let web = session.webView
@@ -192,6 +193,7 @@ extension BrowserState {
                 pool.existingSession(for: tab.id)?.freeze()
                 pool.remove(tab.id)
                 tab.websiteSessionProfileID = space.websiteProfileID
+                tab.archiveInfo = TabArchiveInfo(date: now, automatic: true, spaceID: space.id)
             }
             archive.insert(contentsOf: stale.filter { !$0.isPrivate }, at: 0)
         }

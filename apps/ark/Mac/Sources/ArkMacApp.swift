@@ -143,6 +143,7 @@ private struct WindowRoot: View {
     }
 
     private func showNotesAfterUpdateIfNeeded() {
+        guard library.persistsSession else { return }
         guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               !version.isEmpty else { return }
         let defaults = UserDefaults.standard
@@ -215,6 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return library
     }
     private var keyMonitor: Any?
+    private var syncTimer: Timer?
     private var archiveTimer: Timer?
     private func routePageShortcut(_ event: NSEvent, action: ShortcutTarget, priority: ShortcutConflictPolicy.Priority,
                                    browser: Browser, window: NSWindow) -> Bool {
@@ -293,7 +295,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func didFinishRestoringWindows(_ notification: Notification) {
         // Let restored SwiftUI windows register their visible tabs before the first archive sweep.
         DispatchQueue.main.async { [weak self] in
-            self?.library.archiveStaleTabs()
+            Task { @MainActor in
+                guard let library = self?.library else { return }
+                await library.syncNow()
+                library.archiveStaleTabs()
+            }
         }
     }
 
@@ -365,10 +371,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in await SnapshotTour(directory: URL(fileURLWithPath: dir), delegate: self).run() }
         }
         #endif
+        syncTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let library = self?.library, library.syncCoordinator.isConfigured else { return }
+                await library.syncNow()
+            }
+        }
         archiveTimer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let library = self?.library else { return }
-                library.archiveStaleTabs()
+                Task { await library.syncNow(); library.archiveStaleTabs() }
                 // Each extension is checked at most once every 20 hours.
                 Task { await library.updateExtensions() }
             }

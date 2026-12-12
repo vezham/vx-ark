@@ -945,6 +945,7 @@ public struct BrowserSnapshot: Codable, Sendable {
     public var saved: [SavedSite]?
     /// Per-device mobile sidebar state; absent in older snapshots and omitted from sync.
     public var foldedTodayGroupIDs: Set<UUID>?
+    public var syncLayouts: [UUID: [BrowserSyncSplit]]?
 
     public init(spaces: [SpaceRecord], selectedSpaceID: UUID?, favorites: [Favorite], archive: [TabRecord],
                 settings: BrowserSettings?, saved: [SavedSite]?, profileFavorites: [String: [Favorite]]? = nil,

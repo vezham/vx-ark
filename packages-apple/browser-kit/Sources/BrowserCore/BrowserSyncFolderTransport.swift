@@ -33,6 +33,7 @@ public enum BrowserSyncFolderTransport {
         now: Date = Date(),
         protectedPrefixes: [String] = [],
         protectedCollectionFloor: Int = 5,
+        receives: (String) -> Bool = { _ in true },
         understands: (String, String) -> Bool = { _, _ in true }
     ) throws -> [String: String] {
         guard isValidComponent(scope) else { throw TransportError.invalidScope }
@@ -75,7 +76,7 @@ public enum BrowserSyncFolderTransport {
                 ownFile = file
             } else {
                 hasPeer = true
-                peerEntries.merge(file.entries) { existing, candidate in
+                peerEntries.merge(file.entries.filter { receives($0.key) }) { existing, candidate in
                     BrowserSyncMerge.wins(candidate, over: existing) ? candidate : existing
                 }
             }
@@ -107,6 +108,9 @@ public enum BrowserSyncFolderTransport {
             protectedCollectionFloor: protectedCollectionFloor,
             understands: understands
         )
+        if let ownFile, ownFile.entries == merged, ownFile.deviceName == deviceName.map({ String($0.prefix(128)) }) {
+            return BrowserSyncMerge.live(merged)
+        }
         let file = BrowserSyncFile(
             deviceID: deviceID.uuidString.lowercased(),
             deviceName: deviceName.map { String($0.prefix(128)) },

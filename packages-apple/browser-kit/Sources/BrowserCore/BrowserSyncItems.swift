@@ -1,9 +1,8 @@
 import Foundation
 import Suggest
 
-/// The stable, privacy-filtered projection of a browser snapshot that Ark can
-/// exchange between devices. Open Today tabs, their WebKit interaction state,
-/// history, archive, downloads, and site permission grants stay on-device.
+/// Base Space, pin, favorite and preference projection. Session and history
+/// policies are applied separately. WebKit state and site grants stay local.
 public enum BrowserSyncItems {
     private struct DeviceTab: Codable, Sendable {
         var id: UUID
@@ -173,8 +172,8 @@ public enum BrowserSyncItems {
     public static func deviceTabsValue(from snapshot: BrowserSnapshot, deviceID: UUID,
                                        deviceName: String, sharing: Bool, updatedAt: Date) -> String? {
         let spaces = sharing ? snapshot.spaces.filter { !$0.isSyncLocalOnly }.compactMap { space -> DeviceSpace? in
-            let tabs = space.today.filter { !$0.isPinned && isShareable($0.url) }.prefix(500).compactMap { tab -> DeviceTab? in
-                guard let url = tab.url.flatMap(safeWebURL) else { return nil }
+            let tabs = space.today.filter { !$0.isPinned && $0.favoriteID == nil && isShareable($0.url) }.prefix(500).compactMap { tab -> DeviceTab? in
+                guard let url = tab.url.flatMap(safeWebURL), url.absoluteString.utf8.count <= 8192 else { return nil }
                 let title = String((tab.customTitle ?? tab.title).prefix(512))
                 return DeviceTab(id: tab.id, title: title.isEmpty ? (url.host ?? url.absoluteString) : title, url: url)
             }
@@ -531,7 +530,7 @@ public enum BrowserSyncItems {
         return BrowserSyncMerge.value([String].self, from: text)
     }
 
-    private static func ordered(_ ids: Set<UUID>, by order: [UUID], fallback: [UUID]) -> [UUID] {
+    static func ordered(_ ids: Set<UUID>, by order: [UUID], fallback: [UUID]) -> [UUID] {
         var result: [UUID] = []
         var seen: Set<UUID> = []
         for id in order + fallback where ids.contains(id) && seen.insert(id).inserted { result.append(id) }
@@ -542,12 +541,12 @@ public enum BrowserSyncItems {
         key == FavoriteProfileKey.default || UUID(uuidString: key) != nil
     }
 
-    private static func isShareable(_ url: URL?) -> Bool {
+    static func isShareable(_ url: URL?) -> Bool {
         guard let url else { return false }
         return safeWebURL(url) != nil
     }
 
-    private static func safeWebURL(_ url: URL) -> URL? {
+    static func safeWebURL(_ url: URL) -> URL? {
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else { return nil }
         return url

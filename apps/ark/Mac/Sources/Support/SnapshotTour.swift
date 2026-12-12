@@ -32,6 +32,11 @@ struct SnapshotTour {
             return
         }
         note("tour started after \(waited)s")
+        if ProcessInfo.processInfo.environment["ARK_SYNC_CHECK"] == "1" {
+            await checkSessionSync(browser)
+            NSApp.terminate(nil)
+            return
+        }
         if let raw = ProcessInfo.processInfo.environment["ARK_EXIT_SHORTCUT_CHECK"], let url = URL(string: raw),
            let window = browser.nsWindow {
             await checkPreviewExit(browser, window: window, url: url)
@@ -744,6 +749,10 @@ struct SnapshotTour {
             }
             return
         }
+        await editorPreviews(browser, window: window, base: base)
+    }
+
+    private func editorPreviews(_ browser: Browser, window: NSWindow, base: URL) async {
         if ProcessInfo.processInfo.environment["ARK_TAB_EDITOR_UNDO_CHECK"] == "1" {
             let edited = browser.newTab(url: base)
             guard let web = browser.controller(for: edited).page.view as? WKWebView else { return }
@@ -987,6 +996,10 @@ struct SnapshotTour {
             browser.removeFavorite(favorite)
             return
         }
+        await videoPreviews(browser, window: window, base: base)
+    }
+
+    private func videoPreviews(_ browser: Browser, window: NSWindow, base: URL) async {
         if ProcessInfo.processInfo.environment["ARK_VIDEO_KEYS_CHECK_ONLY"] == "1" {
             guard let engine = browser.engine as? WebKitEngine else { note("Video keys: engine unavailable"); return }
             let previous = engine.videoKeyControls
@@ -1237,6 +1250,10 @@ struct SnapshotTour {
             browser.close(tab)
             return
         }
+        await commandFieldPreviews(browser, window: window, base: base)
+    }
+
+    private func commandFieldPreviews(_ browser: Browser, window: NSWindow, base: URL) async {
         if ProcessInfo.processInfo.environment["ARK_COMMAND_FIELD_CHECK_ONLY"] == "1" {
             browser.showCommandBar(.newTab)
             await pause(1)
@@ -1482,6 +1499,10 @@ struct SnapshotTour {
             note("Separate pane command available in split and preserves tabs: \(commandAvailable && selectedBeforeCommand != nil && splitRemoved && allRetained && absent)")
             return
         }
+        await pinShortcutPreviews(browser, window: window, base: base)
+    }
+
+    private func pinShortcutPreviews(_ browser: Browser, window: NSWindow, base: URL) async {
         if ProcessInfo.processInfo.environment["ARK_RESET_PIN_SHORTCUT_CHECK"] == "1" {
             let space = browser.currentSpace
             guard let folder = space.addPinFolder(named: "Reset fixture"),
@@ -1635,6 +1656,10 @@ struct SnapshotTour {
         }
         let first = base.appending(path: "atlas.html")
         let second = base.appending(path: "field-notes.html")
+        await importPreviews(browser, window: window, base: base, first: first, second: second)
+    }
+
+    private func importPreviews(_ browser: Browser, window: NSWindow, base: URL, first: URL, second: URL) async {
         if ProcessInfo.processInfo.environment["ARK_IMPORT_SOURCES_CHECK_ONLY"] == "1" {
             let root = directory.appending(path: "browser-import-fixture", directoryHint: .isDirectory)
             let bookmarks = """
@@ -1882,6 +1907,10 @@ struct SnapshotTour {
             } else { note("resize picker unavailable") }
             return
         }
+        await lastTabPreviews(browser, window: window, base: base, first: first, second: second)
+    }
+
+    private func lastTabPreviews(_ browser: Browser, window: NSWindow, base: URL, first: URL, second: URL) async {
         if ProcessInfo.processInfo.environment["ARK_LAST_TAB_CHECK_ONLY"] == "1" {
             let defaults = UserDefaults.standard
             let oldNew = defaults.object(forKey: Preferences.newTabAfterLastKey)
@@ -2159,6 +2188,10 @@ struct SnapshotTour {
             } catch { note("extension pin API fixture error: \(error)") }
             return
         }
+        await captureProfilePreviews(browser, window: window, base: base, first: first, second: second)
+    }
+
+    private func captureProfilePreviews(_ browser: Browser, window: NSWindow, base: URL, first: URL, second: URL) async {
         if ProcessInfo.processInfo.environment["ARK_CAPTURE_PROFILE_CHECK_ONLY"] == "1" {
             let tab = browser.newTab(url: first)
             await pause(2)
@@ -2320,6 +2353,10 @@ struct SnapshotTour {
             await pinnedCloseNavigationCheck(browser, sourceURL: second, previousURL: first)
             return
         }
+        await generalFeaturePreviews(browser, window: window, base: base, first: first, second: second)
+    }
+
+    private func generalFeaturePreviews(_ browser: Browser, window: NSWindow, base: URL, first: URL, second: URL) async {
         await namedProfileCheck()
         note("named profile check returned")
         await spaceProfileCheck(browser)
@@ -4282,6 +4319,7 @@ struct SnapshotTour {
         do {
             try FileManager.default.createDirectory(at: syncFolder, withIntermediateDirectories: true)
             try browser.library.syncCoordinator.selectFolder(syncFolder)
+            browser.library.syncCoordinator.setOptions(.init(today: .otherDevices))
             await browser.library.syncNow()
             note("sync settings fixture: folder selected, state \(browser.library.syncCoordinator.state)")
 
@@ -4580,6 +4618,93 @@ struct SnapshotTour {
             if capture.terminationStatus == 0 { return }
         }
         save(name, in: window)
+    }
+
+    private func checkSessionSync(_ browser: Browser) async {
+        let library = browser.library
+        let space = browser.currentSpace
+        do {
+            let folder = directory.appending(path: "shared")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let peer = BrowserSyncCoordinator(configurationURL: directory.appending(path: "peer.json"))
+            var options = BrowserSyncOptions()
+            options.history = true
+            for client in [library.syncCoordinator, peer] {
+                try client.selectFolder(folder)
+                client.setOptions(options)
+            }
+            let tabs = ["First", "Second", "Third", "Archive"].map { title in
+                BrowserTab(url: URL(string: "https://\(title.lowercased()).example/"), title: title).record
+            }
+            var record = space.record
+            record.today = Array(tabs.prefix(3))
+            let ids = record.today.map(\.id)
+            let layout = BrowserSyncSplit(tabs: ids, dividers: [.init(leftCount: 1, stacked: false, fraction: 0.4),
+                                                               .init(leftCount: 1, stacked: true, fraction: 0.6)])
+            var archived = tabs[3]
+            archived.archiveInfo = TabArchiveInfo(date: .now, automatic: false, spaceID: space.id)
+            var remote = BrowserSnapshot(spaces: [record], selectedSpaceID: space.id, favorites: [],
+                                         archive: [archived], settings: library.settings, saved: [])
+            remote.syncLayouts = [space.id: [layout]]
+            _ = await peer.synchronize(remote, activeTabs: [tabs[0].id])
+            await library.syncNow()
+            let arrived = ids.allSatisfy { id in browser.today(in: space).contains { $0.id == id } }
+            let splitMatch = browser.splits(in: space).contains { $0.syncLayout == layout }
+            let protected = library.syncCoordinator.protectsFromArchive(ids[0], now: .now)
+            note("Today arrived \(arrived), split matched \(splitMatch), active pane protected \(protected)")
+            let stale = BrowserTab(url: URL(string: "https://stale.example/"), title: "Stale")
+            let expired = Date.now.addingTimeInterval(-48 * 3600)
+            stale.lastActive = expired
+            stale.archiveTimerStartedAt = expired
+            space.today.append(stale)
+            for tab in space.today where ids.contains(tab.id) {
+                tab.lastActive = expired
+                tab.archiveTimerStartedAt = expired
+            }
+            library.archiveStaleTabs()
+            let swept = library.archive.contains { $0.id == stale.id }
+                && Set(space.today.map(\.id)).isSuperset(of: ids)
+            note("Archived stale tab and kept active split \(swept)")
+            library.archive.removeAll { $0.id == stale.id }
+            browser.showPanel("archive")
+            await pause(0.5)
+            if let window = browser.nsWindow { saveVisible("sync-archive", in: window) }
+            guard let tab = library.archive.first(where: { $0.id == archived.id }) else {
+                note("FAIL missing archive")
+                return
+            }
+            library.takeFromArchive(tab, into: space, for: browser)
+            await library.syncNow()
+            let returned = await peer.synchronize(remote)
+            let restored = returned?.archive.isEmpty == true &&
+                returned?.spaces.first(where: { $0.id == space.id })?.today.first?.id == tab.id
+            note("Archive restored on peer \(restored)")
+            let independent = await checkIndependentTabs(library, peer: peer, snapshot: returned ?? remote, space: space)
+            note(arrived && splitMatch && protected && swept && restored && independent ? "PASS" : "FAIL")
+        } catch { note("FAIL \(error.localizedDescription)") }
+    }
+
+    private func checkIndependentTabs(_ library: Library, peer: BrowserSyncCoordinator,
+                                      snapshot: BrowserSnapshot, space: Space) async -> Bool {
+        let original = space.today.map(\.id)
+        var remote = snapshot
+        guard let index = remote.spaces.firstIndex(where: { $0.id == space.id }) else { return false }
+        let link = BrowserTab(url: URL(string: "https://links.example/"), title: "Other device")
+        remote.spaces[index].today = [link.record]
+        peer.setOptions(.init(today: .otherDevices))
+        library.syncCoordinator.setOptions(.init(today: .otherDevices))
+        _ = await peer.synchronize(remote)
+        await library.syncNow()
+        let linked = library.syncCoordinator.otherDevices.contains { device in
+            device.spaces.contains { $0.tabs.contains { $0.id == link.id } }
+        } && space.today.map(\.id) == original
+        library.syncCoordinator.setOptions(.init(today: .local))
+        await library.syncNow()
+        _ = await peer.synchronize(remote)
+        let local = library.syncCoordinator.otherDevices.isEmpty && peer.otherDevices.isEmpty
+            && space.today.map(\.id) == original
+        note("Other-device links without mirroring \(linked), local-only withdrawal \(local)")
+        return linked && local
     }
 
     /// A line in report.txt, for things a picture can't show.

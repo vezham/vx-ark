@@ -6,6 +6,9 @@ public struct BrowserSyncEntry: Codable, Equatable, Sendable {
     public var value: String?
     public var timestamp: Double
     public var deviceID: String
+    // A close beats edits made against the previous open session, even on a fast clock.
+    // Only an intentional reopen after observing that close can start a new cycle.
+    var revision: UInt64?
 
     public init(value: String?, timestamp: Double, deviceID: String) {
         self.value = value
@@ -46,6 +49,8 @@ public enum BrowserSyncMerge {
 
     /// A total ordering: all devices choose the same value for the same maps.
     public static func wins(_ candidate: BrowserSyncEntry, over existing: BrowserSyncEntry) -> Bool {
+        let a = candidate.revision ?? 0, b = existing.revision ?? 0
+        if a != b { return a > b }
         if candidate.timestamp != existing.timestamp { return candidate.timestamp > existing.timestamp }
         if candidate.deviceID != existing.deviceID { return candidate.deviceID > existing.deviceID }
         switch (candidate.value, existing.value) {
@@ -77,8 +82,16 @@ public enum BrowserSyncMerge {
         let clock = joining ? 0 : max(now.isFinite ? now : 0, previousTime + 0.001)
         var result = base
 
+        func changed(_ key: String, _ value: String?) -> BrowserSyncEntry {
+            var entry = BrowserSyncEntry(value: value, timestamp: clock, deviceID: deviceID)
+            if let previous = base[key], key.hasPrefix("openTab:") || key.hasPrefix("archived:") || key.hasPrefix("visit:") {
+                let cycle = previous.revision ?? 0
+                entry.revision = (previous.value == nil) == (value == nil) ? previous.revision : min(cycle, UInt64.max - 1) + 1
+            }
+            return entry
+        }
         for (key, value) in current where base[key]?.value != value {
-            result[key] = BrowserSyncEntry(value: value, timestamp: clock, deviceID: deviceID)
+            result[key] = changed(key, value)
         }
 
         let lostCollections = Set(protectedPrefixes.filter { prefix in
@@ -88,7 +101,7 @@ public enum BrowserSyncMerge {
         for (key, entry) in base {
             guard let value = entry.value, current[key] == nil, understands(key, value),
                   !lostCollections.contains(where: { key.hasPrefix($0) }) else { continue }
-            result[key] = BrowserSyncEntry(value: nil, timestamp: clock, deviceID: deviceID)
+            result[key] = changed(key, nil)
         }
         return result
     }

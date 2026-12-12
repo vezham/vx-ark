@@ -12,6 +12,8 @@ public final class BrowserSyncCoordinator {
         var folderBookmark: Data?
         var folderName: String?
         var lastSyncedAt: Date?
+        var options: BrowserSyncOptions?
+        var historyCleared: Date?
         var shareOpenTabs: Bool?
         var deviceTabsPublishedAt: Date?
         var withdrawDeviceTabs: Bool?
@@ -39,13 +41,33 @@ public final class BrowserSyncCoordinator {
     public private(set) var usesCloud: Bool
     public private(set) var connectingCloud = false
     public var isConfigured: Bool { configuration.folderBookmark != nil || usesCloud }
-    public var sharesOpenTabs: Bool { configuration.shareOpenTabs ?? false }
+    public private(set) var options = BrowserSyncOptions()
+    public var sharesOpenTabs: Bool { options.today != .local }
+    private var remoteActivity: [UUID: Date] = [:]
+    @ObservationIgnored private var lastSuccessfulExchange: Date?
+
+    /// Never let a stale/offline replica auto-close a remotely visible page.
+    public func protectsFromArchive(_ id: UUID, now: Date) -> Bool {
+        guard isConfigured, options.today == .mirror else { return false }
+        guard let synced = lastSuccessfulExchange, now.timeIntervalSince(synced) < 120 else { return true }
+        return (remoteActivity[id] ?? .distantPast) > now.addingTimeInterval(-300)
+    }
+
+    public func historyWasCleared() {
+        guard isConfigured, options.history else { return }
+        configuration.historyCleared = .now
+        configurationGeneration &+= 1
+        if state == .syncing { state = .ready }
+        try? persistConfiguration()
+    }
 
     public init(configurationURL: URL?) {
         self.configurationURL = configurationURL
         if let configurationURL, let data = try? Data(contentsOf: configurationURL),
            let saved = try? JSONDecoder().decode(Configuration.self, from: data) {
             configuration = saved
+            // Existing installations keep their original consent until the user selects a new mode.
+            options = saved.options ?? BrowserSyncOptions(today: saved.shareOpenTabs == true ? .otherDevices : .local)
         } else {
             configuration = Configuration(deviceID: UUID(), folderBookmark: nil, folderName: nil,
                                           lastSyncedAt: nil, shareOpenTabs: false, deviceTabsPublishedAt: nil,
@@ -79,6 +101,10 @@ public final class BrowserSyncCoordinator {
         // Tab sharing consent is scoped to the selected sync folder. Selecting
         // a destination must never carry open-page sharing into a new folder.
         configuration.shareOpenTabs = false
+        options = BrowserSyncOptions(today: .local)
+        configuration.historyCleared = nil
+        remoteActivity = [:]
+        lastSuccessfulExchange = nil
         configuration.deviceTabsPublishedAt = nil
         configuration.withdrawDeviceTabs = false
         lastDeviceTabsContent = nil
@@ -95,6 +121,10 @@ public final class BrowserSyncCoordinator {
         configuration.cloudGeneration = nil
         configuration.pendingEraseGeneration = nil
         configuration.shareOpenTabs = false
+        options = BrowserSyncOptions(today: .local)
+        configuration.historyCleared = nil
+        remoteActivity = [:]
+        lastSuccessfulExchange = nil
         configuration.deviceTabsPublishedAt = nil
         configuration.withdrawDeviceTabs = false
         lastDeviceTabsContent = nil
@@ -111,23 +141,69 @@ public final class BrowserSyncCoordinator {
 
     /// Open-page URLs and titles are private by default and only shared after an explicit opt-in.
     public func setSharingOpenTabs(_ enabled: Bool) {
-        guard sharesOpenTabs != enabled else { return }
+        var changed = options
+        changed.today = enabled ? .otherDevices : .local
+        setOptions(changed)
+    }
+
+    public func setOptions(_ proposed: BrowserSyncOptions) {
+        var next = proposed
+        if !next.spaces && next.today == .mirror { next.today = .local }
+        guard next != options else { return }
+        let enabled = next.today != .local
         configurationGeneration &+= 1
         // An in-flight sync may publish after consent changes. Queue a
         // withdrawal even if its result is intentionally discarded below.
         let hasPublishedTabs = configuration.deviceTabsPublishedAt != nil || lastDeviceTabsContent != nil
             || (state == .syncing && sharesOpenTabs)
+        options = next
+        if !enabled { otherDevices = [] }
+        lastSuccessfulExchange = nil
         configuration.shareOpenTabs = enabled
         configuration.deviceTabsPublishedAt = nil
-        configuration.withdrawDeviceTabs = !enabled && hasPublishedTabs
+        configuration.withdrawDeviceTabs = !enabled && (hasPublishedTabs || configuration.withdrawDeviceTabs == true)
         lastDeviceTabsContent = nil
         if state == .syncing { state = .ready }
         try? persistConfiguration()
     }
 
+    @ObservationIgnored private var syncingSession = false
+    @ObservationIgnored private var syncRequested = false
+    @ObservationIgnored private var waitingForSync: [CheckedContinuation<Void, Never>] = []
+
+    /// A manual sync or an archive sweep may race an automatic save. Wait for the
+    /// queued pass to finish so the caller sees the result for its own snapshot.
+    public func syncSession(history: ProfileHistoryStores,
+                            snapshot: () -> BrowserSnapshot,
+                            activeTabs: () -> Set<UUID>,
+                            apply: (BrowserSnapshot) -> Void) async {
+        guard isConfigured else { return }
+        if syncingSession {
+            syncRequested = true
+            await withCheckedContinuation { waitingForSync.append($0) }
+            return
+        }
+        syncingSession = true
+        defer {
+            syncingSession = false
+            for waiter in waitingForSync { waiter.resume() }
+            waitingForSync.removeAll()
+        }
+        repeat {
+            syncRequested = false
+            let local = snapshot()
+            if let merged = await synchronize(local, history: history, activeTabs: activeTabs()) {
+                let change = BrowserSyncItems.reconcileSession(merged, started: local, current: snapshot(), options: options)
+                if let result = change.snapshot { apply(result) }
+                if change.retry { syncRequested = true }
+            }
+        } while syncRequested && isConfigured
+    }
+
     /// Merges this snapshot with the selected folder without blocking the UI
     /// actor. The caller decides how to apply the returned snapshot to live tabs.
-    public func synchronize(_ snapshot: BrowserSnapshot) async -> BrowserSnapshot? {
+    public func synchronize(_ snapshot: BrowserSnapshot, history: ProfileHistoryStores? = nil,
+                            activeTabs: Set<UUID> = []) async -> BrowserSnapshot? {
         guard isConfigured, !connectingCloud, configuration.pendingEraseGeneration == nil else { return nil }
         let bookmark = configuration.folderBookmark
         let cloudGeneration = configuration.cloudGeneration
@@ -143,6 +219,12 @@ public final class BrowserSyncCoordinator {
         } else { localFolder = nil }
         let generation = configurationGeneration
         state = .syncing
+        let policy = options
+        var visits = policy.history ? await history?.syncValues(in: snapshot) ?? [:] : [:]
+        guard generation == configurationGeneration else { return nil }
+        if policy.history, let date = configuration.historyCleared {
+            visits["historyCleared"] = BrowserSyncMerge.text(date)
+        }
         let deviceID = configuration.deviceID
         let deviceName = ProcessInfo.processInfo.hostName
         let shouldPublishDeviceTabs = sharesOpenTabs || configuration.withdrawDeviceTabs == true
@@ -160,7 +242,10 @@ public final class BrowserSyncCoordinator {
             content = nil
         }
         let now = Date()
-        let heartbeatDue = configuration.deviceTabsPublishedAt.map { now.timeIntervalSince($0) >= 15 * 60 } ?? true
+        let visible = policy.today == .mirror ? activeTabs.intersection(
+            snapshot.spaces.filter { !$0.isSyncLocalOnly }.flatMap { $0.today.map(\.id) }
+        ) : []
+        let heartbeatDue = configuration.deviceTabsPublishedAt.map { now.timeIntervalSince($0) >= 60 } ?? true
         let refreshDeviceTabs = shouldPublishDeviceTabs && (content != lastDeviceTabsContent || heartbeatDue)
         let publishedAt = refreshDeviceTabs ? now : (configuration.deviceTabsPublishedAt ?? now)
         let deviceTabsValue: String?
@@ -176,6 +261,8 @@ public final class BrowserSyncCoordinator {
         } else {
             deviceTabsValue = nil
         }
+        let presence = BrowserSyncMerge.text(BrowserTabPresence(tabs: visible.sorted { $0.uuidString < $1.uuidString },
+                                                               updated: visible.isEmpty ? .distantPast : publishedAt))
         do {
             let cloudFolder = account == nil ? nil : try bookmark.map { try Self.resolveBookmark($0).url } ?? localFolder
             if let account, let container, let cloudFolder {
@@ -183,7 +270,8 @@ public final class BrowserSyncCoordinator {
                 guard generation == configurationGeneration else { return nil }
             }
             var result = try await worker.synchronize(snapshot, bookmark: bookmark, localFolder: localFolder, deviceID: deviceID,
-                                                      deviceName: deviceName, deviceTabsValue: deviceTabsValue)
+                                                      deviceName: deviceName, deviceTabsValue: deviceTabsValue,
+                                                      options: policy, visits: visits, hasHistoryStore: history != nil, presence: presence, cloud: account != nil)
             // A folder or privacy change made while I/O was in flight wins over
             // the old result, including its bookmark and remote snapshot.
             guard generation == configurationGeneration else { return nil }
@@ -193,7 +281,8 @@ public final class BrowserSyncCoordinator {
                     try await BrowserCloudBridge.exchange(folder: cloudFolder, deviceID: deviceID, container: container, account: account, generation: cloudGeneration)
                     guard generation == configurationGeneration else { return nil }
                     result = try await worker.synchronize(result.snapshot, bookmark: bookmark, localFolder: localFolder,
-                                                          deviceID: deviceID, deviceName: deviceName, deviceTabsValue: deviceTabsValue)
+                                                          deviceID: deviceID, deviceName: deviceName, deviceTabsValue: deviceTabsValue,
+                                                          options: policy, visits: result.visits, hasHistoryStore: history != nil, presence: presence, cloud: true)
                 } catch BrowserSyncCoordinatorError.cloudErased {
                     throw BrowserSyncCoordinatorError.cloudErased
                 } catch {
@@ -212,14 +301,25 @@ public final class BrowserSyncCoordinator {
                 configuration.withdrawDeviceTabs = false
                 lastDeviceTabsContent = nil
             }
-            if cloudFailure == nil { configuration.lastSyncedAt = .now }
-            otherDevices = result.otherDevices
+            if policy.history {
+                let cleared = result.visits["historyCleared"].flatMap { BrowserSyncMerge.value(Date.self, from: $0) }
+                await history?.applySync(result.visits, before: visits, in: result.snapshot, cleared: cleared)
+                guard generation == configurationGeneration else { return nil }
+                configuration.historyCleared = cleared
+            }
+            remoteActivity = result.activity
+            if cloudFailure == nil {
+                configuration.lastSyncedAt = .now
+                lastSuccessfulExchange = .now
+            } else { lastSuccessfulExchange = nil }
+            otherDevices = policy.today == .local ? [] : result.otherDevices
             lastSyncedAt = configuration.lastSyncedAt
             state = cloudFailure.map(State.failed) ?? .synced(configuration.lastSyncedAt ?? .now)
             try persistConfiguration()
             return result.snapshot
         } catch {
             guard generation == configurationGeneration else { return nil }
+            lastSuccessfulExchange = nil
             if case BrowserSyncCoordinatorError.cloudErased = error { await setCloudEnabled(false) }
             state = .failed(error.localizedDescription)
             return nil
@@ -248,6 +348,10 @@ public final class BrowserSyncCoordinator {
             let account = try await BrowserCloudBridge.account(in: container)
             let remote = try await BrowserCloudBridge.connectionState(container: container, account: account)
             guard generation == configurationGeneration else { return }
+            // Keep the private CloudKit cache separate from user-selected shared folders.
+            if configuration.folderBookmark != nil { disconnect() }
+            options = BrowserSyncOptions()
+            configuration.historyCleared = nil
             configuration.cloudGeneration = remote.generation
             configuration.pendingEraseGeneration = remote.pendingErase
             configuration.cloudAccount = account
@@ -279,6 +383,10 @@ public final class BrowserSyncCoordinator {
             configuration.cloudAccount = nil
             if configuration.folderBookmark == nil { configuration.lastSyncedAt = nil }
             do { try persistConfiguration() } catch { configuration = retryConfiguration; throw error }
+            remoteActivity = [:]
+            otherDevices = []
+            lastSuccessfulExchange = nil
+            lastDeviceTabsContent = nil
             lastSyncedAt = configuration.lastSyncedAt
             usesCloud = false
             state = configuration.folderBookmark == nil ? .off : .ready
@@ -289,6 +397,7 @@ public final class BrowserSyncCoordinator {
 
     private func persistConfiguration() throws {
         guard let configurationURL else { return }
+        configuration.options = options
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(configuration)
@@ -352,41 +461,68 @@ extension BrowserSyncCoordinatorError: LocalizedError {
     }
 }
 
+private struct BrowserTabPresence: Codable {
+    let tabs: [UUID]
+    let updated: Date
+}
+
 private actor BrowserSyncFolderWorker {
     struct Result: Sendable {
         let snapshot: BrowserSnapshot
         let renewedBookmark: Data?
         let otherDevices: [BrowserSyncRemoteDevice]
+        let visits: [String: String]
+        let activity: [UUID: Date]
     }
 
     func synchronize(_ snapshot: BrowserSnapshot, bookmark: Data?, localFolder: URL?, deviceID: UUID,
-                     deviceName: String, deviceTabsValue: String?) throws -> Result {
+                     deviceName: String, deviceTabsValue: String?, options: BrowserSyncOptions,
+                     visits: [String: String], hasHistoryStore: Bool, presence: String?, cloud: Bool) throws -> Result {
         let resolved = try bookmark.map(BrowserSyncCoordinator.resolveBookmark)
         guard let folder = resolved?.url ?? localFolder else { throw BrowserSyncCoordinatorError.notAFolder }
         if resolved == nil { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         let started = folder.startAccessingSecurityScopedResource()
         defer { if started { folder.stopAccessingSecurityScopedResource() } }
 
-        var localValues = BrowserSyncItems.values(from: snapshot)
-        if let deviceTabsValue {
-            localValues["deviceTabs:\(deviceID.uuidString.lowercased())"] = deviceTabsValue
-        }
-        let ownDeviceTabsKey = "deviceTabs:\(deviceID.uuidString.lowercased())"
+        var localValues = BrowserSyncItems.projection(snapshot, options: options)
+        localValues.merge(visits) { _, new in new }
+        let suffix = deviceID.uuidString.lowercased()
+        // Legacy CloudKit clients explicitly discard deviceTabs. Use an opaque key they can round-trip.
+        let ownDeviceTabsKey = (cloud ? "openDevice:" : "deviceTabs:") + suffix
+        if let deviceTabsValue { localValues[ownDeviceTabsKey] = deviceTabsValue }
+        if options.today == .mirror || deviceTabsValue != nil { localValues["presence:" + suffix] = presence }
+        let profiles = BrowserSyncItems.allowedProfiles(snapshot)
         let merged = try BrowserSyncFolderTransport.synchronize(
-            in: folder,
-            scope: "browser",
-            deviceID: deviceID,
-            deviceName: deviceName,
-            current: localValues,
-            protectedPrefixes: ["space:", "deviceTabs:"],
+            in: folder, scope: "browser", deviceID: deviceID, deviceName: deviceName, current: localValues,
+            protectedPrefixes: ["space:"], receives: { key in
+                options.allows(key) && (!cloud || key != "setting:searchEngine")
+            },
             understands: { key, value in
-                // Each device owns one tab-index key; missing peer keys are not local deletions.
-                if key.hasPrefix("deviceTabs:"), key != ownDeviceTabsKey { return false }
-                return BrowserSyncItems.understands(key: key, value: value)
+                guard options.allows(key) else { return false }
+                if key.hasPrefix("visit:") {
+                    guard hasHistoryStore, let visit = SyncedVisit.decode(value, key: key) else { return false }
+                    return profiles.contains(visit.profile)
+                }
+                return BrowserSyncItems.sessionKey(key, value: value)
+                    || BrowserSyncItems.understands(key: key, value: value)
             }
         )
+        var activity: [UUID: Date] = [:]
+        var devices: [String: String] = [:]
+        for (key, value) in merged {
+            if key.hasPrefix("presence:"), key != "presence:" + suffix,
+               let status = BrowserSyncMerge.value(BrowserTabPresence.self, from: value),
+               status.updated.timeIntervalSinceNow <= 300 {
+                for id in status.tabs { activity[id] = max(activity[id] ?? .distantPast, status.updated) }
+            }
+            if key.hasPrefix("openDevice:") || key.hasPrefix("deviceTabs:") {
+                devices["deviceTabs:" + key.dropFirst(11)] = value
+            }
+        }
         let renewed = resolved?.isStale == true ? try BrowserSyncCoordinator.makeBookmark(for: folder) : nil
-        return Result(snapshot: BrowserSyncItems.applying(merged, to: snapshot), renewedBookmark: renewed,
-                      otherDevices: BrowserSyncItems.otherDevices(in: merged, excluding: deviceID))
+        let sharedVisits = options.history ? merged.filter { $0.key.hasPrefix("visit:") || $0.key == "historyCleared" } : [:]
+        return Result(snapshot: BrowserSyncItems.applyingSession(merged, to: snapshot, options: options),
+                      renewedBookmark: renewed, otherDevices: BrowserSyncItems.otherDevices(in: devices, excluding: deviceID),
+                      visits: sharedVisits, activity: activity)
     }
 }

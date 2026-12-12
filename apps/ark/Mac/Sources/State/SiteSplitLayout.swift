@@ -217,3 +217,34 @@ struct SpaceSplitGroups: Codable, Equatable {
         try value.encode(groups)
     }
 }
+
+extension TabSplit {
+    var syncLayout: BrowserSyncSplit {
+        var divisions: [BrowserSyncSplit.Divider] = []
+        func encode(_ node: SiteSplitLayout) {
+            if case let .divided(axis, fraction, left, right) = node {
+                divisions.append(.init(leftCount: left.tabs.count, stacked: axis == .stacked, fraction: fraction))
+                encode(left)
+                encode(right)
+            }
+        }
+        encode(layout)
+        return BrowserSyncSplit(tabs: tabs, dividers: divisions)
+    }
+
+    init?(synced saved: BrowserSyncSplit, existing: TabSplit?, selected: UUID?) {
+        guard saved.valid else { return nil }
+        var index = 0
+        func decode(_ ids: ArraySlice<UUID>) -> SiteSplitLayout {
+            if ids.count == 1 { return .pane(ids[ids.startIndex]) }
+            let divider = saved.dividers[index]
+            index += 1
+            return .divided(divider.stacked ? .stacked : .sideBySide, divider.fraction,
+                            decode(ids.prefix(divider.leftCount)), decode(ids.dropFirst(divider.leftCount)))
+        }
+        let focus = [selected, existing?.focused].compactMap { $0 }.first(where: saved.tabs.contains) ?? saved.tabs[0]
+        self.init(first: saved.tabs[0], second: saved.tabs[1], focused: focus)
+        layout = decode(saved.tabs[...])
+        isOpen = existing?.isOpen ?? true
+    }
+}

@@ -27,6 +27,16 @@ enum UITestSupport {
                                    snapshotURL: dir.appending(path: "state.json"),
                                    thumbnailStore: nil)
         browser.settings.blockContent = false
+        if CommandLine.arguments.contains("--sync-fixture") {
+            Task { @MainActor in
+                let success = await checkSync(browser, in: dir)
+                let result = success ? "PASS" : "FAIL"
+                try? result.write(to: FileManager.default.temporaryDirectory.appending(path: "ark-sync-result.txt"),
+                                  atomically: true, encoding: .utf8)
+                browser.isArchivePresented = true
+            }
+            return browser
+        }
         if CommandLine.arguments.contains("--website-profile-fixture") {
             let tab = browser.newTab(url: nil)
             Task { @MainActor in
@@ -76,6 +86,40 @@ enum UITestSupport {
             }
         }
         return browser
+    }
+
+    @MainActor private static func checkSync(_ browser: BrowserState, in directory: URL) async -> Bool {
+        do {
+            let folder = directory.appending(path: "shared")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let peer = BrowserSyncCoordinator(configurationURL: directory.appending(path: "peer.json"))
+            var options = BrowserSyncOptions()
+            options.history = true
+            for client in [peer, browser.syncCoordinator] {
+                try client.selectFolder(folder)
+                client.setOptions(options)
+            }
+            var space = browser.currentSpace.record
+            let tabs = ["First", "Second", "Archive"].map { title in
+                BrowserTab(url: URL(string: "https://\(title.lowercased()).example/"), title: title).record
+            }
+            space.today = Array(tabs.prefix(2))
+            let ids = space.today.map(\.id)
+            var archived = tabs[2]
+            archived.archiveInfo = TabArchiveInfo(date: .now, automatic: false, spaceID: space.id)
+            var snapshot = BrowserSnapshot(spaces: [space], selectedSpaceID: space.id, favorites: [],
+                                           archive: [archived], settings: browser.settings, saved: [])
+            snapshot.syncLayouts = [space.id: [.init(tabs: ids, dividers: [.init(leftCount: 1, stacked: true, fraction: 0.6)])]]
+            guard await peer.synchronize(snapshot) != nil else { return false }
+            await browser.syncNow()
+            guard browser.currentSpace.today.map(\.id) == ids, browser.currentSpace.splitPair?.tabs == ids,
+                  browser.archive.first?.id == archived.id else { return false }
+            browser.currentSpace.today.reverse()
+            await browser.syncNow()
+            let returned = await peer.synchronize(snapshot)
+            return returned?.spaces.first(where: { $0.id == space.id })?.today.map(\.id) == Array(ids.reversed())
+                && returned?.syncLayouts?[space.id] == snapshot.syncLayouts?[space.id]
+        } catch { return false }
     }
 
     @MainActor private static func verifyWebsiteProfiles(_ browser: BrowserState, tab: BrowserTab) async -> Bool {

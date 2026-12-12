@@ -72,8 +72,20 @@ extension BrowserState {
 
     // MARK: Website data
 
+    public func historyVisits(matching text: String, limit: Int) async -> [HistoryStore.ImportedVisit] {
+        guard !currentSpace.isPrivate else { return [] }
+        return await profileHistory.store(for: currentSpace.websiteProfileID)
+            .extensionHistory(matching: text, start: .distantPast, end: .distantFuture, limit: limit)
+    }
+
+    public func removeHistoryVisits(_ urls: Set<URL>, profileID: UUID?) async {
+        guard !currentSpace.isPrivate, profileID == currentSpace.websiteProfileID else { return }
+        _ = await profileHistory.store(for: profileID).removeVisits(at: urls)
+        scheduleSave()
+    }
+
     public func clearHistory() async {
-        await profileHistory.clearAll(profileIDs: Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)))
+        await clearBrowsingActivity()
     }
 
     public func clearCache() async {
@@ -217,12 +229,18 @@ extension BrowserState {
     // MARK: Archive
 
     public func restoreFromArchive(_ tab: BrowserTab) {
+        guard archive.contains(where: { $0.id == tab.id }) else { return }
         archive.removeAll { $0.id == tab.id }
+        if let original = regularSpaces.first(where: { $0.id == tab.archiveInfo?.spaceID && $0.websiteProfileID == tab.websiteSessionProfileID }) {
+            selectSpace(original)
+        }
         restoreTabInCurrentProfile(tab)
     }
 
     public func clearArchive() {
-        archive.removeAll()
+        guard !currentSpace.isPrivate else { return }
+        let profile = currentSpace.websiteProfileID
+        archive.removeAll { $0.websiteSessionProfileID == profile }
         scheduleSave()
     }
 

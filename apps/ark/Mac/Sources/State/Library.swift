@@ -237,8 +237,6 @@ final class Library {
     @ObservationIgnored private let snapshotURL: URL?
     let syncCoordinator: BrowserSyncCoordinator
     @ObservationIgnored private var isApplyingSync = false
-    @ObservationIgnored private var isSyncing = false
-    @ObservationIgnored private var syncRequested = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var downloadHistorySaveTask: Task<Void, Never>?
     @ObservationIgnored private var blockingTask: Task<Void, Never>?
@@ -2001,7 +1999,8 @@ final class Library {
         for space in spaces where !space.isPrivate {
             let splits = windows.flatMap { $0.splits(in: space).map(\.tabs) }
             let staleIDs = settings.archivableTabIDs(in: space, now: now, splits: splits) { tab in
-                onScreen.contains(tab.id) || prompts.contains(tab.id) || hasArchiveProtectedMedia(tab)
+                syncCoordinator.protectsFromArchive(tab.id, now: now)
+                    || onScreen.contains(tab.id) || prompts.contains(tab.id) || hasArchiveProtectedMedia(tab)
                     || controllers[tab.id]?.page.state.isBusy == true
             }
             guard !staleIDs.isEmpty else { continue }
@@ -2028,8 +2027,16 @@ final class Library {
         scheduleSave()
     }
 
-    func clearArchive() {
-        archive.removeAll()
+    func removeArchivedTab(_ id: UUID) {
+        _ = popRecentlyClosed(id)
+        archive.removeAll { $0.id == id }
+        scheduleSave()
+    }
+
+    func clearArchive(profileID: UUID?) {
+        let ids = Set(archive.filter { $0.websiteSessionProfileID == profileID }.map(\.id))
+        for id in ids { _ = popRecentlyClosed(id) }
+        archive.removeAll { ids.contains($0.id) }
         scheduleSave()
     }
 
@@ -2088,6 +2095,7 @@ final class Library {
     }
 
     func clearHistory() async {
+        syncCoordinator.historyWasCleared()
         await profileHistory.clearAll(profileIDs: Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)))
         externalLinkChooser.clearRememberedChoices()
         archive.removeAll()
@@ -2379,30 +2387,31 @@ final class Library {
     }
 
     func syncNow() async {
-        if isSyncing { syncRequested = true; return }
-        isSyncing = true
-        defer { isSyncing = false }
-        repeat {
-            syncRequested = false
-            let local = currentSnapshot()
-            if let merged = await syncCoordinator.synchronize(local) {
-                let current = currentSnapshot()
-                let changed = BrowserSyncItems.values(from: local) != BrowserSyncItems.values(from: current)
-                let reconciled = BrowserSyncItems.reconciling(merged, started: local, current: current)
-                if BrowserSyncItems.values(from: current) != BrowserSyncItems.values(from: reconciled) {
-                    applySyncedSnapshot(reconciled)
-                }
-                if changed { syncRequested = true }
-            }
-        } while syncRequested && syncCoordinator.isConfigured
+        await syncCoordinator.syncSession(history: profileHistory, snapshot: currentSnapshot, activeTabs: {
+            var active = Set(windows.flatMap(\.visibleTabIDs))
+            for tab in regularSpaces.flatMap(\.today) where hasArchiveProtectedMedia(tab) { active.insert(tab.id) }
+            return active
+        }, apply: applySyncedSnapshot)
     }
 
     private func currentSnapshot() -> BrowserSnapshot {
         let shown = activeWindow?.currentSpace
         let selected = shown.flatMap { $0.isPrivate ? nil : $0.id } ?? launchSpaceID
-        return BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
+        var snapshot = BrowserSnapshot(spaces: regularSpaces.map(\.record), selectedSpaceID: selected,
                                favorites: favorites(for: nil), archive: archive.map(\.record), settings: settings,
                                saved: savedSites, profileFavorites: favoritesByProfile, profileNewTabTiles: newTabTilesByProfile)
+        var layouts: [UUID: [BrowserSyncSplit]] = [:]
+        for space in regularSpaces {
+            var seen: Set<UUID> = []
+            for window in windowsByAge {
+                for split in window.splits(in: space) where split.favoriteID == nil && seen.isDisjoint(with: split.tabs) {
+                    layouts[space.id, default: []].append(split.syncLayout)
+                    seen.formUnion(split.tabs)
+                }
+            }
+        }
+        snapshot.syncLayouts = layouts
+        return snapshot
     }
 
     private func applySyncedSnapshot(_ snapshot: BrowserSnapshot) {
@@ -2483,8 +2492,19 @@ final class Library {
         for tab in existingTabs.values where !retainedTabIDs.contains(tab.id) { unload(tab.id) }
 
         spaces = restored + spaces.filter(\.isPrivate)
+        if syncCoordinator.options.today == .mirror {
+            for window in windows where !window.isPrivateWindow {
+                for space in restored where !space.isSyncLocalOnly {
+                    window.applySyncedSplits(snapshot.syncLayouts?[space.id] ?? [], in: space)
+                }
+            }
+        }
+        let archivedIDs = Set(snapshot.archive.map(\.id))
+        let removed = Set(archive.map(\.id)).subtracting(archivedIDs)
+        for id in removed.union(retainedTabIDs.intersection(recentlyClosed.map(\.id))) { _ = popRecentlyClosed(id) }
+        archive = snapshot.archive.map(BrowserTab.init)
         pageSwaps += 1
-        for window in windows where !remoteIDs.contains(window.selectedSpaceID) { window.leaveSpace() }
+        for window in windows where !window.isPrivateWindow && !remoteIDs.contains(window.selectedSpaceID) { window.leaveSpace() }
         launchSpaceID = snapshot.selectedSpaceID.flatMap { id in restored.first { $0.id == id }?.id }
             ?? restored.first?.id ?? launchSpaceID
         favoritesByProfile = snapshot.profileFavorites ?? [FavoriteProfileKey.default: snapshot.favorites]
@@ -2590,12 +2610,15 @@ extension Library: EngineExtensionHost {
             await reportExtensionHistoryVisit(url, profileID: profileID)
         case .removeURL(let url):
             let removed = await store.removeExtensionVisits(url: url)
+            scheduleSave()
             reportExtensionHistoryRemoval(removed, profileID: profileID, allHistory: false)
         case .removeRange(let start, let end):
             let removed = await store.removeExtensionVisits(start: start, end: end)
+            scheduleSave()
             reportExtensionHistoryRemoval(removed, profileID: profileID, allHistory: false)
         case .removeAll:
             let removed = await store.removeExtensionVisits()
+            scheduleSave()
             reportExtensionHistoryRemoval(removed, profileID: profileID, allHistory: true)
         }
         return true
@@ -2603,6 +2626,7 @@ extension Library: EngineExtensionHost {
 
     func removeHistoryVisits(_ urls: Set<URL>, profileID: UUID?) async {
         let removed = await profileHistory.store(for: profileID).removeVisits(at: urls)
+        scheduleSave()
         reportExtensionHistoryRemoval(removed, profileID: profileID, allHistory: false)
     }
 

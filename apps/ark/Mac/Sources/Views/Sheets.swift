@@ -190,6 +190,60 @@ extension View {
 
 struct ArchivePanel: View {
     @Environment(Browser.self) private var browser
+    @State private var section: ArchiveSection
+
+    init(initial: ArchiveSection = .archived) { _section = State(initialValue: initial) }
+
+    private var sectionPicker: some View {
+        Picker("Archive", selection: $section) {
+            ForEach(ArchiveSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .labelsHidden()
+    }
+
+    var body: some View {
+        if browser.isPrivateWindow || browser.currentSpace.isPrivate {
+            ContentUnavailableView("History Is Private", systemImage: "eye.slash")
+        } else {
+            VStack(spacing: 0) {
+                ViewThatFits(in: .horizontal) {
+                    sectionPicker.pickerStyle(.segmented).fixedSize()
+                    sectionPicker.pickerStyle(.menu)
+                }
+                .padding(10)
+                Divider()
+                switch section {
+                case .archived: ArchivedTabList()
+                case .history:
+                    let profile = browser.currentSpace.websiteProfileID
+                    ProfileVisitList(store: browser.library.profileHistory.store(for: profile)) { url in
+                        browser.newTab(url: url, in: browser.currentSpace, source: .link)
+                    } remove: { urls in
+                        await browser.library.removeHistoryVisits(urls, profileID: profile)
+                    }.id(profile)
+                case .recent:
+                    let tabs = browser.recentlyClosed.reversed().filter { $0.websiteSessionProfileID == browser.currentSpace.websiteProfileID }
+                    if tabs.isEmpty {
+                        ContentUnavailableView("No Recently Closed Tabs", systemImage: "clock")
+                    } else {
+                        List(tabs) { tab in
+                            Button { browser.reopenClosedTab(id: tab.id) } label: {
+                                HStack {
+                                    TabIcon(tab: tab, size: 16)
+                                    Text(tab.displayTitle).lineLimit(1)
+                                    Spacer()
+                                }.contentShape(.rect)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct ArchivedTabList: View {
+    @Environment(Browser.self) private var browser
     @State private var search = ""
     @State private var automatic: Bool?
     @State private var showingFilters = false
@@ -199,9 +253,13 @@ struct ArchivePanel: View {
         case all, littleArk, space(UUID)
     }
 
+    private var profileArchive: [BrowserTab] {
+        browser.archive.filter { $0.websiteSessionProfileID == browser.currentSpace.websiteProfileID }
+    }
+
     private var filtered: [BrowserTab] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return browser.archive.filter { tab in
+        return profileArchive.filter { tab in
             if let automatic, tab.archiveInfo?.automatic != automatic { return false }
             switch location {
             case .littleArk where tab.archiveInfo == nil || tab.archiveInfo?.spaceID != nil: return false
@@ -273,13 +331,13 @@ struct ArchivePanel: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Filter Archived Tabs").chromeIconHint("Filter Archived Tabs")
                     Button("Clear All") { browser.confirmingArchiveClear = true }
-                        .disabled(browser.archive.isEmpty)
+                        .disabled(profileArchive.isEmpty)
                 }
                 .padding(12)
             }
             Divider()
             let matches = filtered
-            if browser.archive.isEmpty {
+            if profileArchive.isEmpty {
                 let subtitle = browser.settings.automaticArchiveInterval == nil
                     ? "Automatic archiving is off."
                     : "Inactive Today tabs are archived after \(browser.settings.archiveAfterHours.formatted()) hours."
@@ -306,8 +364,8 @@ struct ArchivePanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .confirmationDialog("Clear all archived tabs?", isPresented: $browser.confirmingArchiveClear, titleVisibility: .visible) {
-            Button("Clear Archive", role: .destructive) { browser.library.clearArchive() }
+        .confirmationDialog("Clear archived tabs in this profile?", isPresented: $browser.confirmingArchiveClear, titleVisibility: .visible) {
+            Button("Clear Archive", role: .destructive) { browser.library.clearArchive(profileID: browser.currentSpace.websiteProfileID) }
         }
     }
 
@@ -337,6 +395,9 @@ struct ArchivePanel: View {
             }
             .buttonStyle(.plain)
             .libraryPanelRow()
+            .contextMenu {
+                Button("Remove from Archive", role: .destructive) { browser.library.removeArchivedTab(tab.id) }
+            }
             .accessibilityLabel("Restore \(tab.displayTitle)")
             .accessibilityValue(Text(address ?? ""))
         }
@@ -349,18 +410,7 @@ struct BrowsingHistoryPage: View {
 
     @Environment(Browser.self) private var browser
 
-    var body: some View {
-        if browser.isPrivateWindow || browser.currentSpace.isPrivate {
-            ContentUnavailableView("History Is Private", systemImage: "eye.slash")
-        } else {
-            let profile = browser.currentSpace.websiteProfileID
-            ProfileVisitList(store: browser.library.profileHistory.store(for: profile)) { url in
-                browser.newTab(url: url, in: browser.currentSpace, source: .link)
-            } remove: { urls in
-                await browser.library.removeHistoryVisits(urls, profileID: profile)
-            }.id(profile)
-        }
-    }
+    var body: some View { ArchivePanel(initial: .history) }
 }
 
 private struct ProfileVisitList: View {

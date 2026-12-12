@@ -289,7 +289,7 @@ struct SettingsView: View {
             "Choose Shared Folder…",
             "Sync Now",
             "Delete Ark data from iCloud…",
-            "Share Today tabs with other devices",
+            "Spaces, folders and pins", "Favorites", "Today tabs", "History & Archive", "Browser preferences",
             "Tabs from other devices",
         ],
         "general": [
@@ -838,6 +838,7 @@ private struct InterfaceSettings: View {
 
 private struct SyncSettings: View {
     @Environment(Library.self) private var library
+    @State private var confirmCloudSync = false
     @State private var confirmCloudErase = false
     @State private var choosingFolder = false
     @State private var errorMessage: String?
@@ -871,11 +872,20 @@ private struct SyncSettings: View {
                 }.id("Sync Now")
                 .disabled(!library.syncCoordinator.isConfigured || isSyncing)
                 if BrowserCloudBridge.containerIdentifier != nil {
-                    Button(library.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync Spaces and pins with my private iCloud database") {
-                        Task {
-                            await library.syncCoordinator.setCloudEnabled(!library.syncCoordinator.usesCloud)
-                            if library.syncCoordinator.isConfigured { await library.syncNow() }
+                    Button(library.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync with private iCloud…") {
+                        if library.syncCoordinator.usesCloud {
+                            Task { await library.syncCoordinator.setCloudEnabled(false) }
+                        } else { confirmCloudSync = true }
+                    }
+                    .confirmationDialog("Sync Ark with iCloud?", isPresented: $confirmCloudSync, titleVisibility: .visible) {
+                        Button("Start Sync") {
+                            Task {
+                                await library.syncCoordinator.setCloudEnabled(true)
+                                if library.syncCoordinator.usesCloud { await library.syncNow() }
+                            }
                         }
+                    } message: {
+                        Text("Sync Spaces, pins, favorites and preferences. Today tabs will mirror across devices, including closures. History & Archive stays off. This replaces shared-folder sync.")
                     }
                     .disabled(isSyncing || library.syncCoordinator.connectingCloud)
                     if library.syncCoordinator.usesCloud {
@@ -892,23 +902,13 @@ private struct SyncSettings: View {
                 if library.syncCoordinator.isConfigured {
                     Button("Disconnect", role: .destructive) { library.syncCoordinator.disconnect() }
                 }
-                Toggle("Share Today tabs with other devices", isOn: Binding(
-                    get: { library.syncCoordinator.sharesOpenTabs },
-                    set: { enabled in
-                        library.syncCoordinator.setSharingOpenTabs(enabled)
-                        Task { await library.syncNow() }
-                    }
-                )).id("Share Today tabs with other devices")
-                .disabled(library.syncCoordinator.folderName == nil || isSyncing)
-            } footer: {
-                Text("Choose the same shared folder on each device. Ark syncs Spaces, pinned links, favourites and selected settings. Today tabs stay on this device unless you turn on sharing; private tabs and history never sync. The next successful sync withdraws this device’s shared list; other devices remove it after their next sync. If you switch folders first, the old list stays visible for up to 30 days.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
+            SyncOptionsView(coordinator: library.syncCoordinator, sync: { await library.syncNow() })
             Section("Tabs from other devices") {
                 if library.syncCoordinator.otherDevices.isEmpty {
                     Text(library.syncCoordinator.sharesOpenTabs
                          ? "No other devices are sharing Today tabs yet."
-                         : "Turn on tab sharing on another device to see its open pages here.")
+                         : "Choose Show tabs from other devices under Today tabs to see shared links here.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(library.syncCoordinator.otherDevices) { device in

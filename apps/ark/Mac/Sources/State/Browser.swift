@@ -1132,7 +1132,34 @@ final class Browser {
         if let previous { library.existingController(for: previous)?.beginAutomaticDocumentPiP() }
     }
 
-    /// First visit to a space in this window: show the tab the space last had, unless another window has it.
+    /// Keep local-only splits intact and place mirrored groups in the window that owns their tabs.
+    func applySyncedSplits(_ layouts: [BrowserSyncSplit], in space: Space) {
+        let old = splits(in: space)
+        let ids = Set(space.allTabs.filter(lists).map(\.id))
+        let eligible = Set(space.allTabs.filter { tab in
+            guard let url = tab.url, tab.favoriteID == nil else { return false }
+            return ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.user == nil && url.password == nil
+        }.map(\.id))
+        var groups = old.filter { ids.isSuperset(of: $0.tabs) && ($0.favoriteID != nil || !eligible.isSuperset(of: $0.tabs)) }
+        var used = Set(groups.flatMap(\.tabs))
+        for layout in layouts where ids.isSuperset(of: layout.tabs) && used.isDisjoint(with: layout.tabs) {
+            let existing = old.first { $0.tabs == layout.tabs }
+            if space.pinned.contains(where: { layout.tabs.contains($0.id) }) && existing == nil,
+               !space.today.contains(where: { layout.tabs.contains($0.id) }),
+               library.windowsByAge.first(where: { !$0.isPrivateWindow && !$0.isStandaloneWindow }) !== self { continue }
+            if let group = TabSplit(synced: layout, existing: existing, selected: tabSelection[space.id]) {
+                groups.append(group)
+                used.formUnion(group.tabs)
+            }
+        }
+        setSplits(groups, in: space)
+        if let selected = tabSelection[space.id], !ids.contains(selected) {
+            tabSelection[space.id] = nil
+            if selectedSpaceID == space.id { resolveSelection(in: space) }
+        }
+    }
+
+    /// Show the tab the Space last had unless another window has it.
     private func resolveSelection(in space: Space) {
         defer { revealFolderPin(currentTab, in: space) }
         if let remembered = tabSelection[space.id] {
@@ -1952,8 +1979,8 @@ final class Browser {
         }
     }
 
-    func reopenClosedTab() {
-        if let peek = nextClosedPeek, reopen(peek) { return }
+    func reopenClosedTab(id: UUID? = nil) {
+        if id == nil, let peek = nextClosedPeek, reopen(peek) { return }
         if isPrivateWindow || currentSpace.isPrivate || currentTab?.isPrivate == true {
             guard let latest = closedPrivateTabs.last, currentSpace.isPrivate else { return }
             var entries: [ClosedPrivateTab] = []
@@ -1979,9 +2006,8 @@ final class Browser {
             }
             return
         }
-        let closed = isStandaloneWindow
-            ? recentlyClosed.last.flatMap { library.popRecentlyClosedStep(containing: $0.id) }
-            : library.popRecentlyClosed()
+        let targetID = id ?? (isStandaloneWindow ? recentlyClosed.last?.id : nil)
+        let closed = targetID.map { library.popRecentlyClosedStep(containing: $0) } ?? library.popRecentlyClosed()
         guard let closed else { return }
         if isStandaloneWindow {
             let ids = Set(closed.tabs.map { $0.tab.id })
@@ -2059,7 +2085,7 @@ final class Browser {
 
     func restoreFromArchive(_ tab: BrowserTab) {
         guard !isPrivateWindow, archive.contains(where: { $0 === tab }) else { return }
-        let original = regularSpaces.first { $0.id == tab.archiveInfo?.spaceID }
+        let original = regularSpaces.first { $0.id == tab.archiveInfo?.spaceID && $0.websiteProfileID == tab.websiteSessionProfileID }
         let fallback = currentSpace.isPrivate ? regularSpaces.first : currentSpace
         guard let target = original ?? fallback else { return }
         let switchesSpace = target.id != selectedSpaceID
