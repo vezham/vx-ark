@@ -2,6 +2,9 @@
 
 This handbook documents how Vx app and package versions are managed.
 
+For company identity, store contacts, certificates and Mac release checks, see
+[Apple App Signing and Distribution](./apple-signing.md).
+
 ## Version Shape
 
 Use SemVer with a yearly major release line:

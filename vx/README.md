@@ -37,5 +37,6 @@ See [Code Review](./handbooks/coding-standards/review.md) for review and fix com
 - [Vx Config](./handbooks/vx-config.md)
 - [Application Categories](./handbooks/application-categories.md)
 - [Deployment](./handbooks/deploy.md)
+- [Apple App Signing and Distribution](./handbooks/apple-signing.md)
 - [Coding Standards](./handbooks/coding-standards/index.md)
 - [Release Versioning](./handbooks/release.md)
