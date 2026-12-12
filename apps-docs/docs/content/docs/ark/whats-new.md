@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.34 · A new Ark icon
+
+Ark’s new icon adapts to light, dark, clear and tinted appearances on Mac, iPhone and iPad.
+
 ## 1.1.33 · Sync and Archive
 
 Choose whether Today tabs mirror across devices, appear as links from other devices, or stay on this device. Find history, archived tabs and recently closed tabs together in Archive. History & Archive sync is optional and starts off.
