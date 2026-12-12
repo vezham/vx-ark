@@ -7,7 +7,7 @@ developerToolsFeedUrl: https://ark-tools.invalid/catalog.json
 targets:
   ios:
     bundleIdentifier: app.vezham.ark
-    deploymentTarget: '27.1'
+    deploymentTarget: '26.0'
     distribution: app-store-connect
   macos:
     bundleIdentifier: app.vezham.ark

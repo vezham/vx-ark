@@ -206,6 +206,9 @@ targets:
   ArkUITests:
     type: bundle.ui-testing
     platform: iOS
+    configFiles:
+      Debug: Config/Generated/ios.xcconfig
+      Release: Config/Generated/ios.xcconfig
     sources:
       - App/UITests
     dependencies:
@@ -213,5 +216,6 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Ark UI Tests
         PRODUCT_BUNDLE_IDENTIFIER: app.vezham.ark.uitests
         TARGETED_DEVICE_FAMILY: '1,2'

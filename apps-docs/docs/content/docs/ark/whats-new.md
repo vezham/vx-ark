@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.31 · iOS 26 and iPadOS 26
+
+You can now use Ark on devices running iOS 26 or iPadOS 26.
+
 ## 1.1.30 · Ark’s Mac icon
 
 Ark’s new icon appears in Finder, the Dock, and My Ark.

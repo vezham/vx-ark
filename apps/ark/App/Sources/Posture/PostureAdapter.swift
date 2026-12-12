@@ -68,52 +68,57 @@ struct PostureReader<Content: View>: View {
 
 // MARK: - Vertical bar ("gutter toolbar") helpers
 
-//
-// NO_DUO_SDK: CI's Xcode doesn't have the iOS 27.1 SDK yet, so it builds the app with this flag and
-// these no-op stand-ins. Everything else in the app still gets compiled and type-checked.
+// NO_DUO_SDK covers older build SDKs. Runtime checks also let the same binary run on iOS 26.
 
 extension View {
     /// Unfolded layout: keep the sidebar toggle + plus in the system vertical bar, never in overflow.
-    func duoVerticalBarPrefersOurItems() -> some View {
+    @ViewBuilder func duoVerticalBarPrefersOurItems() -> some View {
         #if NO_DUO_SDK
         self
         #else
-        toolbarVerticalCompressionBehavior(.prefersToolbarItems)
+        if #available(iOS 27.1, *) {
+            toolbarVerticalCompressionBehavior(.prefersToolbarItems)
+        } else {
+            self
+        }
         #endif
     }
 
     /// Folded layout: we draw our own Arc-style bottom bar, so switch the system vertical bar off.
-    func duoDisableVerticalBar() -> some View {
+    @ViewBuilder func duoDisableVerticalBar() -> some View {
         #if NO_DUO_SDK
         self
         #else
-        toolbarVerticalBehavior(.disabled)
+        if #available(iOS 27.1, *) {
+            toolbarVerticalBehavior(.disabled)
+        } else {
+            self
+        }
         #endif
     }
 }
 
 extension ToolbarContent {
     /// Pin an item to the vertical bar and keep it out of the overflow menu.
-    func duoPinnedToVerticalBar() -> some ToolbarContent {
+    @ToolbarContentBuilder func duoPinnedToVerticalBar() -> some ToolbarContent {
         #if NO_DUO_SDK
         self
         #else
-        self.axisBehavior(.verticalPreferred).visibilityPriority(.high)
+        if #available(iOS 27.1, *) {
+            self.axisBehavior(.verticalPreferred).visibilityPriority(.high)
+        } else {
+            self
+        }
         #endif
     }
 }
 
-#if NO_DUO_SDK
-private struct VerticalEdgeStandIn: EnvironmentKey { static let defaultValue: HorizontalEdge? = nil }
-#endif
-
 extension EnvironmentValues {
     /// Which edge the system put its vertical bar on (nil when there isn't one).
     var duoToolbarVerticalEdge: HorizontalEdge? {
-        #if NO_DUO_SDK
-        self[VerticalEdgeStandIn.self]
-        #else
-        toolbarVerticalEdge
+        #if !NO_DUO_SDK
+        if #available(iOS 27.1, *) { return toolbarVerticalEdge }
         #endif
+        return nil
     }
 }
