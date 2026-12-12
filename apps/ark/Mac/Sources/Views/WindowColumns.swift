@@ -274,7 +274,7 @@ private struct PageColumn: View {
                         Color.clear.frame(height: 34).accessibilityHidden(true)
                     }
                 }
-                PageArea()
+                PageArea(sidebarOnRight: sidebarPosition == "right")
                     .overlay {
                         if hidePage, let mode = browser.commandBar, mode != .commands {
                             Color(nsColor: .windowBackgroundColor)

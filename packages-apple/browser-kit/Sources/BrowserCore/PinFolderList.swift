@@ -1107,7 +1107,9 @@ private final class FolderHoverPopoverPanel: NSPanel {
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        becomesKeyOnlyIfNeeded = true
+        // Adding the child window keeps page focus. A click inside must route keys
+        // to the panel, including when the hit view is SwiftUI's hosting view.
+        becomesKeyOnlyIfNeeded = false
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
@@ -1123,6 +1125,7 @@ private struct FolderHoverPopover<Content: View>: NSViewRepresentable {
     final class Anchor: NSView {
         let panel = FolderHoverPopoverPanel()
         var edge = Edge.trailing
+        private var fullHeight: CGFloat = 0
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -1133,8 +1136,11 @@ private struct FolderHoverPopover<Content: View>: NSViewRepresentable {
             let row = window.convertToScreen(convert(bounds, to: nil))
             let screen = window.screen?.visibleFrame ?? window.frame
             let x = edge == .leading ? row.minX - size.width - 3 : row.maxX + 3
+            // Keep the search field under the pointer as the filtered results shrink.
+            fullHeight = max(fullHeight, size.height)
+            let top = min(screen.maxY, max(screen.minY + fullHeight, row.midY + fullHeight / 2))
             let origin = CGPoint(x: max(screen.minX, min(x, screen.maxX - size.width)),
-                                 y: max(screen.minY, min(row.midY - size.height / 2, screen.maxY - size.height)))
+                                 y: top - size.height)
             panel.appearance = window.appearance
             panel.setFrame(CGRect(origin: origin, size: size), display: true)
             if panel.parent !== window { window.addChildWindow(panel, ordered: .above) }

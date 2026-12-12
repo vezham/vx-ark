@@ -168,9 +168,9 @@ final class Library {
     @ObservationIgnored lazy var externalLinkChooser = ExternalLinkChooser(library: self)
     var downloads: [EngineDownload] = [] { didSet { scheduleDownloadHistorySave() } }
     /// Permission answers given in private tabs, by host. Kept in memory and dropped with the private space.
-    @ObservationIgnored var privatePermissions: [String: [String: Bool]] = [:]
+    private var privatePermissions: [String: [String: Bool]] = [:]
     /// Explicit private-session Ask choices mask any saved non-private answer.
-    @ObservationIgnored private var privatePermissionAsks: [String: Set<String>] = [:]
+    private var privatePermissionAsks: [String: Set<String>] = [:]
     /// Exact certificate approvals made in private tabs; never persisted.
     @ObservationIgnored var privateCertificateExceptions: [String: String] = [:]
     var filterStatus = FilterStatus()
@@ -1696,9 +1696,21 @@ final class Library {
         tabMirroringDidChange(in: space, from: owner(of: tab))
     }
 
+    /// Older versions stored a separate answer for requests involving both devices.
+    /// Prefer explicit per-device decisions and never leave a combined grant behind after an edit.
+    private func savedSitePermissions(for host: String) -> [String: Bool] {
+        var saved = settings.sitePermissions[host] ?? [:]
+        if let both = saved.removeValue(forKey: EnginePermission.cameraAndMicrophone.rawValue) {
+            for device in [EnginePermission.camera, .microphone] where saved[device.rawValue] == nil {
+                saved[device.rawValue] = both
+            }
+        }
+        return saved
+    }
+
     /// Site permission answers visible to a tab. Private answers override saved answers but stay in memory.
     func sitePermissions(for host: String, isPrivate: Bool) -> [String: Bool] {
-        let saved = settings.sitePermissions[host] ?? [:]
+        let saved = savedSitePermissions(for: host)
         guard isPrivate else { return saved }
         var answers = saved.merging(privatePermissions[host] ?? [:]) { _, privateAnswer in privateAnswer }
         for key in privatePermissionAsks[host] ?? [] { answers[key] = nil }
@@ -1707,6 +1719,12 @@ final class Library {
 
     /// Private answers last until the private space closes and are never written to settings.
     func setSitePermission(_ key: String, _ value: Bool?, for host: String, isPrivate: Bool) {
+        if key == EnginePermission.cameraAndMicrophone.rawValue {
+            for device in [EnginePermission.camera, .microphone] {
+                setSitePermission(device.rawValue, value, for: host, isPrivate: isPrivate)
+            }
+            return
+        }
         if isPrivate {
             var answers = privatePermissions[host] ?? [:]
             answers[key] = value
@@ -1715,7 +1733,7 @@ final class Library {
             if value == nil { asks.insert(key) } else { asks.remove(key) }
             privatePermissionAsks[host] = asks.isEmpty ? nil : asks
         } else {
-            var answers = settings.sitePermissions[host] ?? [:]
+            var answers = savedSitePermissions(for: host)
             answers[key] = value
             settings.sitePermissions[host] = answers.isEmpty ? nil : answers
         }
@@ -2150,8 +2168,14 @@ final class Library {
         } catch { windowLog.error("Could not save download history: \(error.localizedDescription, privacy: .public)") }
     }
 
-    func forgetPermissions(for host: String) {
-        settings.sitePermissions[host] = nil
+    func forgetPermissions(for host: String, isPrivate: Bool = false) {
+        if isPrivate {
+            let keys = sitePermissions(for: host, isPrivate: true).keys
+            privatePermissionAsks[host, default: []].formUnion(keys)
+            privatePermissions[host] = nil
+        } else {
+            settings.sitePermissions[host] = nil
+        }
     }
 
     func toggleSavedSite(_ tab: BrowserTab, in space: Space) -> (saved: Bool, id: UUID)? {

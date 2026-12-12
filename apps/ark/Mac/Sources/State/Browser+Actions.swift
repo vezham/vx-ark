@@ -239,6 +239,7 @@ extension Browser {
             }
             out.append(BrowserCommand(id: ShortcutAction.focusOtherSplitPane.rawValue, title: ShortcutAction.focusOtherSplitPane.title, keywords: ["next", "cycle", "pane"]))
             out.append(BrowserCommand(id: ShortcutAction.reverseSplitPanes.rawValue, title: ShortcutAction.reverseSplitPanes.title, keywords: ["swap", "order", "pane"]))
+            out.append(BrowserCommand(id: "expand-current-split", title: "Expand Current Split", keywords: ["maximize", "pane", "unsplit"]))
             out.append(BrowserCommand(id: ShortcutAction.separateSplitPane.rawValue, title: ShortcutAction.separateSplitPane.title, keywords: ["detach", "pane", "unsplit"]))
             out.append(BrowserCommand(id: "separate-split", title: "Separate Split Tabs", keywords: ["pane", "unsplit"]))
         }
@@ -327,6 +328,7 @@ extension Browser {
         "move": "arrow.right.square", "restore": "archivebox", "ext": "puzzlepiece.extension",
         "copy-markdown": "link.badge.plus", "copy-page-image": "camera.viewfinder", "copy-page-area": "viewfinder",
         "copy-page-element": "scope",
+        "expand-current-split": "arrow.up.left.and.arrow.down.right",
         "clear-today": "xmark.circle", "inspector": "hammer", "mini-player": "pip.enter",
     ]
 
@@ -404,6 +406,7 @@ extension Browser {
         case ShortcutAction.focusSplitPane4.rawValue: focusSplitPane(number: 4)
         case ShortcutAction.focusOtherSplitPane.rawValue: focusOtherSplitPane()
         case ShortcutAction.reverseSplitPanes.rawValue: reverseSplitPanes()
+        case "expand-current-split": expandCurrentSplit()
         case "separate-split": separateSplit()
         case "clear-today": withAnimation(Motion.snappy) { clearToday() }
         case "inspector": showWebInspector()
@@ -474,9 +477,24 @@ extension Browser {
         currentController?.page.goForward()
     }
 
+    enum HistoryDirection { case back, forward }
+
+    func openHistoryInNewTab(_ direction: HistoryDirection) {
+        guard let opener = currentTab,
+              let webView = (glance?.page ?? currentController?.page)?.view as? WKWebView else { return }
+        let history = webView.backForwardList
+        let item = direction == .back ? history.backItem : history.forwardItem
+        guard let url = item?.url else { return }
+        library.openInNewTab(url, from: opener, foreground: false)
+    }
+
     func reload() {
+        reload(useSitePreference: true)
+    }
+
+    func reload(useSitePreference: Bool) {
         if let glance {
-            if reloadWithoutCacheForGlance { glance.page.reloadFromOrigin() }
+            if useSitePreference && reloadWithoutCacheForGlance { glance.page.reloadFromOrigin() }
             else { glance.page.reload() }
             return
         }
@@ -486,20 +504,24 @@ extension Browser {
             return
         }
         c.tab.loadError = nil
-        if reloadWithoutCacheForCurrentSite { c.page.reloadFromOrigin() }
+        if useSitePreference && reloadWithoutCacheForCurrentSite { c.page.reloadFromOrigin() }
         else { c.page.reload() }
     }
 
-    private func clearVisibleSiteCookiesAndRefresh() {
+    var canEmptyVisibleSiteCache: Bool {
+        canToggleReloadCache && (glance?.page.view ?? currentController?.page.view) is WKWebView
+    }
+
+    func clearVisibleSiteDataAndReload(cookies: Bool) {
         guard let web = (glance?.page.view ?? currentController?.page.view) as? WKWebView,
               let url = web.url, let host = url.host?.lowercased(),
               let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme) else { return }
         let store = web.configuration.websiteDataStore
         Task { @MainActor [weak self, weak web] in
-            await SiteDetailsPage.clearData(in: store, host: host, cookies: true)
+            await SiteDetailsPage.clearData(in: store, host: host, cookies: cookies)
             guard let self, let web, web.url == url,
                   (self.glance?.page.view ?? self.currentController?.page.view) === web else { return }
-            self.reload()
+            if cookies { self.reload() } else { self.reloadFromOrigin() }
         }
     }
 
@@ -829,11 +851,9 @@ extension Browser {
 
     func openExtensionsMenu() {
         guard currentAddress != nil else { return }
-        let wasOpen = isSidebarSiteMenuPresented && isSidebarExtensionsOnly
         let position = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
         if !isSidebarDocked || position == "top" || position == "bottom" { isSidebarPeeking = true }
-        isSidebarExtensionsOnly = true
-        isSidebarSiteMenuPresented = !wasOpen
+        sidebarSiteMenu = sidebarSiteMenu == .extensions ? nil : .extensions
     }
 
     /// An action's extra keys (⇧⌘] beside ⌥⌘↓, say), which the menu can't show, land here.
@@ -958,7 +978,7 @@ extension Browser {
             }
         case .findSelection: findSelectedText()
         case .resetSpacePins: library.resetPinnedPages(in: currentSpace)
-        case .clearCookiesAndRefresh: clearVisibleSiteCookiesAndRefresh()
+        case .clearCookiesAndRefresh: clearVisibleSiteDataAndReload(cookies: true)
         case .stop: stopLoading()
         case .find: showFind()
         case .findNext: findNext()

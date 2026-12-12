@@ -60,6 +60,25 @@ extension Browser {
         }
     }
 
+    /// Option-click keeps the original on the left and opens an independent copy on the right.
+    func duplicateCurrentTabInSplit() {
+        guard activeSplit == nil, let source = currentTab, canSplitPane(source, on: .sideBySide) else { return }
+        guard source.url != nil else { addBlankSplitPane(); return }
+        let space = currentSpace
+        let tabs = source.isPinned ? space.pinned : space.today
+        guard let index = tabs.firstIndex(where: { $0 === source }) else { return }
+        let copy = makeSidebarCopy(of: source, in: space)
+        if source.isPinned {
+            space.pinned.insert(copy, at: index + 1)
+            space.setPinFolder(source.pinFolderID, for: copy)
+        } else {
+            space.today.insert(copy, at: index + 1)
+        }
+        splitWith(copy)
+        focusSplitPane(copy)
+        library.tabMirroringDidChange(in: space, from: self)
+    }
+
     /// Adds an empty Today tab beside the current page and starts editing its address.
     func addBlankSplitPane(on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil) {
         guard let target = target ?? currentTab, let axis = axis ?? availableAxis(for: target),
@@ -188,6 +207,8 @@ extension Browser {
         }
         if let pane = visiblePane(for: favorite) {
             removeSplitPane(pane)
+        } else if activeSplit == nil, let active = currentTab, matchingTab(for: favorite, in: [active]) != nil {
+            duplicateCurrentTabInSplit()
         } else {
             split(favorite: favorite)
         }
@@ -482,6 +503,13 @@ extension Browser {
         if currentTab?.id == tab.id, let partner { select(partner) }
         followGlance()
         library.scheduleSave()
+    }
+
+    /// Keep the chosen pane in view and return its siblings to ordinary sidebar tabs.
+    func expandCurrentSplit(_ pane: BrowserTab? = nil) {
+        guard let target = pane ?? currentTab, activeSplit?.contains(target.id) == true else { return }
+        separateSplit(containing: target)
+        select(target)
     }
 
     func separateSplit(containing tab: BrowserTab? = nil) {

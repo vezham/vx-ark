@@ -11,6 +11,11 @@ struct PageArea: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(Browser.self) private var browser
     @AppStorage("ark.home.theme") private var homeTheme = "off"
+    let sidebarOnRight: Bool
+
+    private var avoidsFloatingSidebar: Bool {
+        sidebarOnRight && !browser.isSidebarDocked && browser.isSidebarPeeking
+    }
 
     var body: some View {
         ZStack {
@@ -114,6 +119,8 @@ struct PageArea: View {
                     .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .id(toast)
+                    .padding(.trailing, avoidsFloatingSidebar ? browser.floatingSidebarWidth : 0)
+                    .animation(Motion.peek, value: avoidsFloatingSidebar)
                 }
                 CallCapsule()
             }

@@ -31,7 +31,7 @@ struct SpaceTabs: View {
     @AppStorage(Preferences.highContrastTabTextKey) private var highContrastTabText = false
     @AppStorage("ark.tabs.shortcutHints") private var showShortcutHints = false
     @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
-    @State private var shortcutModifierHeld = false
+    @State private var heldModifiers: NSEvent.ModifierFlags = []
     @State private var shortcutModifierMonitor: Any?
     @State private var addingRootFeed = false
     @State private var spaceHeaderHovered = false
@@ -280,7 +280,7 @@ struct SpaceTabs: View {
                         TodaySectionHeader(space: space)
                             .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
                     }
-                    NewTabRow()
+                    NewTabRow(commandHeld: heldModifiers.contains(.command))
                         .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                             dragging.newTabFrame = $0
@@ -380,22 +380,22 @@ struct SpaceTabs: View {
         .environment(\.tabNumberHints, hints)
         .onAppear {
             guard shortcutModifierMonitor == nil else { return }
+            heldModifiers = NSEvent.modifierFlags.intersection([.command, .control])
             shortcutModifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
-                let usesControl = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
-                let modifier: NSEvent.ModifierFlags = usesControl ? .control : .command
-                shortcutModifierHeld = showShortcutHints && browser.nsWindow?.isKeyWindow == true && event.modifierFlags.contains(modifier)
+                if browser.nsWindow?.isKeyWindow == true {
+                    heldModifiers = event.modifierFlags.intersection([.command, .control])
+                }
                 return event
             }
         }
         .onDisappear {
             if let shortcutModifierMonitor { NSEvent.removeMonitor(shortcutModifierMonitor) }
             shortcutModifierMonitor = nil
-            shortcutModifierHeld = false
+            heldModifiers = []
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
-            if let window = note.object as? NSWindow, window === browser.nsWindow { shortcutModifierHeld = false }
+            if let window = note.object as? NSWindow, window === browser.nsWindow { heldModifiers = [] }
         }
-        .onChange(of: showShortcutHints) { if !showShortcutHints { shortcutModifierHeld = false } }
         .animation(nil, value: space.id)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
             listFrame = $0
@@ -484,11 +484,13 @@ struct SpaceTabs: View {
     }
 
     private var shortcutHints: [UUID: Int] {
-        guard showShortcutHints, shortcutModifierHeld else { return [:] }
+        guard showShortcutHints else { return [:] }
+        let usesControl = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey)
+        guard heldModifiers.contains(usesControl ? .control : .command) else { return [:] }
         let targets = browser.numberedSidebarItems
         var hints = Dictionary(uniqueKeysWithValues: targets.prefix(8).enumerated().map { ($0.element.id, $0.offset + 1) })
         if targets.count > 8 { hints[targets[ninthTab ? 8 : targets.count - 1].id] = 9 }
-        let modifiers: KeyCombo.Modifiers = UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .control : .command
+        let modifiers: KeyCombo.Modifiers = usesControl ? .control : .command
         return hints.filter { _, number in
             Shortcuts.shared.keys(for: ShortcutAction.sidebarItems[number - 1]).contains(KeyCombo(String(number), modifiers))
         }
@@ -675,26 +677,33 @@ struct TodaySectionHeader: View {
 private struct NewTabRow: View {
     @Environment(Browser.self) private var browser
     @State private var hovering = false
+    let commandHeld: Bool
 
     var body: some View {
-        Button { browser.showCommandBar(.newTab) } label: {
+        let pasteAndGo = hovering && commandHeld && NSPasteboard.general.singleWebURL != nil
+        Button {
+            if pasteAndGo { browser.pasteURLAsNewTab() }
+            else { browser.showCommandBar(.newTab) }
+        } label: {
             HStack(spacing: 10) {
-                Image(systemName: "plus")
+                Image(systemName: pasteAndGo ? "doc.on.clipboard" : "plus")
                     .font(.system(size: 12, weight: .medium))
                     .frame(width: 16, height: 16)
-                Text("New Tab")
+                Text(pasteAndGo ? "Paste and Go" : "New Tab")
             }
             .padding(.leading, 8)
             .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(Shortcuts.shared.help("New Tab", .newTab))
+        .help(pasteAndGo ? Shortcuts.shared.help("Paste and Go", .pasteURLAsNewTab) : Shortcuts.shared.help("New Tab", .newTab))
         .font(.system(size: 13))
         .foregroundStyle(.primary)
         .background(.primary.opacity(hovering ? 0.06 : 0), in: .rect(cornerRadius: 8, style: .continuous))
         .contentShape(.rect)
-        .onHover { h in withAnimation(Motion.snappy) { hovering = h } }
+        .background(MacHoverArea { inside in
+            withAnimation(Motion.snappy) { hovering = inside }
+        })
     }
 }
 
@@ -1596,17 +1605,8 @@ struct TabMenu: View {
                             set: { _ in browser.toggleBlocking(for: tab) }
                         ))
                     }
-                    Picker("Camera and Microphone", selection: Binding(
-                        get: { mediaPermission(for: host, tab: tab) },
-                        set: { if $0 != .mixed { setMediaPermission($0.value, for: host, tab: tab) } }
-                    )) {
-                        if mediaPermission(for: host, tab: tab) == .mixed {
-                            Text("Mixed").tag(SiteMediaPermission.mixed).disabled(true)
-                        }
-                        ForEach(SiteMediaPermission.choices, id: \.self) { choice in
-                            Text(choice.title).tag(choice)
-                        }
-                    }
+                    SitePermissionPicker("Camera", .camera, host: host, tab: tab)
+                    SitePermissionPicker("Microphone", .microphone, host: host, tab: tab)
                 }
             }
         }
@@ -1642,17 +1642,6 @@ struct TabMenu: View {
     private func archiveAction(_ title: String, tabs: [BrowserTab], scope: Browser.SidebarArchiveScope) -> some View {
         Button(title) { withAnimation(Motion.spring) { browser.archiveSidebarTabs(tabs, scope: scope) } }
             .disabled(browser.sidebarArchiveTargets(tabs, scope: scope).isEmpty)
-    }
-
-    private func mediaPermission(for host: String, tab: BrowserTab) -> SiteMediaPermission {
-        let saved = browser.library.sitePermissions(for: host, isPrivate: tab.isPrivate)
-        return SiteMediaPermission(saved: saved)
-    }
-
-    private func setMediaPermission(_ value: Bool?, for host: String, tab: BrowserTab) {
-        for permission in [EnginePermission.camera, .microphone, .cameraAndMicrophone] {
-            browser.library.setSitePermission(permission.rawValue, value, for: host, isPrivate: tab.isPrivate)
-        }
     }
 }
 
@@ -1716,13 +1705,24 @@ struct SidebarLibraryCommands: View {
     }
 }
 
-/// The sidebar's downloads button: a ring while files download. Opens Downloads in the right panel.
+/// The click menu stays available while a short hover previews recent downloads.
 struct DownloadsButton: View {
     @Environment(Browser.self) private var browser
+    @Environment(SidebarDragging.self) private var dragging
+    @State private var anchor = PopupAnchor()
+    @State private var hovering = false
+    @State private var preview: NSPopover?
+
+    static func recent(_ downloads: [EngineDownload], isPrivate: Bool) -> [EngineDownload] {
+        Array(downloads.lazy.filter { $0.isPrivate == isPrivate }.prefix(5))
+    }
 
     var body: some View {
         let running = browser.downloads.filter { $0.status == .running }
         let showing = browser.isShowingDownloads
+        let hasDownloads = browser.downloads.contains { $0.isPrivate == browser.currentSpace.isPrivate }
+        let eligible = hasDownloads && !showing && dragging.lift == nil && browser.draftSpace == nil
+            && browser.sidebarSiteMenu == nil && browser.commandBar == nil
         Menu {
             Button("Downloads", systemImage: "arrow.down.circle") { browser.openDownloads(toggles: true) }
             Divider()
@@ -1750,7 +1750,84 @@ struct DownloadsButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(showing ? .primary : .secondary)
         .opacity(browser.downloads.isEmpty && !showing ? 0.5 : 1)
-        .chromeIconHint("Library & settings")
+        .background {
+            if hovering { Circle().fill(.primary.opacity(0.09)) }
+        }
+        .background(MacHoverArea(updateAnchor: { anchor.view = $0 }) { hovering = $0 })
+        .help(eligible ? "" : "Library & settings")
+        .task(id: hovering && eligible) {
+            guard hovering, eligible, NSEvent.pressedMouseButtons == 0 else { return }
+            do { try await Task.sleep(for: .milliseconds(420)) } catch { return }
+            guard let view = anchor.view, let window = view.window, window.isKeyWindow,
+                  window.attachedSheet == nil, NSEvent.pressedMouseButtons == 0,
+                  view.bounds.contains(view.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)) else { return }
+            guard preview == nil, let content = window.contentView else { return }
+            let popover = NSPopover()
+            // Transient popovers swallow the first click on the Library menu.
+            popover.behavior = .applicationDefined
+            popover.animates = false
+            let host = NSHostingController(rootView: RecentDownloads(
+                browser: browser, dismiss: { [weak popover] in popover?.close() }))
+            popover.contentViewController = host
+            popover.contentSize = host.view.fittingSize
+            popover.show(relativeTo: view.convert(view.bounds, to: content), of: content, preferredEdge: .maxY)
+            preview = popover
+        }
+        .task(id: preview != nil) {
+            guard let popover = preview else { return }
+            defer {
+                popover.close()
+                if preview === popover { preview = nil }
+            }
+            // Moving across windows can skip hover events. Track only while open
+            // and allow a short crossing between the button and the popover.
+            var outside = 0
+            while popover.isShown, let view = anchor.view, let window = view.window {
+                do { try await Task.sleep(for: .milliseconds(75)) } catch { return }
+                let point = NSEvent.mouseLocation
+                let button = window.convertToScreen(view.convert(view.bounds, to: nil))
+                let panel = popover.contentViewController?.view.window?.frame ?? button
+                let crossing = CGRect(x: button.minX, y: button.minY, width: button.width,
+                                      height: max(button.height, panel.minY - button.minY))
+                outside = crossing.contains(point) || panel.contains(point) ? 0 : outside + 1
+                if outside >= 3 || !window.isVisible || !NSApp.isActive { return }
+            }
+        }
+        .onChange(of: eligible) { if !eligible { preview?.close() } }
+        .onChange(of: browser.selectedSpaceID) { preview?.close() }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
+            preview?.close()
+            hovering = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            preview?.close()
+            hovering = false
+        }
+    }
+}
+
+private struct RecentDownloads: View {
+    let browser: Browser
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Recent Downloads").font(.headline)
+                Spacer()
+                Button("Show All") {
+                    dismiss()
+                    browser.openDownloads()
+                }.buttonStyle(.link)
+            }
+            Divider()
+            ForEach(DownloadsButton.recent(browser.downloads, isPrivate: browser.currentSpace.isPrivate)) {
+                DownloadRow(item: $0)
+            }
+        }
+        .frame(width: 280)
+        .padding(12)
+        .onExitCommand(perform: dismiss)
     }
 }
 

@@ -753,6 +753,9 @@ struct ColumnsCheck {
             guard floating, !browser.isSidebarPeeking else { return }
             mouse(window.convertPoint(toScreen: CGPoint(x: right ? content.bounds.maxX - 3 : 3, y: content.bounds.midY)))
             await pause(0.8)
+            if !browser.isSidebarPeeking {
+                note("Sidebar failed to reveal at \(window.mouseLocationOutsideOfEventStream), bounds=\(content.bounds), front=\(NSApp.isActive), key=\(window.isKeyWindow)")
+            }
         }
         await revealFloatingSidebar()
         guard let label = labelBounds("Field notes", in: content, window: window) else {
@@ -823,13 +826,53 @@ struct ColumnsCheck {
         guard visible("Cedar"), !visible("Orchid") else {
             note("Cedar did not replace Orchid under the collapsed folder"); return false
         }
+        // Cedar is the most recent item. Return must choose the filtered match instead.
+        func searchField(in view: NSView) -> NSSearchField? {
+            if let field = view as? NSSearchField { return field }
+            return view.subviews.lazy.compactMap { searchField(in: $0) }.first
+        }
+        guard let preview = await hoverForPreview(at: heading), let root = preview.contentView,
+              let field = searchField(in: root) else { note("Missing folder search field"); return false }
+        let search = preview.convertToScreen(field.convert(field.bounds, to: nil))
+        mouse(CGPoint(x: search.midX, y: search.midY), click: true)
+        await pause(0.3)
+        guard preview.isKeyWindow, field.currentEditor() != nil else {
+            note("Folder search did not gain keyboard focus after click, key=\(preview.isKeyWindow), editor=\(field.currentEditor() != nil)")
+            return false
+        }
+        func press(_ key: CGKeyCode, text: String = "") {
+            let characters = Array(text.utf16)
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down)
+                if !characters.isEmpty {
+                    event?.keyboardSetUnicodeString(stringLength: characters.count, unicodeString: characters)
+                }
+                event?.postToPid(getpid())
+            }
+        }
+        press(31, text: "Orch")
+        await pause(0.6)
+        let filtered = preview.convertToScreen(field.convert(field.bounds, to: nil))
+        guard field.stringValue == "Orch", browser.currentTab === cedar, preview.isVisible,
+              preview.isKeyWindow, filtered.contains(NSEvent.mouseLocation) else {
+            note("Folder search before Return: query=\(field.stringValue), key=\(preview.isKeyWindow), pointer=\(NSEvent.mouseLocation), field=\(search) -> \(filtered)")
+            return false
+        }
+        press(36)
+        await pause(0.6)
+        await revealFloatingSidebar()
+        guard browser.currentTab === orchid, stillCollapsed(), popover() == nil, visible("Orchid"), !visible("Cedar") else {
+            note("Folder search after Return: active=\(browser.currentTab?.displayTitle ?? "none"), collapsed=\(stillCollapsed()), panel=\(popover() != nil), peeking=\(browser.isSidebarPeeking), key=\(window.isKeyWindow), Orchid=\(visible("Orchid")), Cedar=\(visible("Cedar"))")
+            save(window, "search-return")
+            return false
+        }
         guard await hoverForPreview(at: heading) != nil else { note("Missing preview before clicking folder"); return false }
         mouse(heading, click: true)
         await pause(0.6)
         guard !stillCollapsed(), popover() == nil, visible("Cedar"), visible("Orchid") else {
             note("Clicking the folder with its preview open did not expand it"); return false
         }
-        note("Hover, relative times, dismissal, Control-Tab return, preview selection and folder expansion passed (right=\(right), floating=\(floating))")
+        note("Hover, relative times, dismissal, Control-Tab return, preview selection, search and folder expansion passed (right=\(right), floating=\(floating))")
         return true
     }
 

@@ -133,8 +133,8 @@ final class Browser {
     var isSidebarDocked: Bool { didSet { Preferences.sidebarDocked = isSidebarDocked } }
     /// The undocked sidebar is showing over the page.
     private var sidebarOpenedForSpaceCreation = false
-    var isSidebarSiteMenuPresented = false
-    var isSidebarExtensionsOnly = false
+    enum SidebarSiteMenu { case siteControls, extensions }
+    var sidebarSiteMenu: SidebarSiteMenu?
     var isSidebarPeeking = false
     var commandFolderID: UUID?
     var commandFolder: PinFolder? {
@@ -148,6 +148,11 @@ final class Browser {
     /// True while the sidebar docks or hides. The page keeps one size meanwhile and resizes once.
     private(set) var isSidebarMoving = false
     var sidebarWidth: CGFloat { didSet { Preferences.sidebarWidth = sidebarWidth } }
+    /// Shared by the floating sidebar and page overlays. Only the final width is saved.
+    var floatingSidebarResizeDelta: CGFloat = 0
+    var floatingSidebarWidth: CGFloat {
+        min(Sidebar.maximumWidth, max(Sidebar.minimumWidth, sidebarWidth + floatingSidebarResizeDelta))
+    }
     /// Find on page, when the find bar is open.
     var find: FindState?
     /// The page find last searched, so its marks can be cleared after a tab switch.
@@ -543,7 +548,7 @@ final class Browser {
             } else if activeSplit?.contains(tab.id) == true {
                 removeSplitPane(tab)
             } else if currentTab?.id == tab.id {
-                addBlankSplitPane()
+                duplicateCurrentTabInSplit()
             } else if activeSplit != nil, additionalSplitCandidates.contains(where: { $0 === tab }) {
                 addToSplit(tab)
             } else if activeSplit == nil, splitCandidates.contains(where: { $0 === tab }) {
@@ -613,27 +618,31 @@ final class Browser {
         }
     }
 
+    func makeSidebarCopy(of source: BrowserTab, in space: Space) -> BrowserTab {
+        let live = library.existingController(for: source)
+        let state = live == nil ? source.interactionState : live?.page.sessionState()
+        let copy = BrowserTab(url: source.url, title: source.title, isPinned: source.isPinned,
+                              interactionState: state, isPrivate: source.isPrivate)
+        copy.websiteSessionProfileID = live == nil ? source.websiteSessionProfileID : space.websiteProfileID
+        if let web = live?.page.view as? WKWebView, let draft = DuplicatedPageDraft(source: web, url: source.url) {
+            library.duplicatedDrafts.setObject(draft, forKey: copy)
+        }
+        copy.windowKey = windowKey
+        copy.customTitle = source.customTitle
+        copy.customIcon = source.customIcon
+        copy.todayGroup = source.todayGroup
+        copy.pinAsRow = source.pinAsRow
+        copy.pinnedHomeURL = source.pinnedHomeURL
+        return copy
+    }
+
     func duplicateSidebarTabs(_ sources: [BrowserTab]) {
         let space = currentSpace
         guard let first = sources.first,
               sources.allSatisfy({ lists($0) && $0.isPrivate == space.isPrivate && self.space(containing: $0) === space }) else { return }
         var copies: [UUID: BrowserTab] = [:]
         for source in sources {
-            let live = library.existingController(for: source)
-            let state = live == nil ? source.interactionState : live?.page.sessionState()
-            let copy = BrowserTab(url: source.url, title: source.title, isPinned: source.isPinned,
-                                  interactionState: state, isPrivate: source.isPrivate)
-            copy.websiteSessionProfileID = live == nil ? source.websiteSessionProfileID : space.websiteProfileID
-            if let web = live?.page.view as? WKWebView, let draft = DuplicatedPageDraft(source: web, url: source.url) {
-                library.duplicatedDrafts.setObject(draft, forKey: copy)
-            }
-            copy.windowKey = windowKey
-            copy.customTitle = source.customTitle
-            copy.customIcon = source.customIcon
-            copy.todayGroup = source.todayGroup
-            copy.pinAsRow = source.pinAsRow
-            copy.pinnedHomeURL = source.pinnedHomeURL
-            copies[source.id] = copy
+            copies[source.id] = makeSidebarCopy(of: source, in: space)
         }
         func insertingCopies(_ tabs: [BrowserTab]) -> [BrowserTab] {
             tabs.flatMap { tab in copies[tab.id].map { [$0, tab] } ?? [tab] }

@@ -104,20 +104,43 @@ struct Sidebar: View {
     private var topRow: some View {
         let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
         let sidebarHelp = horizontal ? "Close Sidebar" : (browser.isSidebarDocked ? "Hide Sidebar" : "Lock Sidebar")
-        let canGoBack = browser.currentTab?.canGoBack == true
-        let canGoForward = browser.currentTab?.canGoForward == true
-        let isLoading = browser.currentTab?.isLoading == true
+        let canGoBack = browser.glance?.page.state.canGoBack ?? (browser.currentTab?.canGoBack == true)
+        let canGoForward = browser.glance?.page.state.canGoForward ?? (browser.currentTab?.canGoForward == true)
+        let isLoading = browser.glance?.page.state.isLoading ?? (browser.currentTab?.isLoading == true)
+        let developer = browser.developerModeForCurrentSite && browser.glance == nil
         let canReload = browser.currentAddress != nil
         let sidebarButton = SidebarIconButton(symbol: sidebarPosition == "right" ? "sidebar.right" : "sidebar.left", help: sidebarHelp, shortcut: horizontal ? nil : Shortcuts.shared.display(.sidebar)) {
             if horizontal { browser.isSidebarPeeking = false } else { browser.toggleSidebar() }
         }
-        let backButton = SidebarIconButton(symbol: "chevron.left", help: "Back", shortcut: Shortcuts.shared.display(.back), enabled: canGoBack) { browser.goBack() }
-        let forwardButton = SidebarIconButton(symbol: "chevron.right", help: "Forward", shortcut: Shortcuts.shared.display(.forward), enabled: canGoForward) { browser.goForward() }
-        let progressButton = isLoading
-            ? SidebarIconButton(symbol: "xmark", help: "Stop", shortcut: Shortcuts.shared.display(.stop)) { browser.stopLoading() }
-            : SidebarIconButton(symbol: "arrow.clockwise", help: "Reload", shortcut: Shortcuts.shared.display(.reload), enabled: canReload) { browser.reload() }
+        let backButton = historyButton(.back, enabled: canGoBack)
+        let forwardButton = historyButton(.forward, enabled: canGoForward)
+        let progressButton = HStack(spacing: 0) {
+            if isLoading {
+                SidebarIconButton(symbol: "xmark", help: "Stop", shortcut: Shortcuts.shared.display(.stop)) { browser.stopLoading() }
+            } else {
+                SidebarIconButton(symbol: "arrow.clockwise", help: "Reload", shortcut: Shortcuts.shared.display(.reload), enabled: canReload) { browser.reload() }
+            }
+            if developer {
+                Menu {
+                    Button("Normal Reload") { browser.reload(useSitePreference: false) }
+                    Button("Hard Reload") { browser.reloadFromOrigin() }
+                    Button("Empty Cache and Hard Reload") { browser.clearVisibleSiteDataAndReload(cookies: false) }
+                        .disabled(!browser.canEmptyVisibleSiteCache)
+                    Divider()
+                    Toggle("Disable Cache on Reload", isOn: Binding(get: { browser.reloadWithoutCacheForVisiblePage },
+                        set: { _ in browser.toggleReloadWithoutCacheForVisiblePage() }))
+                } label: {
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                        .frame(width: 14, height: 26).contentShape(.rect)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Reload Options")
+                .help("Reload Options")
+            }
+        }
 
-        return HStack(spacing: 2) {
+        return HStack(spacing: developer ? 0 : 2) {
             if sidebarPosition != "right" {
                 if !browser.isFullScreen {
                     WindowButtons().frame(width: WindowButtons.width, height: 28)
@@ -140,11 +163,30 @@ struct Sidebar: View {
         // A little more room from the window's top and side edges than a title bar gives, like
         // other Mac apps with a sidebar. Floating, the card's 6 pt inset makes up part of it, so the
         // buttons sit in the same place docked or floating.
-        .padding(.horizontal, isFloating ? 6 : 12)
+        .padding(.horizontal, (isFloating ? 6 : 12) - (developer ? 3 : 0))
         .frame(height: 28)
         .padding(.top, isFloating ? 1 : 7)
         .contentShape(.rect)
         .gesture(WindowDragGesture())
+    }
+
+    private func historyButton(_ direction: Browser.HistoryDirection, enabled: Bool) -> some View {
+        let back = direction == .back
+        return SidebarIconButton(symbol: back ? "chevron.left" : "chevron.right",
+                                 help: back ? "Back" : "Forward",
+                                 shortcut: Shortcuts.shared.display(back ? .back : .forward),
+                                 enabled: enabled) {
+            if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
+                browser.openHistoryInNewTab(direction)
+            } else if back {
+                browser.goBack()
+            } else {
+                browser.goForward()
+            }
+        }
+        .gesture(MiddleClick {
+            if enabled { browser.openHistoryInNewTab(direction) }
+        })
     }
 
     private var bottomRow: some View {
@@ -271,6 +313,20 @@ private struct BackgroundAudioList: View {
                 .scrollIndicators(.automatic)
             }
         }
+    }
+}
+
+private struct MiddleClick: NSGestureRecognizerRepresentable {
+    let action: () -> Void
+
+    func makeNSGestureRecognizer(context: Context) -> NSClickGestureRecognizer {
+        let click = NSClickGestureRecognizer()
+        click.buttonMask = 1 << 2
+        return click
+    }
+
+    func handleNSGestureRecognizerAction(_ recognizer: NSClickGestureRecognizer, context: Context) {
+        action()
     }
 }
 
@@ -420,10 +476,12 @@ struct SiteMenu: View {
     @State private var extensionsPresented = false
     private var presentation: Binding<Bool> {
         if extensionsOnly { return $extensionsPresented }
-        @Bindable var window = browser
-        return $window.isSidebarSiteMenuPresented
+        return Binding(
+            get: { browser.sidebarSiteMenu != nil },
+            set: { browser.sidebarSiteMenu = $0 ? .siteControls : nil }
+        )
     }
-    private var showingOnlyExtensions: Bool { extensionsOnly || browser.isSidebarExtensionsOnly }
+    private var showingOnlyExtensions: Bool { extensionsOnly || browser.sidebarSiteMenu == .extensions }
 
     private var siteURL: URL? {
         guard let url = browser.currentTab?.url, ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
@@ -433,7 +491,6 @@ struct SiteMenu: View {
 
     var body: some View {
         Button {
-            if !extensionsOnly { browser.isSidebarExtensionsOnly = false }
             presentation.wrappedValue.toggle()
         } label: {
             Image(systemName: extensionsOnly ? "puzzlepiece.extension" : "slider.horizontal.3")
@@ -612,37 +669,6 @@ struct SiteMenu: View {
         let base = managers.contains { ext.name.lowercased().contains($0) } ? "Fill with \(name)" : name
         guard let badge = state?.badgeText, !badge.isEmpty else { return base }
         return "\(base) (\(badge))"
-    }
-}
-
-enum SiteMediaPermission: Hashable {
-    case ask, allow, block, mixed
-
-    static let choices: [Self] = [.ask, .allow, .block]
-
-    init(saved: [String: Bool]) {
-        let values = [EnginePermission.camera, .microphone, .cameraAndMicrophone].map { saved[$0.rawValue] }
-        if values.allSatisfy({ $0 == nil }) { self = .ask }
-        else if values.allSatisfy({ $0 == true }) { self = .allow }
-        else if values.allSatisfy({ $0 == false }) { self = .block }
-        else { self = .mixed }
-    }
-
-    var title: String {
-        switch self {
-        case .ask: "Ask"
-        case .allow: "Allow"
-        case .block: "Block"
-        case .mixed: "Mixed"
-        }
-    }
-
-    var value: Bool? {
-        switch self {
-        case .allow: true
-        case .block: false
-        case .ask, .mixed: nil
-        }
     }
 }
 

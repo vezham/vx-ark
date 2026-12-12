@@ -225,6 +225,18 @@ struct SitePaneHeader: View {
                         Color(nsColor: surface.color).opacity(surface.opacity * 0.55)
                     }
                 }
+                if developerURL != nil {
+                    Canvas { context, size in
+                        var stripes = Path()
+                        for x in stride(from: -size.height, through: size.width, by: 42) {
+                            stripes.move(to: CGPoint(x: x, y: 0))
+                            stripes.addLine(to: CGPoint(x: x + size.height, y: size.height))
+                        }
+                        context.stroke(stripes, with: .color(.primary.opacity(0.045)), lineWidth: 15)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
             }
         }
         .onHover { hovering = $0 }
@@ -247,7 +259,7 @@ struct SitePaneHeader: View {
                     if !browser.isSidebarDocked || position == "top" || position == "bottom" {
                         browser.isSidebarPeeking = true
                     }
-                    browser.isSidebarSiteMenuPresented = true
+                    browser.sidebarSiteMenu = .siteControls
                 } label: {
                     TabIcon(tab: tab, size: 15).frame(width: 18, height: 18).contentShape(.rect)
                 }
@@ -332,6 +344,7 @@ struct SitePaneHeader: View {
             splitButton(.stacked, tab: tab)
             if let split {
                 Divider()
+                Button("Expand Current Split") { browser.expandCurrentSplit(tab) }
                 let index = split.tabs.firstIndex(of: tab.id) ?? 0
                 Button("Move to Previous Position") { browser.moveSplitPane(tab, by: -1) }
                     .disabled(index == 0)

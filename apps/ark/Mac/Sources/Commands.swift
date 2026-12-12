@@ -336,6 +336,8 @@ struct BrowserCommands: Commands {
             Button("Reveal Current Tab") { browser?.revealCurrentTab() }
                 .keyboardShortcut(keys.shortcut(.revealCurrentTab))
                 .disabled(tab == nil)
+            Button("Expand Current Split") { browser?.expandCurrentSplit() }
+                .disabled(browser?.activeSplit == nil)
             Button(ShortcutAction.collapseFolders.title) { browser?.perform(.collapseFolders) }
                 .keyboardShortcut(keys.shortcut(.collapseFolders))
                 .disabled(browser?.currentSpace.pinFolders.contains(where: { !$0.isCollapsed }) != true)
@@ -412,26 +414,28 @@ struct BrowserCommands: Commands {
                 browser?.toggleBlockingForCurrentSite()
             }
             .disabled(!hasPage)
-            Button("View Page Source") { browser?.viewPageSource() }
-                .keyboardShortcut(keys.shortcut(.viewSource))
+            Menu("Developer") {
+                Button("View Page Source") { browser?.viewPageSource() }
+                    .keyboardShortcut(keys.shortcut(.viewSource))
+                    .disabled(!hasPage)
+                Button("Web Inspector") { browser?.showWebInspector() }
+                    .keyboardShortcut(keys.shortcut(.inspector))
+                    .disabled(!hasPage)
+                Button(ShortcutAction.networkInspector.title) { browser?.perform(.networkInspector) }
+                    .keyboardShortcut(keys.shortcut(.networkInspector))
+                    .disabled(!hasPage)
+                Button("JavaScript Console") { browser?.showWebInspector(.console) }
+                    .keyboardShortcut(keys.shortcut(.console))
+                    .disabled(!hasPage)
+                Button("Inspect Element") { browser?.showWebInspector(.element) }
+                    .keyboardShortcut(keys.shortcut(.inspectElement))
+                    .disabled(!hasPage)
+                Button(browser?.developerModeForCurrentSite == true ? "Hide Developer Controls for This Site" : "Show Developer Controls for This Site") {
+                    browser?.toggleDeveloperModeForCurrentSite()
+                }
+                .keyboardShortcut(keys.shortcut(.developerMode))
                 .disabled(!hasPage)
-            Button("Web Inspector") { browser?.showWebInspector() }
-                .keyboardShortcut(keys.shortcut(.inspector))
-                .disabled(!hasPage)
-            Button(ShortcutAction.networkInspector.title) { browser?.perform(.networkInspector) }
-                .keyboardShortcut(keys.shortcut(.networkInspector))
-                .disabled(!hasPage)
-            Button("JavaScript Console") { browser?.showWebInspector(.console) }
-                .keyboardShortcut(keys.shortcut(.console))
-                .disabled(!hasPage)
-            Button("Inspect Element") { browser?.showWebInspector(.element) }
-                .keyboardShortcut(keys.shortcut(.inspectElement))
-                .disabled(!hasPage)
-            Button(browser?.developerModeForCurrentSite == true ? "Hide Developer Controls for This Site" : "Show Developer Controls for This Site") {
-                browser?.toggleDeveloperModeForCurrentSite()
             }
-            .keyboardShortcut(keys.shortcut(.developerMode))
-            .disabled(!hasPage)
             Divider()
         }
 

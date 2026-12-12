@@ -1031,9 +1031,18 @@ final class TabController: EnginePageDelegate {
         if permission == .notifications, tab.isPrivate || !WebKitEngine.siteNotificationsEnabled { return false }
         // Screen sharing is asked every time, like other browsers do.
         let remembers = permission != .screen
-        if remembers, let saved = library.sitePermissions(for: host, isPrivate: tab.isPrivate)[permission.rawValue] { return saved }
+        let saved = library.sitePermissions(for: host, isPrivate: tab.isPrivate)
+        var prompt = permission
+        if permission == .cameraAndMicrophone {
+            let camera = saved[EnginePermission.camera.rawValue]
+            let mic = saved[EnginePermission.microphone.rawValue]
+            if camera == false || mic == false { return false }
+            if camera == true && mic == true { return true }
+            if camera == true { prompt = .microphone }
+            if mic == true { prompt = .camera }
+        } else if remembers, let decision = saved[permission.rawValue] { return decision }
         guard let window else { return false }
-        let answer = await window.ask(.permission(permission, host: host), from: tab)
+        let answer = await window.ask(.permission(prompt, host: host), from: tab)
         if permission == .notifications {
             guard WebKitEngine.siteNotificationsEnabled, !tab.isPrivate, library.existingController(for: tab)?.page.id == page.id,
                   page.state.url?.host()?.lowercased() == host.lowercased() else { return false }
@@ -1042,7 +1051,13 @@ final class TabController: EnginePageDelegate {
         guard answer != .cancel || window.currentTab?.id == tab.id else { return false }
         let granted = answer == .ok
         // A private tab's answer lasts until the private space closes, and isn't saved.
-        if remembers { library.setSitePermission(permission.rawValue, granted, for: host, isPrivate: tab.isPrivate) }
+        if remembers {
+            let current = library.sitePermissions(for: host, isPrivate: tab.isPrivate)
+            // A site settings edit while the prompt was open takes precedence.
+            let devices: [EnginePermission] = permission == .cameraAndMicrophone ? [.camera, .microphone] : [permission]
+            guard devices.allSatisfy({ current[$0.rawValue] == saved[$0.rawValue] }) else { return false }
+            library.setSitePermission(prompt.rawValue, granted, for: host, isPrivate: tab.isPrivate)
+        }
         return granted
     }
 

@@ -523,10 +523,68 @@ struct SnapshotTour {
         post(.keyDown, 53, .control, "\u{1B}", in: window)
     }
 
+    private func checkSiteControls(_ browser: Browser, base: URL) async {
+        let library = browser.library
+        let host = "capture-check.invalid"
+        let original = library.settings.sitePermissions[host]
+        defer { library.settings.sitePermissions[host] = original }
+        let tab = browser.newTab(url: base)
+        let controller = browser.controller(for: tab)
+        library.settings.sitePermissions[host] = [EnginePermission.cameraAndMicrophone.rawValue: true]
+        library.setSitePermission(EnginePermission.camera.rawValue, false, for: host, isPrivate: false)
+        func allowed(_ kind: EnginePermission) async -> Bool {
+            await controller.page(controller.page, requestPermission: kind, host: host)
+        }
+        let camera = await allowed(.camera)
+        let mic = await allowed(.microphone)
+        let both = await allowed(.cameraAndMicrophone)
+        note("A camera block overrides a legacy combined grant without blocking the mic: \(!camera && mic && !both)")
+        library.setSitePermission(EnginePermission.camera.rawValue, true, for: host, isPrivate: false)
+        let granted = await allowed(.cameraAndMicrophone)
+        library.setSitePermission(EnginePermission.microphone.rawValue, false, for: host, isPrivate: false)
+        let blocked = await allowed(.cameraAndMicrophone)
+        note("Combined capture requires both grants: \(granted && !blocked)")
+        library.setSitePermission(EnginePermission.microphone.rawValue, true, for: host, isPrivate: true)
+        library.forgetPermissions(for: host, isPrivate: true)
+        let isolated = library.sitePermissions(for: host, isPrivate: true).isEmpty &&
+            library.sitePermissions(for: host, isPrivate: false)[EnginePermission.microphone.rawValue] == false
+        library.forgetPermissions(for: host)
+        note("Private and regular permission resets are independent: \(isolated && library.sitePermissions(for: host, isPrivate: false).isEmpty)")
+
+        let downloads = (0..<7).map { EngineDownload(filename: "File \($0)", sourceURL: nil) }
+        downloads[1].isPrivate = true
+        let regular = DownloadsButton.recent(downloads, isPrivate: false).map(\.filename)
+        let onlyPrivate = DownloadsButton.recent(downloads, isPrivate: true).map(\.filename)
+        note("Downloads preview is private and keeps newest five in order: \(regular == [0, 2, 3, 4, 5].map { "File \($0)" } && onlyPrivate == ["File 1"])")
+
+        let store = WKWebsiteDataStore.nonPersistent()
+        for domain in ["example.com", ".example.com", "other.org"] {
+            guard let cookie = HTTPCookie(properties: [.domain: domain, .path: "/", .name: domain, .value: "test"]) else { return }
+            await store.httpCookieStore.setCookie(cookie)
+        }
+        let site = URL(string: "https://example.com")!
+        let usage = await SiteDetailsPage.measure(in: store, site: site, web: nil)
+        await SiteDetailsPage.clearData(in: store, host: "example.com", cookies: false)
+        let cached = await store.httpCookieStore.allCookies()
+        await SiteDetailsPage.deleteData(in: store, domain: usage.domain)
+        let remaining = await store.httpCookieStore.allCookies()
+        note("Usage counts cookies, cache clearing keeps them and data deletion spares unrelated sites: \(usage.cookies == 2 && usage.bytes == nil && cached.count == 3 && remaining.map(\.domain) == ["other.org"])")
+        for _ in 0..<60 where tab.isLoading { await pause(0.1) }
+        await pause(0.6)
+        save("developer-toolbar")
+        browser.openSiteSettings(for: base)
+        await pause(1)
+        save("site-settings")
+    }
+
     private func featurePreviews(_ browser: Browser, base: URL) async {
         guard let window = browser.nsWindow else { note("missing window"); return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["ARK_SITE_CONTROLS_CHECK"] == "1" {
+            await checkSiteControls(browser, base: base)
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_INPUT_SOURCE_SHORTCUT_CHECK"] == "1" {
             let first = browser.newTab(url: base)
             let second = browser.newTab(url: base.deletingLastPathComponent().appending(path: "middle.html"))
@@ -1497,6 +1555,25 @@ struct SnapshotTour {
             let allRetained = [first.id, middle.id, selected.id].allSatisfy { id in browser.currentSpace.allTabs.contains { $0.id == id } }
             let absent = !browser.availableCommands().contains { $0.id == ShortcutAction.separateSplitPane.rawValue }
             note("Separate pane command available in split and preserves tabs: \(commandAvailable && selectedBeforeCommand != nil && splitRemoved && allRetained && absent)")
+            browser.select(first)
+            browser.clickSidebarTab(first, modifiers: .option)
+            guard let copy = browser.currentTab, copy !== first, copy.url == first.url,
+                  browser.activeSplit?.tabs == [first.id, copy.id], browser.commandBar == nil else {
+                note("Option-click did not duplicate the active page in a split"); return
+            }
+            browser.addToSplit(middle, on: .stacked, beside: copy)
+            let originalTabs = browser.currentSpace.today.map(\.id)
+            let expandable = browser.activeSplit?.tabs.count == 3 &&
+                browser.availableCommands().contains { $0.id == "expand-current-split" }
+            browser.run(command: "expand-current-split")
+            let expanded = browser.visibleTabIDs == [copy.id] && browser.activeSplit == nil &&
+                browser.currentSpace.today.map(\.id) == originalTabs &&
+                !browser.availableCommands().contains { $0.id == "expand-current-split" }
+            note("Option-click duplicates the page and Expand keeps the selected pane and all tabs: \(expandable && expanded)")
+            browser.clickSidebarTab(first, modifiers: .option)
+            let paired = browser.activeSplit?.tabs == [copy.id, first.id]
+            browser.clickSidebarTab(first, modifiers: .option, groupedSplit: true)
+            note("Option-click pairs another tab and separates a grouped split: \(paired && browser.activeSplit == nil && browser.currentSpace.today.map(\.id) == originalTabs)")
             return
         }
         await pinShortcutPreviews(browser, window: window, base: base)
