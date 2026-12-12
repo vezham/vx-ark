@@ -181,6 +181,7 @@ targets:
         # vx-bot/NOTE: and never touches (or overwrites) the daily-driver app's.
         Debug:
           DEVELOPMENT_TEAM: ''
+          ARK_CLOUD_CONTAINER: ''
           PRODUCT_BUNDLE_IDENTIFIER: $(VX_APP_BUNDLE_IDENTIFIER).dev
           ARK_APP_NAME: $(VX_APP_NAME) Dev
           INFOPLIST_FILE: Mac/Info.dev.generated.plist

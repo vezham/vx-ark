@@ -21,6 +21,29 @@ if [[ "$authority" == "Developer ID Application:"* ]]; then ok "signed: $authori
 elif (( any_identity )); then ok "signed: $authority (not Developer ID, allowed here)"
 else bad "signed with $authority, not Developer ID"; fi
 
+if (( ! any_identity )); then
+  plist="$app/Contents/Info.plist"
+  entitlements=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
+  entitlement() { plutil -extract "$1" raw - <<< "$entitlements"; }
+  [[ "$(entitlement 'com\.apple\.application-identifier')" == P9W66784XL.app.vezham.ark &&
+     "$(entitlement 'com\.apple\.developer\.team-identifier')" == P9W66784XL &&
+     "$(plutil -extract CFBundleIdentifier raw "$plist")" == app.vezham.ark ]] \
+    && ok "Vezham Ark signing team and bundle ID" || bad "unexpected team or bundle ID"
+  container=$(plutil -extract ArkCloudContainer raw "$plist")
+  [[ "$container" == iCloud.app.vezham.ark &&
+     "$(entitlement 'com\.apple\.developer\.icloud-container-identifiers.0')" == "$container" &&
+     "$(entitlement 'com\.apple\.developer\.icloud-services.0')" == CloudKit &&
+     "$(entitlement 'com\.apple\.developer\.icloud-container-environment')" == Production ]] \
+    && ok "production CloudKit container" || bad "incorrect CloudKit container or environment"
+  [[ "$(entitlement 'com\.apple\.developer\.web-browser\.public-key-credential')" == true ]] \
+    && ok "browser passkeys" || bad "missing browser passkeys entitlement"
+  [[ "$(plutil -extract ArkUpdates raw "$plist")" == YES &&
+     "$(plutil -extract SUEnableAutomaticChecks raw "$plist")" == true &&
+     "$(plutil -extract SUFeedURL raw "$plist")" == https://* &&
+     -n "$(plutil -extract SUPublicEDKey raw "$plist")" ]] \
+    && ok "Sparkle automatic checks, feed and key" || bad "missing Sparkle update settings"
+fi
+
 # Every Mach-O executable in the bundle.
 executables=()
 while IFS= read -r -d '' f; do

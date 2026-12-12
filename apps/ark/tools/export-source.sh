@@ -6,6 +6,10 @@ commit=${1:?usage: export-source.sh <commit> <destination>}
 destination=${2:?usage: export-source.sh <commit> <destination>}
 workspace=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 paths=(apps/ark)
+notes=apps-docs/docs/content/docs/ark/whats-new.md
+if git -C "$workspace" cat-file -e "$commit:$notes" 2>/dev/null; then
+  paths+=("$notes")
+fi
 package=packages-apple/browser-kit
 
 # Older refs already include BrowserKit inside apps/ark.

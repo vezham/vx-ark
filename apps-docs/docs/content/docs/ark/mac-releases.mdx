@@ -2,44 +2,46 @@
 title: 'Mac releases'
 ---
 
-Ark for Mac ships outside the App Store: Developer ID signed, notarised by Apple, and kept up to
-date in the app by [Sparkle](https://sparkle-project.org).
+Ark for Mac uses Developer ID signing, Apple notarization and [Sparkle](https://sparkle-project.org) updates for distribution outside the App Store.
 
 ## Release configuration
 
-Set `targets.macos.release.teamId` in `apps/ark/vx.deploy.yaml` to the Apple team used for Developer ID signing. Set `release.sparkle.feedUrl`, `publicKey`, and `downloadBaseUrl` under the macOS target. Set `release.sparkle.bucket` there to publish to R2.
+`apps/ark/vx.deploy.yaml` holds the Apple team, shipping container, Sparkle feed URL, public key, and download base URL.
+Ark uses `iCloud.app.vezham.ark`. The older `iCloud.app.vezham.ark.qa` belongs to the two-Mac test build.
+
+Before the first public release, open [CloudKit Database](https://icloud.developer.apple.com/dashboard/database/teams/P9W66784XL/containers/iCloud.app.vezham.ark/environments/DEVELOPMENT/types)
+and confirm the container and Development environment. Review **Deploy Schema Changes** with the release owner.
+The expected custom record type is `ArkBrowserSnapshot` with `snapshot` (Asset) and `eraseGeneration` (String).
+Stop if the preview contains unexpected changes. After the owner deploys the schema, verify both fields in Production and test sync with the signed build before publishing.
 
 The shared scripts in `vx/tools/release-apple/` read these settings from the Git ref being packaged. Keep signing credentials, the Sparkle private key, and upload tokens in Xcode, the keychain, or CI secrets.
 
 ## Making a release
 
+Use the Vezham Technologies Private Limited team (`P9W66784XL`). Xcode can sign the app with the company's cloud-managed Developer ID. The disk image needs a local Developer ID Application certificate and private key for the same team. The [Account Holder](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) can issue this identity in Xcode. Run `tools/mac-sign-dmg.sh --check` to confirm it is available.
+
+Configure a company notarytool Keychain profile named `ArkReview` or set `ARK_NOTARY_PROFILE` to its name. Activate a Python environment with `dmgbuild==2.0.0` installed. Run the following commands from `apps/ark`.
+
 ```sh
-tools/release-mac.sh 1.0.1              # from HEAD
-tools/release-mac.sh 1.0.1 <git-ref>    # any branch, tag or commit
+tools/release-mac.sh 1.1.32              # from HEAD
+tools/release-mac.sh 1.1.32 <git-ref>    # any branch, tag or commit
 ```
 
-The script builds a clean export of the ref, then:
+The script builds a clean export of the ref and performs the following steps.
 
 1. Archives the Release configuration with `MARKETING_VERSION` set to the version you give,
    `CURRENT_PROJECT_VERSION` set to the commit count (Sparkle needs it to grow every release),
    and `VX_SPARKLE_UPDATES=YES`.
-2. Signs it with Developer ID and sends it to Apple's notary service, both through the Xcode
-   account (the team set in `vx.deploy.yaml`). Xcode uses a cloud-managed Developer ID certificate, so nothing
-   has to be in the keychain, and no app-specific password or notarytool profile is needed.
+2. Signs it with Developer ID and submits the app for notarization through Xcode using the team set in `vx.deploy.yaml`.
 3. Waits for notarisation, staples the ticket and checks Gatekeeper accepts the app.
 4. Zips it into `~/Developer/Ark/releases/mac` (or `ARK_RELEASES_DIR`) for Sparkle.
-5. Makes the drag-to-Applications DMG for first downloads in `dmg/` underneath, as
-   `Ark-<version>.dmg` and a copy called `Ark.dmg`, which is always the newest. The window
-   art is `Mac/Distribution/dmg-background.tiff` (600×360 pt, @1x and @2x in one file), adapted
-   from the Toolkit app's. It needs `brew install create-dmg`, and the first run asks to let the
-   terminal control Finder. The DMG itself isn't signed or notarised; the app inside is, with
-   its ticket stapled, which is what Gatekeeper checks.
+5. Uses `dmgbuild` on the release Mac to create a Finder window containing Ark and an Applications shortcut.
+   The layout comes from `Mac/Distribution/dmg.py`. The script checks the mounted app, signs the disk image with Vezham's local Developer ID, submits it separately for notarization, staples the ticket and checks Gatekeeper.
 6. Runs Sparkle's `generate_appcast`, which signs the zip with the EdDSA key, makes delta updates
    from the previous zips, and rewrites `appcast.xml`.
 
-It publishes nothing. Release notes go in `release-notes/mac/<version>.md`; Sparkle shows them in
-its update window. Write them before you run the script. See `apps/ark/release-notes/mac/README.md` in the workspace.
-has the template, the tone, and `tools/mac-changelog.sh` to list what changed since the last release.
+The script leaves the artifacts on disk. Optional Sparkle release notes go in `release-notes/mac/<version>.md`.
+The in-app What's New page uses `apps-docs/docs/content/docs/ark/whats-new.md` from the same commit.
 
 Keep the old zips in the releases folder. `generate_appcast` reads them all to build the appcast's
 history and the delta updates.
@@ -87,7 +89,7 @@ signature, Developer ID on every executable, Hardened Runtime, entitlements, no 
 and each bundled WebKit's executable and label.
 
 `--local` stops after the Developer ID export to disk (the cloud-managed certificate signs it; nothing goes to
-the notary service), checks it and zips it in `~/Library/Caches/app.vezham.ark.release-local`. Gatekeeper
+the notary service), checks it and zips it in `~/Library/Caches/vx.apple/apps/ark/release-local`. Gatekeeper
 rejects that copy as "Unnotarized Developer ID", which is expected.
 
 Still to do before shipping it: the first notarisation of a bundled app (does the notary service accept it, and
@@ -99,7 +101,7 @@ macOS 27. Each major adds about 57 MB to the download.
 Only builds from `release-mac.sh`. The `ArkUpdates` Info.plist key is `NO` everywhere else,
 so Xcode runs ("Ark Dev") and `tools/install-mac.sh` builds never start Sparkle and never swap
 themselves for a release. With updates on, the app menu has **Check for Updates…** and
-Settings > General has the two automatic-update switches. Everything else is Sparkle's own
+Settings > My Ark has the two automatic-update switches. Everything else is Sparkle's own
 standard windows.
 
 ## Testing an update
@@ -122,20 +124,18 @@ downloaded it on Install Update, and relaunched as 0.0.2 with its signature inta
 
 ## The signing key
 
-Sparkle's EdDSA private key lives in the login keychain of the Mac that makes releases (service
-`https://sparkle-project.org`, account `ed25519`). Its public half is set in `vx.deploy.yaml` as `release.sparkle.publicKey`.
-Without the private key, no installed copy will accept another update, so keep a backup:
-
-```sh
-"$HOME/Library/Caches/app.vezham.ark.release/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys" -x ark-sparkle-key.txt
-```
-
-and store that file in 1Password, then delete it.
+Ark's Sparkle key lives in the release Mac's login Keychain under the account `app.vezham.ark`.
+Check the public half with `generate_keys --account app.vezham.ark -p` against `release.sparkle.publicKey`.
+Keep a secure backup of the private key. Future updates rely on it. Never put the key in a release or in Git.
 
 ## Publishing
 
-```sh
-tools/publish-mac.sh 1.0.1
-```
+The configured destination is a separate public releases-only repository, `vezham-oss/ark-releases`.
+Its release tag must be `v<version>`. Keep the source repository private.
 
-uploads the release to the R2 bucket recorded when the artifact was packaged. The paths in `downloadBaseUrl` and `feedUrl` determine the upload keys. The publisher uploads the ZIP, deltas and DMGs first and the appcast last.
+1. Prepare a draft GitHub release and attach `Ark-<version>.dmg`, `Ark-<version>.zip`, any referenced deltas, and `appcast.xml` unchanged. Keep signing profiles, logs, and archives private.
+2. Verify the ZIP's signature and length against the appcast. Verify both notarization tickets and check Gatekeeper on the mounted app.
+3. Once approved, publish as the latest release. The [latest asset link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) serves the appcast. A draft or a GitHub prerelease alone will not update that link.
+4. Confirm the feed and versioned download are accessible signed out, then test **Check for Updates…** from the preceding beta.
+
+The R2 publisher in `tools/publish-mac.sh` applies only to configurations that specify a bucket.

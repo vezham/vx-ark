@@ -33,6 +33,18 @@ team=$(require_mac_setting '.release.teamId')
 feed_url=$(require_mac_setting '.release.sparkle.feedUrl')
 sparkle_key=$(require_mac_setting '.release.sparkle.publicKey')
 download_prefix=$(require_mac_setting '.release.sparkle.downloadBaseUrl')
+if [[ "$download_prefix" == https://github.com/*/releases/download/ ]]; then
+  download_prefix+="v$version/"
+fi
+sparkle_account=${APPLE_SPARKLE_ACCOUNT:-ed25519}
+if (( ! local_only )); then
+  if [[ -f "$src/Mac/Distribution/dmg.py" ]]; then
+    command -v dmgbuild >/dev/null || { echo "Install dmgbuild in the release environment" >&2; exit 1; }
+  fi
+  if [[ -f "$src/tools/mac-sign-dmg.sh" ]]; then
+    zsh "$src/tools/mac-sign-dmg.sh" --check
+  fi
+fi
 (( local_only )) || [[ ! -e "$releases/$product-$version.zip" ]] || { echo "Release ZIP already exists" >&2; exit 1; }
 (( local_only )) || mkdir -p "$releases"
 
@@ -55,6 +67,10 @@ xcodebuild -project "$xcode_project" -scheme "$scheme" -configuration Release \
 plist="$archive/Products/Applications/$product.app/Contents/Info.plist"
 [[ "$(defaults read "$plist" CFBundleIdentifier)" == "$bundle_id" ]] || { echo "wrong bundle ID" >&2; exit 1; }
 [[ "$(defaults read "$plist" SUFeedURL)" == "$feed_url" && "$(defaults read "$plist" SUPublicEDKey)" == "$sparkle_key" ]] || { echo "Sparkle settings differ from vx.deploy.yaml" >&2; exit 1; }
+cloudkit_options=''
+if [[ -n "$(project_config deployment "$src" | jq -r '.cloudKitContainer // empty')" ]]; then
+  cloudkit_options='<key>iCloudContainerEnvironment</key><string>Production</string>'
+fi
 
 if (( ${#bundle_webkit} )); then
   [[ -x "$src/tools/mac-bundle-webkit.sh" ]] || { echo "This app has no WebKit bundling hook." >&2; exit 1; }
@@ -79,6 +95,7 @@ if (( local_only )); then
   <key>teamID</key><string>$team</string>
   <key>signingStyle</key><string>automatic</string>
   <key>destination</key><string>export</string>
+  $cloudkit_options
 </dict></plist>
 PLIST
   xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$export_options" \
@@ -94,6 +111,10 @@ PLIST
   exit 0
 fi
 
+sparkle_bin="$derived/SourcePackages/artifacts/sparkle/Sparkle/bin"
+[[ "$("$sparkle_bin/generate_keys" --account "$sparkle_account" -p)" == "$sparkle_key" ]] \
+  || { echo "Sparkle signing key does not match the app's public key." >&2; exit 1; }
+
 echo "==> Signing with Developer ID and sending to Apple's notary service"
 export_options="$work/ExportOptions.plist"
 cat > "$export_options" <<EOF
@@ -104,6 +125,7 @@ cat > "$export_options" <<EOF
   <key>teamID</key><string>$team</string>
   <key>signingStyle</key><string>automatic</string>
   <key>destination</key><string>upload</string>
+  $cloudkit_options
 </dict></plist>
 EOF
 # Stop here if the upload didn't go through: xcodebuild has printed "EXPORT FAILED" after a timeout without the
@@ -137,39 +159,44 @@ notes="$src/release-notes/mac/$version.md"
 [[ -f "$notes" ]] && cp "$notes" "$releases/$product-$version.md"
 
 echo "==> Making the DMG for first downloads"
-# Drag-to-Applications window: background art in Mac/Distribution (600×360 pt, @1x and @2x in one
-# TIFF), the app on the left, the Applications link over the drawn folder. create-dmg lays the
-# window out by scripting Finder, so the first run asks to let the terminal control Finder.
-# The DMG isn't signed or notarised itself; the app inside is, and its ticket is stapled.
-command -v create-dmg >/dev/null || { echo "create-dmg is missing: brew install create-dmg" >&2; exit 1; }
 mkdir -p "$releases/dmg"
 dmg="$releases/dmg/$product-$version.dmg"
-dmg_stage="$work/dmg" && rm -rf "$dmg_stage" && mkdir -p "$dmg_stage" && ditto "$app" "$dmg_stage/$product.app"
-dmg_background=()
-if [[ -f "$src/Mac/Distribution/dmg-background.tiff" ]]; then
-  dmg_background=(--background "$src/Mac/Distribution/dmg-background.tiff")
+required_files=(.DS_Store Applications "$product.app")
+if [[ -f "$src/Mac/Distribution/dmg.py" ]]; then
+  dmgbuild -s "$src/Mac/Distribution/dmg.py" -D "app=$app" "$product" "$dmg"
+else
+  command -v create-dmg >/dev/null || { echo "create-dmg is missing: brew install create-dmg" >&2; exit 1; }
+  dmg_stage="$work/dmg" && rm -rf "$dmg_stage" && mkdir -p "$dmg_stage" && ditto "$app" "$dmg_stage/$product.app"
+  dmg_background=()
+  if [[ -f "$src/Mac/Distribution/dmg-background.tiff" ]]; then
+    dmg_background=(--background "$src/Mac/Distribution/dmg-background.tiff")
+    required_files+=(.background/dmg-background.tiff)
+  fi
+  create-dmg --volname "$product" "${dmg_background[@]}" \
+    --window-pos 200 120 --window-size 600 400 --icon-size 100 \
+    --icon "$product.app" 175 190 --hide-extension "$product.app" --app-drop-link 425 190 \
+    --no-internet-enable "$dmg" "$dmg_stage" >/dev/null
 fi
-create-dmg --volname "$product" "${dmg_background[@]}" \
-  --window-pos 200 120 --window-size 600 400 --icon-size 100 \
-  --icon "$product.app" 175 190 --hide-extension "$product.app" --app-drop-link 425 190 \
-  --no-internet-enable "$dmg" "$dmg_stage" >/dev/null
 mount=$(mktemp -d)
 hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount" >/dev/null
 layout_ok=1
-required_files=(.DS_Store Applications "$product.app")
-(( ${#dmg_background} == 0 )) || required_files+=(.background/dmg-background.tiff)
 for f in "${required_files[@]}"; do
   [[ -e "$mount/$f" ]] || { echo "DMG is missing $f" >&2; layout_ok=0; }
 done
+if [[ -f "$src/Mac/Distribution/dmg.py" ]]; then
+  codesign --verify --deep --strict "$mount/$product.app" || layout_ok=0
+fi
 spctl --assess --type execute "$mount/$product.app" || layout_ok=0
 hdiutil detach "$mount" -quiet
 [[ $layout_ok == 1 ]] || { echo "DMG check failed; don't ship it" >&2; exit 1; }
+if [[ -f "$src/tools/mac-sign-dmg.sh" ]]; then
+  zsh "$src/tools/mac-sign-dmg.sh" "$dmg"
+fi
 # The site's Download button always points at $product.dmg, the newest build.
 cp "$dmg" "$releases/dmg/$product.dmg"
 
 echo "==> Updating the appcast"
-sparkle_bin="$derived/SourcePackages/artifacts/sparkle/Sparkle/bin"
-"$sparkle_bin/generate_appcast" --download-url-prefix "$download_prefix" --embed-release-notes \
+"$sparkle_bin/generate_appcast" --account "$sparkle_account" --download-url-prefix "$download_prefix" --embed-release-notes \
   --maximum-deltas 3 "$releases"
 
 mkdir -p "$releases/.vx"

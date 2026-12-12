@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.32 · Mac beta updates
+
+The Mac beta can check for signed updates. You can choose whether Ark checks automatically in Settings.
+
 ## 1.1.31 · iOS 26 and iPadOS 26
 
 You can now use Ark on devices running iOS 26 or iPadOS 26.

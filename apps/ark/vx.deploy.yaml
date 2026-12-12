@@ -3,7 +3,7 @@
 # Replace the reserved placeholder when the Ark signup page is published.
 signupUrl: https://ark-signup.invalid/join
 developerToolsFeedUrl: https://ark-tools.invalid/catalog.json
-# Set cloudKitContainer and developerToolsPublicKey when the container and signing key are ready.
+cloudKitContainer: iCloud.app.vezham.ark
 targets:
   ios:
     bundleIdentifier: app.vezham.ark
@@ -17,5 +17,7 @@ targets:
       scheme: ArkMac
       productName: Ark
       teamId: P9W66784XL
-      # vx-bot/NOTE: Set sparkle when update hosting is configured.
-      # sparkle: { feedUrl, publicKey, downloadBaseUrl, bucket }
+      sparkle:
+        feedUrl: https://github.com/vezham-oss/ark-releases/releases/latest/download/appcast.xml
+        downloadBaseUrl: https://github.com/vezham-oss/ark-releases/releases/download/
+        publicKey: eT+J0RGG6Khy1YU4rbPgNbT0zv8tk48Yz0nehqA1ZK4=
