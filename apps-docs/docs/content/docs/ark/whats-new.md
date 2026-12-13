@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.37 · Liquid Glass search on Mac
+
+Press ⌘T, ⌘L or ⌘K to open a larger search field with native Liquid Glass. Your favourites and keyboard shortcuts work as before. Addresses and labels stay readable over light and dark pages.
+
 ## 1.1.36 · Tab dragging and more room for pages on Mac
 
 With tabs at the top or bottom, drag one or more tabs to reorder them, drop a tab at the edge of a page to open Split View, or drag tabs out to a new window. Split panes stay together when you move them.

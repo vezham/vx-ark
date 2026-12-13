@@ -19,6 +19,10 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if ProcessInfo.processInfo.environment["ARK_CHECK_COMMAND_GLASS"] == "1" {
+            let passed = await checkCommandGlass(window, browser: browser)
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_PAGE_HEADERS"] {
             let passed = await checkPageHeaders(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -380,6 +384,74 @@ struct ColumnsCheck {
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
             eventNumber: 0, trackingNumber: 0, userData: nil) else { return }
         if type == .mouseEntered { view.mouseEntered(with: event) } else { view.mouseExited(with: event) }
+    }
+
+    /// Run once per appearance with HOME and CFFIXED_USER_HOME set to ARK_COLUMNS_CHECK/home.
+    /// Capture the composited window so the page behind the glass is part of the test.
+    private func checkCommandGlass(_ window: NSWindow, browser: Browser) async -> Bool {
+        let home = directory.appending(path: "home").path
+        guard ["HOME", "CFFIXED_USER_HOME"].allSatisfy({ ProcessInfo.processInfo.environment[$0] == home })
+        else { note("Command bar fixtures require an isolated home at \(home)"); return false }
+        if browser.intro != nil { browser.skipIntro() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let favorites = ["Atlas", "Paper", "Studio", "Library"]
+        for name in favorites {
+            let url = URL(string: "https://\(name.lowercased()).test/")!
+            browser.addFavorite(url: url, title: name)
+            let tab = browser.library.insertTab(url: url.appending(path: "notes"), in: browser.currentSpace,
+                                                for: browser, deferLoad: true)
+            tab.title = "\(name) notes"
+        }
+        for (page, color) in [("white", "#fff"), ("dark", "#090909")] {
+            let url = directory.appending(path: "\(page).html")
+            let html = "<!doctype html><title>\(page)</title><style>html{background:\(color)}</style>"
+            do { try html.write(to: url, atomically: true, encoding: .utf8) }
+            catch { note("Page fixture failed: \(error)"); return false }
+            browser.newTab(url: url)
+            guard let web = browser.currentController?.page.view as? WKWebView else { return false }
+            for _ in 0..<60 where web.title != page || web.isLoading { await pause(0.1) }
+            guard web.title == page, !web.isLoading else { note("Failed to load \(page)"); return false }
+            let region = CGRect(x: window.frame.midX - 360, y: window.frame.maxY - 740, width: 720, height: 690)
+            for (mode, name) in [(CommandBarMode.newTab, "new"), (.editCurrent, "address"), (.commands, "commands")] {
+                browser.showCommandBar(mode)
+                await pause(0.65)
+                guard let editor = window.firstResponder as? NSTextView, editor === browser.commandField?.currentEditor()
+                else { note("Missing focused editor in \(name)"); return false }
+                if mode == .editCurrent {
+                    guard editor.string == browser.currentAddress?.absoluteString,
+                          editor.selectedRange() == NSRange(location: 0, length: (editor.string as NSString).length)
+                    else { note("Address was not fully selected"); return false }
+                }
+                guard await capturePreview(region, in: window, name: "\(page)-\(name)") != nil else { return false }
+                if mode == .newTab {
+                    editor.insertText("atlas", replacementRange: editor.selectedRange())
+                    await pause(0.5)
+                    editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+                    await pause(0.2)
+                    guard editor.string.lowercased().hasPrefix("atlas"), window.firstResponder === editor,
+                          await capturePreview(region, in: window, name: "\(page)-typed") != nil else { return false }
+                }
+                sendEscape(to: window)
+                await pause(0.3)
+                guard browser.commandBar == nil else { note("Escape failed in \(name)"); return false }
+                note("\(page) \(name) focus, capture and dismissal PASS")
+            }
+        }
+        // The favourites must be immediately keyboard-accessible before typing.
+        browser.showCommandBar(.newTab)
+        await pause(0.5)
+        guard let index = browser.sortedFavorites.firstIndex(where: { $0.url.host == "atlas.test" }),
+              let editor = browser.commandField?.currentEditor() as? NSTextView else { return false }
+        let expected = browser.sortedFavorites[index].id
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        for _ in 0..<index { editor.doCommand(by: #selector(NSResponder.moveRight(_:))) }
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await pause(0.3)
+        guard browser.commandBar == nil, browser.currentTab?.favoriteID == expected
+        else { note("Could not open the chosen favourite with the keyboard"); return false }
+        note("Keyboard favourite selection PASS")
+        return true
     }
 
     private func checkPageHeaders(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {

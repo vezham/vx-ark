@@ -260,6 +260,9 @@ final class CommandBarModel {
     }
 }
 
+// Small labels need more contrast on glass than the system's secondary label.
+private let commandDetail = Color.primary.opacity(0.82)
+
 /// Cmd-T / Cmd-L / Cmd-K: a floating field over the page.
 ///
 /// Cmd-T and Cmd-L lead with the web: suggestions, open tabs, then matching commands.
@@ -267,6 +270,10 @@ final class CommandBarModel {
 /// Typing ">" as the first character in Cmd-T or Cmd-L switches to Cmd-K.
 struct CommandBar: View {
     @Environment(Browser.self) private var browser
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    private static let searchHeight: CGFloat = 56
     let mode: CommandBarMode
     @State private var model: CommandBarModel?
     @State private var fieldText = ""
@@ -392,16 +399,20 @@ struct CommandBar: View {
     }
 
     private var panel: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
+        // A single field-height capsule grows into the results panel without
+        // remounting the AppKit editor or losing its selection.
+        let shape = RoundedRectangle(cornerRadius: Self.searchHeight / 2, style: .continuous)
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 22))
+                    .foregroundStyle(.primary.opacity(0.72))
                 CommandField(
                     initialText: mode == .editCurrent && browser.currentAddress?.scheme != "webkit-extension"
                         ? (browser.currentAddress?.absoluteString ?? "") : "",
                     placeholder: placeholder,
                     inline: model?.inline,
+                    isSearchPanel: true,
                     focusRequest: fieldFocusRequest,
                     onMount: { browser.commandField = $0 },
                     onChange: { text, inserted in
@@ -439,16 +450,16 @@ struct CommandBar: View {
                     },
                     onPreview: { text in preview(text) },
                     onCancel: { close() })
-                    .frame(height: 24)
+                    .frame(height: 30)
                 if browser.currentSpace.isPrivate {
                     Label("Private", systemImage: "eye.slash")
                         .labelStyle(.titleAndIcon)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(commandDetail)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 20)
+            .frame(height: Self.searchHeight)
 
             if mode == .commands, model?.isTyping != true {
                 Divider().opacity(0.6)
@@ -472,11 +483,20 @@ struct CommandBar: View {
             if let model { suggestionList(for: model) }
         }
         .frame(maxWidth: 640)
-        // Solid rather than glass: glass picks dark or light text from the page behind it, which made
-        // the rows unreadable in dark mode over a white page.
-        .background(PanelFill(), in: .rect(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.1)))
-        .shadow(color: .black.opacity(0.18), radius: 24, y: 10)
+        .clipShape(shape)
+        .background {
+            if reduceTransparency || contrast == .increased {
+                shape.fill(PanelFill()).overlay(shape.strokeBorder(.primary.opacity(0.4)))
+            } else {
+                // Limit the page brightness behind the material so the AppKit
+                // editor and SwiftUI labels stay legible on opposite-colour pages.
+                let backing = scheme == .dark ? Color.black.opacity(0.85) : Color.white.opacity(0.56)
+                Color.clear.glassEffect(.regular, in: shape)
+                    .background(shape.fill(backing))
+                    .shadow(color: .black.opacity(0.16), radius: 20, y: 8)
+            }
+        }
+        .animation(Motion.snappy, value: model?.isTyping ?? false)
     }
 
     @ViewBuilder private func suggestionList(for model: CommandBarModel) -> some View {
@@ -502,7 +522,7 @@ struct CommandBar: View {
                                 }
                         }
                     }
-                    .padding(6)
+                    .padding(8)
                 }
                 .onChange(of: model.highlighted) { _, i in if let i { proxy.scrollTo(i) } }
             }
@@ -532,7 +552,7 @@ struct CommandBar: View {
     private func sectionLabel(_ text: String) -> some View {
         Text(text)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(commandDetail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
             .padding(.top, 4)
@@ -619,29 +639,29 @@ private struct SuggestionRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(suggestion.title).lineLimit(1)
                 if let sub = suggestion.subtitle, !sub.isEmpty {
-                    Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(sub).font(.caption).foregroundStyle(commandDetail).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
             if let badge {
                 Text(badge)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(highlighted ? Color.primary : commandDetail)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(.primary.opacity(0.06), in: .capsule)
             }
             if let hint {
-                Text(hint).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(hint).font(.system(size: 12)).foregroundStyle(commandDetail)
             }
             if highlighted {
-                Image(systemName: "return").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "return").font(.caption).foregroundStyle(commandDetail)
             }
         }
         .font(.system(size: 13))
         .padding(.horizontal, 10)
         .frame(height: suggestion.subtitle == nil ? 34 : 42)
-        .background(highlighted ? AnyShapeStyle(.primary.opacity(0.08)) : AnyShapeStyle(.clear),
-                    in: .rect(cornerRadius: 9, style: .continuous))
+        .background(highlighted ? AnyShapeStyle(.primary.opacity(0.1)) : AnyShapeStyle(.clear),
+                    in: .rect(cornerRadius: 13, style: .continuous))
         .contentShape(.rect)
     }
 
@@ -678,7 +698,7 @@ private struct ToolStrip: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(Array(browser.library.workbench.panelTools.enumerated()), id: \.element.id) { i, tool in
                     Button {
                         done()
@@ -710,7 +730,7 @@ private struct ToolStrip: View {
                             .font(.system(size: 15, weight: .medium))
                             .frame(width: 40, height: 40)
                             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(0.15), style: .init(lineWidth: 1, dash: [3])))
-                        Text("Get More").font(.caption).foregroundStyle(.secondary)
+                        Text("Get More").font(.caption).foregroundStyle(commandDetail)
                     }
                     .frame(width: 72)
                     .padding(.vertical, 4)
@@ -721,7 +741,7 @@ private struct ToolStrip: View {
                 .buttonStyle(.plain)
                 .chromeHint("Find tools and extensions in the Library")
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 11)
             .padding(.vertical, 10)
         }
         .scrollIndicators(.never)
@@ -908,7 +928,7 @@ private struct FavouritesStrip: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     ForEach(Array(browser.sortedFavorites.enumerated()), id: \.element.id) { i, favorite in
                         Button {
                             done()
@@ -931,7 +951,7 @@ private struct FavouritesStrip: View {
                         .id(i)
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 11)
                 .padding(.vertical, 10)
             }
             .scrollIndicators(.never)
@@ -948,6 +968,7 @@ struct CommandField: NSViewRepresentable {
     let initialText: String
     let placeholder: String
     let inline: InlineCompletion?
+    var isSearchPanel = false
     var focusRequest = 0
     var onMount: ((NSTextField) -> Void)?
     let onChange: (String, Bool) -> Void
@@ -969,8 +990,15 @@ struct CommandField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 17)
-        field.placeholderString = placeholder
+        let font = NSFont.systemFont(ofSize: isSearchPanel ? 24 : 17)
+        field.font = font
+        if isSearchPanel {
+            field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+                .font: font, .foregroundColor: NSColor.labelColor.withAlphaComponent(0.64)
+            ])
+        } else {
+            field.placeholderString = placeholder
+        }
         field.stringValue = initialText
         field.lineBreakMode = .byTruncatingTail
         field.cell?.usesSingleLineMode = true

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Export the app and its local Swift package from the same Git ref.
+# Export the app and its local Swift packages from the same Git ref.
 set -euo pipefail
 
 commit=${1:?usage: export-source.sh <commit> <destination>}
@@ -10,12 +10,12 @@ notes=apps-docs/docs/content/docs/ark/whats-new.md
 if git -C "$workspace" cat-file -e "$commit:$notes" 2>/dev/null; then
   paths+=("$notes")
 fi
-package=packages-apple/browser-kit
-
-# Older refs already include BrowserKit inside apps/ark.
-if git -C "$workspace" cat-file -e "$commit:$package/Package.swift" 2>/dev/null; then
-  paths+=("$package")
-fi
+# Older releases predate VxUI or include BrowserKit inside apps/ark.
+for package in packages-apple/browser-kit packages-apple/vx-ui; do
+  if git -C "$workspace" cat-file -e "$commit:$package/Package.swift" 2>/dev/null; then
+    paths+=("$package")
+  fi
+done
 
 mkdir -p "$destination"
 git -C "$workspace" archive "$commit" -- "${paths[@]}" | tar -x -C "$destination"
