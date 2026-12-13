@@ -33,14 +33,6 @@ struct BrowserWindow: View {
         .modifier(WebpageHandoff(tab: browser.currentTab, space: browser.currentSpace))
         .background(windowBackground.ignoresSafeArea())
         .containerBackground(.clear, for: .window)
-        .overlay(alignment: .topLeading) {
-            if !browser.isFullScreen && (sidebarPosition == "right" || (horizontal && !browser.isSidebarPeeking)) {
-                WindowButtons()
-                    .frame(width: WindowButtons.width, height: 28)
-                    .padding(.leading, 12)
-                    .padding(.top, 7)
-            }
-        }
         .overlay(SidebarPeekOverlay(docked: docked && !horizontal, revealAtEdge: !horizontal, onRight: sidebarPosition == "right"),
                  alignment: sidebarPosition == "right" ? .trailing : .leading)
         .overlay(BrowserCommandBarOverlay(browser: browser))
@@ -58,6 +50,7 @@ struct BrowserWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
             if let window = note.object as? NSWindow, window === browser.nsWindow {
                 browser.cancelRecentTabCycle()
+                browser.horizontalTabDrag.cancel(in: browser)
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -200,10 +193,10 @@ struct BrowserWindow: View {
             let other = browser.library.windows.first { $0 !== browser }?.nsWindow
             #if DEBUG
             if ProcessInfo.processInfo.environment["ARK_SNAPSHOT_FEATURE_URL"] == nil {
-                WindowSizing.attach(window, isNew: browser.isNewWindow, like: other)
+                WindowSizing.attach(window, isNew: browser.isNewWindow, like: other, drop: browser.detachedTabPosition)
             }
             #else
-            WindowSizing.attach(window, isNew: browser.isNewWindow, like: other)
+            WindowSizing.attach(window, isNew: browser.isNewWindow, like: other, drop: browser.detachedTabPosition)
             #endif
         }
         // Only what changed: this runs on every update of the window's view, and resetting title bar
@@ -465,17 +458,27 @@ enum WindowSizing {
     private static let key = "windowSizedByPerson"
     private static var observing = false
 
-    static func attach(_ window: NSWindow, isNew: Bool, like other: NSWindow?) {
+    static func attach(_ window: NSWindow, isNew: Bool, like other: NSWindow?, drop: CGPoint? = nil) {
         if !observing {
             observing = true
             NotificationCenter.default.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: nil, queue: .main) { _ in
                 UserDefaults.standard.set(true, forKey: key)
             }
         }
-        guard isNew || !UserDefaults.standard.bool(forKey: key) else { return }
+        guard drop != nil || isNew || !UserDefaults.standard.bool(forKey: key) else { return }
         // After SwiftUI has put back the saved frame (or placed the new window).
         Task { @MainActor in
             guard !window.styleMask.contains(.fullScreen) else { return }
+            if let drop, let screen = NSScreen.screens.first(where: { $0.frame.contains(drop) }) {
+                let bounds = screen.visibleFrame
+                let size = other?.frame.size ?? window.frame.size
+                let width = min(size.width, bounds.width), height = min(size.height, bounds.height)
+                let below = UserDefaults.standard.string(forKey: "ark.sidebar.position") == "bottom"
+                let x = min(max(bounds.minX, drop.x - width / 2), bounds.maxX - width)
+                let y = min(max(bounds.minY, drop.y + (below ? -21 : 21 - height)), bounds.maxY - height)
+                window.setFrame(CGRect(x: x, y: y, width: width, height: height), display: true, animate: false)
+                return
+            }
             if isNew, let other, other !== window, !other.styleMask.contains(.fullScreen), let screen = other.screen {
                 var frame = other.frame.offsetBy(dx: 24, dy: -24)
                 if !screen.visibleFrame.contains(frame) { frame = other.frame }

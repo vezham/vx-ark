@@ -3,6 +3,13 @@ import Suggest
 import SwiftUI
 import WebKit
 
+extension BrowserTab {
+    /// Use the destination, independent of the page title or a pin's saved home.
+    var hoverAddress: String {
+        TabAddressAtRest.make(loadError?.url ?? url)?.text ?? displayTitle
+    }
+}
+
 enum MacTabPreviewSettings {
     static let accountsKey = "ark.previews.openAccountTabs"
     static let recentPagesKey = "ark.previews.recentPages"
@@ -15,6 +22,7 @@ struct MacRecentPageSource: Equatable {
     let url: URL
     let kind: Kind
     var backingTabID: UUID?
+    var tabAddress: String?
     let name: String
     let host: String
     let includingSubdomains: Bool
@@ -86,8 +94,9 @@ struct MacRecentPageSource: Equatable {
             guard tab.isPinned else { return nil }
             source = Self(id: tab.id, url: tab.pinnedHomeURL ?? tab.url, kind: .pin, recentPagesEnabled: recentPagesEnabled)
         }
-        guard let source, browser.split(containing: tab.id, in: space) == nil else { return nil }
+        guard var source, browser.split(containing: tab.id, in: space) == nil else { return nil }
         if source.accountProvider != nil, !accountsEnabled || source.accountTab(in: browser) == nil { return nil }
+        source.tabAddress = tab.hoverAddress
         return source
     }
 }
@@ -157,7 +166,7 @@ struct MacRecentPagesPreview: ViewModifier {
                 if result.request == request {
                     Group {
                         if let provider = result.request.source.accountProvider, let tabID = result.accountTabID {
-                            MacAccountPreviewList(provider: provider, items: result.accountItems, join: { item in
+                            MacAccountPreviewList(provider: provider, address: result.request.source.tabAddress, items: result.accountItems, join: { item in
                                 Task { @MainActor in
                                     guard isCurrent(result.request),
                                           let (tab, view) = result.request.source.accountTab(in: browser), tab.id == tabID,
@@ -177,7 +186,7 @@ struct MacRecentPagesPreview: ViewModifier {
                                 Task { @MainActor in _ = await provider.open(item, in: view) }
                             }
                         } else {
-                            RecentPagesList(name: result.request.source.name, pages: result.pages) { url in
+                            RecentPagesList(name: result.request.source.name, address: result.request.source.tabAddress, pages: result.pages) { url in
                                 guard isCurrent(result.request) else { clear(); return }
                                 clear()
                                 browser.newTab(url: url, in: browser.currentSpace, source: .bookmark)
@@ -264,12 +273,14 @@ struct MacRecentPagesPreview: ViewModifier {
 
 private struct RecentPagesList: View {
     let name: String
+    let address: String?
     let pages: [HistoryEntry]
     let open: (URL) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(name).font(.headline)
+            if let address { Text(verbatim: address).font(.caption).foregroundStyle(.secondary) }
             if pages.isEmpty {
                 Text("No recent pages in this profile")
                     .font(.callout)

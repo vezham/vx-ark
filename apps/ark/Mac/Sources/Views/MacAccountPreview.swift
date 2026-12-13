@@ -141,6 +141,7 @@ enum MacAccountPreview: String {
 
 struct MacAccountPreviewList: View {
     let provider: MacAccountPreview
+    let address: String?
     let items: [MacAccountPreview.Item]
     let join: (MacAccountPreview.Item) -> Void
     let open: (MacAccountPreview.Item) -> Void
@@ -148,6 +149,7 @@ struct MacAccountPreviewList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(provider.name).font(.headline)
+            if let address { Text(verbatim: address).font(.caption).foregroundStyle(.secondary) }
             Text(provider.heading).font(.caption).foregroundStyle(.secondary)
             if items.isEmpty {
                 Text(provider == .gmail ? "No unread messages visible in the open tab" : "No events visible in the open tab")

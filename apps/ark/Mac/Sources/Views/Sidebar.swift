@@ -142,10 +142,10 @@ struct Sidebar: View {
         }
 
         return HStack(spacing: developer ? 0 : 2) {
+            if !browser.isFullScreen {
+                WindowButtons().frame(width: WindowButtons.width, height: 28)
+            }
             if sidebarPosition != "right" {
-                if !browser.isFullScreen {
-                    WindowButtons().frame(width: WindowButtons.width, height: 28)
-                }
                 sidebarButton
                 Spacer(minLength: 0)
             } else {
@@ -530,6 +530,10 @@ struct SiteMenu: View {
             }
             actionButton("Capture a portion of this page", icon: "camera") { browser.selectPageArea(markup: true) }
             actionButton("Capture the full page", icon: "doc.viewfinder") { browser.copyFullPageImage(markup: true) }
+            if let tab = browser.currentTab, browser.activeSplit == nil, browser.canOpenInSplit(tab) {
+                actionButton("Split Right", icon: "rectangle.split.2x1") { browser.addBlankSplitPane(on: .sideBySide, beside: tab) }
+                actionButton("Split Down", icon: "rectangle.split.1x2") { browser.addBlankSplitPane(on: .stacked, beside: tab) }
+            }
         }
     }
 

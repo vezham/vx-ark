@@ -320,7 +320,7 @@ struct BrowserCommands: Commands {
         CommandGroup(replacing: .sidebar) {
             Button(browser?.showsPageToolbar == false ? "Show Toolbar" : "Hide Toolbar") { browser?.perform(.toolbar) }
                 .keyboardShortcut(keys.shortcut(.toolbar))
-                .disabled(browser == nil)
+                .disabled(browser?.canTogglePageToolbar != true)
             Button(browser?.isSidebarDocked == false ? "Show Sidebar" : "Hide Sidebar") {
                 guard let browser else { return }
                 browser.toggleSidebar()

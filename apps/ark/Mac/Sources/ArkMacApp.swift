@@ -393,6 +393,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // before routing based on the current responder or browser selection.
         if WebShortcutDelivery.shared.isReplay(event) { return true }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if event.keyCode == 53, let browser = library.window(for: event.window),
+           browser.horizontalTabDrag.source != nil {
+            browser.horizontalTabDrag.cancel(in: browser)
+            return true
+        }
         if flags.isEmpty, event.keyCode == 53, PointerLock.shared.escape(in: event.window) { return false }
         if flags.isEmpty, event.keyCode == 53, UserDefaults.standard.bool(forKey: FullscreenEscape.preferenceKey),
            let window = event.window, let page = fullscreenPage(in: window) {

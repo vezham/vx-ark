@@ -5,7 +5,6 @@ import Suggest
 struct SplitPageView: View {
     @Environment(Browser.self) private var browser
     @AppStorage("ark.home.theme") private var homeTheme = "off"
-    @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @AppStorage("ark.panes.compact") private var compact = false
     @AppStorage("ark.panes.focusedHeaderOnly") private var focusedHeaderOnly = false
     @AppStorage("ark.panes.dividerGrip") private var dividerGrip = true
@@ -59,12 +58,8 @@ struct SplitPageView: View {
     private func pane(_ tab: BrowserTab) -> some View {
         let focused = browser.currentTab?.id == tab.id
         return VStack(spacing: 0) {
-            let inWindowCorner = !browser.isFullScreen && tab.id == tabs.first?.id && ((sidebarPosition == "right" && browser.panel == nil) || sidebarPosition == "bottom"
-                || (sidebarPosition == "top" && !browser.isSidebarDocked))
-            if browser.showsPageToolbar && (!focusedHeaderOnly || focused || inWindowCorner) {
-                SitePaneHeader(tab: tab, split: split, focused: focused, reservesWindowButtons: inWindowCorner)
-            } else if inWindowCorner {
-                Color.clear.frame(height: compact ? 26 : 34).accessibilityHidden(true)
+            if browser.showsPageToolbar && (!focusedHeaderOnly || focused) {
+                SitePaneHeader(tab: tab, split: split, focused: focused)
             }
             ZStack(alignment: .top) {
                 if tab.url == nil, !tab.isLoading, tab.loadError == nil {
@@ -162,10 +157,9 @@ struct SitePaneHeader: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var controlsWidth: CGFloat = 0
     @State private var hovering = false
-    let tab: BrowserTab?
+    let tab: BrowserTab
     let split: TabSplit?
     let focused: Bool
-    let reservesWindowButtons: Bool
 
     var body: some View {
         let developerURL = focused && browser.developerModeForCurrentSite ? browser.currentAddress : nil
@@ -174,20 +168,16 @@ struct SitePaneHeader: View {
                 developerHeader(developerURL)
             } else {
                 GeometryReader { geometry in
-                    let leadingInset = reservesWindowButtons ? WindowButtons.width + 8 : 0
                     ZStack(alignment: .trailing) {
                         Button {
-                            if let tab, split != nil, !focused { browser.focusSplitPane(tab) }
+                            if split != nil, !focused { browser.focusSplitPane(tab) }
                             else { browser.showCommandBar(.editCurrent) }
                         } label: {
                             HStack(spacing: 6) {
-                                Group {
-                                    if let tab { TabIcon(tab: tab, size: 15) }
-                                    else { Image(systemName: "globe") }
-                                }
-                                .frame(width: 15, height: 15)
-                                .offset(y: 1)
-                                .accessibilityHidden(true)
+                                TabIcon(tab: tab, size: 15)
+                                    .frame(width: 15, height: 15)
+                                    .offset(y: 1)
+                                    .accessibilityHidden(true)
                                 Text(verbatim: normalTitle).lineLimit(1).truncationMode(.middle)
                                 // Balance the leading favicon so the domain itself is centered.
                                 Color.clear.frame(width: 15, height: 1).accessibilityHidden(true)
@@ -199,12 +189,10 @@ struct SitePaneHeader: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(focused ? .isSelected : [])
-                        .padding(.horizontal, max(leadingInset, tab == nil ? 0 : controlsWidth) + 4)
-                        if let tab {
-                            normalControls(tab)
-                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { controlsWidth = $0 }
-                                .frame(maxWidth: geometry.size.width / 3, alignment: .trailing)
-                        }
+                        .padding(.horizontal, controlsWidth + 4)
+                        normalControls(tab)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { controlsWidth = $0 }
+                            .frame(maxWidth: geometry.size.width / 3, alignment: .trailing)
                     }
                 }
             }
@@ -243,32 +231,27 @@ struct SitePaneHeader: View {
     }
 
     private var normalTitle: String {
-        if let url = tab?.url, let scheme = url.scheme?.lowercased(),
+        if let url = tab.url, let scheme = url.scheme?.lowercased(),
            ["http", "https"].contains(scheme), url.host != nil {
             return URLNormalizer.displayHost(url)
         }
-        return tab?.displayTitle ?? browser.currentSpace.name
+        return tab.displayTitle
     }
 
     private func developerHeader(_ developerURL: URL) -> some View {
         HStack(spacing: 4) {
-            if reservesWindowButtons { Color.clear.frame(width: WindowButtons.width + 8) }
-            if let tab {
-                Button {
-                    let position = sidebarPosition
-                    if !browser.isSidebarDocked || position == "top" || position == "bottom" {
-                        browser.isSidebarPeeking = true
-                    }
-                    browser.sidebarSiteMenu = .siteControls
-                } label: {
-                    TabIcon(tab: tab, size: 15).frame(width: 18, height: 18).contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open Sidebar Site Controls").chromeHint("Open Sidebar Site Controls")
-            }
             Button {
-                if let tab, split != nil, !focused { browser.focusSplitPane(tab) }
-                else { browser.showCommandBar(.editCurrent) }
+                if !browser.isSidebarDocked || sidebarPosition == "top" || sidebarPosition == "bottom" {
+                    browser.isSidebarPeeking = true
+                }
+                browser.sidebarSiteMenu = .siteControls
+            } label: {
+                TabIcon(tab: tab, size: 15).frame(width: 18, height: 18).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Sidebar Site Controls").chromeHint("Open Sidebar Site Controls")
+            Button {
+                browser.showCommandBar(.editCurrent)
             } label: {
                 Text(verbatim: developerURL.absoluteString)
                     .font(.system(.caption, design: .monospaced))
@@ -297,10 +280,8 @@ struct SitePaneHeader: View {
             tool("Inspect Element", "scope") { browser.showWebInspector(.element) }
             Divider().frame(height: 14)
             SiteMenu(extensionsOnly: true)
-            if let tab {
-                splitDirections(tab)
-                if let split { options(tab, split: split) }
-            }
+            splitDirections(tab)
+            if let split { options(tab, split: split) }
         }
     }
 
@@ -325,8 +306,8 @@ struct SitePaneHeader: View {
 
     private func splitDirections(_ tab: BrowserTab) -> some View {
         HStack(spacing: 2) {
-            splitButton(.sideBySide, tab: tab).chromeIconHint("Split Right")
-            splitButton(.stacked, tab: tab).chromeIconHint("Split Down")
+            SplitPaneButton(tab: tab, axis: .sideBySide).chromeIconHint("Split Right")
+            SplitPaneButton(tab: tab, axis: .stacked).chromeIconHint("Split Down")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.plain)
@@ -340,8 +321,8 @@ struct SitePaneHeader: View {
 
     private func options(_ tab: BrowserTab, split: TabSplit?) -> some View {
         Menu {
-            splitButton(.sideBySide, tab: tab)
-            splitButton(.stacked, tab: tab)
+            SplitPaneButton(tab: tab, axis: .sideBySide)
+            SplitPaneButton(tab: tab, axis: .stacked)
             if let split {
                 Divider()
                 Button("Expand Current Split") { browser.expandCurrentSplit(tab) }
@@ -382,12 +363,24 @@ struct SitePaneHeader: View {
             .contentShape(Rectangle())
     }
 
-    private func splitButton(_ axis: TabSplit.Axis, tab: BrowserTab) -> some View {
+}
+
+struct SplitPaneButton: View {
+    @Environment(Browser.self) private var browser
+    let tab: BrowserTab
+    let axis: TabSplit.Axis
+
+    var body: some View {
         let title = axis == .sideBySide ? "Split Right" : "Split Down"
-        return Button {
+        Button {
             browser.addBlankSplitPane(on: axis, beside: tab)
         } label: {
-            Label { Text(title) } icon: { actionIcon(axis == .sideBySide ? "rectangle.split.2x1" : "rectangle.split.1x2") }
+            Label { Text(title) } icon: {
+                Image(systemName: axis == .sideBySide ? "rectangle.split.2x1" : "rectangle.split.1x2")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 22, height: 24)
+                    .contentShape(.rect)
+            }
         }
         .disabled(!browser.canSplitPane(tab, on: axis))
         .accessibilityLabel(title)

@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import ScreenCaptureKit
+import SwiftUI
 import Vision
 import WebKit
 
@@ -18,6 +19,14 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_PAGE_HEADERS"] {
+            let passed = await checkPageHeaders(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_HORIZONTAL_TABS"] {
+            let passed = await checkHorizontalTabs(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_TOOLTIPS"] {
             let passed = await checkTooltips(window, browser: browser, floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -354,7 +363,79 @@ struct ColumnsCheck {
         }
     }
 
-    /// Send tracking events directly to the real address bar, without moving the system pointer.
+    private func anchor(_ title: String, in view: NSView) -> NSView? {
+        if view.identifier?.rawValue == "VxTooltip." + title, !view.visibleRect.isEmpty,
+           !view.isHiddenOrHasHiddenAncestor { return view }
+        for child in view.subviews {
+            if let found = anchor(title, in: child) { return found }
+        }
+        return nil
+    }
+
+    /// Exercise real tracking areas without moving the system pointer.
+    private func track(_ view: NSView, _ type: NSEvent.EventType) {
+        guard let window = view.window else { return }
+        let point = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        guard let event = NSEvent.enterExitEvent(with: type, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 0, trackingNumber: 0, userData: nil) else { return }
+        if type == .mouseEntered { view.mouseEntered(with: event) } else { view.mouseExited(with: event) }
+    }
+
+    private func checkPageHeaders(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard let content = window.contentView else { return false }
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let blank = browser.newTab(url: nil)
+        await pause(0.7)
+        // A transparent spacer would still reduce the page area even without any buttons.
+        let available = browser.splitDropPageFrame.height
+        func checkHeight(_ header: Bool, _ name: String) -> Bool {
+            let height = browser.pageCardFrame()?.height ?? 0
+            let expected = header ? (UserDefaults.standard.bool(forKey: "ark.panes.compact") ? 26.0 : 34.0) : 0
+            let ok = available > 0 && browser.showsPageToolbar == header && abs(available - height - expected) < 1
+            note("\(layout) \(floating ? "floating" : "docked") \(name) \(ok ? "PASS" : "FAIL") page=\(height)/\(available)")
+            return ok
+        }
+        guard checkHeight(false, "New Tab") else { return false }
+        browser.newTab(url: URL(string: "https://example.com/#header-check"))
+        await pause(0.5)
+        browser.revealCurrentTab()
+        await pause(0.45)
+        guard checkHeight(false, "regular page"), let domain = anchor("example.com", in: content) else {
+            note("Missing domain hint on regular tab"); return false
+        }
+        track(domain, .mouseEntered)
+        await pause(0.7)
+        guard let panel = window.childWindows?.first(where: { $0 is NSPanel && $0.ignoresMouseEvents && $0.isVisible }) else {
+            note("Domain hover did not present a hint"); return false
+        }
+        let rect = window.convertToScreen(domain.convert(domain.bounds, to: nil))
+        _ = await capturePreview(rect.union(panel.frame).insetBy(dx: -8, dy: -8), in: window, name: "domain")
+        track(domain, .mouseExited)
+        browser.perform(.toolbar)
+        await pause(0.25)
+        guard checkHeight(true, "Show Toolbar") else { return false }
+        browser.perform(.toolbar)
+        await pause(0.25)
+        guard checkHeight(false, "Hide Toolbar") else { return false }
+        browser.toggleDeveloperModeForCurrentSite()
+        await pause(0.3)
+        guard checkHeight(true, "Developer Mode"), anchor("Toggle Console", in: content) != nil else { return false }
+        browser.toggleDeveloperModeForCurrentSite()
+        await pause(0.25)
+        guard checkHeight(false, "exit Developer Mode") else { return false }
+        browser.splitWith(blank)
+        await pause(0.4)
+        guard browser.activeSplit != nil, browser.showsPageToolbar, anchor("Remove from Split View", in: content) != nil
+        else { note("Missing split header"); return false }
+        browser.separateSplit()
+        await pause(0.3)
+        return checkHeight(false, "exit Split View")
+    }
+
     private func checkTooltips(_ window: NSWindow, browser: Browser, floating: Bool) async -> Bool {
         if browser.intro != nil { browser.skipIntro() }
         if browser.isSidebarDocked == floating { browser.toggleSidebar() }
@@ -366,23 +447,9 @@ struct ColumnsCheck {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         await pause(1)
-        func anchor(_ title: String, in view: NSView) -> NSView? {
-            if view.identifier?.rawValue == "VxTooltip." + title, !view.visibleRect.isEmpty { return view }
-            for child in view.subviews {
-                if let found = anchor(title, in: child) { return found }
-            }
-            return nil
-        }
         guard let content = window.contentView, let copy = anchor("Copy Link", in: content),
               let site = anchor("Site Control Center", in: content) else {
             note("Missing address bar tooltip anchors"); return false
-        }
-        func track(_ view: NSView, _ type: NSEvent.EventType) {
-            let point = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-            guard let event = NSEvent.enterExitEvent(with: type, location: point, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: 0, trackingNumber: 0, userData: nil) else { return }
-            if type == .mouseEntered { view.mouseEntered(with: event) } else { view.mouseExited(with: event) }
         }
         func hints() -> [NSWindow] {
             (window.childWindows ?? []).filter { $0 is NSPanel && $0.ignoresMouseEvents && $0.isVisible }
@@ -425,6 +492,135 @@ struct ColumnsCheck {
         track(back, .mouseExited)
         note("PASS delayed first hint, immediate handoff, passive panel, drag and Escape dismissal, disabled Back")
         return true
+    }
+
+    /// Exercise the same drag state and measured slots as the live strip, in the disposable library.
+    private func checkHorizontalTabs(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard layout == "top" || layout == "bottom" else { return false }
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        let drag = browser.horizontalTabDrag
+        let space = browser.currentSpace
+        let tabs = ["Delta", "Charlie", "Bravo", "Alpha"].map { title in
+            let tab = browser.newTab(url: nil)
+            tab.customTitle = title
+            return tab
+        }
+        let a = tabs[3], b = tabs[2], c = tabs[1], d = tabs[0]
+        var order: [UUID] { browser.horizontalTabRows.map(\.id) }
+        func check(_ ok: Bool, _ label: String) -> Bool {
+            note("\(layout) \(floating ? "floating" : "docked") \(label) \(ok ? "PASS" : "FAIL")")
+            return ok
+        }
+        func lift(_ id: UUID, selection: Set<UUID>? = nil) -> Bool {
+            guard let frame = drag.frames[id] else { note("Missing row in \(drag.viewport)"); return false }
+            drag.begin(id, at: CGPoint(x: frame.midX, y: frame.midY), moving: selection ?? [id], in: browser, tint: .accentColor)
+            return drag.source == id
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        await pause(0.6)
+        browser.revealCurrentTab()
+        await pause(0.4)
+        guard check(order == [a.id, b.id, c.id, d.id], "fixture"), let second = drag.frames[b.id],
+              let first = drag.frames[a.id], lift(a.id) else { note("Missing strip: \(drag.frames)"); return false }
+        let near = CGPoint(x: second.minX + 8, y: second.midY + (layout == "top" ? 25 : -25))
+        drag.update(at: near, in: browser)
+        await pause(0.25)
+        guard check(drag.insertion?.target == b.id && drag.offsets[b.id, default: 0] < 0 && order.first == a.id,
+                    "near half, vertical drift and live gap") else { return false }
+        let strip = CGRect(x: window.frame.minX, y: layout == "top" ? window.frame.maxY - 80 : window.frame.minY,
+                           width: min(860, window.frame.width), height: 80)
+        _ = await capturePreview(strip, in: window, name: "reorder")
+        drag.end(at: near, in: browser)
+        await pause(0.2)
+        guard check(order == [b.id, a.id, c.id, d.id] && browser.currentTab === a, "active reorder"), lift(a.id) else { return false }
+        let left = CGPoint(x: first.minX + 12, y: first.midY)
+        drag.update(at: left, in: browser)
+        drag.cancel(in: browser)
+        drag.end(at: left, in: browser)
+        guard check(order == [b.id, a.id, c.id, d.id] && browser.sidebarPageDrop == nil && drag.source == nil,
+                    "cancel before mouse-up"), lift(b.id) else { return false }
+        let end = CGPoint(x: drag.viewport.maxX - 36, y: drag.viewport.midY)
+        drag.end(at: end, in: browser)
+        await pause(0.2)
+        guard check(order == [a.id, c.id, d.id, b.id] && browser.currentTab === a, "background tab to empty end"),
+              browser.undoHorizontalTabMove() else { return false }
+        await pause(0.2)
+        browser.clickSidebarTab(d, modifiers: .command, horizontal: true)
+        let selected = browser.selectedSidebarTodayIDs
+        guard check(selected == [a.id, d.id], "Command selection"), lift(d.id, selection: selected),
+              let last = drag.frames[d.id] else { return false }
+        drag.update(at: CGPoint(x: last.midX - 8, y: last.midY), in: browser)
+        guard check(drag.insertion == nil, "small motion keeps gaps between selected tabs") else { return false }
+        drag.end(at: left, in: browser)
+        guard check(order == [a.id, d.id, b.id, c.id] && browser.currentTab === a,
+                    "nonadjacent selection keeps order and focus"), browser.undoHorizontalTabMove() else { return false }
+        browser.clearSidebarPinSelection()
+        await pause(0.2)
+        let page = browser.splitDropPageFrame
+        let right = CGPoint(x: page.maxX - 30, y: page.midY)
+        guard lift(b.id) else { return false }
+        drag.update(at: CGPoint(x: page.minX + 30, y: page.midY), in: browser)
+        guard check(browser.sidebarPageDrop?.axis == .sideBySide && browser.sidebarPageDrop?.before == true,
+                    "left split preview") else { return false }
+        drag.update(at: CGPoint(x: page.midX, y: page.minY + 75), in: browser)
+        guard check(browser.sidebarPageDrop?.axis == .stacked && browser.sidebarPageDrop?.before == true,
+                    "top split preview") else { return false }
+        drag.update(at: right, in: browser)
+        await pause(0.24)
+        guard let preview = browser.sidebarPageDrop,
+              check(!preview.before && preview.axis == .sideBySide && preview.preview.minX >= page.width / 2,
+                    "right split preview") else { return false }
+        _ = await capturePreview(window.frame, in: window, name: "split")
+        drag.end(at: right, in: browser)
+        await pause(0.25)
+        guard check(browser.activeSplit?.tabs == [a.id, b.id] && browser.currentTab === b, "right split"),
+              lift(c.id) else { return false }
+        let below = CGPoint(x: page.minX + preview.preview.midX, y: page.maxY - 75)
+        drag.update(at: below, in: browser)
+        guard check(browser.sidebarPageDrop?.axis == .stacked && browser.sidebarPageDrop?.before == false,
+                    "bottom preview on existing split") else { return false }
+        drag.end(at: below, in: browser)
+        await pause(0.3)
+        guard let group = browser.activeSplit, check(group.tabs == [a.id, b.id, c.id] && order == [b.id, d.id],
+                                                       "grouped three-pane row"), lift(b.id) else { return false }
+        drag.end(at: end, in: browser)
+        await pause(0.25)
+        browser.clickSidebarTab(d, modifiers: .shift, horizontal: true)
+        guard check(order == [d.id, b.id] && browser.activeSplit == group, "split moves as one row"),
+              check(browser.selectedSidebarTodayIDs == [b.id, d.id], "Shift selection includes entire split"),
+              lift(d.id, selection: browser.selectedSidebarTodayIDs) else { return false }
+        drag.update(at: right, in: browser)
+        guard check(browser.sidebarPageDrop == nil, "multi-row drag keeps panes intact") else { return false }
+        let outside = CGPoint(x: window.frame.width + 80, y: page.midY)
+        drag.update(at: outside, in: browser)
+        guard check(drag.detaching, "outside window") else { return false }
+        drag.end(at: outside, in: browser)
+        for _ in 0..<30 {
+            if browser.library.windows.contains(where: { $0 !== browser && $0.nsWindow != nil }) { break }
+            await pause(0.1)
+        }
+        guard let other = browser.library.windows.first(where: { $0 !== browser }),
+              check(other.currentSpace === space && other.horizontalTabRows.map(\.id) == [d.id, b.id]
+                    && other.activeSplit == group && other.currentTab === c && order.isEmpty
+                    && browser.currentTab == nil && Set(space.today.map(\.id)) == Set(tabs.map(\.id)),
+                    "transfer selected rows, pane layout and focus to one new window") else { return false }
+
+        window.makeKeyAndOrderFront(nil)
+        for i in 0..<14 { browser.newTab(url: nil).customTitle = "Long scrollable tab number \(i)" }
+        browser.revealCurrentTab()
+        await pause(0.5)
+        guard let id = order.first, let initial = drag.frames[id], lift(id) else { return false }
+        let edge = CGPoint(x: drag.viewport.maxX - 2, y: drag.viewport.midY)
+        drag.update(at: edge, in: browser)
+        await pause(0.5)
+        guard let moved = drag.frames[id], check(moved.minX < initial.minX - 20 && drag.insertion != nil,
+                                                  "continuous scroll at trailing edge") else { return false }
+        drag.update(at: CGPoint(x: drag.viewport.minX + 2, y: edge.y), in: browser)
+        await pause(0.5)
+        drag.clear(in: browser)
+        return check((drag.frames[id]?.minX ?? moved.minX) > moved.minX + 20, "continuous scroll at leading edge")
     }
 
     /// Exercise the switcher in the check's in-memory library, including two identical symbols.

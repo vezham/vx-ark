@@ -842,7 +842,7 @@ struct TabRow: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(member.displayTitle)
                                 .accessibilityAddTraits(browser.currentTab?.id == member.id ? .isSelected : [])
-                                .chromeHint(member.url?.absoluteString ?? member.displayTitle)
+                                .chromeHint(previewSuspended ? "" : member.hoverAddress)
                                 if !member.isPinned {
                                     tabActionButton(for: member, visible: selected || hovering)
                                 }
@@ -861,13 +861,13 @@ struct TabRow: View {
                                 TodayGroupLabel(group: group, highContrast: highContrastTabText)
                             }
                         }
-                        .chromeHint(recentPageSource == nil && !offersThumbnail && !previewSuspended ? (tab.url?.absoluteString ?? tab.displayTitle) : "")
                     }
                 }
                 .opacity(dimmed && !highContrastTabText ? 0.55 : 1)
                 // Give the title the row's remaining width directly. A Spacer adds an HStack gap
                 // before itself, which needlessly shortens long titles before trailing badges/buttons.
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .chromeHint(paneMembers.count <= 1 && recentPageSource == nil && !offersThumbnail && !previewSuspended ? tab.hoverAddress : "")
                 if tab.isPlayingAudio || tab.isAudioMuted {
                     TabAudioButton(tab: tab)
                 }
@@ -987,7 +987,7 @@ struct TabRow: View {
                         .frame(width: 240, height: 150).clipped()
                 }
                 Text(tab.displayTitle).font(.headline).lineLimit(2)
-                if let url = tab.url { Text(URLNormalizer.displayHost(url)).font(.caption).foregroundStyle(.secondary) }
+                if tab.url != nil { Text(verbatim: tab.hoverAddress).font(.caption).foregroundStyle(.secondary) }
                 if let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
                     Text("\(unread) unread").font(.caption).foregroundStyle(.secondary)
                 }
@@ -995,7 +995,7 @@ struct TabRow: View {
             .padding(12).frame(width: 264, alignment: .leading)
         }
         .modifier(MacRecentPagesPreview(source: recentPageSource, hovered: hovering, suspended: previewSuspended,
-                                       fallbackHelp: square && !tab.canReturnToPinnedPage && !offersThumbnail ? (tab.url?.absoluteString ?? tab.displayTitle) : nil))
+                                       fallbackHelp: square && !tab.canReturnToPinnedPage && !offersThumbnail ? tab.hoverAddress : nil))
         .accessibilityLabel(Text(address?.warns == true ? "\(tab.displayTitle), \(address?.text ?? "")" : tab.displayTitle), isEnabled: square)
         .popover(isPresented: Binding(get: { square && draft != nil }, set: { if !$0 { commitRename() } })) {
             TextField("Tab Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }))
@@ -1473,12 +1473,15 @@ struct TabMenu: View {
                     Button("Edit…") { browser.editingPinnedPage = tab }
                 }
             }
-            if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                Button("Open in Split View", systemImage: "rectangle.split.2x1") {
-                    browser.openInSplit(tab)
-                }
-                .disabled(!browser.canOpenInSplit(tab))
+        }
+        if tab === browser.currentTab, browser.activeSplit == nil, browser.canOpenInSplit(tab) {
+            SplitPaneButton(tab: tab, axis: .sideBySide)
+            SplitPaneButton(tab: tab, axis: .stacked)
+        } else if let scheme = tab.url?.scheme?.lowercased(), ["http", "https"].contains(scheme) {
+            Button("Open in Split View", systemImage: "rectangle.split.2x1") {
+                browser.openInSplit(tab)
             }
+            .disabled(!browser.canOpenInSplit(tab))
         }
         Button("Duplicate", systemImage: "plus.square.on.square") {
             let group = groupRow ? browser.split(containing: tab.id, in: browser.currentSpace) : nil

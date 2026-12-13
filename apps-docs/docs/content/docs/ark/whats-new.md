@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.36 · Tab dragging and more room for pages on Mac
+
+With tabs at the top or bottom, drag one or more tabs to reorder them, drop a tab at the edge of a page to open Split View, or drag tabs out to a new window. Split panes stay together when you move them.
+
+Regular pages and New Tab now hide the site header by default. Hover over a tab to see the domain or press ⌘L for the full address. Developer Mode and Split View keep their headers.
+
 ## 1.1.35 · Switching Spaces on Mac
 
 With more than five Spaces, the switcher shows dots for inactive Spaces. Hover over a dot to see its icon, name and shortcut. Drag to reorder Spaces, or hold near either end to scroll through a longer list. Liquid Glass tooltips also show shortcuts across Ark’s browser controls.

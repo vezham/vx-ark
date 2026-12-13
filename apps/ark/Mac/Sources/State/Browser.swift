@@ -97,6 +97,8 @@ final class Browser {
     var privateSplitGroups: [TabSplit] = []
     @ObservationIgnored var splitDropPageFrame: CGRect = .zero
     var sidebarPageDrop: SidebarPageDrop?
+    let horizontalTabDrag = HorizontalTabDrag()
+    @ObservationIgnored var detachedTabPosition: CGPoint?
     var isSplitPickerPresented = false
     var isRecentTabsPresented = false
     var isSiteStyleEditorPresented = false
@@ -141,7 +143,21 @@ final class Browser {
         guard let commandFolderID, !currentSpace.isPrivate else { return nil }
         return currentSpace.pinFolders.first { $0.id == commandFolderID && $0.feed == nil }
     }
-    var showsPageToolbar = true
+    // View > Show Toolbar is a per-window override. Showing it on a regular
+    // page should never change the controls for a developer site or split.
+    private var regularToolbarVisible = false
+    private var paneToolbarVisible = true
+    var canTogglePageToolbar: Bool { currentAddress != nil || activeSplit != nil }
+    var showsPageToolbar: Bool {
+        get {
+            if activeSplit != nil || developerModeForCurrentSite { return paneToolbarVisible }
+            return currentAddress != nil && regularToolbarVisible
+        }
+        set {
+            if activeSplit != nil || developerModeForCurrentSite { paneToolbarVisible = newValue }
+            else if currentAddress != nil { regularToolbarVisible = newValue }
+        }
+    }
     /// The window is in macOS full screen, where the traffic lights also drop down with the menu bar
     /// and minimise is greyed out.
     var isFullScreen = false
@@ -238,7 +254,8 @@ final class Browser {
         switch request {
         case .privateTab:
             privateWindowSpace = library.openPrivateSpace()
-        case .tab(let tab) where tab.isPrivate, .split(let tab, _, _) where tab.isPrivate:
+        case .tab(let tab) where tab.isPrivate, .split(let tab, _, _) where tab.isPrivate,
+             .detached(let tab, _, _, _) where tab.isPrivate:
             privateWindowSpace = library.openPrivateSpace()
         default:
             privateWindowSpace = nil
@@ -289,6 +306,10 @@ final class Browser {
                 for member in members { takeWindowOwnership(of: member, in: space) }
                 storeSplit(split, in: space)
                 select(focused)
+            }
+        case .detached(let tab, let sourceKey, let ids, let position):
+            if let source = library.windows.first(where: { $0.windowKey == sourceKey }) {
+                receiveDetachedTabs(ids, focusing: tab, from: source, at: position)
             }
         case .releaseNotes: openReleaseNotesTab()
         case .create(let mode): presentCreation(mode)
@@ -1837,6 +1858,35 @@ final class Browser {
         library.openWindow(.split(tab, source: windowKey, panes: Set(split.tabs)))
     }
 
+    /// Window creation is asynchronous. Recheck that the complete rows are still available
+    /// before transferring any live pages, including panes of inactive splits.
+    private func receiveDetachedTabs(_ ids: Set<UUID>, focusing tab: BrowserTab, from source: Browser, at point: CGPoint) {
+        let space = source.currentSpace
+        let rows = source.horizontalTabRows
+        let moving = rows.filter { ids.contains($0.id) }
+        let tabs = moving.flatMap { $0.members ?? [$0.tab] }
+        guard source.isPrivateWindow == isPrivateWindow, space.isPrivate == isPrivateWindow,
+              tabs.contains(where: { $0 === tab }), Set(tabs.map(\.id)) == ids,
+              !library.windows.contains(where: { $0 !== source && !ids.isDisjoint(with: $0.visibleTabIDs) }) else { return }
+        let groups = source.splits(in: space).filter { !ids.isDisjoint(with: $0.tabs) }
+        guard groups.allSatisfy({ ids.isSuperset(of: $0.tabs) }) else { return }
+
+        if let selected = source.currentTab, ids.contains(selected.id),
+           let index = rows.firstIndex(where: { $0.contains(selected.id) }) {
+            let neighbors = rows.dropFirst(index + 1) + rows.prefix(index).reversed()
+            let next = neighbors.first { !ids.contains($0.id) && library.window(showing: $0.tab) == nil }
+            source.dismissFind()
+            source.reader = nil
+            source.setSelection(next?.tab, in: space)
+        }
+        source.clearSidebarPinSelection()
+        source.setSplits(source.splits(in: space).filter { ids.isDisjoint(with: $0.tabs) }, in: space)
+        for member in tabs { takeWindowOwnership(of: member, in: space) }
+        for group in groups { storeMovedSplit(group, from: space, to: space) }
+        detachedTabPosition = point
+        select(tab)
+    }
+
     func moveDestinations(for tab: BrowserTab) -> [Browser] {
         guard !library.tabMirroringEnabled, !isPrivateWindow, !tab.isPrivate, !tab.isPinned,
               tab.favoriteID == nil, let space = space(containing: tab), !space.isPrivate,
@@ -2232,6 +2282,7 @@ enum WindowRequest {
     case releaseNotes
     case tab(BrowserTab)
     case split(BrowserTab, source: UUID, panes: Set<UUID>)
+    case detached(BrowserTab, source: UUID, tabs: Set<UUID>, at: CGPoint)
     case externalLink(URL, spaceID: UUID)
     case privateTab(URL?)
     case blank(UUID?)

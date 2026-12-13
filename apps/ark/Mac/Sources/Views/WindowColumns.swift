@@ -102,6 +102,7 @@ final class ColumnsController: NSSplitViewController {
         super.viewDidLoad()
         addSplitViewItem(sidebarOnRight ? panelItem : sidebarItem)
         addSplitViewItem(pageItem)
+        browser.horizontalTabDrag.column = pageItem.viewController.view
         addSplitViewItem(sidebarOnRight ? sidebarItem : panelItem)
     }
 
@@ -265,14 +266,8 @@ private struct PageColumn: View {
                 BookmarkBar()
             }
             VStack(spacing: 0) {
-                if browser.activeSplit == nil && (browser.currentTab != nil || horizontal || sidebarPosition == "right") {
-                    let reservesButtons = !browser.isFullScreen && ((sidebarPosition == "right" && browser.panel == nil) || sidebarPosition == "bottom"
-                        || (sidebarPosition == "top" && !browser.isSidebarDocked))
-                    if browser.showsPageToolbar {
-                        SitePaneHeader(tab: browser.currentTab, split: nil, focused: true, reservesWindowButtons: reservesButtons)
-                    } else if reservesButtons {
-                        Color.clear.frame(height: 34).accessibilityHidden(true)
-                    }
+                if browser.activeSplit == nil, browser.showsPageToolbar, let tab = browser.currentTab {
+                    SitePaneHeader(tab: tab, split: nil, focused: true)
                 }
                 PageArea(sidebarOnRight: sidebarPosition == "right")
                     .overlay {
@@ -321,7 +316,7 @@ private struct PageColumn: View {
         .overlay(alignment: sidebarPosition == "top" ? .top : .bottom) {
             if horizontal && !browser.isSidebarDocked {
                 VStack(spacing: 0) {
-                    if revealingTabs || previewHoldingBar != nil {
+                    if revealingTabs || previewHoldingBar != nil || browser.horizontalTabDrag.source != nil {
                         HorizontalBrowserTabs(above: sidebarPosition == "top") { id, visible in
                             if visible { previewHoldingBar = id }
                             else if previewHoldingBar == id { previewHoldingBar = nil }
@@ -401,82 +396,11 @@ private struct HorizontalTabMenu: ViewModifier {
     }
 }
 
-@MainActor @Observable private final class HorizontalTabDrag {
-    static let coordinateSpace = "horizontalTabStrip"
-    @ObservationIgnored var frames: [UUID: CGRect] = [:]
-    @ObservationIgnored var viewport: CGRect = .zero
-    @ObservationIgnored var rows: Set<UUID> = []
-    var source: UUID?
-    var target: UUID?
-    var after = false
-
-    @ObservationIgnored private var hoveredRow: UUID?
-
-    func update(at location: CGPoint, browser: Browser) {
-        guard viewport.contains(location),
-              let entry = frames.first(where: { $0.value.insetBy(dx: -2, dy: 0).contains(location) }),
-              !rows.contains(entry.key) else { hoveredRow = nil; target = nil; return }
-        let trailing = location.x >= entry.value.midX
-        guard entry.key != hoveredRow || trailing != after else { return }
-        hoveredRow = entry.key
-        after = trailing
-        target = browser.horizontalTabPlacement(in: browser.horizontalTabRows, moving: rows, relativeTo: entry.key,
-                                                after: trailing) == nil ? nil : entry.key
-    }
-
-    func clear() {
-        source = nil
-        hoveredRow = nil
-        target = nil
-        rows = []
-    }
-}
-
-private struct HorizontalTabReordering: ViewModifier {
-    @Environment(\.sidebarDropColor) private var dropColor
-    @Environment(Browser.self) private var browser
-    let drag: HorizontalTabDrag
-    let rowID: UUID
-    let draggedRows: Set<UUID>
-    let scroll: (CGFloat) -> Void
-    @GestureState private var held = false
-
-    func body(content: Content) -> some View {
-        content
-            .contentShape(.rect)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HorizontalTabDrag.coordinateSpace)) } action: {
-                drag.frames[rowID] = $0
-            }
-            .onDisappear { drag.frames[rowID] = nil; if drag.source == rowID { drag.clear() } }
-            .simultaneousGesture(DragGesture(minimumDistance: 5, coordinateSpace: .named(HorizontalTabDrag.coordinateSpace))
-                .updating($held) { _, held, _ in held = true }
-                .onChanged { value in
-                    if drag.source == nil { drag.source = rowID; drag.rows = draggedRows }
-                    drag.update(at: value.location, browser: browser)
-                    if drag.viewport.contains(value.location) { scroll(value.location.x) }
-                }
-                .onEnded { value in
-                    defer { drag.clear() }
-                    guard drag.source == rowID else { return }
-                    drag.update(at: value.location, browser: browser)
-                    if let target = drag.target {
-                        browser.reorderHorizontalTabs(drag.rows, relativeTo: target, after: drag.after)
-                    }
-                })
-            .onChange(of: held) { if !held, drag.source == rowID { drag.clear() } }
-            .overlay(alignment: drag.after ? .trailing : .leading) {
-                if drag.target == rowID {
-                    Capsule().fill(dropColor).frame(width: 2).padding(.vertical, 3).allowsHitTesting(false)
-                }
-            }
-    }
-}
-
 private struct HorizontalBrowserTabs: View {
     let above: Bool
     var onPreviewVisibility: ((UUID, Bool) -> Void)?
-    @State private var drag = HorizontalTabDrag()
     @State private var hoveredTab: UUID?
+    @State private var scroll = ScrollPosition()
     @Environment(Browser.self) private var browser
     @AppStorage(MacTabPreviewSettings.accountsKey) private var accountPreviews = true
     @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
@@ -486,11 +410,19 @@ private struct HorizontalBrowserTabs: View {
         // horizontal tab bar must still show them, particularly when one is the active page.
         let space = browser.currentSpace
         let rows = browser.horizontalTabRows
+        let drag = browser.horizontalTabDrag
         let selectedIDs = browser.selectedSidebarPinIDs.union(browser.selectedSidebarTodayIDs)
         let hasBulkSelection = !selectedIDs.isEmpty
         let selectedRow = browser.currentTab.flatMap { current in rows.first { $0.contains(current.id) }?.id }
         HStack(spacing: 6) {
-            if above && !browser.isFullScreen { Color.clear.frame(width: WindowButtons.width + 8) }
+            if !browser.isFullScreen {
+                WindowButtons()
+                    .frame(width: WindowButtons.width, height: 28)
+                    .padding(.trailing, 8)
+                    .contentShape(.rect)
+                    .gesture(WindowDragGesture())
+                    .opacity(browser.isSidebarPeeking ? 0 : 1)
+            }
             Menu {
                 ForEach(browser.shownSpaces) { space in
                     Button { browser.selectSpace(space) } label: { Label { Text(space.name) } icon: { SpaceSymbolView(space.symbol) } }
@@ -512,7 +444,7 @@ private struct HorizontalBrowserTabs: View {
             .accessibilityLabel("Spaces and sidebar")
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: HorizontalTabDrag.spacing) {
                         ForEach(rows) { row in
                             let split = row.split
                             let tab = row.tab
@@ -526,6 +458,8 @@ private struct HorizontalBrowserTabs: View {
                                 : (unloadsPins ? "Unload Split View" : "Close Split View")
                             let selected = selectedRow == row.id
                             let highlighted = hasBulkSelection ? bulkSelected : selected
+                            let preview = split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, accountsEnabled: accountPreviews, includesFavorites: true) : nil
+                            let suspended = drag.source != nil || browser.editingPinnedPage?.id == tab.id || browser.commandBar != nil
                             HStack(spacing: 4) {
                                 Button {
                                     browser.clickSidebarTab(tab, modifiers: NSApp.currentEvent?.modifierFlags ?? [], horizontal: true, groupedSplit: split != nil)
@@ -542,6 +476,7 @@ private struct HorizontalBrowserTabs: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(highlighted ? .isSelected : [])
+                                .chromeHint(preview == nil && !suspended ? tab.hoverAddress : "")
                                 Button {
                                     if archivesPins { browser.library.archivePinnedItem(members ?? [tab], split: split) }
                                     else if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
@@ -569,29 +504,23 @@ private struct HorizontalBrowserTabs: View {
                             }
                             .onHover { if $0 { hoveredTab = tab.id } else if hoveredTab == tab.id { hoveredTab = nil } }
                             .modifier(MacRecentPagesPreview(
-                                source: split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, accountsEnabled: accountPreviews, includesFavorites: true) : nil,
-                                hovered: hoveredTab == tab.id, suspended: browser.editingPinnedPage?.id == tab.id || browser.commandBar != nil,
+                                source: preview, hovered: hoveredTab == tab.id, suspended: suspended,
                                 arrowEdge: above ? .bottom : .top,
                                 onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
                             ))
                             .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: archivesPins ? "Close Split View" : closeLabel))
-                            .modifier(HorizontalTabReordering(drag: drag, rowID: row.id, draggedRows: bulkSelected ? selectedIDs : [row.id]) { x in
-                                let leading = x < drag.viewport.minX + 16
-                                guard leading || x > drag.viewport.maxX - 16 else { return }
-                                let next = leading
-                                    ? rows.last { (drag.frames[$0.id]?.minX ?? 0) < drag.viewport.minX - 1 }
-                                    : rows.first { (drag.frames[$0.id]?.maxX ?? 0) > drag.viewport.maxX + 1 }
-                                if let next { proxy.scrollTo(next.id, anchor: leading ? .leading : .trailing) }
-                            })
-                            .id(tab.id)
+                            .modifier(HorizontalTabReordering(rowID: row.id, draggedRows: bulkSelected ? selectedIDs : [row.id]))
                             .id(row.id)
                         }
                     }
                     .padding(.trailing, 40)
                 }
-                .coordinateSpace(name: HorizontalTabDrag.coordinateSpace)
-                .onGeometryChange(for: CGSize.self, of: { $0.size }) { drag.viewport = CGRect(origin: .zero, size: $0) }
-                .onChange(of: space.id) { drag.clear() }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { drag.viewport = $0 }
+                .scrollPosition($scroll)
+                .task(id: drag.source) { await drag.scrollAtEdge(in: browser) { scroll.scrollTo(x: $0) } }
+                .onDisappear { drag.clear(in: browser) }
+                .onChange(of: space.id) { drag.cancel(in: browser) }
+                .onChange(of: rows.map(\.id)) { drag.cancel(in: browser) }
                 .onChange(of: selectedRow, initial: true) { _, id in
                     if let id { proxy.scrollTo(id, anchor: .center) }
                 }
@@ -626,7 +555,6 @@ private struct PanelColumn: View {
             .frame(minWidth: 0, maxWidth: .infinity)
             .padding(.vertical, PageCard.inset)
             .padding(onLeft ? .leading : .trailing, PageCard.inset)
-            .padding(.top, onLeft ? 35 : 0)
             .onChange(of: browser.panel) { _, new in if let new { lastTool = new } }
     }
 }

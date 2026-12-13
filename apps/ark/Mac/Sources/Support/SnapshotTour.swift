@@ -633,10 +633,13 @@ struct SnapshotTour {
             let source = try? await web.takeSnapshot(configuration: nil)
             let plainWidth = source?.cgImage(forProposedRect: nil, context: nil, hints: nil)?.width
             let initialHeight = web.bounds.height
+            let initiallyShown = browser.showsPageToolbar
             await send("D", 2, [.command, .shift], in: window)
-            let hidden = !browser.showsPageToolbar && web.bounds.height > initialHeight
+            let toggled = browser.showsPageToolbar != initiallyShown
+                && (initiallyShown ? web.bounds.height > initialHeight : web.bounds.height < initialHeight)
             await send("D", 2, [.command, .shift], in: window)
-            note("Toolbar shortcut hides and restores the page toolbar: \(hidden && browser.showsPageToolbar && web.bounds.height == initialHeight); hidden=\(hidden), restored=\(browser.showsPageToolbar)")
+            let restored = browser.showsPageToolbar == initiallyShown && web.bounds.height == initialHeight
+            note("Toolbar shortcut toggles and restores the page toolbar: \(toggled && restored)")
             let keys = Shortcuts.shared
             let combo = KeyCombo("b", [.control, .option, .command])
             guard keys.isAvailable(combo) else { return }
