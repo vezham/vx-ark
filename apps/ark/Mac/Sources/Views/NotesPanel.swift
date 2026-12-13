@@ -435,7 +435,8 @@ private struct CommentToolButton: View {
         }
         .buttonStyle(.plain)
         .keyboardShortcut("n", modifiers: [.command, .option])
-        .help(on ? "Click something or highlight text on the page. Esc to stop." : "Comment on something on the page (⌥⌘N)")
+        .chromeHint(on ? "Click something or highlight text on the page. Esc to stop." : "Comment on something on the page",
+                    shortcut: on ? nil : "⌥⌘N")
     }
 }
 
@@ -485,7 +486,7 @@ private struct PageGroupHeader: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(isCurrent ? "" : "Go to this page")
+        .chromeHint(isCurrent ? "" : "Go to this page")
     }
 }
 
@@ -702,10 +703,10 @@ private struct NoteCard: View {
             if let number { PinBadge(number: number) }
             AuthorBadge(author: author)
             Text(Self.short(date)).font(.caption2).foregroundStyle(.tertiary)
-                .help(date.formatted(date: .abbreviated, time: .shortened))
+                .chromeHint(date.formatted(date: .abbreviated, time: .shortened))
             Spacer(minLength: 0)
             if author == note.author, note.status == .resolved, ui.justResolved[note.id] == nil {
-                Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(.green).help("Resolved")
+                Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(.green).chromeHint("Resolved")
             }
         }
     }
@@ -822,7 +823,7 @@ struct PinBadge: View {
             .frame(width: 16, height: 16)
             .background(NoteColor.pin, in: UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 2,
                                                                  bottomTrailingRadius: 8, topTrailingRadius: 8))
-            .help("Pin \(number) on the page")
+            .chromeHint("Pin \(number) on the page")
     }
 }
 

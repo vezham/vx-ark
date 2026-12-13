@@ -45,6 +45,10 @@ struct ReaderAppearanceMenu: View {
         } label: {
             Label("Reader Appearance", systemImage: "circle.lefthalf.filled")
         }
+        #if os(macOS)
+        .chromeHint("Reader Appearance")
+        #else
         .help("Reader Appearance")
+        #endif
     }
 }

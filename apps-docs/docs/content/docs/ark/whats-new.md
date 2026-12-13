@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.35 · Switching Spaces on Mac
+
+With more than five Spaces, the switcher shows dots for inactive Spaces. Hover over a dot to see its icon, name and shortcut. Drag to reorder Spaces, or hold near either end to scroll through a longer list. Liquid Glass tooltips also show shortcuts across Ark’s browser controls.
+
 ## 1.1.34 · A new Ark icon
 
 Ark’s new icon adapts to light, dark, clear and tinted appearances on Mac, iPhone and iPad.

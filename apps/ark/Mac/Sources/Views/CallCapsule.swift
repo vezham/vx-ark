@@ -44,7 +44,7 @@ struct CallCapsule: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("Hide until the next call")
+                .chromeHint("Hide until the next call")
                 .transition(.scale.combined(with: .opacity))
             }
             TabIcon(tab: tab, size: 16)

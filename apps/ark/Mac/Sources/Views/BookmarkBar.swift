@@ -29,7 +29,7 @@ struct BookmarkBar: View {
                                 }
                             }
                             .buttonStyle(.plain)
-                            .help(node.title.isEmpty ? url.absoluteString : "\(node.title) — \(url.absoluteString)")
+                            .chromeHint(node.title.isEmpty ? url.absoluteString : "\(node.title) — \(url.absoluteString)")
                             .accessibilityLabel(node.title.isEmpty ? url.absoluteString : node.title)
                             .contextMenu {
                                 Button("Open in New Tab") { open(url, newTab: true) }
@@ -105,7 +105,7 @@ struct SidebarBookmarkBar: View {
             Menu { folderItems(children) } label: {
                 Label(node.title.isEmpty ? "Folder" : node.title, systemImage: "folder")
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            }.menuStyle(.borderlessButton).help(node.title)
+            }.menuStyle(.borderlessButton).chromeHint(node.title)
         } else if let url = node.url {
             Button { open(url) } label: {
                 HStack(spacing: 5) {
@@ -114,7 +114,7 @@ struct SidebarBookmarkBar: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .help(node.title.isEmpty ? url.absoluteString : "\(node.title) — \(url.absoluteString)")
+            .chromeHint(node.title.isEmpty ? url.absoluteString : "\(node.title) — \(url.absoluteString)")
             .accessibilityLabel(node.title.isEmpty ? url.absoluteString : node.title)
             .contextMenu {
                 Button("Open in New Tab") { open(url, newTab: true) }

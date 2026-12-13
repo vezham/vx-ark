@@ -792,7 +792,7 @@ struct EmptySpaceIdentity: View {
             .buttonStyle(.plain)
             .onHover { hovered = $0 ? .icon : nil }
             .accessibilityLabel("Change Space Icon")
-            .chromeIconHint("Change Space Icon", showsHoverCircle: false)
+            .chromeHint("Change Space Icon")
             .popover(isPresented: $choosingIcon) {
                 SpaceIconGrid(symbol: $space.symbol) {
                     browser.library.scheduleSave()
@@ -831,7 +831,7 @@ struct EmptySpaceIdentity: View {
                 .onHover { hovered = $0 ? .name : nil }
                 .accessibilityLabel("Rename Space")
                 .accessibilityValue(space.name)
-                .help("Rename Space")
+                .chromeHint("Rename Space")
             }
         }
     }

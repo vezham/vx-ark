@@ -138,7 +138,7 @@ struct RightPanel: View {
         .accessibilityLabel(Text(verbatim: t.title))
         .focused($focusedTool, equals: t.id)
         .accessibilityAddTraits(t.id == toolID ? .isSelected : [])
-        .chromeIconHint(t.title, showsHoverCircle: false)
+        .chromeHint(t.title)
     }
 
 }
@@ -191,7 +191,7 @@ struct PreviewBadge: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(.quaternary, in: .capsule)
-            .help("Sample data, for designing. Not wired up yet.")
+            .chromeHint("Sample data, for designing. Not wired up yet.")
     }
 }
 
@@ -276,7 +276,7 @@ struct AgentsPanel: View {
                         ForEach(agents.connectedAgents, id: \.self) { name in
                             Label { Text(AgentIdentity.displayName(name)) } icon: { AgentIcon(caller: name, size: 12) }
                                 .opacity(agents.isIdle(name) ? 0.45 : 1)
-                                .help(agents.isIdle(name) ? "\(name) hasn't called in a while" : name)
+                                .chromeHint(agents.isIdle(name) ? "\(name) hasn't called in a while" : name)
                         }
                     }
                     .font(.caption).foregroundStyle(.secondary)
@@ -473,7 +473,7 @@ private struct AgentRequestCard: View {
                     .font(.caption)
                 }
                 .buttonStyle(.plain)
-                .help("Show this tab")
+                .chromeHint("Show this tab")
             }
             Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {

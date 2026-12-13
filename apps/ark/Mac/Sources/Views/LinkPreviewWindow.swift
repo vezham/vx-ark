@@ -278,13 +278,13 @@ private struct LinkPreviewContent: View {
                 Spacer(minLength: 0)
                 if isPopup {
                     Button("Open as Tab", systemImage: "arrow.up.right") { keep(nil) }
-                    .help(Shortcuts.shared.isAvailable(KeyCombo("return")) ? "Open as Tab (⌘Return)" : "Open as Tab")
+                    .chromeHint("Open as Tab", shortcut: Shortcuts.shared.isAvailable(KeyCombo("return")) ? "⌘Return" : nil)
                 } else {
                     HStack(spacing: 2) {
                         Button { keep(nil) } label: {
                             Text("Open in \(destination()?.name ?? "Space")").lineLimit(1)
                         }
-                        .help(Shortcuts.shared.display(.keepPreview).map { "Open in Space (\($0))" } ?? "Open in Space")
+                        .chromeHint("Open in Space", shortcut: Shortcuts.shared.display(.keepPreview))
                         if !spaces().isEmpty {
                             Button { address.choosingSpace.toggle() } label: {
                                 Image(systemName: "chevron.down")

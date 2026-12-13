@@ -2,7 +2,7 @@
   "name": "ark-spike",
   "projectType": "application",
   "sourceRoot": "apps/ark-spike/Sources",
-  "implicitDependencies": ["ark", "browser-kit"],
+  "implicitDependencies": ["ark", "browser-kit", "vx-ui-apple"],
   "targets": {
     "generate": {
       "executor": "nx:run-commands",

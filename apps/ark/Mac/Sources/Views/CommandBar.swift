@@ -698,7 +698,7 @@ private struct ToolStrip: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .help(tool.summary)
+                    .chromeHint(tool.summary)
                     .id(i)
                 }
                 Button {
@@ -719,7 +719,7 @@ private struct ToolStrip: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .help("Find tools and extensions in the Library")
+                .chromeHint("Find tools and extensions in the Library")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 10)
@@ -797,7 +797,7 @@ private struct NewTabTilesStrip: View {
                         beginEditing(tile)
                         return .handled
                     }
-                    .help(tile.url.absoluteString)
+                    .chromeHint(tile.url.absoluteString)
                     .onDrag {
                         guard !browser.currentSpace.isPrivate else { return NSItemProvider() }
                         dragging = (tile.id, browser.currentSpace.websiteProfileID)
@@ -927,7 +927,7 @@ private struct FavouritesStrip: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .help(favorite.siteName)
+                        .chromeHint(favorite.siteName)
                         .id(i)
                     }
                 }

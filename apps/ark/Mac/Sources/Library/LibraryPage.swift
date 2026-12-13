@@ -861,7 +861,7 @@ private struct ExtensionRow: View {
                     Text(item.name).font(.system(size: 13, weight: .medium))
                     if isVerified {
                         Image(systemName: "checkmark.seal.fill").font(.system(size: 11)).foregroundStyle(.secondary)
-                            .help("Verified to work in Ark")
+                            .chromeHint("Verified to work in Ark")
                     }
                 }
                 Text("\(item.source.label) · \(item.version)").font(.caption).foregroundStyle(.secondary)

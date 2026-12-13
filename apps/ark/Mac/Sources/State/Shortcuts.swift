@@ -666,11 +666,6 @@ final class Shortcuts {
         keys(for: action).first?.display
     }
 
-    /// "Hide Sidebar (⌘S)", or just the title when the action has no key.
-    func help(_ title: String, _ action: ShortcutAction) -> String {
-        display(action).map { "\(title) (\($0))" } ?? title
-    }
-
     func isCustom(_ target: ShortcutTarget, in spaces: [Space]) -> Bool {
         guard let custom = overrides[target.id] else { return false }
         if case .space = target { return true }

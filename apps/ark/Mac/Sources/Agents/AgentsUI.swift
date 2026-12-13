@@ -181,7 +181,7 @@ struct AgentDrivingPill: View {
                         .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                         .contentTransition(.opacity)
                 }
-                .help("\(AgentIdentity.displayName(step.caller)) is driving: \(step.text)")
+                .chromeHint("\(AgentIdentity.displayName(step.caller)) is driving: \(step.text)")
                 Spacer(minLength: 4)
                 if !watching {
                     Button { withAnimation(Motion.snappy) { agents.watch(in: browser) } } label: {
@@ -190,7 +190,7 @@ struct AgentDrivingPill: View {
                             .background(.primary.opacity(0.08), in: .circle)
                     }
                     .buttonStyle(.plain)
-                    .help("Watch: show the agent's tab")
+                    .chromeHint("Watch: show the agent's tab")
                 }
                 Button { withAnimation(Motion.snappy) { agents.stopAll() } } label: {
                     Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold))
@@ -199,7 +199,7 @@ struct AgentDrivingPill: View {
                         .background(.red, in: .circle)
                 }
                 .buttonStyle(.plain)
-                .help("Stop all agents")
+                .chromeHint("Stop all agents")
             }
             .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 6)
             .background(AgentLive.color.opacity(0.09), in: .rect(cornerRadius: 11, style: .continuous))

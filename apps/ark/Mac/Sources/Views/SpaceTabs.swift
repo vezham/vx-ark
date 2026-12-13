@@ -129,7 +129,7 @@ struct SpaceTabs: View {
                             .buttonStyle(.plain)
                             .focusable(true, interactions: .activate)
                             .accessibilityLabel(Text(action))
-                            .chromeIconHint(action, showsHoverCircle: false)
+                            .chromeHint(action)
                             if renamingSpace === space {
                                 SidebarNameField("Space Name", name: space.name) { name in
                                     guard renamingSpace === space else { return }
@@ -666,7 +666,7 @@ struct TodaySectionHeader: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Clear Tabs")
-                    .help("Close the other Today tabs in this space")
+                    .chromeHint("Close the other Today tabs in this space")
             }
         }
         .padding(.horizontal, 8)
@@ -696,7 +696,8 @@ private struct NewTabRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(pasteAndGo ? Shortcuts.shared.help("Paste and Go", .pasteURLAsNewTab) : Shortcuts.shared.help("New Tab", .newTab))
+        .chromeHint(pasteAndGo ? "Paste and Go" : "New Tab",
+                    shortcut: Shortcuts.shared.display(pasteAndGo ? .pasteURLAsNewTab : .newTab))
         .font(.system(size: 13))
         .foregroundStyle(.primary)
         .background(.primary.opacity(hovering ? 0.06 : 0), in: .rect(cornerRadius: 8, style: .continuous))
@@ -784,7 +785,7 @@ struct TabRow: View {
                         .onHover { iconHovering = $0 }
                         .accessibilityLabel("Back to Pinned Page")
                         .accessibilityValue(home.absoluteString)
-                        .help("Return to \(home.absoluteString). Command-click to open the current address in Today.")
+                        .chromeHint("Return to \(home.absoluteString). Command-click to open the current address in Today.")
                     } else {
                         TabIcon(tab: tab, size: 16)
                     }
@@ -841,7 +842,7 @@ struct TabRow: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(member.displayTitle)
                                 .accessibilityAddTraits(browser.currentTab?.id == member.id ? .isSelected : [])
-                                .help(member.url?.absoluteString ?? member.displayTitle)
+                                .chromeHint(member.url?.absoluteString ?? member.displayTitle)
                                 if !member.isPinned {
                                     tabActionButton(for: member, visible: selected || hovering)
                                 }
@@ -860,7 +861,7 @@ struct TabRow: View {
                                 TodayGroupLabel(group: group, highContrast: highContrastTabText)
                             }
                         }
-                        .help(tab.url?.absoluteString ?? tab.displayTitle)
+                        .chromeHint(recentPageSource == nil && !offersThumbnail && !previewSuspended ? (tab.url?.absoluteString ?? tab.displayTitle) : "")
                     }
                 }
                 .opacity(dimmed && !highContrastTabText ? 0.55 : 1)
@@ -994,7 +995,7 @@ struct TabRow: View {
             .padding(12).frame(width: 264, alignment: .leading)
         }
         .modifier(MacRecentPagesPreview(source: recentPageSource, hovered: hovering, suspended: previewSuspended,
-                                       fallbackHelp: !tab.canReturnToPinnedPage && (square || paneMembers.count < 2) ? (tab.url?.absoluteString ?? tab.displayTitle) : nil))
+                                       fallbackHelp: square && !tab.canReturnToPinnedPage && !offersThumbnail ? (tab.url?.absoluteString ?? tab.displayTitle) : nil))
         .accessibilityLabel(Text(address?.warns == true ? "\(tab.displayTitle), \(address?.text ?? "")" : tab.displayTitle), isEnabled: square)
         .popover(isPresented: Binding(get: { square && draft != nil }, set: { if !$0 { commitRename() } })) {
             TextField("Tab Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }))
@@ -1234,7 +1235,7 @@ struct CallBadge: View {
             .contentTransition(.symbolEffect(.replace))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
-            .help(label)
+            .chromeHint(label)
     }
 }
 
@@ -1754,7 +1755,7 @@ struct DownloadsButton: View {
             if hovering { Circle().fill(.primary.opacity(0.09)) }
         }
         .background(MacHoverArea(updateAnchor: { anchor.view = $0 }) { hovering = $0 })
-        .help(eligible ? "" : "Library & settings")
+        .chromeHint(eligible ? "" : "Library & settings")
         .task(id: hovering && eligible) {
             guard hovering, eligible, NSEvent.pressedMouseButtons == 0 else { return }
             do { try await Task.sleep(for: .milliseconds(420)) } catch { return }
@@ -1929,7 +1930,7 @@ struct DownloadsPanel: View {
                         browser.library.downloads.removeAll { finished.contains($0.id) }
                     }
                         .disabled(!visible.contains { $0.status != .running })
-                        .help("Remove finished downloads from the list. The files stay.")
+                        .chromeHint("Remove finished downloads from the list. The files stay.")
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)

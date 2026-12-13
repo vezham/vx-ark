@@ -18,6 +18,14 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_TOOLTIPS"] {
+            let passed = await checkTooltips(window, browser: browser, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SPACE_SWITCHER"] {
+            let passed = await checkSpaceSwitcher(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_COLLAPSED_FOLDER"] {
             let passed = await checkCollapsedFolder(window, browser: browser, right: layout == "right", floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -338,9 +346,367 @@ struct ColumnsCheck {
         }
     }
 
+    private func sendEscape(to window: NSWindow) {
+        if let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
+            NSApp.postEvent(key, atStart: true)
+        }
+    }
+
+    /// Send tracking events directly to the real address bar, without moving the system pointer.
+    private func checkTooltips(_ window: NSWindow, browser: Browser, floating: Bool) async -> Bool {
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        _ = browser.newTab(url: URL(string: "about:blank#tooltips"))
+        if floating {
+            browser.sidebarRevealHoldUntil = .now.addingTimeInterval(15)
+            browser.isSidebarPeeking = true
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        await pause(1)
+        func anchor(_ title: String, in view: NSView) -> NSView? {
+            if view.identifier?.rawValue == "VxTooltip." + title, !view.visibleRect.isEmpty { return view }
+            for child in view.subviews {
+                if let found = anchor(title, in: child) { return found }
+            }
+            return nil
+        }
+        guard let content = window.contentView, let copy = anchor("Copy Link", in: content),
+              let site = anchor("Site Control Center", in: content) else {
+            note("Missing address bar tooltip anchors"); return false
+        }
+        func track(_ view: NSView, _ type: NSEvent.EventType) {
+            let point = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            guard let event = NSEvent.enterExitEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, trackingNumber: 0, userData: nil) else { return }
+            if type == .mouseEntered { view.mouseEntered(with: event) } else { view.mouseExited(with: event) }
+        }
+        func hints() -> [NSWindow] {
+            (window.childWindows ?? []).filter { $0 is NSPanel && $0.ignoresMouseEvents && $0.isVisible }
+        }
+        func check(_ view: NSView, _ name: String) async -> Bool {
+            let rect = window.convertToScreen(view.convert(view.bounds, to: nil))
+            guard hints().count == 1, let hint = hints().first, hint.frame.width < 220,
+                  hint.frame.contains(CGPoint(x: rect.midX, y: hint.frame.midY)),
+                  hint.frame.maxY < rect.minY, !hint.canBecomeKey, window.isKeyWindow else {
+                note("Unexpected hint for \(name) near \(rect): \(hints().map(\.frame))"); return false
+            }
+            return await capturePreview(hint.frame.insetBy(dx: -8, dy: -8).union(rect), in: window, name: name) != nil
+        }
+        track(copy, .mouseEntered)
+        await pause(0.3)
+        guard hints().isEmpty else { note("Premature hint"); return false }
+        await pause(0.35)
+        guard await check(copy, "copy") else { return false }
+        track(copy, .mouseExited)
+        track(site, .mouseEntered)
+        await pause(0.1)
+        guard await check(site, "site") else { return false }
+        if let drag = NSEvent.mouseEvent(with: .leftMouseDragged, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+            NSApp.postEvent(drag, atStart: true)
+        }
+        await pause(0.1)
+        guard hints().isEmpty else { note("Hint survived drag"); return false }
+        track(site, .mouseExited)
+        track(copy, .mouseEntered)
+        sendEscape(to: window)
+        await pause(0.65)
+        guard hints().isEmpty else { note("Pending hint survived Escape"); return false }
+        track(copy, .mouseExited)
+        guard let back = anchor("Back", in: content) else { note("Back button missing"); return false }
+        track(back, .mouseEntered)
+        await pause(0.65)
+        guard hints().isEmpty else { note("Disabled Back showed a hint"); return false }
+        track(back, .mouseExited)
+        note("PASS delayed first hint, immediate handoff, passive panel, drag and Escape dismissal, disabled Back")
+        return true
+    }
+
+    /// Exercise the switcher in the check's in-memory library, including two identical symbols.
+    private func checkSpaceSwitcher(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        // Let the isolated run exercise animations on a Mac in Low Power Mode.
+        if ProcessInfo.processInfo.environment["ARK_CHECK_SPACE_MOTION"] == "1" { Motion.conserve = false }
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        let symbols = ["pin.fill", "briefcase.fill", "briefcase.fill", "emoji:🧪", "star.fill"]
+        guard browser.shownSpaces.count <= symbols.count else { return false }
+        for _ in browser.shownSpaces.count..<symbols.count { browser.library.addSpace() }
+        let spaces = browser.shownSpaces
+        for (space, symbol) in zip(spaces, symbols) { space.symbol = symbol }
+        spaces[1].name = "Work"
+        spaces[2].name = "Home"
+        browser.selectSpace(spaces[0])
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let horizontal = layout == "top" || layout == "bottom"
+        let liveHover = ProcessInfo.processInfo.environment["ARK_CHECK_SPACE_POINTER"] == "1"
+        let originalPointer = liveHover ? CGEvent(source: nil)?.location : nil
+        let acceptedMoves = window.acceptsMouseMovedEvents
+        defer {
+            if let originalPointer { CGWarpMouseCursorPosition(originalPointer) }
+            window.acceptsMouseMovedEvents = acceptedMoves
+        }
+        func movePointer(_ point: CGPoint) {
+            guard let screen = NSScreen.screens.first, window.isKeyWindow else { return }
+            let screenPoint = window.convertPoint(toScreen: point)
+            let target = CGPoint(x: screenPoint.x, y: screen.frame.maxY - screenPoint.y)
+            CGWarpMouseCursorPosition(target)
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                    mouseButton: .left)?.postToPid(ProcessInfo.processInfo.processIdentifier)
+        }
+        if liveHover {
+            window.acceptsMouseMovedEvents = true
+            await pause(0.5)
+            movePointer(CGPoint(x: window.frame.width / 2, y: window.frame.height / 2))
+            await pause(0.4)
+        }
+        if horizontal || floating {
+            if liveHover && !horizontal {
+                guard !browser.isSidebarPeeking else { note("Sidebar already visible before edge hover"); return false }
+                movePointer(CGPoint(x: layout == "right" ? window.frame.width - 3 : 3, y: window.frame.height / 2))
+            } else {
+                // Above and Below expose the vertical switcher via the Spaces menu's Show Sidebar action.
+                browser.sidebarRevealHoldUntil = .now.addingTimeInterval(30)
+                browser.isSidebarPeeking = true
+            }
+        }
+        await pause(0.9)
+        guard let sidebar = browser.sidebarDragging, sidebar.spaceFrames.count == 5,
+              let content = window.contentView, let area = probe(in: content, sidebarOnly: true) else {
+            note("Missing five-Space switcher"); return false
+        }
+        // A window resize changes every top-origin Y even when the switcher stays put.
+        // Compare all slots from the bottom and use current window coordinates for input and captures.
+        var bounds: CGRect { area.convert(area.bounds, to: nil) }
+        var slots: [UUID: CGRect] {
+            let height = bounds.height
+            return sidebar.spaceFrames.mapValues { frame in
+                CGRect(x: frame.minX, y: height - frame.maxY, width: frame.width, height: frame.height)
+            }
+        }
+        func hover(_ frame: CGRect?) {
+            if liveHover {
+                movePointer(CGPoint(x: bounds.minX + (frame?.midX ?? bounds.width / 2),
+                                    y: bounds.minY + (frame?.midY ?? bounds.height / 2)))
+            } else {
+                sidebar.trackSpaceSwitcher(at: frame.map { CGPoint(x: $0.midX, y: bounds.height - $0.midY) })
+            }
+        }
+        func post(_ type: NSEvent.EventType, _ x: CGFloat, rise: CGFloat = 0) {
+            let at = CGPoint(x: bounds.minX + x, y: bounds.maxY - sidebar.spaceSwitcherFrame.midY + rise)
+            if let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        // These fixtures have an empty sidebar above the switcher. Measure the hint's position
+        // there rather than depending on OCR of a small name and keyboard shortcut.
+        func checkFooter(_ name: String, hintAt slot: CGRect? = nil, liftedAt: CGRect? = nil, checkIcons: Bool = true) async -> Bool {
+            let footer = window.convertToScreen(CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: 85))
+            guard let image = await capturePreview(footer, in: window, name: name) else { return false }
+            let scale = CGFloat(image.width) / footer.width
+            let pixels = NSBitmapImageRep(cgImage: image)
+            if checkIcons {
+                // All fixture icons are wider than a four-point dot. Measure each slot
+                // independently, excluding the glass tooltip and the window's lower border.
+                let row = (image.height * 3 / 5)..<(image.height * 9 / 10)
+                for (id, frame) in slots {
+                    let expected = sidebar.spaceFrames.count <= 5 || id == browser.selectedSpaceID || frame == slot || frame == liftedAt
+                    let columns = Int(frame.minX * scale)..<Int(frame.maxX * scale)
+                    let icon = columns.contains { x in
+                        guard abs((CGFloat(x) + 0.5) / scale - frame.midX) > 3,
+                              let base = pixels.colorAt(x: x, y: row.upperBound)?.usingColorSpace(.deviceRGB) else { return false }
+                        return row.contains { y in
+                            guard let color = pixels.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+                            return abs(color.brightnessComponent - base.brightnessComponent) > 0.15
+                        }
+                    }
+                    guard icon == expected else { note("Unexpected icon at \(frame.midX) in \(name)"); return false }
+                }
+            }
+            var ink = CGRect.null
+            for x in stride(from: image.width / 6, to: image.width * 5 / 6, by: 2) {
+                guard let base = pixels.colorAt(x: x, y: 0)?.usingColorSpace(.deviceRGB) else { continue }
+                for y in stride(from: image.height / 4, to: image.height / 2, by: 2) {
+                    if let color = pixels.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                       abs(color.brightnessComponent - base.brightnessComponent) > 0.3 {
+                        ink = ink.union(CGRect(x: x, y: y, width: 1, height: 1))
+                    }
+                }
+            }
+            guard let slot else { return ink.isNull }
+            return !ink.isNull && abs(ink.midX / scale - slot.midX) < 16
+        }
+        guard await checkFooter("five"), let first = sidebar.spaceFrames[spaces[0].id],
+              let fourth = sidebar.spaceFrames[spaces[3].id] else { return false }
+        post(.leftMouseDown, first.midX)
+        await pause(0.04)
+        post(.leftMouseDragged, fourth.midX)
+        await pause(0.28)
+        let fullRow = await checkFooter("five-drag")
+        post(.leftMouseDragged, first.midX)
+        await pause(0.1)
+        post(.leftMouseUp, first.midX)
+        await pause(0.35)
+        guard fullRow, browser.shownSpaces.map(\.id) == spaces.map(\.id), browser.currentSpace === spaces[0] else {
+            note("Returning to the original slot changed the full row"); return false
+        }
+        browser.library.addSpace().symbol = "moon.fill"
+        await pause(0.5)
+        let frames = slots
+        let bottom = bounds.minY
+        guard frames.count == 6, let work = frames[spaces[1].id], let home = frames[spaces[2].id] else {
+            note("Missing six-Space switcher"); return false
+        }
+        guard await checkFooter("six") else { return false }
+        hover(work)
+        await pause(0.25)
+        guard sidebar.hoveredSpaceID == spaces[1].id, await checkFooter("work", hintAt: work) else {
+            note("Missing or misplaced Work hint"); return false
+        }
+        sidebar.trackSpaceSwitcher(at: CGPoint(x: (work.midX + home.midX) / 2, y: bounds.height - home.midY))
+        guard sidebar.hoveredSpaceID != nil else { note("Gap reset the hint"); return false }
+        hover(home)
+        await pause(0.08)
+        guard sidebar.hoveredSpaceID == spaces[2].id, await checkFooter("home-hint", hintAt: home, checkIcons: false) else {
+            note("Missing or misplaced Home hint"); return false
+        }
+        await pause(0.16)
+        guard await checkFooter("home", hintAt: home) else { return false }
+        guard slots == frames, bounds.minY == bottom else { note("Hover moved the switcher"); return false }
+        sendEscape(to: window)
+        await pause(0.35)
+        guard sidebar.hoveredSpaceID == nil, slots == frames, bounds.minY == bottom,
+              browser.currentSpace === spaces[0], await checkFooter("escape") else {
+            note("Escape left a hint or changed the switcher"); return false
+        }
+        if layout == "right" && floating {
+            // Reproduce the two-point height change that used to invalidate the click and drag checks.
+            var frame = window.frame
+            frame.origin.y += 2
+            frame.size.height -= 2
+            window.setFrame(frame, display: true)
+            await pause(0.3)
+            guard slots == frames, bounds.minY == bottom else { note("Resize displaced the switcher"); return false }
+            note("Right reveal after resize: \(bounds.height) pt sidebar, \(home.minY) pt bottom inset")
+        }
+        hover(home)
+        await pause(0.05)
+        hover(nil)
+        await pause(0.35)
+        guard await checkFooter("exit") else { note("Switcher did not reset on exit"); return false }
+        let point = CGPoint(x: bounds.minX + home.midX, y: bounds.minY + home.midY)
+        await Self.clickHoverAction(window, point: point)
+        guard await checkFooter("selected") else { return false }
+        guard browser.currentSpace === spaces[2], slots == frames, bounds.minY == bottom else {
+            note("Selected \(browser.currentSpace.name), expected Home. Original slot \(home), current slot \(String(describing: slots[spaces[2].id]))")
+            return false
+        }
+        guard let split = find(content) else { return false }
+        await drag(window, split, from: split.convert(point, from: nil), by: work.midX - home.midX,
+                   label: "Space reorder")
+        await pause(0.45)
+        var reordered = frames
+        reordered[spaces[1].id] = home
+        reordered[spaces[2].id] = work
+        guard browser.currentSpace === spaces[2], slots == reordered, bounds.minY == bottom else {
+            note("Unexpected Space order or position after drag"); return false
+        }
+        // Pick up Work off-centre, cross two neighbours, then reverse with some vertical drift.
+        let original = browser.shownSpaces.map(\.id)
+        let pitch = home.midX - work.midX
+        let start = home.midX + 6
+        post(.leftMouseDown, start)
+        for step in 1...12 {
+            await pause(0.02)
+            post(.leftMouseDragged, start + pitch * CGFloat(step) / 6)
+        }
+        await pause(0.25)
+        let preview = await checkFooter("drag", liftedAt: frames[spaces[4].id])
+        let stable = slots == reordered && browser.shownSpaces.map(\.id) == original
+        post(.leftMouseDragged, start + pitch, rise: 17)
+        await pause(0.25)
+        let reversed = await checkFooter("reverse", liftedAt: frames[spaces[3].id])
+        post(.leftMouseUp, start + pitch, rise: 17)
+        await pause(0.35)
+        var expected = original
+        expected.swapAt(2, 3)
+        guard preview, stable, reversed, browser.shownSpaces.map(\.id) == expected,
+              browser.currentSpace === spaces[2], await checkFooter("dropped") else {
+            note("Space preview or reversed drop failed: preview=\(preview) stable=\(stable) reverse=\(reversed)"); return false
+        }
+        post(.leftMouseDown, start + pitch)
+        await pause(0.04)
+        post(.leftMouseDragged, start - pitch)
+        await pause(0.1)
+        post(.leftMouseUp, start - pitch, rise: 60)
+        await pause(0.35)
+        guard browser.shownSpaces.map(\.id) == expected, await checkFooter("cancelled") else {
+            note("Dropping outside the switcher changed the order"); return false
+        }
+        note("Five and six Spaces, compact drag, reversal, selection and outside cancellation passed")
+
+        for _ in 0..<12 { browser.library.addSpace() }
+        await pause(0.5)
+        var viewport: CGRect { sidebar.spaceSwitcherFrame }
+        // Observe the actual scroll position before releasing. A fixed sleep and an old
+        // viewport can report a missed edge even when the entire slot has scrolled into view.
+        func waitForSlot(_ id: UUID) async -> Bool {
+            let deadline = ContinuousClock.now + .seconds(2.5)
+            while ContinuousClock.now < deadline {
+                if let frame = sidebar.spaceFrames[id], viewport.insetBy(dx: -1, dy: -1).contains(frame),
+                   bounds.minY == bottom, slots[id]?.minY == home.minY {
+                    return true
+                }
+                await pause(0.03)
+            }
+            note("Slot failed to settle: \(String(describing: sidebar.spaceFrames[id])), viewport=\(viewport), sidebar=\(bounds)")
+            return false
+        }
+        let before = browser.shownSpaces.map(\.id)
+        guard let source = before.first(where: { id in sidebar.spaceFrames[id].map(viewport.contains) == true }),
+              let origin = sidebar.spaceFrames[source], let last = before.last else { return false }
+        post(.leftMouseDown, origin.midX)
+        await pause(0.04)
+        post(.leftMouseDragged, viewport.maxX - 3)
+        let reachedEnd = await waitForSlot(last)
+        post(.leftMouseUp, viewport.maxX - 3)
+        await pause(0.4)
+        guard reachedEnd, browser.shownSpaces.map(\.id) == before.filter({ $0 != source }) + [source],
+              browser.currentSpace === spaces[2] else {
+            note("Space edge scroll failed: reachedEnd=\(reachedEnd), last=\(browser.shownSpaces.last?.id == source)"); return false
+        }
+        guard let end = sidebar.spaceFrames[source], let firstID = browser.shownSpaces.first?.id else { return false }
+        post(.leftMouseDown, end.midX)
+        await pause(0.04)
+        post(.leftMouseDragged, viewport.minX + 3)
+        let reachedStart = await waitForSlot(firstID)
+        post(.leftMouseUp, viewport.minX + 3)
+        await pause(0.4)
+        guard reachedStart, browser.shownSpaces.map(\.id) == [source] + before.filter({ $0 != source }),
+              browser.currentSpace === spaces[2] else { note("Return edge scroll failed"); return false }
+        note("Stationary edge drags reached both ends of 18 Spaces and preserved selection (reduced=\(Motion.reduced))")
+        guard let offscreen = browser.shownSpaces.last else { return false }
+        browser.selectSpace(offscreen)
+        guard await waitForSlot(offscreen.id), browser.currentSpace === offscreen else {
+            note("An offscreen selection did not scroll back into view"); return false
+        }
+        return true
+    }
+
     /// Drives the mounted sidebar probe with trackpad phases and checks the pixels of its in-flight page.
     private func checkSpaceSwipe(_ window: NSWindow, browser: Browser, right: Bool, floating: Bool) async -> Bool {
         if browser.intro != nil { browser.skipIntro() }
+        // Cover the compact switcher during floating swipes and the full row when docked.
+        if floating {
+            for _ in 0..<max(0, 4 - browser.shownSpaces.count) { browser.library.addSpace() }
+        }
         let origin = browser.library.addSpace()
         let neighbor = browser.library.addSpace()
         origin.name = "Meadow"
@@ -877,11 +1243,11 @@ struct ColumnsCheck {
     }
 
     /// Liquid Glass is composited by WindowServer and is missing from an NSView's cached bitmap.
-    private func checkFolderPreviewImage(_ panel: NSWindow, in window: NSWindow, labels: [String]) async -> Bool {
+    private func capturePreview(_ region: CGRect, in window: NSWindow, name: String, fullWindow: String? = nil) async -> CGImage? {
         do {
             let content = try await SCShareableContent.currentProcess
             guard let owner = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else {
-                note("QA window unavailable for capture"); return false
+                note("QA window unavailable for capture"); return nil
             }
             let filter = SCContentFilter(desktopIndependentWindow: owner)
             let config = SCStreamConfiguration()
@@ -893,13 +1259,26 @@ struct ColumnsCheck {
             config.width = Int(frame.width * scale)
             config.height = Int(frame.height * scale)
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-            let rect = CGRect(x: (panel.frame.minX - frame.minX) * scale, y: (frame.maxY - panel.frame.maxY) * scale,
-                              width: panel.frame.width * scale, height: panel.frame.height * scale)
-            guard let preview = image.cropping(to: rect.integral) else { return false }
-            try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
-                .write(to: directory.appending(path: "folder-window.png"))
+            let rect = CGRect(x: (region.minX - frame.minX) * scale, y: (frame.maxY - region.maxY) * scale,
+                              width: region.width * scale, height: region.height * scale)
+            guard let preview = image.cropping(to: rect.integral) else { return nil }
+            if let fullWindow {
+                try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                    .write(to: directory.appending(path: "\(fullWindow).png"))
+            }
             try NSBitmapImageRep(cgImage: preview).representation(using: .png, properties: [:])?
-                .write(to: directory.appending(path: "hover-preview.png"))
+                .write(to: directory.appending(path: "\(name).png"))
+            return preview
+        } catch {
+            note("Could not capture \(name): \(error)")
+            return nil
+        }
+    }
+
+    private func checkFolderPreviewImage(_ panel: NSWindow, in window: NSWindow, labels: [String]) async -> Bool {
+        guard let preview = await capturePreview(panel.frame, in: window, name: "hover-preview",
+                                                 fullWindow: "folder-window") else { return false }
+        do {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .fast
             request.usesLanguageCorrection = false

@@ -11,6 +11,8 @@ settings:
     SWIFT_VERSION: '6.0'
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
+  VxUI:
+    path: ../../packages-apple/vx-ui
   BrowserKit:
     path: ../../packages-apple/browser-kit
   # vx-bot/NOTE: In-app updates for the Developer ID build (Mac only). See Apple Docs under /docs/ark/mac-releases.
@@ -119,6 +121,7 @@ targets:
         product: WebKitEngine
       - package: BrowserKit
         product: Extensibility
+      - package: VxUI
       - package: Sparkle
     info:
       path: Mac/Info.plist

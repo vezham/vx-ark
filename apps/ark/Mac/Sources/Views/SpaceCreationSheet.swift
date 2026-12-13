@@ -33,7 +33,7 @@ struct SpaceCreationSidebar: View {
                                 .frame(width: 24, height: 28)
                         }
                         .buttonStyle(.plain)
-                        .help("Choose Space icon")
+                        .chromeHint("Choose Space icon")
                         .popover(isPresented: $showIcon) {
                             SpaceIconGrid(symbol: Binding(get: { draft.symbol }, set: { draft.symbol = $0 })) {
                                 showIcon = false
@@ -59,7 +59,7 @@ struct SpaceCreationSidebar: View {
                         .labelsHidden()
                         Spacer(minLength: 0)
                         Image(systemName: "info.circle")
-                            .help("Spaces sharing a profile share website data.")
+                            .chromeHint("Spaces sharing a profile share website data.")
                     }
                     .creationRow()
                     if draft.websiteProfileID == newProfileID {
@@ -110,7 +110,7 @@ struct SpaceCreationSidebar: View {
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .help(space.name)
+                        .chromeHint(space.name)
                         .accessibilityLabel("Switch to \(space.name)")
                     }
                     Circle().fill(.primary.opacity(0.65)).frame(width: 8, height: 8)

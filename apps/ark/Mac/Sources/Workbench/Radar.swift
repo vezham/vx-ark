@@ -219,7 +219,7 @@ private struct StatusLight: View {
 
     var body: some View {
         Circle().fill(server.isUp ? Color.green : Color.orange).frame(width: size, height: size)
-            .help(server.isUp ? "Running" : (server.note ?? "Stopped"))
+            .chromeHint(server.isUp ? "Running" : (server.note ?? "Stopped"))
     }
 }
 
@@ -237,7 +237,7 @@ struct RadarSummary: View {
                 StatusLight(server: s, size: 6).transition(.scale.combined(with: .opacity))
             }
         }
-        .help(down > 0 ? "\(up) running, \(down) stopped" : "\(up) running")
+        .chromeHint(down > 0 ? "\(up) running, \(down) stopped" : "\(up) running")
     }
 }
 
@@ -275,7 +275,7 @@ struct RadarSidebarSection: View {
                         Text("Restart").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                     } else if isOpen {
                         Image(systemName: "arrow.up.forward.square").font(.system(size: 10)).foregroundStyle(.tertiary)
-                            .help("Open in a tab")
+                            .chromeHint("Open in a tab")
                     }
                     Text(verbatim: ":\(server.port)").font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                 }

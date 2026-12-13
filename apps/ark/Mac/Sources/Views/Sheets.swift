@@ -438,7 +438,7 @@ private struct ProfileVisitList: View {
                 TextField("Search History…", text: $search).textFieldStyle(.roundedBorder)
                 if let host {
                     Button { self.host = nil } label: { Label(host, systemImage: "xmark.circle") }
-                        .help("Show all sites")
+                        .chromeHint("Show all sites")
                 }
                 if !selection.isEmpty {
                     Button("Delete Selected (\(selection.count))") { pendingRemoval = selection }

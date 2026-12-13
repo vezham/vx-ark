@@ -1,4 +1,5 @@
 import SwiftUI
+import VxUI
 import AppKit
 import SecurityInterface
 import WebKit
@@ -136,7 +137,7 @@ struct Sidebar: View {
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Reload Options")
-                .help("Reload Options")
+                .chromeHint("Reload Options")
             }
         }
 
@@ -194,19 +195,9 @@ struct Sidebar: View {
             if sidebarPosition == "right" { addMenu } else { downloadsButton }
             if browser.isStandaloneWindow {
                 Spacer(minLength: 0)
-            } else { ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    SpaceSwitcher(scrollTo: { proxy.scrollTo($0, anchor: .center) })
-                }
-                .scrollIndicators(.hidden)
-                .defaultScrollAnchor(.center, for: .alignment)
-                .onChange(of: browser.selectedSpaceID, initial: true) { _, id in
-                    proxy.scrollTo(id, anchor: .center)
-                }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
-                    dragging.spaceSwitcherFrame = $0
-                }
-            } }
+            } else {
+                SpaceSwitcher()
+            }
             if sidebarPosition == "right" { downloadsButton } else { addMenu }
         }
         .frame(height: 30)
@@ -376,16 +367,15 @@ struct AddressPill: View {
         let tab = browser.currentTab
         let zoom = browser.currentZoom
         let address = browser.currentAddress
+        let devServer = RadarStore.shared.server(for: address)
         let isEmpty = address == nil
         let isWelcome = Welcome.isWelcome(tab?.url) || LibraryPage.isLibrary(tab?.url)
         HStack(spacing: 8) {
             Button { browser.showCommandBar(.editCurrent) } label: {
                 HStack(spacing: 6) {
                     if let address {
-                        let devServer = RadarStore.shared.server(for: address)
                         Text(tab?.url == DownloadsPresentation.tabURL ? "Downloads" : LibraryPage.isLibrary(tab?.url) ? "Library" : isWelcome ? "Welcome to Ark" : browser.activeSplit != nil ? address.absoluteString : devServer?.shortName ?? URLNormalizer.displayHost(address))
                             .lineLimit(1)
-                            .help(devServer.map { Text(verbatim: "\($0.details) · localhost:\($0.port)") } ?? Text(verbatim: ""))
                     } else {
                         Image(systemName: "magnifyingglass").accessibilityHidden(true)
                         Text(AddressPrompt.placeholder).lineLimit(1)
@@ -398,7 +388,8 @@ struct AddressPill: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isEmpty ? AddressPrompt.placeholder : "Edit address")
             .accessibilityValue(browser.currentAddress?.absoluteString ?? "")
-            .help(Shortcuts.shared.help(AddressPrompt.placeholder, .openLocation))
+            .chromeHint(devServer.map { "\($0.details) · localhost:\($0.port)" } ?? AddressPrompt.placeholder,
+                        shortcut: Shortcuts.shared.display(.openLocation))
             .contextMenu {
                 if let url = browser.currentAddress {
                     Button("Copy URL", systemImage: "link", action: copyAddress)
@@ -533,7 +524,7 @@ struct SiteMenu: View {
             ShareLink(item: browser.settings.cleanedLinkForSharing(url)) {
                 Image(systemName: "square.and.arrow.up").frame(maxWidth: .infinity, minHeight: 30)
                     .background(.quaternary, in: .rect(cornerRadius: 6))
-            }.accessibilityLabel("Share").chromeIconHint("Share this page", showsHoverCircle: false)
+            }.accessibilityLabel("Share").chromeHint("Share this page")
             if browser.editableSiteStyleHost != nil {
                 actionButton("Edit Boosts", icon: "paintbrush") { browser.editSiteStyle() }
             }
@@ -555,7 +546,7 @@ struct SiteMenu: View {
                         .background(.quaternary, in: .rect(cornerRadius: 6))
                 }
                 .disabled(state?.isEnabled == false)
-                .accessibilityLabel(title(ext, state)).chromeIconHint(title(ext, state), showsHoverCircle: false)
+                .accessibilityLabel(title(ext, state)).chromeHint(title(ext, state))
             }
             actionButton("Add Extension", icon: "plus") { browser.openLibrary("add-extension") }
                 .disabled(browser.isPrivateWindow)
@@ -598,14 +589,14 @@ struct SiteMenu: View {
                             didEnd: nil, contextInfo: nil, trust: trust, showGroup: true)
                     }
                 } label: { Label("Secure", systemImage: "lock.fill") }
-                .help("View the certificate for this connection")
+                .chromeHint("View the certificate for this connection")
             } else if url.scheme?.lowercased() == "http" {
                 Label("Insecure", systemImage: "lock.slash.fill")
                     .fontWeight(.semibold)
                     .foregroundStyle(.orange)
                     .padding(.horizontal, 8).padding(.vertical, 5)
                     .background(.quaternary, in: .rect(cornerRadius: 6))
-                    .help("This connection uses unencrypted HTTP.")
+                    .chromeHint("This connection uses unencrypted HTTP.")
             } else {
                 Text("Certificate unavailable")
                     .foregroundStyle(.secondary)
@@ -638,7 +629,7 @@ struct SiteMenu: View {
             Image(systemName: icon).frame(maxWidth: .infinity, minHeight: 28)
                 .background(.quaternary, in: .rect(cornerRadius: 6))
         }
-        .accessibilityLabel(label).chromeIconHint(label, showsHoverCircle: false)
+        .accessibilityLabel(label).chromeHint(label)
     }
 
     private func afterDismiss(_ action: @escaping @MainActor () -> Void) {
@@ -1078,76 +1069,206 @@ private struct FavoriteRenameSheet: View {
 
 struct SpaceSwitcher: View {
     @Environment(\.sidebarDropColor) private var dropColor
+    @Environment(\.controlActiveState) private var activeState
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
     /// The space whose theme popover is open, from its right-click menu.
     @State private var theming: UUID?
+    @State private var hintReady = false
+    @State private var hintMonitor: Any?
 
-    let scrollTo: (UUID) -> Void
-    @GestureState private var held: UUID?
-    @State private var source: UUID?
-    @State private var destination: UUID?
-    @State private var offset: CGFloat = 0
-    @State private var grabOffset: CGFloat = 0
+    private static let iconLimit = 5
+    private nonisolated static let slot: CGFloat = 24
 
-    private func clearDrag() {
-        source = nil
-        destination = nil
-        offset = 0
+    private struct Reorder {
+        let id: UUID
+        let from: Int
+        let last: Int
+        let grabOffset: CGFloat
+        var pointer: CGPoint
+        var destination: Int?
+        var offset: CGFloat = 0
+
+        func shift(at index: Int) -> CGFloat {
+            if index == from { return offset }
+            guard let destination else { return 0 }
+            if from < index && index <= destination { return -SpaceSwitcher.slot }
+            if destination <= index && index < from { return SpaceSwitcher.slot }
+            return 0
+        }
     }
 
-    private func drag(_ space: Space) -> some Gesture {
+    @GestureState private var held = false
+    @State private var reorder: Reorder?
+    @State private var scroll = ScrollPosition()
+    @State private var strip = CGRect.zero
+    private var settle: Animation? {
+        if Motion.instant { return nil }
+        return Motion.reduced ? .easeOut(duration: 0.12) : .smooth(duration: 0.18)
+    }
+
+    // Measure the stationary row, never the moving symbols. A small dead band keeps
+    // the gap from oscillating when the pointer hovers between two slots.
+    private func track(_ drag: inout Reorder, at point: CGPoint) {
+        drag.pointer = point
+        let viewport = dragging.spaceSwitcherFrame
+        guard viewport.insetBy(dx: -6, dy: -14).contains(point) else {
+            drag.destination = nil
+            drag.offset = 0
+            return
+        }
+        let radius = (Self.slot - 2) / 2
+        let first = strip.minX + radius
+        let center = min(max(point.x - drag.grabOffset, viewport.minX + radius), viewport.maxX - radius)
+        let x = min(max(center - first, 0), CGFloat(drag.last) * Self.slot)
+        drag.offset = x - CGFloat(drag.from) * Self.slot
+        let current = drag.destination ?? drag.from
+        drag.destination = abs(x - CGFloat(current) * Self.slot) <= Self.slot / 2 + 2
+            ? current : Int((x / Self.slot).rounded())
+    }
+
+    private func drag(_ space: Space, at index: Int, through last: Int) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
-            .updating($held) { _, state, _ in state = space.id }
+            .updating($held) { _, state, _ in state = true }
             .onChanged { value in
-                guard !space.isPrivate else { return }
-                if source == nil {
-                    source = space.id
-                    grabOffset = value.startLocation.x - (dragging.spaceFrames[space.id]?.midX ?? value.startLocation.x)
-                }
-                let viewport = dragging.spaceSwitcherFrame
-                let point = value.location
-                offset = dragging.spaceFrames[space.id].map { point.x - $0.midX - grabOffset } ?? value.translation.width
-                guard viewport.insetBy(dx: -2, dy: -4).contains(point) else { destination = nil; return }
-                let visible = browser.shownSpaces.filter { !$0.isPrivate }
-                let nearest = visible.compactMap { s -> (Space, CGRect)? in
-                    dragging.spaceFrames[s.id].map { (s, $0) }
-                }.min { abs($0.1.midX - point.x) < abs($1.1.midX - point.x) }
-                destination = nearest?.0.id
-                if let (item, frame) = nearest, !viewport.contains(frame) { scrollTo(item.id) }
+                guard !space.isPrivate, activeState != .inactive, let frame = dragging.spaceFrames[space.id] else { return }
+                var drag = reorder ?? Reorder(id: space.id, from: index, last: last,
+                    grabOffset: value.startLocation.x - frame.midX, pointer: value.location)
+                track(&drag, at: value.location)
+                reorder = drag
             }
             .onEnded { value in
-                if dragging.spaceSwitcherFrame.insetBy(dx: -2, dy: -4).contains(value.location), source == space.id, let destination { browser.library.moveSpace(space.id, to: destination) }
-                clearDrag()
+                guard var drag = reorder, drag.id == space.id else { return }
+                let spaces = browser.shownSpaces
+                track(&drag, at: value.location)
+                withAnimation(settle) {
+                    if let to = drag.destination, to != drag.from, spaces.indices.contains(to) {
+                        browser.library.moveSpace(drag.id, to: spaces[to].id)
+                    }
+                    reorder = nil
+                }
             }
     }
 
-    private func shift(_ index: Int) -> CGFloat {
-        let spaces = browser.shownSpaces
-        guard let source, let from = spaces.firstIndex(where: { $0.id == source }) else { return 0 }
-        if index == from { return offset }
-        guard let to = spaces.firstIndex(where: { $0.id == destination }) else { return 0 }
-        if from < index && index <= to { return -24 }
-        if to <= index && index < from { return 24 }
-        return 0
+    // Continue scrolling while the pointer rests at an edge of an overflowing row.
+    private func scrollWhileDragging() async {
+        while !Task.isCancelled, let drag = reorder, strip.width > dragging.spaceSwitcherFrame.width {
+            let viewport = dragging.spaceSwitcherFrame
+            if drag.destination != nil {
+                let x = drag.pointer.x
+                let speed = max(0, x - viewport.maxX + 18) - max(0, viewport.minX + 18 - x)
+                let current = viewport.minX - strip.minX
+                let next = min(max(current + speed * 0.25, 0), strip.width - viewport.width)
+                if abs(next - current) >= 0.5 { scroll.scrollTo(x: next) }
+            }
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    private func clearHint() {
+        hintReady = false
+        if let hintMonitor { NSEvent.removeMonitor(hintMonitor); self.hintMonitor = nil }
     }
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(browser.shownSpaces.enumerated()), id: \.element.id) { i, s in
+        let spaces = browser.shownSpaces
+        let canPreview = dragging.hoveredSpaceID != nil && !held && dragging.lift == nil && theming == nil
+        ScrollView(.horizontal) {
+            icons(spaces)
+                .scrollTargetLayout()
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: { rect in
+                    strip = rect
+                    if var drag = reorder {
+                        let point = drag.pointer
+                        track(&drag, at: point)
+                        reorder = drag
+                    }
+                }
+        }
+        .scrollPosition($scroll)
+        .task(id: reorder?.id) { await scrollWhileDragging() }
+        .scrollIndicators(.hidden)
+        .defaultScrollAnchor(.center, for: .alignment)
+        .onChange(of: browser.selectedSpaceID, initial: true) { _, id in
+            // Only scroll far enough to reveal an offscreen selection.
+            scroll.scrollTo(id: id)
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
+            dragging.spaceSwitcherFrame = $0
+        }
+        .onChange(of: activeState) {
+            if activeState == .inactive { dragging.trackSpaceSwitcher(at: nil); reorder = nil }
+        }
+        .onChange(of: spaces.map(\.id)) { reorder = nil }
+        .onScrollPhaseChange { _, phase in if phase != .idle { dragging.trackSpaceSwitcher(at: nil) } }
+        .task(id: canPreview) {
+            clearHint()
+            guard canPreview else { return }
+            let tracker = dragging
+            hintMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel,
+                .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak tracker] event in
+                tracker?.trackSpaceSwitcher(at: nil)
+                return event
+            }
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            hintReady = true
+        }
+        .overlay(alignment: .topLeading) {
+            if canPreview, hintReady, let space = spaces.first(where: { $0.id == dragging.hoveredSpaceID }),
+               let frame = dragging.spaceFrames[space.id] {
+                hint(for: space, in: spaces, frame: frame)
+            }
+        }
+        .onDisappear { clearHint(); dragging.trackSpaceSwitcher(at: nil); reorder = nil }
+    }
+
+    private func hint(for space: Space, in spaces: [Space], frame: CGRect) -> some View {
+        let viewport = dragging.spaceSwitcherFrame
+        let center = frame.midX - viewport.minX
+        let shortcut = Shortcuts.shared.keys(for: .space(space.id), in: spaces).first?.display
+        return VxTooltipLabel(space.name, shortcut: shortcut)
+            .lineLimit(1)
+            .visualEffect { effect, geometry in
+                let size = geometry.size
+                return effect.offset(x: max(0, min(center - size.width / 2, viewport.width - size.width)),
+                                     y: -size.height - 5)
+            }
+    }
+
+    private func icons(_ spaces: [Space]) -> some View {
+        let hoveredID = dragging.hoveredSpaceID
+        let showAllIcons = spaces.count <= Self.iconLimit || dragging.lift != nil
+        let last = spaces.lastIndex(where: { !$0.isPrivate }) ?? 0
+        let reduced = Motion.reduced
+        let slide = settle
+        return HStack(spacing: 2) {
+            ForEach(Array(spaces.enumerated()), id: \.element.id) { i, s in
                 let selected = s.id == browser.selectedSpaceID
+                let lifted = reorder?.id == s.id
+                let highlighted = selected || hoveredID == s.id || lifted
+                let showIcon = showAllIcons || highlighted
+                let shortcut = Shortcuts.shared.keys(for: .space(s.id), in: spaces).first?.display
                 Button { browser.selectSpace(s) } label: {
-                    // Every space shows its icon, like Arc; the ones you're not in are dimmed.
-                    SpaceSymbolView(s.symbol)
-                        .font(.system(size: 12))
-                        .frame(width: 22, height: 22)
-                        .contentShape(.rect)
+                    ZStack {
+                        Circle().frame(width: 4, height: 4).opacity(showIcon ? 0 : 0.28)
+                        SpaceSymbolView(s.symbol)
+                            .font(.system(size: 12))
+                            .opacity(highlighted ? 1 : showIcon ? 0.45 : 0)
+                    }
+                    .frame(width: Self.slot - 2, height: 22)
+                    .contentShape(.rect)
+                    .animation(reduced ? nil : .easeOut(duration: 0.14), value: showIcon)
+                    .scaleEffect(lifted && !reduced ? 1.14 : 1)
+                    .shadow(color: .black.opacity(lifted ? 0.22 : 0), radius: 2, y: 1)
+                    .animation(slide, value: lifted)
+                    // Keep the button and its measured slot still. Only neighbours ease aside.
+                    .offset(x: reorder?.shift(at: i) ?? 0)
+                    .animation(lifted && reorder?.destination != nil ? nil : slide, value: reorder?.destination)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
-                .opacity(selected ? 1 : 0.45)
-                // A tab dragged over the dot: the space shows its icon, ready to take it.
+                .contentShape(.rect)
                 .overlay {
                     if dragging.target == .space(s.id) {
                         SpaceSymbolView(s.symbol)
@@ -1160,16 +1281,18 @@ struct SpaceSwitcher: View {
                 }
                 .animation(Motion.bouncy, value: dragging.target == .space(s.id))
                 .accessibilityLabel(s.name)
+                .accessibilityHint(Text(verbatim: shortcut ?? ""))
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .offset(x: shift(i))
-                .zIndex(source == s.id ? 1 : 0)
-                .highPriorityGesture(drag(s))
+                .zIndex(lifted ? 1 : 0)
+                .highPriorityGesture(drag(s, at: i, through: last))
                 .id(s.id)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
                     dragging.spaceFrames[s.id] = $0
                 }
-                .onDisappear { dragging.spaceFrames[s.id] = nil }
-                .chromeIconHint(s.name, shortcut: Shortcuts.shared.keys(for: .space(s.id), in: browser.shownSpaces).first?.display, showsHoverCircle: false)
+                .onDisappear {
+                    dragging.spaceFrames[s.id] = nil
+                    if hoveredID == s.id { dragging.trackSpaceSwitcher(at: nil) }
+                }
                 .popover(isPresented: Binding(get: { theming == s.id }, set: { if !$0 { theming = nil } }), arrowEdge: .bottom) {
                     SpaceThemeEditor(space: s) { browser.scheduleSave() }
                 }
@@ -1193,10 +1316,18 @@ struct SpaceSwitcher: View {
                 }
             }
         }
-        .onChange(of: held) { _, id in
-            if id == nil { clearDrag() }
+        .contentShape(.rect)
+        .onContinuousHover(coordinateSpace: .named(SidebarDragging.coordinateSpace)) { phase in
+            if case .active(let point) = phase, activeState != .inactive, !held {
+                dragging.trackSpaceSwitcher(at: point)
+            } else {
+                dragging.trackSpaceSwitcher(at: nil)
+            }
         }
-        .onDisappear { clearDrag() }
+        .onChange(of: held) { _, isHeld in
+            if isHeld { dragging.trackSpaceSwitcher(at: nil) }
+            else if reorder != nil { withAnimation(settle) { reorder = nil } }
+        }
         .animation(Motion.snappy, value: browser.selectedSpaceID)
     }
 }
@@ -1263,7 +1394,7 @@ private struct ToolCard: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .help(isExpanded ? "Collapse \(tool.title)" : "Show \(tool.title)")
+            .chromeHint(isExpanded ? "Collapse \(tool.title)" : "Show \(tool.title)")
             .contextMenu {
                 if tool.panel != nil { Button("Open in Panel") { browser.showPanel(tool.id) } }
                 Button("Remove from Sidebar") { browser.library.workbench.toggleSidebar(tool.id) }

@@ -130,6 +130,16 @@ final class SidebarDragging {
     /// The switcher's dots, by space.
     @ObservationIgnored var spaceFrames: [UUID: CGRect] = [:]
     @ObservationIgnored var spaceSwitcherFrame: CGRect = .zero
+    private(set) var hoveredSpaceID: UUID?
+
+    /// Use the same fixed slots as reordering. Split the two-point gap between its neighbours.
+    func trackSpaceSwitcher(at point: CGPoint?) {
+        let id = point.flatMap { position in
+            spaceFrames.first { $0.value.insetBy(dx: -1, dy: 0).contains(position) }?.key
+        }
+        if hoveredSpaceID != id { hoveredSpaceID = id }
+    }
+
     /// The sidebar's top-left corner in the window, for tools that think in window points.
     @ObservationIgnored var sidebarBounds: CGRect = .zero
     @ObservationIgnored var originInWindow: CGPoint = .zero

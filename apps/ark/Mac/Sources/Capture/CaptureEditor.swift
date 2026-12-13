@@ -51,8 +51,6 @@ enum CaptureTool: String, CaseIterable, Identifiable {
         case .select: "v"
         }
     }
-
-    var help: String { "\(title) (\(String(key).uppercased()))" }
 }
 
 /// The three line weights. Sizes are in points and are multiplied up to the picture's pixels (`markupUnit`).
@@ -391,9 +389,9 @@ private struct CaptureToolbar: View {
                 separator
                 styleButton
                 separator
-                iconButton("arrow.uturn.backward", "Undo", help: "Undo (⌘Z)") { model.undo() }
+                iconButton("arrow.uturn.backward", "Undo", shortcut: "⌘Z") { model.undo() }
                     .disabled(!model.document.canUndo)
-                iconButton("arrow.uturn.forward", "Redo", help: "Redo (⇧⌘Z)") { model.redo() }
+                iconButton("arrow.uturn.forward", "Redo", shortcut: "⇧⌘Z") { model.redo() }
                     .disabled(!model.document.canRedo)
             }
             .padding(.horizontal, 8)
@@ -409,25 +407,25 @@ private struct CaptureToolbar: View {
             HStack(spacing: 8) {
                 if exits == .all {
                     Button { model.trash() } label: { Image(systemName: "trash") }
-                        .help("Discard This Capture (⌘⌫)")
+                        .chromeHint("Discard This Capture", shortcut: "⌘⌫")
                         .accessibilityLabel("Discard capture")
                 }
                 Group {
                     Button { model.copy() } label: { Label("Copy", systemImage: "doc.on.doc") }
-                        .help("Copy the Picture and Close (⌘C)")
+                        .chromeHint("Copy the Picture and Close", shortcut: "⌘C")
                         .accessibilityLabel("Copy")
                     Button { model.savePDF() } label: { Label("PDF", systemImage: "doc.richtext") }
-                        .help("Save to Downloads as a PDF and Close (⌘P)")
+                        .chromeHint("Save to Downloads as a PDF and Close", shortcut: "⌘P")
                         .accessibilityLabel("Save as PDF")
                     Button { model.savePNG() } label: { Label("PNG", systemImage: "photo") }
-                        .help("Save to Downloads as a PNG and Close (⌘S)")
+                        .chromeHint("Save to Downloads as a PNG and Close", shortcut: "⌘S")
                         .accessibilityLabel("Save as PNG")
                 }
                 .labelStyle(exits == .icons ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
                 if exits == .all {
                     Button("Done") { model.close() }
                         .buttonStyle(.glassProminent)
-                        .help("Close (Esc)")
+                        .chromeHint("Close", shortcut: "Esc")
                         .accessibilityHint("Closes the editor")
                 } else {
                     Menu {
@@ -438,7 +436,7 @@ private struct CaptureToolbar: View {
                         Image(systemName: "ellipsis")
                     }
                     .menuIndicator(.hidden)
-                    .help("More")
+                    .chromeHint("More")
                     .accessibilityLabel("More")
                 }
             }
@@ -466,7 +464,7 @@ private struct CaptureToolbar: View {
             toolMenu(CaptureTool.allCases.filter { !shown.contains($0) }) {
                 Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect)
             }
-            .help("More Tools")
+            .chromeHint("More Tools")
             .accessibilityLabel("More tools")
         case .menu:
             toolMenu(CaptureTool.allCases) {
@@ -476,7 +474,7 @@ private struct CaptureToolbar: View {
                 }
                 .frame(height: 28).padding(.horizontal, 6).contentShape(.rect)
             }
-            .help("Tool: \(model.tool.title)")
+            .chromeHint("Tool: \(model.tool.title)")
             .accessibilityLabel("Tool")
             .accessibilityValue(model.tool.title)
         }
@@ -496,7 +494,7 @@ private struct CaptureToolbar: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(tool.help)
+        .chromeHint(tool.title, shortcut: String(tool.key).uppercased())
         .accessibilityLabel(tool.title)
         .accessibilityAddTraits(model.tool == tool ? .isSelected : [])
     }
@@ -517,10 +515,10 @@ private struct CaptureToolbar: View {
         .fixedSize()
     }
 
-    private func iconButton(_ symbol: String, _ name: String, help: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ symbol: String, _ name: String, shortcut: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(width: 28, height: 28).contentShape(.rect) }
             .buttonStyle(.plain)
-            .help(help)
+            .chromeHint(name, shortcut: shortcut)
             .accessibilityLabel(name)
     }
 
@@ -539,7 +537,7 @@ private struct CaptureToolbar: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help("Colour and Line")
+        .chromeHint("Colour and Line")
         .accessibilityLabel("Colour and line")
         .popover(isPresented: $showsStyle, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
@@ -555,7 +553,7 @@ private struct CaptureToolbar: View {
                                 .contentShape(.circle)
                         }
                         .buttonStyle(.plain)
-                        .help(entry.name)
+                        .chromeHint(entry.name)
                         .accessibilityLabel(entry.name)
                         .accessibilityAddTraits(model.color == entry.color ? .isSelected : [])
                     }
@@ -573,7 +571,7 @@ private struct CaptureToolbar: View {
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .help("\(stroke.title) Line")
+                        .chromeHint("\(stroke.title) Line")
                         .accessibilityLabel("\(stroke.title) line")
                         .accessibilityAddTraits(model.stroke == stroke ? .isSelected : [])
                     }

@@ -242,7 +242,7 @@ struct ImportPanel: View {
         HStack(spacing: 8) {
             if case .done(let r) = model.phase {
                 Label("Imported", systemImage: "checkmark.circle.fill")
-                    .help("\(r.bookmarks.formatted()) bookmarks, \(r.history.formatted()) pages\(r.spaces > 0 ? ", \(r.spaces) spaces" : "")")
+                    .chromeHint("\(r.bookmarks.formatted()) bookmarks, \(r.history.formatted()) pages\(r.spaces > 0 ? ", \(r.spaces) spaces" : "")")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.green)
                     .lineLimit(1)

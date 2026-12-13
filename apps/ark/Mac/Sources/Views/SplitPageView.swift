@@ -264,7 +264,7 @@ struct SitePaneHeader: View {
                     TabIcon(tab: tab, size: 15).frame(width: 18, height: 18).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open Sidebar Site Controls").chromeIconHint("Open Sidebar Site Controls", showsHoverCircle: false)
+                .accessibilityLabel("Open Sidebar Site Controls").chromeHint("Open Sidebar Site Controls")
             }
             Button {
                 if let tab, split != nil, !focused { browser.focusSplitPane(tab) }

@@ -847,17 +847,17 @@ private struct EaselCardView: View {
                         Image(systemName: annotating ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
                     }.buttonStyle(.plain)
                         .accessibilityLabel(annotating ? "Finish annotating" : "Annotate image")
-                        .help(annotating ? "Finish annotating" : "Annotate image")
+                        .chromeHint(annotating ? "Finish annotating" : "Annotate image")
                     if !strokes.isEmpty {
                         Button {
                             strokes.removeLast()
                             store.updateStrokes(strokes, for: card.id, in: boardID)
                         } label: {
                             Image(systemName: "arrow.uturn.backward")
-                        }.buttonStyle(.plain).accessibilityLabel("Undo last annotation").help("Undo last annotation")
+                        }.buttonStyle(.plain).accessibilityLabel("Undo last annotation").chromeHint("Undo last annotation")
                         Button { strokes = []; store.updateStrokes([], for: card.id, in: boardID) } label: {
                             Image(systemName: "trash")
-                        }.buttonStyle(.plain).accessibilityLabel("Clear annotations").help("Clear annotations")
+                        }.buttonStyle(.plain).accessibilityLabel("Clear annotations").chromeHint("Clear annotations")
                     }
                 }
                 if card.kind == .drawing, !strokes.isEmpty {
@@ -866,19 +866,19 @@ private struct EaselCardView: View {
                         store.updateStrokes(strokes, for: card.id, in: boardID)
                     } label: {
                         Image(systemName: "arrow.uturn.backward")
-                    }.buttonStyle(.plain).accessibilityLabel("Undo last stroke").help("Undo last stroke")
+                    }.buttonStyle(.plain).accessibilityLabel("Undo last stroke").chromeHint("Undo last stroke")
                     Button {
                         strokes = []
                         store.updateStrokes([], for: card.id, in: boardID)
                     } label: {
                         Image(systemName: "trash")
-                    }.buttonStyle(.plain).accessibilityLabel("Clear drawing").help("Clear drawing")
+                    }.buttonStyle(.plain).accessibilityLabel("Clear drawing").chromeHint("Clear drawing")
                 }
                 Button {
                     if !store.remove(card.id, from: boardID) { browser.showToast("Couldn’t remove the card") }
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                }.buttonStyle(.plain).accessibilityLabel("Remove \(card.title) from Easel").help("Remove from Easel")
+                }.buttonStyle(.plain).accessibilityLabel("Remove \(card.title) from Easel").chromeHint("Remove from Easel")
             }
             .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
             .contextMenu {

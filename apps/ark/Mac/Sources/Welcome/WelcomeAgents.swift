@@ -204,7 +204,7 @@ struct AgentConnectPanel: View {
         .buttonStyle(.glassProminent)
         .buttonBorderShape(.capsule)
         .controlSize(.large)
-        .help(AgentDemo.prompt)
+        .chromeHint(AgentDemo.prompt)
     }
 
     private var footer: some View {

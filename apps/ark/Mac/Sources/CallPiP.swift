@@ -567,7 +567,7 @@ private struct CallPiPIcon: View {
             .contentShape(.circle)
             .onTapGesture(perform: expand)
             .gesture(WindowDragGesture())
-            .help("Show the call")
+            .chromeHint("Show the call")
             .contextMenu {
                 Button("Show Call", systemImage: "pip.enter", action: expand)
                 Button("Back to the Call's Tab", systemImage: "pip.exit", action: back)
@@ -637,7 +637,7 @@ private struct CallPiPButtons: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .help(label)
+        .chromeHint(label)
         .accessibilityLabel(label)
     }
 }
