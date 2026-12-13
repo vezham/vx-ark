@@ -256,6 +256,7 @@ private struct PageColumn: View {
     @AppStorage(SpacePalette.sidebarGlassKey) private var glass = true
     @State private var revealingTabs = false
     @State private var previewHoldingBar: UUID?
+    @State private var tabBarAnchor = PopupAnchor()
     private var horizontal: Bool { sidebarPosition == "top" || sidebarPosition == "bottom" }
 
     var body: some View {
@@ -315,8 +316,9 @@ private struct PageColumn: View {
         }
         .overlay(alignment: sidebarPosition == "top" ? .top : .bottom) {
             if horizontal && !browser.isSidebarDocked {
+                let menuOpen = browser.sidebarSiteMenu == .horizontalSiteControls
                 VStack(spacing: 0) {
-                    if revealingTabs || previewHoldingBar != nil || browser.horizontalTabDrag.source != nil {
+                    if revealingTabs || previewHoldingBar != nil || browser.horizontalTabDrag.source != nil || menuOpen {
                         HorizontalBrowserTabs(above: sidebarPosition == "top") { id, visible in
                             if visible { previewHoldingBar = id }
                             else if previewHoldingBar == id { previewHoldingBar = nil }
@@ -329,11 +331,22 @@ private struct PageColumn: View {
                         Color.clear.frame(height: 6).contentShape(Rectangle())
                     }
                 }
-                .onHover { revealingTabs = $0 }
+                .background {
+                    MacHoverArea(updateAnchor: { tabBarAnchor.view = $0 }) { revealingTabs = $0 }
+                        .id(menuOpen)
+                }
+                .onChange(of: menuOpen) { _, open in
+                    // AppKit can send the pointer exit to the popover instead of the bar.
+                    guard !open, let bar = tabBarAnchor.view, let window = bar.window else { return }
+                    revealingTabs = bar.bounds.contains(bar.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+                }
             }
         }
         .onChange(of: sidebarPosition) { revealingTabs = false; previewHoldingBar = nil; browser.clearSidebarPinSelection() }
-        .onChange(of: browser.isSidebarDocked) { previewHoldingBar = nil }
+        .onChange(of: browser.isSidebarDocked) {
+            previewHoldingBar = nil
+            if browser.sidebarSiteMenu == .horizontalSiteControls { browser.sidebarSiteMenu = nil }
+        }
         .onChange(of: browser.revealCurrentTabRequest) {
             if horizontal && !browser.isSidebarDocked { revealingTabs = true }
         }
@@ -396,14 +409,88 @@ private struct HorizontalTabMenu: ViewModifier {
     }
 }
 
+/// Keep the same popover anchor when Developer Mode is toggled from Site Controls.
+private struct HorizontalAddressControls: View {
+    let edge: Edge
+    @Environment(Browser.self) private var browser
+    @State private var hoveringAddress = false
+
+    var body: some View {
+        let url = browser.currentAddress
+        // The focused page header already edits the URL. View > Hide Toolbar
+        // moves that action back here, including for developer sites and splits.
+        let headerVisible = browser.showsPageToolbar && browser.currentTab != nil
+        let address = headerVisible ? nil : TabAddressAtRest.make(url)
+        let shortcut = Shortcuts.shared.display(.openLocation)
+        HStack(spacing: address == nil ? 6 : 0) {
+            if let address {
+                Button { browser.showCommandBar(.editCurrent) } label: {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) {
+                            if address.warns { Image(systemName: "exclamationmark.triangle") }
+                            Text(verbatim: address.text)
+                                .font(.system(size: 13))
+                                .lineLimit(1).truncationMode(.head)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: 168)
+                        .fixedSize(horizontal: true, vertical: false)
+                        Image(systemName: address.warns ? "exclamationmark.triangle" : "magnifyingglass")
+                            .frame(width: 26)
+                    }
+                    .frame(height: 26)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .background(.primary.opacity(hoveringAddress ? 0.09 : 0), in: Capsule())
+                .onHover { hoveringAddress = $0 }
+                .accessibilityLabel(address.warns ? "Edit address, site address warning" : "Edit address")
+                .accessibilityValue(url?.absoluteString ?? "")
+                .chromeHint("Edit address", shortcut: shortcut)
+            }
+            SiteMenu(tabBarEdge: edge)
+                .accessibilityIdentifier("horizontal-site-controls")
+                .disabled(url == nil)
+            if !headerVisible && address == nil {
+                Button { browser.showCommandBar(.editCurrent) } label: {
+                    Image(systemName: "magnifyingglass").frame(width: 26, height: 26).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .chromeIconHint(AddressPrompt.placeholder, shortcut: shortcut)
+                .accessibilityLabel(AddressPrompt.placeholder)
+            }
+        }
+        .padding(address == nil ? 0 : 2)
+        .background {
+            if address != nil {
+                Capsule().fill(.primary.opacity(0.08))
+                    .overlay { Capsule().strokeBorder(.primary.opacity(0.12), lineWidth: 0.75) }
+            }
+        }
+    }
+}
+
 private struct HorizontalBrowserTabs: View {
     let above: Bool
     var onPreviewVisibility: ((UUID, Bool) -> Void)?
     @State private var hoveredTab: UUID?
+    @State private var tabWidthLimit: CGFloat?
     @State private var scroll = ScrollPosition()
     @Environment(Browser.self) private var browser
     @AppStorage(MacTabPreviewSettings.accountsKey) private var accountPreviews = true
     @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
+
+    // A native Menu can take a Text icon as the entire item title. Keep emoji
+    // and name in one title, including Spaces imported with a raw emoji.
+    @ViewBuilder private func spaceLabel(_ space: Space) -> some View {
+        let symbol = space.symbol
+        let glyph = symbol.hasPrefix("emoji:") ? String(symbol.dropFirst(6)) : symbol
+        if glyph.count == 1 && (symbol.hasPrefix("emoji:") || glyph.unicodeScalars.contains { !$0.isASCII && $0.properties.isEmoji }) {
+            Text(verbatim: "\(glyph)  \(space.name)")
+        } else {
+            Label(space.name, systemImage: symbol)
+        }
+    }
 
     var body: some View {
         // The sidebar omits favourite-backed Today tabs because they have their own tiles. A
@@ -423,25 +510,26 @@ private struct HorizontalBrowserTabs: View {
                     .gesture(WindowDragGesture())
                     .opacity(browser.isSidebarPeeking ? 0 : 1)
             }
+            SidebarIconButton(symbol: "sidebar.left", help: "Show Sidebar") {
+                withAnimation(Motion.peek) { browser.isSidebarPeeking = true }
+            }
             Menu {
                 ForEach(browser.shownSpaces) { space in
-                    Button { browser.selectSpace(space) } label: { Label { Text(space.name) } icon: { SpaceSymbolView(space.symbol) } }
+                    Button { browser.selectSpace(space) } label: { spaceLabel(space) }
                 }
-                Divider()
                 if !browser.currentSpace.isPrivate && !browser.isStandaloneWindow {
+                    Divider()
                     if space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty {
                         Button(space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs") { browser.togglePinnedSection() }
                     }
                     Button("New Space…") { browser.presentCreation(.space) }
                     Button("New Profile…") { browser.presentCreation(.profile) }
                 }
-                Button("Show Sidebar") { browser.isSidebarPeeking = true }
             } label: {
-                Label { Text(browser.currentSpace.name) } icon: { SpaceSymbolView(browser.currentSpace.symbol) }
-                    .labelStyle(.titleAndIcon).lineLimit(1)
+                spaceLabel(space).labelStyle(.titleAndIcon).lineLimit(1)
             }
             .menuStyle(.borderlessButton).frame(maxWidth: 128, alignment: .leading)
-            .accessibilityLabel("Spaces and sidebar")
+            .accessibilityLabel("Switch Space")
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: HorizontalTabDrag.spacing) {
@@ -459,7 +547,8 @@ private struct HorizontalBrowserTabs: View {
                             let selected = selectedRow == row.id
                             let highlighted = hasBulkSelection ? bulkSelected : selected
                             let preview = split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, accountsEnabled: accountPreviews, includesFavorites: true) : nil
-                            let suspended = drag.source != nil || browser.editingPinnedPage?.id == tab.id || browser.commandBar != nil
+                            let suspended = drag.source != nil || browser.editingPinnedPage?.id == tab.id
+                                || browser.commandBar != nil || browser.sidebarSiteMenu != nil
                             HStack(spacing: 4) {
                                 Button {
                                     browser.clickSidebarTab(tab, modifiers: NSApp.currentEvent?.modifierFlags ?? [], horizontal: true, groupedSplit: split != nil)
@@ -492,6 +581,7 @@ private struct HorizontalBrowserTabs: View {
                                 .chromeIconHint(archivesPins ? "Archive Item" : split == nil ? (unloadsPins ? "Unload Tab" : "Close Tab") : (unloadsPins ? "Unload Split View" : "Close Split View"), shortcut: selected && split == nil && !archivesPins ? Shortcuts.shared.display(.close) : nil)
                             }
                             .padding(.horizontal, 10)
+                            .frame(maxWidth: tabWidthLimit)
                             .frame(height: 30)
                             .background {
                                 if selected && highlighted {
@@ -515,7 +605,11 @@ private struct HorizontalBrowserTabs: View {
                     }
                     .padding(.trailing, 40)
                 }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { drag.viewport = $0 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                    drag.viewport = $0
+                    // A single tab, including its close button, should fit beside the address.
+                    tabWidthLimit = $0.width.rounded(.down)
+                }
                 .scrollPosition($scroll)
                 .task(id: drag.source) { await drag.scrollAtEdge(in: browser) { scroll.scrollTo(x: $0) } }
                 .onDisappear { drag.clear(in: browser) }
@@ -528,8 +622,9 @@ private struct HorizontalBrowserTabs: View {
                     if let selectedRow { proxy.scrollTo(selectedRow, anchor: .center) }
                 }
             }
-            Button { browser.showCommandBar(.editCurrent) } label: { Image(systemName: "magnifyingglass").frame(width: 26, height: 26).contentShape(.rect) }
-                .buttonStyle(.plain).chromeIconHint(AddressPrompt.placeholder, shortcut: Shortcuts.shared.display(.openLocation)).accessibilityLabel(AddressPrompt.placeholder)
+            .frame(minWidth: 98)
+            HorizontalAddressControls(edge: above ? .top : .bottom)
+                .layoutPriority(1)
             Button { browser.showCommandBar(.commands) } label: { Image(systemName: "command").frame(width: 26, height: 26).contentShape(.rect) }
                 .buttonStyle(.plain).chromeIconHint("Command Palette", shortcut: Shortcuts.shared.display(.commands)).accessibilityLabel("Command Palette")
             Button { browser.showCommandBar(.newTab) } label: { Image(systemName: "plus").frame(width: 26, height: 26).contentShape(.rect) }

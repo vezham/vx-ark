@@ -47,6 +47,8 @@ struct ArkMacApp: App {
                 .environment(appDelegate.library)
                 .environment(appDelegate.updates)
         }
+        // BrowserCommands supplies Settings with the user's chosen shortcut.
+        .commandsRemoved()
         .windowToolbarStyle(.unified)
     }
 }

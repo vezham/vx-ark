@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.38 · Site Controls and Spaces on Mac
+
+With tabs at the top or bottom, click the sliders to open Site Controls for the focused page. Click the address in the page header to edit it. When the header is hidden, the address appears beside the sliders.
+
+Open the floating sidebar with the button beside the Space selector. The menu now shows names alongside emoji, and the app menu has a single Settings entry that respects your shortcut.
+
 ## 1.1.37 · Liquid Glass search on Mac
 
 Press ⌘T, ⌘L or ⌘K to open a larger search field with native Liquid Glass. Your favourites and keyboard shortcuts work as before. Addresses and labels stay readable over light and dark pages.

@@ -239,17 +239,14 @@ struct SitePaneHeader: View {
     }
 
     private func developerHeader(_ developerURL: URL) -> some View {
-        HStack(spacing: 4) {
-            Button {
-                if !browser.isSidebarDocked || sidebarPosition == "top" || sidebarPosition == "bottom" {
-                    browser.isSidebarPeeking = true
-                }
-                browser.sidebarSiteMenu = .siteControls
-            } label: {
+        let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
+        let title = horizontal ? "Open Site Controls" : "Open Sidebar Site Controls"
+        return HStack(spacing: 4) {
+            Button(action: browser.openSiteControls) {
                 TabIcon(tab: tab, size: 15).frame(width: 18, height: 18).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open Sidebar Site Controls").chromeHint("Open Sidebar Site Controls")
+            .accessibilityLabel(title).chromeHint(title)
             Button {
                 browser.showCommandBar(.editCurrent)
             } label: {

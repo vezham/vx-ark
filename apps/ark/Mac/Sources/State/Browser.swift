@@ -133,10 +133,12 @@ final class Browser {
     var extensionNewTabFocusWatch: ExtensionNewTabFocusWatch?
     /// Sidebar docked beside the page. Off, it slides over the page when the pointer reaches the edge.
     var isSidebarDocked: Bool { didSet { Preferences.sidebarDocked = isSidebarDocked } }
-    /// The undocked sidebar is showing over the page.
     private var sidebarOpenedForSpaceCreation = false
-    enum SidebarSiteMenu { case siteControls, extensions }
+    /// The tab bar and the temporary sidebar can both be visible. Only one owns the popover.
+    enum SidebarSiteMenu { case siteControls, extensions, horizontalSiteControls }
     var sidebarSiteMenu: SidebarSiteMenu?
+    var sidebarMenuPresented: Bool { sidebarSiteMenu == .siteControls || sidebarSiteMenu == .extensions }
+    /// The undocked sidebar is showing over the page.
     var isSidebarPeeking = false
     var commandFolderID: UUID?
     var commandFolder: PinFolder? {

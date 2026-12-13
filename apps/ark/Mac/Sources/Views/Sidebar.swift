@@ -458,18 +458,25 @@ extension Browser {
     }
 }
 
-/// Opens the active page’s controls from the address pill.
+/// The address pill and horizontal tab bar share the active page's controls.
 struct SiteMenu: View {
     var extensionsOnly = false
+    var tabBarEdge: Edge?
     @AppStorage("ark.darkPages") private var darkPagesEnabled = false
     @Environment(Browser.self) private var browser
     @State private var anchor = PopupAnchor()
     @State private var extensionsPresented = false
+    private var ownsMenu: Bool {
+        tabBarEdge == nil ? browser.sidebarMenuPresented : browser.sidebarSiteMenu == .horizontalSiteControls
+    }
     private var presentation: Binding<Bool> {
         if extensionsOnly { return $extensionsPresented }
         return Binding(
-            get: { browser.sidebarSiteMenu != nil },
-            set: { browser.sidebarSiteMenu = $0 ? .siteControls : nil }
+            get: { ownsMenu },
+            set: { presented in
+                if presented { browser.sidebarSiteMenu = tabBarEdge == nil ? .siteControls : .horizontalSiteControls }
+                else if ownsMenu { browser.sidebarSiteMenu = nil }
+            }
         )
     }
     private var showingOnlyExtensions: Bool { extensionsOnly || browser.sidebarSiteMenu == .extensions }
@@ -481,18 +488,23 @@ struct SiteMenu: View {
     }
 
     var body: some View {
+        let size: CGFloat = tabBarEdge == nil ? 18 : 26
+        let title = extensionsOnly ? "Extensions Menu" : "Site Control Center"
         Button {
             presentation.wrappedValue.toggle()
         } label: {
             Image(systemName: extensionsOnly ? "puzzlepiece.extension" : "slider.horizontal.3")
-                .frame(width: 18, height: 18)
-            .contentShape(.rect)
+                .frame(width: size, height: size)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .background {
+            if tabBarEdge != nil && ownsMenu { Circle().fill(.primary.opacity(0.09)) }
+        }
         .background(AnchorView(anchor: anchor))
-        .accessibilityLabel(extensionsOnly ? "Extensions Menu" : "Site Control Center")
-        .chromeIconHint(extensionsOnly ? "Extensions Menu" : "Site Control Center")
-        .popover(isPresented: presentation, arrowEdge: .bottom) {
+        .accessibilityLabel(title)
+        .chromeIconHint(tabBarEdge == nil ? title : "Site Controls")
+        .popover(isPresented: presentation, arrowEdge: tabBarEdge == .bottom ? .top : .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 if !showingOnlyExtensions, let url = siteURL {
                     pageActions(url)
@@ -514,6 +526,7 @@ struct SiteMenu: View {
             .padding(10).frame(width: 240)
             .toggleStyle(.switch).controlSize(.small)
             .buttonStyle(.borderless)
+            .onExitCommand(perform: tabBarEdge == nil ? nil : { presentation.wrappedValue = false })
         }
         .onChange(of: browser.currentTab?.id) { presentation.wrappedValue = false }
         .onChange(of: siteURL) { presentation.wrappedValue = false }

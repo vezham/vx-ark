@@ -152,7 +152,10 @@ struct BrowserWindow: View {
             }
         }
         .environment(\.folderPreviewTabIcon, { AnyView(TabIcon(tab: $0)) })
-        .onChange(of: sidebarPosition) { browser.isSidebarPeeking = false }
+        .onChange(of: sidebarPosition) {
+            browser.sidebarSiteMenu = nil
+            browser.isSidebarPeeking = false
+        }
         .onChange(of: browser.selectedSpaceID) {
             browser.commandFolderID = nil
         }
@@ -320,7 +323,7 @@ private struct SidebarPeekOverlay: View {
                 try? await Task.sleep(for: .seconds(SidebarPeek.checkEvery))
                 guard !Task.isCancelled, browser.isSidebarPeeking else { return }
                 let holds = SidebarPeek.Holds(pointerInside: pointerInside(width: browser.floatingSidebarWidth + 12),
-                    popoverOpen: sidebarPopoverOpen || browser.sidebarSiteMenu != nil,
+                    popoverOpen: sidebarPopoverOpen || browser.sidebarMenuPresented,
                     tracking: RunLoop.main.currentMode == .eventTracking || NSEvent.pressedMouseButtons != 0,
                     heldOpen: browser.creationSheet == .space || browser.isIntroHoldingSidebar || Date() < browser.sidebarRevealHoldUntil)
                 away = SidebarPeek.away(after: holds, previous: away, step: SidebarPeek.checkEvery)

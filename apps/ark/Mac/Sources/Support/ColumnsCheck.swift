@@ -19,12 +19,20 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_HORIZONTAL_SIDEBAR"] {
+            let passed = await checkHorizontalSidebar(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["ARK_CHECK_COMMAND_GLASS"] == "1" {
             let passed = await checkCommandGlass(window, browser: browser)
             exit(passed ? 0 : 1)
         }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_PAGE_HEADERS"] {
             let passed = await checkPageHeaders(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SITE_CONTROLS"] {
+            let passed = await checkSiteControls(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
         }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_HORIZONTAL_TABS"] {
@@ -508,6 +516,311 @@ struct ColumnsCheck {
         return checkHeight(false, "exit Split View")
     }
 
+    private func checkHorizontalSidebar(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location else { return false }
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        let fixtures = [("Work", "briefcase.fill"), ("Lab", "emoji:🧪"), ("Research", "🧪"), ("Travel", "emoji:✈️")]
+        guard browser.shownSpaces.count <= fixtures.count else { return false }
+        for _ in browser.shownSpaces.count..<fixtures.count { browser.library.addSpace() }
+        for (space, item) in zip(browser.shownSpaces, fixtures) {
+            space.name = item.0
+            space.symbol = item.1
+        }
+        browser.selectSpace(browser.shownSpaces[1])
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let acceptedMoves = window.acceptsMouseMovedEvents
+        window.acceptsMouseMovedEvents = true
+        defer {
+            CGWarpMouseCursorPosition(original)
+            window.acceptsMouseMovedEvents = acceptedMoves
+        }
+        await pause(0.7)
+        guard let column = browser.horizontalTabDrag.column, let content = window.contentView else { return false }
+        let bounds = column.convert(column.bounds, to: nil)
+        let away = CGPoint(x: bounds.midX, y: bounds.midY)
+        let edge = CGPoint(x: bounds.midX, y: layout == "top" ? bounds.maxY - 3 : bounds.minY + 3)
+        func move(_ point: CGPoint) async {
+            let p = window.convertPoint(toScreen: point)
+            let target = CGPoint(x: p.x, y: screen.frame.maxY - p.y)
+            CGWarpMouseCursorPosition(target)
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                    mouseButton: .left)?.postToPid(getpid())
+            await pause(0.4)
+        }
+        await move(away)
+        var button: NSView? { anchor("Show Sidebar", in: column) }
+        guard (button == nil) == floating else { note("Unexpected initial sidebar button"); return false }
+        if floating { await move(edge) }
+        guard let toggle = button else { note("Missing sidebar icon"); return false }
+        let rect = toggle.convert(toggle.bounds, to: nil)
+        let point = CGPoint(x: rect.midX, y: rect.midY)
+        let strip = bounds.divided(atDistance: 48, from: layout == "top" ? .maxYEdge : .minYEdge).slice
+        _ = await capturePreview(window.convertToScreen(strip), in: window, name: "strip")
+        await move(point)
+        await Self.clickHoverAction(window, point: point)
+        guard browser.isSidebarPeeking, let close = anchor("Close Sidebar", in: content),
+              browser.isSidebarDocked != floating else { note("Sidebar did not open"); return false }
+        let sidebar = CGRect(x: bounds.minX, y: bounds.minY, width: browser.floatingSidebarWidth + 20, height: bounds.height)
+        _ = await capturePreview(window.convertToScreen(sidebar), in: window, name: "sidebar")
+        let closeRect = close.convert(close.bounds, to: nil)
+        let closePoint = CGPoint(x: closeRect.midX, y: closeRect.midY)
+        await move(closePoint)
+        await Self.clickHoverAction(window, point: closePoint)
+        await move(away)
+        guard !browser.isSidebarPeeking, (button == nil) == floating else { note("Sidebar did not close"); return false }
+        note("\(layout) \(floating ? "floating" : "docked") sidebar opens and closes PASS")
+        if floating { await move(edge) }
+        let selector = CGPoint(x: rect.maxX + 32, y: rect.midY)
+        await move(selector)
+        let probe = SpaceDropdownProbe()
+        NotificationCenter.default.addObserver(probe, selector: #selector(SpaceDropdownProbe.track(_:)),
+                                               name: NSMenu.didBeginTrackingNotification, object: nil)
+        defer { NotificationCenter.default.removeObserver(probe) }
+        await Self.clickHoverAction(window, point: selector)
+        await pause(0.4)
+        note("Dropdown \(probe.titles)")
+        guard fixtures.allSatisfy({ item in probe.titles.contains { $0.contains(item.0) } }),
+              !probe.titles.contains("Show Sidebar") else { return false }
+        note("Space names and dropdown PASS")
+        return await checkSettingsCommand(window)
+    }
+
+    private func checkSettingsCommand(_ window: NSWindow) async -> Bool {
+        func settingsItem() -> NSMenuItem? {
+            guard let menu = NSApp.mainMenu?.items.first?.submenu else { return nil }
+            menu.update()
+            let matches = menu.items.filter { $0.title.hasPrefix("Settings") }
+            note("Settings entries: \(matches.map { "\($0.title) key=\($0.keyEquivalent) modifiers=\($0.keyEquivalentModifierMask.rawValue)" })")
+            guard matches.count == 1 else { note("Found \(matches.count) Settings items"); return nil }
+            return matches.first
+        }
+        guard let item = settingsItem(), item.keyEquivalent == ",", item.keyEquivalentModifierMask == .command
+        else { note("Missing default Settings shortcut"); return false }
+        let keys = Shortcuts.shared
+        keys.set(.preferences, to: KeyCombo(",", [.command, .control]))
+        await pause(0.4)
+        guard let custom = settingsItem(), custom.keyEquivalent == ",",
+              custom.keyEquivalentModifierMask == [.command, .control] else { note("Settings remap failed"); return false }
+        keys.reset(.preferences)
+        await pause(0.4)
+        guard let restored = settingsItem(), restored.keyEquivalentModifierMask == .command,
+              let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    characters: ",", charactersIgnoringModifiers: ",", isARepeat: false, keyCode: 43),
+              NSApp.mainMenu?.performKeyEquivalent(with: event) == true else { note("Settings shortcut failed"); return false }
+        await pause(0.65)
+        guard let settings = NSApp.keyWindow, settings !== window, settings.isVisible, settingsItem() != nil
+        else { note("Settings window did not open"); return false }
+        note("One Settings item, remap, reset and Command-comma PASS")
+        return true
+    }
+
+    @MainActor private final class SpaceDropdownProbe: NSObject {
+        var titles: [String] = []
+        @objc func track(_ notification: Notification) {
+            guard let menu = notification.object as? NSMenu else { return }
+            titles = menu.items.map(\.title)
+            menu.cancelTrackingWithoutAnimation()
+        }
+    }
+
+    /// Exercise the horizontal strip and its actual AppKit popover, including a hidden strip opened by the favicon.
+    private func checkSiteControls(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard let screen = NSScreen.screens.first,
+              let original = CGEvent(source: nil)?.location else { return false }
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let acceptedMoves = window.acceptsMouseMovedEvents
+        window.acceptsMouseMovedEvents = true
+        defer {
+            CGWarpMouseCursorPosition(original)
+            window.acceptsMouseMovedEvents = acceptedMoves
+        }
+        let first = browser.newTab(url: URL(string: "https://example.com/#controls"))
+        await pause(0.7)
+        guard let column = browser.horizontalTabDrag.column else { return false }
+        let bounds = column.convert(column.bounds, to: nil)
+        let away = CGPoint(x: bounds.midX, y: bounds.midY)
+        let edge = CGPoint(x: bounds.midX, y: layout == "top" ? bounds.maxY - 3 : bounds.minY + 3)
+        func move(_ point: CGPoint) async {
+            let p = window.convertPoint(toScreen: point)
+            let target = CGPoint(x: p.x, y: screen.frame.maxY - p.y)
+            CGWarpMouseCursorPosition(target)
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                    mouseButton: .left)?.postToPid(getpid())
+            await pause(0.3)
+        }
+        func center(_ view: NSView) -> CGPoint {
+            view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        }
+        var button: NSView? { anchor("Site Controls", in: column) }
+        var domain: NSView? { anchor("Edit address", in: column) }
+        var search: NSView? { anchor(AddressPrompt.placeholder, in: column) }
+        var popovers: [NSWindow] {
+            (window.childWindows ?? []).filter { $0.isVisible && $0.className.contains("Popover") }
+        }
+        if layout == "left" || layout == "right" {
+            guard domain == nil, button == nil else { note("Unexpected horizontal address pill"); return false }
+            browser.toggleDeveloperModeForCurrentSite()
+            await pause(0.35)
+            guard domain == nil, button == nil, !browser.availableCommands().contains(where: { $0.id == "site-controls" }),
+                  let icon = anchor("Open Sidebar Site Controls", in: column) else { return false }
+            await Self.clickHoverAction(window, point: center(icon))
+            await pause(0.4)
+            guard browser.sidebarSiteMenu == .siteControls, browser.isSidebarPeeking == floating,
+                  popovers.count == 1, let menu = popovers.first?.contentView, anchor("Site Settings", in: menu) != nil
+            else { note("Missing sidebar Site Controls"); return false }
+            note("\(layout) \(floating ? "floating" : "docked") developer favicon opened only sidebar Site Controls PASS")
+            return true
+        }
+        func editCurrent(at point: CGPoint) async -> Bool {
+            guard let tab = browser.currentTab, let address = browser.currentAddress else { return false }
+            let split = browser.activeSplit?.tabs
+            await move(point)
+            await Self.clickHoverAction(window, point: point)
+            guard browser.commandBar == .editCurrent, let editor = browser.commandField?.currentEditor() as? NSTextView,
+                  editor.string == address.absoluteString, !browser.isSidebarPeeking, browser.sidebarSiteMenu == nil,
+                  popovers.isEmpty else { note("Address click did not edit \(address)"); return false }
+            sendEscape(to: window)
+            await move(away)
+            guard browser.commandBar == nil, browser.currentTab === tab, browser.currentAddress == address,
+                  browser.activeSplit?.tabs == split else { note("Editing changed the active tab or split"); return false }
+            note("Edit full URL \(address) and preserve tab PASS")
+            return true
+        }
+        func editDomain() async -> Bool {
+            if floating { await move(edge) }
+            guard let domain, let button, search == nil, center(domain).x < center(button).x else {
+                note("Expected address followed by Site Controls without duplicate search"); return false
+            }
+            return await editCurrent(at: center(domain))
+        }
+        func show(_ name: String, favicon: Bool = false) async -> Bool {
+            guard (button == nil) == floating else { note("\(name) unexpected initial strip state"); return false }
+            if floating && !favicon { await move(edge) }
+            guard let trigger = favicon ? anchor("Open Site Controls", in: column) : button else {
+                _ = await capturePreview(window.frame, in: window, name: name + "-failed")
+                note("\(name) missing trigger at \(window.mouseLocationOutsideOfEventStream), key=\(window.isKeyWindow) active=\(NSApp.isActive) moves=\(window.acceptsMouseMovedEvents) hit=\(column.hitTest(edge)?.className ?? "none")"); return false
+            }
+            if !floating && !favicon {
+                let strip = bounds.divided(atDistance: layout == "top" ? 88 : 46,
+                                           from: layout == "top" ? .maxYEdge : .minYEdge).slice
+                _ = await capturePreview(window.convertToScreen(strip), in: window, name: name + "-strip")
+            }
+            let point = center(trigger)
+            await move(point)
+            await Self.clickHoverAction(window, point: point)
+            await move(away)
+            guard !browser.isSidebarPeeking, browser.sidebarSiteMenu == .horizontalSiteControls,
+                  let button, popovers.count == 1, let panel = popovers.first, let menu = panel.contentView,
+                  anchor("Site Settings", in: menu) != nil,
+                  (anchor("Split Right", in: menu) != nil) == (browser.activeSplit == nil) else {
+                note("\(name) expected one site popover on the strip, found \(popovers.map(\.frame)), route=\(String(describing: browser.sidebarSiteMenu)), strip=\(button != nil)"); return false
+            }
+            guard search == nil, (domain == nil) == browser.showsPageToolbar,
+                  let palette = anchor("Command Palette", in: column), center(button).x < center(palette).x
+            else { note("\(name) expected one address editor across the header and tab strip"); return false }
+            let pin = window.convertPoint(toScreen: center(button))
+            let gap = layout == "top" ? pin.y - panel.frame.maxY : panel.frame.minY - pin.y
+            guard abs(gap) < 36, pin.x >= panel.frame.minX, pin.x <= panel.frame.maxX else {
+                note("\(name) misplaced popover \(panel.frame) at \(pin)"); return false
+            }
+            _ = await capturePreview(window.frame, in: window, name: name)
+            note("\(layout) \(floating ? "floating" : "docked") \(name) anchored PASS")
+            return true
+        }
+        func dismiss() async -> Bool {
+            let key = NSApp.keyWindow ?? window
+            sendEscape(to: key)
+            await pause(0.45)
+            guard popovers.isEmpty, browser.sidebarSiteMenu == nil, (button == nil) == floating else {
+                note("Escape in \(key.className) left \(popovers.count) popovers, route=\(String(describing: browser.sidebarSiteMenu)), strip=\(button != nil)"); return false
+            }
+            return true
+        }
+        func checkHiddenHeader(_ name: String) async -> Bool {
+            guard browser.showsPageToolbar else { return false }
+            browser.perform(.toolbar)
+            await pause(0.3)
+            guard !browser.showsPageToolbar, anchor("Copy URL", in: column) == nil,
+                  anchor("Remove from Split View", in: column) == nil, await editDomain(),
+                  await show(name + "-hidden"), await dismiss() else { return false }
+            browser.perform(.toolbar)
+            await pause(0.3)
+            return browser.showsPageToolbar
+        }
+        await move(away)
+        guard !browser.showsPageToolbar, await editDomain(), await show("normal"), await dismiss() else { return false }
+        if !floating {
+            let originalFrame = window.frame
+            let originalURL = first.url
+            var narrow = originalFrame
+            narrow.size.width = 640
+            window.setFrame(narrow, display: true)
+            first.url = URL(string: "http://long-subdomain-for-the-address-preview.example.com:8080/")
+            await pause(0.4)
+            let frame = column.convert(column.bounds, to: nil)
+            let strip = frame.divided(atDistance: 46, from: layout == "top" ? .maxYEdge : .minYEdge).slice
+            _ = await capturePreview(window.convertToScreen(strip), in: window, name: "compact")
+            let drag = browser.horizontalTabDrag
+            guard let domain, let button, let plus = anchor("New Tab", in: column),
+                  domain.bounds.width > 80, center(domain).x < center(button).x, center(button).x < center(plus).x,
+                  frame.contains(plus.convert(plus.bounds, to: nil)), let tab = drag.frames[first.id],
+                  tab.minX >= drag.viewport.minX, tab.maxX <= drag.viewport.maxX
+            else { note("Address or tabs crowded at \(frame.width) points"); return false }
+            note("Compact address at \(frame.width) points with \(browser.horizontalTabDrag.viewport.width) for tabs PASS")
+            first.url = originalURL
+            window.setFrame(originalFrame, display: true)
+            await pause(0.3)
+        }
+        guard browser.availableCommands().contains(where: { $0.id == "site-controls" }) else { return false }
+        browser.showCommandBar(.commands)
+        await pause(0.3)
+        browser.run(command: "site-controls")
+        await pause(0.5)
+        guard browser.commandBar == nil, !browser.isSidebarPeeking, popovers.count == 1, button != nil,
+              await dismiss() else { note("Site Controls command failed"); return false }
+        browser.perform(.toolbar)
+        await pause(0.3)
+        guard browser.showsPageToolbar, await show("regular-header"), await dismiss() else { return false }
+        browser.perform(.toolbar)
+        await pause(0.3)
+        guard !browser.showsPageToolbar, await editDomain() else { return false }
+        browser.toggleDeveloperModeForCurrentSite()
+        await pause(0.35)
+        guard browser.developerModeForCurrentSite, let icon = anchor("Open Site Controls", in: column),
+              let copy = anchor("Copy URL", in: column) else { note("Missing developer header"); return false }
+        let urlPoint = CGPoint(x: (center(icon).x + center(copy).x) / 2, y: center(icon).y)
+        guard await editCurrent(at: urlPoint), await show("developer"), await dismiss(),
+              await checkHiddenHeader("developer"),
+              await show("developer-favicon", favicon: true), await dismiss() else { return false }
+        let second = browser.newTab(url: URL(string: "https://example.org/#controls"))
+        browser.splitWith(first)
+        await pause(0.5)
+        // The active tab is the left half of this 50/50 split. Click its actual header.
+        let page = browser.splitDropPageFrame
+        let header = CGPoint(x: bounds.minX + page.minX + page.width / 4, y: bounds.maxY - page.minY - 16)
+        guard browser.activeSplit != nil, browser.currentTab === second, !browser.developerModeForCurrentSite,
+              await editCurrent(at: header), await checkHiddenHeader("normal-split"),
+              await show("normal-split") else { return false }
+        browser.focusSplitPane(first)
+        await pause(0.5)
+        guard popovers.isEmpty, browser.sidebarSiteMenu == nil, browser.currentTab === first,
+              browser.developerModeForCurrentSite, await checkHiddenHeader("developer-split"),
+              await show("developer-split", favicon: true),
+              let panel = popovers.first, let menu = panel.contentView, let settings = anchor("Site Settings", in: menu)
+        else { note("Split focus did not retarget controls"); return false }
+        await Self.clickHoverAction(panel, point: center(settings))
+        guard popovers.isEmpty, browser.sidebarSiteMenu == nil, SiteDetailsPage.site(for: browser.currentAddress)?.host == "example.com"
+        else { note("Site Settings did not open for the focused pane"); return false }
+        note("PASS normal and developer URL, favicon, split focus and dismissal")
+        return true
+    }
+
     private func checkTooltips(_ window: NSWindow, browser: Browser, floating: Bool) async -> Bool {
         if browser.intro != nil { browser.skipIntro() }
         if browser.isSidebarDocked == floating { browser.toggleSidebar() }
@@ -738,7 +1051,7 @@ struct ColumnsCheck {
                 guard !browser.isSidebarPeeking else { note("Sidebar already visible before edge hover"); return false }
                 movePointer(CGPoint(x: layout == "right" ? window.frame.width - 3 : 3, y: window.frame.height / 2))
             } else {
-                // Above and Below expose the vertical switcher via the Spaces menu's Show Sidebar action.
+                // Above and Below expose the vertical switcher via the sidebar button.
                 browser.sidebarRevealHoldUntil = .now.addingTimeInterval(30)
                 browser.isSidebarPeeking = true
             }

@@ -686,6 +686,8 @@ final class Shortcuts {
         switch item.action {
         case #selector(NSWindow.performMiniaturize(_:)): action = .minimizeWindow
         case #selector(NSWindow.toggleFullScreen(_:)): action = .windowFullscreen
+        case _ where item.title == ShortcutAction.preferences.title && item.menu === NSApp.mainMenu?.items.first?.submenu:
+            action = .preferences
         default: return
         }
         applyKey(for: action, to: item)

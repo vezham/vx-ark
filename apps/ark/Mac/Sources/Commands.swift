@@ -134,7 +134,7 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.quit))
         }
         CommandGroup(replacing: .appSettings) {
-            Button(ShortcutAction.preferences.title) { openSettings() }
+            Button(ShortcutAction.preferences.title, systemImage: "gearshape") { openSettings() }
                 .keyboardShortcut(keys.shortcut(.preferences))
         }
         CommandGroup(replacing: .appVisibility) {

@@ -223,6 +223,9 @@ extension Browser {
         }
         if shapeableSiteHost != nil { out.append(BrowserCommand(id: "shape-site-element", title: "Move or Resize Page Element…", keywords: ["boost", "element", "customize"])) }
         if currentAddress != nil {
+            if usesHorizontalTabBar {
+                out.append(BrowserCommand(id: "site-controls", title: "Site Controls", keywords: ["permissions", "developer mode", "site settings"]))
+            }
             out.append(BrowserCommand(id: ShortcutAction.extensionsMenu.rawValue, title: ShortcutAction.extensionsMenu.title, keywords: ["extension", "toolbar", "add-on"]))
         }
         if canAddSplitPane {
@@ -329,7 +332,7 @@ extension Browser {
         "downloads": "arrow.down.circle", "archive": "archivebox", "settings": "gearshape", "library": "square.grid.2x2", "space": "square.stack",
         "move": "arrow.right.square", "restore": "archivebox", "ext": "puzzlepiece.extension",
         "copy-markdown": "link.badge.plus", "copy-page-image": "camera.viewfinder", "copy-page-area": "viewfinder",
-        "copy-page-element": "scope",
+        "copy-page-element": "scope", "site-controls": "slider.horizontal.3",
         "expand-current-split": "arrow.up.left.and.arrow.down.right",
         "clear-today": "xmark.circle", "inspector": "hammer", "mini-player": "pip.enter",
     ]
@@ -398,6 +401,7 @@ extension Browser {
         case "edit-site-style": editSiteStyle()
         case "hide-site-element": selectSiteElementToHide()
         case "shape-site-element": selectSiteElementToShape()
+        case "site-controls": openSiteControls()
         case ShortcutAction.extensionsMenu.rawValue: openExtensionsMenu()
         case "split-view": isSplitPickerPresented = true
         case ShortcutAction.separateSplitPane.rawValue: if let tab = currentTab { removeSplitPane(tab) }
@@ -851,10 +855,24 @@ extension Browser {
         } else { inspector.perform(show) }
     }
 
+    private var usesHorizontalTabBar: Bool {
+        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
+        return position == "top" || position == "bottom"
+    }
+
+    func openSiteControls() {
+        guard currentAddress != nil else { return }
+        if usesHorizontalTabBar {
+            sidebarSiteMenu = .horizontalSiteControls
+        } else {
+            if !isSidebarDocked { isSidebarPeeking = true }
+            sidebarSiteMenu = .siteControls
+        }
+    }
+
     func openExtensionsMenu() {
         guard currentAddress != nil else { return }
-        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
-        if !isSidebarDocked || position == "top" || position == "bottom" { isSidebarPeeking = true }
+        if !isSidebarDocked || usesHorizontalTabBar { isSidebarPeeking = true }
         sidebarSiteMenu = sidebarSiteMenu == .extensions ? nil : .extensions
     }
 
