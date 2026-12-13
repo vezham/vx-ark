@@ -211,8 +211,8 @@ struct ImportPanel: View {
         return VStack(spacing: 0) {
             CountRow(symbol: "bookmark", title: "Bookmarks", value: c?.bookmarks, on: o.importBookmarks, picked: model.choice != nil)
             Divider()
-            CountRow(symbol: "star", title: "Favourites", value: o.bookmarks == .searchAndFavourites ? c?.favourites : 0,
-                     on: o.bookmarks == .searchAndFavourites, picked: model.choice != nil)
+            CountRow(symbol: "star", title: "Favourites", value: o.bookmarks == .pinsAndFavourites ? c?.favourites : 0,
+                     on: o.bookmarks == .pinsAndFavourites, picked: model.choice != nil)
             Divider()
             CountRow(symbol: "clock", title: "History", unit: "pages", value: c?.history, on: o.history, picked: model.choice != nil)
             if model.choice?.supportsSpaces == true {
@@ -371,7 +371,7 @@ struct ImportSheet: View {
                         }
                         if model.options.importBookmarks {
                             ChoiceList(selection: $model.options.bookmarkMode,
-                                       options: [.searchAndFavourites, .searchOnly], label: \.label)
+                                       options: [.pinsAndFavourites, .pinsOnly], label: \.label)
                         }
                     }
                     Section {

@@ -333,7 +333,7 @@ struct SettingsView: View {
             "Choose a folder and filename for each download",
             "Save copied page captures to Downloads",
             "Open Downloads in",
-            "Always show the Downloads button",
+            "Preview recent downloads when hovering over ⌘",
             "Open Downloads when a download finishes",
             "Show new system screenshots in Downloads",
             "New Tab page",
@@ -1019,7 +1019,7 @@ private struct GeneralSettings: View {
     @AppStorage(WebKitEngine.downloadsFolderKey) private var downloadsFolder = URL.downloadsDirectory.path
     @AppStorage(WebKitEngine.askDownloadFolderKey) private var askDownloadFolder = false
     @AppStorage(DownloadsPresentation.preference) private var downloadsPresentation = DownloadsPresentation.sidePanel
-    @AppStorage(Preferences.alwaysShowDownloadsKey) private var alwaysShowDownloads = true
+    @AppStorage(Preferences.previewDownloadsKey) private var previewDownloads = true
     @AppStorage(Library.openDownloadsOnFinishKey) private var openDownloadsOnFinish = false
     @AppStorage("ark.meetDocumentPiP") private var meetDocumentPiP = false
     @AppStorage("ark.darkPages") private var darkPages = false
@@ -1461,7 +1461,7 @@ private struct GeneralSettings: View {
                 Picker("Open Downloads in", selection: $downloadsPresentation) {
                     ForEach(DownloadsPresentation.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.id("Open Downloads in")
-                Toggle("Always show the Downloads button", isOn: $alwaysShowDownloads).id("Always show the Downloads button")
+                Toggle("Preview recent downloads when hovering over ⌘", isOn: $previewDownloads).id("Preview recent downloads when hovering over ⌘")
                 Toggle("Open Downloads when a download finishes", isOn: $openDownloadsOnFinish).id("Open Downloads when a download finishes")
                 Toggle("Show new system screenshots in Downloads", isOn: $screenshotsInDownloads).id("Show new system screenshots in Downloads")
                     .onChange(of: screenshotsInDownloads) { _, enabled in browser.screenshotMonitor.watch(enabled) }

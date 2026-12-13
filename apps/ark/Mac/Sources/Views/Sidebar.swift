@@ -16,7 +16,6 @@ struct Sidebar: View {
     @Environment(Browser.self) private var browser
     /// Floating over the page (undocked), rather than beside it.
     var isFloating = false
-    @AppStorage(Preferences.alwaysShowDownloadsKey) private var alwaysShowDownloads = true
     @AppStorage("ark.bookmarks.bar") private var bookmarksBar = false
     @AppStorage("ark.bookmarks.sidebar") private var bookmarksSidebar = false
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
@@ -192,32 +191,22 @@ struct Sidebar: View {
 
     private var bottomRow: some View {
         HStack(spacing: 4) {
-            if sidebarPosition == "right" { addMenu } else { downloadsButton }
+            if sidebarPosition == "right" { addMenu } else { SidebarCommandButton() }
             if browser.isStandaloneWindow {
                 Spacer(minLength: 0)
             } else {
                 SpaceSwitcher()
             }
-            if sidebarPosition == "right" { downloadsButton } else { addMenu }
+            if sidebarPosition == "right" { SidebarCommandButton() } else { addMenu }
         }
         .frame(height: 30)
         .opacity(controlActiveState == .inactive ? 0.55 : 1)
     }
 
-    private var showsDownloadsButton: Bool {
-        alwaysShowDownloads || browser.isShowingDownloads || browser.downloads.contains { $0.status == .running }
-    }
-
-    @ViewBuilder private var downloadsButton: some View {
-        if showsDownloadsButton {
-            DownloadsButton()
-        }
-    }
-
     private var addMenu: some View {
         Menu {
             if !browser.currentSpace.isPrivate && !browser.isStandaloneWindow {
-                Button("New Space…", systemImage: "plus.rectangle.on.rectangle") { browser.presentCreation(.space) }
+                Button("New Space…", systemImage: "plus.rectangle.on.rectangle") { browser.presentSpaceCreation() }
                 Button("New Folder…", systemImage: "folder.badge.plus") { browser.perform(.newFolder) }
                 Button("New Easel", systemImage: "rectangle.on.rectangle.angled") {
                     guard let board = browser.library.easels.addBoard() else {
@@ -234,14 +223,7 @@ struct Sidebar: View {
                 .disabled(!browser.canAddSplitPane)
             Button("New Tab", systemImage: "plus.square") { browser.showCommandBar(.newTab) }
             Divider()
-            if !browser.currentSpace.isPrivate {
-                Button("New Profile…", systemImage: "person.crop.circle.badge.plus") { browser.presentCreation(.profile) }
-            }
             Button("New Private Window", systemImage: "eye.slash") { browser.run(command: "private") }
-            if !showsDownloadsButton {
-                Divider()
-                SidebarLibraryCommands()
-            }
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 15, weight: .medium))
@@ -807,7 +789,10 @@ struct FavoritesGrid: View {
             }
             .simultaneousGesture(reorderGesture)
             .onChange(of: holdingFavorite) { _, held in
-                if !held { dragging.cancelFavoriteDrag() }
+                if !held {
+                    dragging.cancelledUntilRelease = false
+                    dragging.cancelFavoriteDrag()
+                }
             }
             .onDisappear {
                 dragging.favouritesFrame = .zero

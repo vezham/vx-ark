@@ -2,12 +2,12 @@ import SwiftUI
 import AppKit
 import BrowserCore
 
-/// Optional profile bookmark shortcuts above the page; the panel remains the editor.
+/// Optional profile bookmark shortcuts above the page.
 struct BookmarkBar: View {
     @Environment(Browser.self) private var browser
     @AppStorage("ark.bookmarks.iconsOnly") private var iconsOnly = false
 
-    private var nodes: [ArkBookmark] { browser.library.bookmarks.nodes(for: browser.currentSpace.websiteProfileID) }
+    private var nodes: [ArkBookmark] { browser.library.bookmarkTree(for: browser.currentSpace.websiteProfileID) }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -22,7 +22,7 @@ struct BookmarkBar: View {
                             .menuStyle(.borderlessButton)
                             .fixedSize()
                         } else if let url = node.url {
-                            Button { open(url) } label: {
+                            Button { browser.openBookmark(node) } label: {
                                 HStack(spacing: 5) {
                                     FaviconView(url: url, size: 15, chip: true, letter: node.title, cacheOnly: true)
                                     if !iconsOnly && !node.title.isEmpty { Text(node.title).lineLimit(1).frame(maxWidth: 150) }
@@ -32,7 +32,7 @@ struct BookmarkBar: View {
                             .chromeHint(node.title.isEmpty ? url.absoluteString : "\(node.title) — \(url.absoluteString)")
                             .accessibilityLabel(node.title.isEmpty ? url.absoluteString : node.title)
                             .contextMenu {
-                                Button("Open in New Tab") { open(url, newTab: true) }
+                                Button("Open in New Tab") { browser.newTab(url: url, in: browser.currentSpace, source: .bookmark) }
                                 Button("Copy Address") {
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(url.absoluteString, forType: .string)
@@ -43,11 +43,13 @@ struct BookmarkBar: View {
                 }
                 .padding(.horizontal, 6)
             }
-            Button { browser.showPanel("bookmarks") } label: { Image(systemName: "bookmark") }
-                .buttonStyle(.plain)
-                .chromeIconHint("Open Bookmarks")
-                .accessibilityLabel("Open Bookmarks")
-                .padding(.horizontal, 6)
+            if browser.library.workbench.showsPinPanel {
+                Button { browser.showPanel("bookmarks") } label: { Image(systemName: "bookmark") }
+                    .buttonStyle(.plain)
+                    .chromeIconHint("Bookmarks")
+                    .accessibilityLabel("Bookmarks")
+                    .padding(.horizontal, 6)
+            }
         }
         .font(.caption)
         .frame(height: 28)
@@ -58,16 +60,11 @@ struct BookmarkBar: View {
             if let children = node.children {
                 Menu(node.title.isEmpty ? "Folder" : node.title) { folderItems(children) }
             } else if let url = node.url {
-                Button(node.title.isEmpty ? url.absoluteString : node.title) { open(url) }
+                Button(node.title.isEmpty ? url.absoluteString : node.title) { browser.openBookmark(node) }
             }
         })
     }
 
-    private func open(_ url: URL, newTab: Bool = false) {
-        guard !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true else { return }
-        if newTab { browser.newTab(url: url, in: browser.currentSpace, source: .bookmark) }
-        else { browser.navigate(to: url, replacing: true, source: .bookmark) }
-    }
 }
 
 /// The same profile bookmarks in the sidebar, above pinned and Today tabs.
@@ -76,16 +73,11 @@ struct SidebarBookmarkBar: View {
     @Environment(Browser.self) private var browser
     @AppStorage("ark.bookmarks.iconsOnly") private var iconsOnly = false
 
-    private var nodes: [ArkBookmark] { browser.library.bookmarks.nodes(for: space.websiteProfileID) }
+    private var nodes: [ArkBookmark] { browser.library.bookmarkTree(for: space.websiteProfileID) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text("Bookmarks").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                Spacer()
-                Button { browser.showPanel("bookmarks") } label: { Image(systemName: "sidebar.right") }
-                    .buttonStyle(.plain).chromeIconHint("Open Bookmarks")
-            }
+            Text("Bookmarks").font(.caption.weight(.medium)).foregroundStyle(.secondary)
             if !nodes.isEmpty {
                 ScrollView {
                     if iconsOnly {
@@ -107,7 +99,7 @@ struct SidebarBookmarkBar: View {
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }.menuStyle(.borderlessButton).chromeHint(node.title)
         } else if let url = node.url {
-            Button { open(url) } label: {
+            Button { browser.openBookmark(node) } label: {
                 HStack(spacing: 5) {
                     FaviconView(url: url, size: 15, chip: true, letter: node.title, cacheOnly: true)
                     if !iconsOnly && !node.title.isEmpty { Text(node.title).lineLimit(1) }
@@ -117,7 +109,7 @@ struct SidebarBookmarkBar: View {
             .chromeHint(node.title.isEmpty ? url.absoluteString : "\(node.title) — \(url.absoluteString)")
             .accessibilityLabel(node.title.isEmpty ? url.absoluteString : node.title)
             .contextMenu {
-                Button("Open in New Tab") { open(url, newTab: true) }
+                Button("Open in New Tab") { browser.newTab(url: url, in: browser.currentSpace, source: .bookmark) }
                 Button("Copy Address") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(url.absoluteString, forType: .string)
@@ -131,14 +123,9 @@ struct SidebarBookmarkBar: View {
             if let children = node.children {
                 Menu(node.title.isEmpty ? "Folder" : node.title) { folderItems(children) }
             } else if let url = node.url {
-                Button(node.title.isEmpty ? url.absoluteString : node.title) { open(url) }
+                Button(node.title.isEmpty ? url.absoluteString : node.title) { browser.openBookmark(node) }
             }
         })
     }
 
-    private func open(_ url: URL, newTab: Bool = false) {
-        guard !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true else { return }
-        if newTab { browser.newTab(url: url, in: browser.currentSpace, source: .bookmark) }
-        else { browser.navigate(to: url, replacing: true, source: .bookmark) }
-    }
 }

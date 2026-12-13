@@ -1087,7 +1087,11 @@ final class TabController: EnginePageDelegate {
         guard let library else { return }
         download.isPrivate = tab.isPrivate || library.space(containing: tab)?.isPrivate == true
         library.downloads.insert(download, at: 0)
-        (window ?? library.activeWindow)?.showToast("Downloading \(download.filename)")
+        if let target = window ?? library.activeWindow, target.showingPrivateContent == download.isPrivate,
+           !target.isShowingDownloads {
+            let count = target.downloads.filter { $0.status == .running }.count
+            target.showToast(count > 1 ? "Downloading \(count) files" : "Downloading \(download.filename)")
+        }
         library.watchDownload(download, from: window)
     }
 

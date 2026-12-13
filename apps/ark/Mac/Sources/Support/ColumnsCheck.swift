@@ -1,5 +1,7 @@
 #if DEBUG
 import AppKit
+import BrowserCore
+import BrowserEngine
 import ScreenCaptureKit
 import SwiftUI
 import Vision
@@ -19,6 +21,16 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let raw = ProcessInfo.processInfo.environment["ARK_CHECK_STORAGE"], let port = UInt16(raw) {
+            let downloads = await checkDownloads(window, browser: browser, layout: layout, port: port)
+            if ProcessInfo.processInfo.environment["ARK_CHECK_RELAUNCH"] == "1" { exit(downloads ? 0 : 1) }
+            let storage = await checkStorage(window, browser: browser, layout: layout)
+            exit(downloads && storage ? 0 : 1)
+        }
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_BOOKMARK_TABS"] {
+            let passed = await checkBookmarkTabs(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_HORIZONTAL_SIDEBAR"] {
             let passed = await checkHorizontalSidebar(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -367,6 +379,292 @@ struct ColumnsCheck {
         }
     }
 
+    /// Run with tools/check-mac-storage.py. Real WebKit downloads, isolated profile and paths.
+    private func checkDownloads(_ window: NSWindow, browser: Browser, layout: String, port: UInt16) async -> Bool {
+        let env = ProcessInfo.processInfo.environment
+        let home = directory.appending(path: "home").path
+        guard env["HOME"] == home, env["CFFIXED_USER_HOME"] == home,
+              let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location,
+              let content = window.contentView else { return false }
+        defer { CGWarpMouseCursorPosition(original) }
+        func waitFor(_ test: () -> Bool) async -> Bool {
+            for _ in 0..<70 {
+                if test() { return true }
+                await pause(0.1)
+            }
+            return test()
+        }
+        func move(_ point: CGPoint) {
+            let target = CGPoint(x: point.x, y: screen.frame.maxY - point.y)
+            CGWarpMouseCursorPosition(target)
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                    mouseButton: .left)?.postToPid(getpid())
+        }
+        if browser.intro != nil { browser.skipIntro() }
+        let floating = env["ARK_QA_FLOATING"] == "1"
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        let base = URL(string: "http://127.0.0.1:\(port)/\(layout)/")!
+        browser.engine.downloadsDirectory = directory.appending(path: "received", directoryHint: .isDirectory)
+        if env["ARK_CHECK_RELAUNCH"] == "1" {
+            guard let saved = browser.downloads.first(where: { $0.filename == "stay.bin" }),
+                  saved.status == .stopped, saved.canResume, saved.bytesReceived == 131072 else {
+                note("Missing checkpoint after relaunch"); return false
+            }
+            saved.resume()
+            guard await waitFor({ saved.status == .finished }), let file = saved.fileURL,
+                  (try? Data(contentsOf: file)) == Data(repeating: 115, count: 524288) else {
+                note("Relaunch resume failed: \(saved.status)"); return false
+            }
+            browser.library.saveDownloadHistory()
+            note("PASS resumed from byte 131072 in a new Ark process with no original tab")
+            return true
+        }
+        browser.newTab(url: base)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        guard await waitFor({ (browser.currentController?.page.view as? WKWebView)?.title == "Downloads QA" }),
+              let web = browser.currentController?.page.view as? WKWebView else { note("Fixture page failed"); return false }
+        if floating {
+            let frame = window.frame
+            move(CGPoint(x: layout == "right" ? frame.maxX - 2 : layout == "left" ? frame.minX + 2 : frame.midX,
+                         y: layout == "top" ? frame.maxY - 2 : layout == "bottom" ? frame.minY + 2 : frame.midY))
+        }
+        await pause(0.8)
+        guard let button = anchor("Command Palette", in: content) else { note("No command button"); return false }
+        let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
+        func start(_ name: String) async -> EngineDownload? {
+            let before = browser.downloads.count
+            _ = try? await web.evaluateJavaScript("var a=document.createElement('a'); a.href='\(name)'; a.download=''; document.body.append(a); a.click(); a.remove()")
+            guard await waitFor({ browser.downloads.count > before }) else { note("No download: \(name)"); return nil }
+            return browser.downloads.first
+        }
+        func containsPreview(_ view: NSView) -> Bool {
+            view.identifier?.rawValue == "Ark.RecentDownloads" || view.subviews.contains(where: containsPreview)
+        }
+        func preview() -> NSWindow? {
+            window.childWindows?.first { $0.isVisible && $0.contentView.map(containsPreview) == true }
+        }
+        func click(_ title: String, in owner: NSWindow) async -> Bool {
+            guard let view = owner.contentView, let control = anchor(title, in: view) else {
+                note("Missing \(title)"); return false
+            }
+            let p = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
+            move(owner.convertPoint(toScreen: p))
+            await pause(0.1)
+            await Self.clickHoverAction(owner, point: p)
+            return true
+        }
+        guard let one = await start("one"), await waitFor({ one.bytesReceived > 0 }) else {
+            note("No progress on first transfer"); return false
+        }
+        move(CGPoint(x: rect.midX, y: rect.midY))
+        guard await waitFor({ preview() != nil }), let popup = preview() else { note("No preview"); return false }
+        move(CGPoint(x: popup.frame.midX, y: popup.frame.midY))
+        await pause(0.25)
+        guard await click("Stop Download", in: popup), await waitFor({ one.status == .stopped }),
+              one.canResume, one.bytesReceived == 131072 else {
+            note("Stop failed: \(one.status), \(one.bytesReceived), resume=\(one.canResume)"); return false
+        }
+        _ = await capturePreview(popup.frame.insetBy(dx: -6, dy: -6), in: window, name: "stopped")
+        guard await click("Resume Download", in: popup),
+              await waitFor({ one.bytesReceived > 131072 && one.status == .running }),
+              one.filename == "report.bin", browser.downloads.count == 1 else {
+            note("Resume failed: \(one.filename) \(one.status), \(one.bytesReceived)"); return false
+        }
+        note("PASS native Stop and Resume in the same row from byte 131072")
+        guard let two = await start("two"), let unknown = await start("unknown"),
+              await waitFor({ two.bytesReceived > 0 && unknown.bytesReceived > 0 }),
+              two.filename == "report 2.bin", unknown.totalBytes < 0 else {
+            note("Concurrent names or unknown length failed: \(browser.downloads.map { ($0.filename, $0.status, $0.bytesReceived, $0.totalBytes) })")
+            return false
+        }
+        guard let cut = await start("cut"), await waitFor({ cut.status != .running }), case .failed = cut.status,
+              cut.canResume, one.status == .running && two.status == .running && unknown.status == .running else {
+            note("Interrupted transfer handling failed: \(browser.downloads.map { ($0.filename, $0.status) })"); return false
+        }
+        await pause(0.3)
+        _ = await capturePreview(popup.frame.insetBy(dx: -6, dy: -6), in: window, name: "multiple")
+        guard preview() === popup, await click("Show All Downloads", in: popup),
+              browser.panel == "downloads", preview() == nil else { note("Show All failed"); return false }
+        // The panel's toolbar appears before NSSplitView has finished sliding the rows into place.
+        await pause(Motion.dockDuration + 0.1)
+        guard await click("Resume Download", in: window), await waitFor({ cut.status == .finished }) else {
+            _ = await capturePreview(window.frame, in: window, name: "failed-retry")
+            note("Failed resume from Downloads: \(cut.status)"); return false
+        }
+        guard let error = await start("error"), await waitFor({ error.status != .running }), case .failed = error.status else {
+            note("HTTP error appeared as a successful download"); return false
+        }
+        let hidden = EngineDownload(filename: "Private.bin", sourceURL: nil)
+        hidden.isPrivate = true
+        hidden.status = .finished
+        hidden.fileURL = cut.fileURL
+        browser.library.downloads.insert(hidden, at: 0)
+        two.cancel()
+        guard !browser.downloads.contains(where: { $0 === hidden }), two.status == .cancelled,
+              one.status == .running, unknown.status == .running else { note("Isolation failed"); return false }
+        let others = (0..<5).map { _ in EngineDownload(filename: "Extra", sourceURL: nil) }
+        for other in others { other.status = .finished }
+        let recent = SidebarCommandButton.recent(others + [one], isPrivate: false)
+        guard recent.contains(where: { $0 === one }) else { note("Older active transfer hidden"); return false }
+        let panel = window.frame.divided(atDistance: browser.panelWidth + 12,
+                                         from: layout == "right" ? .minXEdge : .maxXEdge).slice
+        await pause(0.25)
+        _ = await capturePreview(panel, in: window, name: "downloads")
+        _ = try? await URLSession.shared.data(from: base.appending(path: "release"))
+        guard await waitFor({ one.status == .finished && unknown.status == .finished }),
+              two.status == .cancelled, browser.downloads.count == 5,
+              [one, unknown, cut].allSatisfy({ item in
+                  guard let file = item.fileURL, let bytes = try? Data(contentsOf: file),
+                        let byte = item.sourceURL?.lastPathComponent.utf8.first else { return false }
+                  return bytes == Data(repeating: byte, count: 524288)
+              }) else { note("File validation failed"); return false }
+        guard let plain = await start("plain"), await waitFor({ plain.bytesReceived > 0 }) else { return false }
+        plain.stop()
+        guard await waitFor({ plain.status == .stopped }), !plain.canResume, plain.canRetry else {
+            note("Unsupported server gave wrong action"); return false
+        }
+        plain.retry()
+        guard await waitFor({ plain.status == .finished }), plain.filename == "plain.bin" else {
+            note("Plain retry failed"); return false
+        }
+        guard let discard = await start("discard"), await waitFor({ discard.bytesReceived > 0 }) else { return false }
+        discard.stop()
+        guard await waitFor({ discard.canResume }) else { note("Discard sample did not pause"); return false }
+        discard.cancel()
+        guard discard.status == .cancelled && !discard.canResume else { return false }
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: browser.engine.downloadsDirectory.path)) ?? []
+        guard Set(files) == ["report.bin", "cut.bin", "unknown.bin", "plain.bin"] else { note("Unexpected partial files: \(files)"); return false }
+        guard let stay = await start("stay"), await waitFor({ stay.bytesReceived == 131072 }) else { return false }
+        stay.stop()
+        guard await waitFor({ stay.canResume }) else { note("Relaunch sample did not pause"); return false }
+        browser.library.saveDownloadHistory()
+        let saved = directory.appending(path: "storage-fixture/downloads.json")
+        guard let data = try? Data(contentsOf: saved), let json = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+              json.count == 5, json.first?["checkpoint"] is String, !String(decoding: data, as: UTF8.self).contains("Private") else { note("Wrong history"); return false }
+        note("PASS concurrent transfers, unknown length, interrupted connection, retry, HTTP 503, isolation and exact file bytes")
+        _ = browser.library.openPrivateSpace()
+        browser.library.closePrivateSpace()
+        guard !browser.library.downloads.contains(where: \.isPrivate), browser.downloads.count == 8 else {
+            note("Private rows leaked past the end of the session"); return false
+        }
+        return true
+    }
+
+    private func checkStorage(_ window: NSWindow, browser: Browser, layout: String) async -> Bool {
+        let library = browser.library
+        let profile = browser.currentSpace.websiteProfileID
+        let horizontal = ["top", "bottom"].contains(layout)
+        let tools = library.workbench
+        let active = tools.panelTools.map(\.id)
+        guard active.contains("bookmarks") == horizontal, !horizontal || active.first == "bookmarks" else {
+            note("Wrong default Bookmarks position: \(active)"); return false
+        }
+        tools.setEnabled("notes", true)
+        tools.setEnabled("agents", true)
+        let order = tools.panelTools.map(\.id)
+        guard !horizontal || Array(order.prefix(4)) == ["notes", "agents", "bookmarks", "downloads"] else {
+            note("Wrong full tool order: \(order)"); return false
+        }
+        let space = library.addSpace()
+        space.name = "Design"
+        space.websiteProfileID = profile
+        let address = URL(string: "https://example.org/guide")!
+        let before = space.addBookmarkPin(url: address, title: "Before", parent: nil)
+        guard let parent = space.addPinFolder(named: "Reference"),
+              let nested = space.addPinFolder(named: "Guides", inside: parent.id) else { return false }
+        let a = space.addBookmarkPin(url: address, title: "Guide", parent: nested.id)
+        let b = space.addBookmarkPin(url: address.appending(path: "2"), title: "Notes", parent: nested.id)
+        let split = TabSplit(first: a.id, second: b.id, focused: b.id)
+        browser.storeSplit(split, in: space)
+        let ids = space.pinned.map(\.id)
+        let folders = space.pinFolders
+        library.deletePinFolder(parent.id, in: space)
+        let trash = library.trash
+        guard let item = trash.items(for: profile).first, trash.items(for: UUID()).isEmpty,
+              space.pinFolders.isEmpty, space.pinned.map(\.id) == [before.id],
+              !library.recentlyClosed.contains(where: { split.contains($0.id) }),
+              !browser.archive.contains(where: { split.contains($0.id) }) else { note("Folder deletion leaked"); return false }
+        let location = directory.appending(path: "storage-fixture/trash.json")
+        let reread = LocalTrash(file: location)
+        guard reread.items(for: profile).first?.id == item.id,
+              browserRestore(item.id), space.pinned.map(\.id) == ids, space.pinFolders == folders,
+              space.pinned.filter({ $0.pinFolderID == nested.id }).count == 2,
+              browser.split(containing: a.id, in: space)?.tabs == split.tabs else { note("Folder restore failed"); return false }
+        func browserRestore(_ id: UUID) -> Bool { library.restoreTrash(id, in: browser) }
+        library.trashPinnedItem(space.pinned.filter { split.contains($0.id) })
+        guard let pins = trash.items(for: profile).first, browserRestore(pins.id), space.pinned.map(\.id) == ids,
+              browser.split(containing: a.id, in: space)?.tabs == split.tabs else { note("Split pin restore failed"); return false }
+        library.deleteSpace(space)
+        guard let deleted = trash.items(for: profile).first, browserRestore(deleted.id),
+              let restored = browser.regularSpaces.first(where: { $0.id == space.id }), restored.pinFolders == folders,
+              restored.pinned.map(\.id) == ids, browser.split(containing: b.id, in: restored)?.focused == b.id,
+              !browserRestore(deleted.id) else { note("Space restore failed"); return false }
+        note("PASS Bookmarks order, local Trash persistence, profile isolation, folder, pins, split and Space restore")
+        library.addFavorite(url: address, title: "Guides", profileID: profile)
+        guard let fav = browser.favorites.first(where: { $0.url == address }) else { return false }
+        browser.removeFavorite(fav)
+        guard let removed = trash.items(for: profile).first, browserRestore(removed.id),
+              browser.favorites.contains(fav) else { note("Favourite recovery failed"); return false }
+        browser.removeFavorite(fav)
+        library.deleteSpace(restored)
+        let url = URL(string: "https://example.org/activity")!
+        let history = library.profileHistory.store(for: profile)
+        await history.recordVisit(url: url, title: "Release notes", source: .link)
+        await history.recordVisit(url: address, title: "Reading guide", source: .link)
+        let closed = BrowserTab(url: url, title: "Release notes")
+        browser.currentSpace.today.append(closed)
+        _ = library.close(closed, archiveOnClose: true)
+        let visits = await history.extensionHistory(matching: "", start: .distantPast, end: .distantFuture, limit: 100)
+        let rows = ArchiveEvent.timeline(in: browser, visits: visits, filter: .all)
+        guard rows.filter({ $0.id == .tab(closed.id) }).count == 1,
+              !rows.contains(where: { $0.id == .visit(url) }),
+              rows.contains(where: { $0.id == .visit(address) }),
+              ArchiveEvent.timeline(in: browser, visits: visits, filter: .recent).contains(where: { $0.id == .tab(closed.id) }),
+              ArchiveEvent.timeline(in: browser, visits: visits, filter: .visits).contains(where: { $0.id == .visit(url) }) else {
+            note("Timeline did not deduplicate and filter"); return false
+        }
+        browser.showPanel("archive")
+        await pause(0.8)
+        let panel = window.frame.divided(atDistance: browser.panelWidth + 12,
+                                        from: layout == "right" ? .minXEdge : .maxXEdge).slice
+        _ = await capturePreview(panel, in: window, name: "archive")
+        func segmented(_ view: NSView) -> NSSegmentedControl? {
+            if let control = view as? NSSegmentedControl, control.segmentCount == 2, !control.visibleRect.isEmpty { return control }
+            for child in view.subviews { if let match = segmented(child) { return match } }
+            return nil
+        }
+        if let content = window.contentView, let picker = segmented(content) {
+            let point = picker.convert(CGPoint(x: picker.bounds.width * 0.75, y: picker.bounds.midY), to: nil)
+            await Self.clickHoverAction(window, point: point)
+        } else {
+            note("No native segmented control found"); return false
+        }
+        _ = await capturePreview(panel, in: window, name: "trash")
+        guard let content = window.contentView, let restore = anchor("Restore", in: content) else {
+            note("Trash controls missing"); return false
+        }
+        let count = trash.entries.count
+        await Self.clickHoverAction(window, point: restore.convert(CGPoint(x: restore.bounds.midX, y: restore.bounds.midY), to: nil))
+        guard trash.entries.count == count - 1 else { note("Restore click failed"); return false }
+        let other = UUID()
+        guard trash.insert(.favorite(fav), title: fav.siteName, profile: other),
+              trash.remove(Set(trash.entries.map(\.id)), profile: profile),
+              trash.items(for: profile).isEmpty, trash.items(for: other).count == 1 else { note("Wrong profile emptied"); return false }
+        trash.purgeExpired(now: Date.now.addingTimeInterval(31 * 86400))
+        guard trash.entries.isEmpty, LocalTrash(file: location).entries.isEmpty else { note("Expiry failed"); return false }
+        let elsewhere = BrowserTab(url: url, title: "Other profile")
+        elsewhere.websiteSessionProfileID = other
+        library.archive.append(elsewhere)
+        guard browser.hasClosedTabsInProfile else { note("Closed tab missing"); return false }
+        library.clearArchive(profileID: profile)
+        let kept = await history.extensionHistory(matching: "", start: .distantPast, end: .distantFuture, limit: 100)
+        guard !browser.hasClosedTabsInProfile, library.archive.contains(where: { $0 === elsewhere }),
+              kept.contains(where: { $0.url == url }) else { note("Clear Closed Tabs crossed profile or history boundary"); return false }
+        note("PASS timeline, history filter, Trash controls, favourite recovery, permanent removal and expiry")
+        return true
+    }
+
     private func sendEscape(to window: NSWindow) {
         if let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
@@ -516,6 +814,399 @@ struct ColumnsCheck {
         return checkHeight(false, "exit Split View")
     }
 
+    /// Run only in the disposable columns-check profile. Drive the real SwiftUI
+    /// sidebar gestures and the horizontal layout’s quick-access panel.
+    private func checkBookmarkTabs(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location else { return false }
+        defer { CGWarpMouseCursorPosition(original) }
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        let strip = browser.horizontalTabDrag
+        await pause(0.65)
+        let space = browser.library.addSpace()
+        browser.selectSpace(space)
+        space.name = "Work"
+        let horizontal = layout == "top" || layout == "bottom"
+        let secondary = browser.library.addSpace()
+        secondary.name = "Research"
+        let address = URL(string: "https://example.org/saved")!
+        let page = ArkBookmark(title: "Saved page", url: address)
+        let nestedImport = ArkBookmark(title: "One", children: [
+            .init(title: "Two", children: [.init(title: "Three", children: [
+                .init(title: "Four", children: [page])])])])
+        let loose = ArkBookmark(title: "Loose", url: URL(string: "https://example.org/loose"))
+        browser.addFavorite(url: URL(string: "https://example.org/reports")!, title: "Reports")
+        browser.addFavorite(url: URL(string: "https://example.org/inbox")!, title: "Inbox")
+        guard let project = space.addPinFolder(named: "Project"),
+              let nested = space.addPinFolder(named: "Research", inside: project.id) else { return false }
+        let pin = browser.newTab(url: URL(string: "https://example.com/#reference"))
+        pin.customTitle = "Reference"
+        browser.move(pin, before: nil, pinned: true, folderID: project.id)
+        let beta = browser.newTab(url: URL(string: "https://example.org/#beta"))
+        let alpha = browser.newTab(url: URL(string: "https://example.com/#alpha"))
+        alpha.customTitle = "Alpha"
+        beta.customTitle = "Beta"
+        let panes = [alpha.id, beta.id]
+        space.pinsCollapsed = horizontal
+        space.togglePinFolder(nested.id)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        await pause(0.8)
+        browser.openSidebarSelectionInSplit([alpha, beta])
+        guard browser.activeSplit?.tabs == panes else { note("Split fixture missing"); return false }
+        let libraryModel = browser.library
+        guard libraryModel.toggleSavedSite(alpha, in: space)?.saved == true else { return false }
+        let reading = libraryModel.savedSites
+        let source = ImportSource(id: "qa", name: "QA", kind: .safari, profiles: [])
+        let input = ImportedData(bookmarks: [("Personal only", address)], sourceProfileKey: "Personal")
+        let options = ImportOptions(bookmarkMode: .pinsOnly, history: false)
+        let imported = await libraryModel.land(input, from: source, options: options)
+        let repeated = await libraryModel.land(input, from: source, options: options)
+        guard imported.bookmarks == 1, imported.spaces == 1, repeated.bookmarks == 0, repeated.spaces == 0,
+              let personal = libraryModel.regularSpaces.first(where: { $0.websiteProfileID != nil }),
+              let profile = personal.websiteProfileID,
+              let other = personal.bookmarkChildren.first, other.url == address,
+              libraryModel.importBookmarkPins([nestedImport], into: secondary) == 1,
+              libraryModel.importBookmarkPins([nestedImport], into: secondary) == 0,
+              libraryModel.importBookmarkPins([loose], into: space) == 1,
+              let saved = secondary.bookmarkChildren.flatMap(\.descendants).first(where: { $0.url == address }),
+              let deepest = secondary.pinFolders.last,
+              secondary.pinned.first?.pinFolderID == deepest.id, secondary.pinned.first?.hasLiveMacPage == false,
+              secondary.pinFolders.map(\.name) == ["One", "Two", "Three"],
+              libraryModel.favorites(for: secondary.websiteProfileID).contains(where: { $0.url.path == "/inbox" }),
+              !libraryModel.favorites(for: profile).contains(where: { $0.url.path == "/inbox" }),
+              libraryModel.savedSites == reading, browser.activeSplit?.tabs == panes else {
+            note("Direct pin import, profile, folder, split or Reading List invariant failed"); return false
+        }
+        let snapshotURL = directory.appending(path: "fixture-\(getpid())/state.json")
+        libraryModel.saveNow(sync: false)
+        guard let data = try? Data(contentsOf: snapshotURL),
+              let snapshot = try? JSONDecoder().decode(BrowserSnapshot.self, from: data),
+              let restored = snapshot.spaces.first(where: { $0.id == secondary.id }).map(Space.init),
+              restored.pinned.map(\.bookmarkID) == [saved.id], restored.pinned.first?.pinFolderID == deepest.id,
+              snapshot.saved == reading else { note("Reload of snapshot failed"); return false }
+        func api(_ action: String, _ query: [String: Any]) -> Any? {
+            libraryModel.extensionBookmarks(action: action, query: query)
+        }
+        guard api("get", ["id": saved.id.uuidString]) != nil, api("get", ["id": other.id.uuidString]) == nil,
+              let created = api("create", ["title": "Extension QA", "url": "https://example.org/extension"]) as? [String: Any],
+              let item = created["id"] as? String, let itemID = UUID(uuidString: item),
+              space.pinned.contains(where: { $0.bookmarkID == itemID }),
+              api("update", ["id": item, "title": "New name"]) != nil,
+              api("move", ["id": item, "parentId": personal.id.uuidString]) == nil,
+              api("move", ["id": item, "parentId": nested.id.uuidString]) != nil,
+              let extTab = space.pinned.first(where: { $0.bookmarkID == itemID }),
+              extTab.pinFolderID == nested.id, extTab.customTitle == "New name",
+              api("remove", ["id": item]) != nil, !extTab.isPinned else { note("Extension bookmark checks failed"); return false }
+        libraryModel.close(extTab)
+        note("PASS disk reload, Reading List, profile-scoped bookmark API create, edit, move and remove")
+        note("PASS direct pin imports across three Spaces and two profiles, nested folders, repeated import, split unchanged")
+        browser.pinTabs(from: alpha)
+        guard alpha.isPinned && beta.isPinned, browser.activeSplit?.tabs == panes else { note("Split pin failed"); return false }
+        browser.pinTabs(from: beta)
+        guard !alpha.isPinned && !beta.isPinned, browser.activeSplit?.tabs == panes else { note("Split unpin failed"); return false }
+        note("PASS pin and unpin from either pane")
+        guard let column = strip.column, let panel = window.contentView else { return false }
+        let commands = Set(browser.availableCommands().map(\.id))
+        guard commands.isSuperset(of: ["downloads", "archive", "library", "settings"]),
+              commands.contains("tool:bookmarks:open") == horizontal,
+              libraryModel.workbench.panelTools.contains(where: { $0.id == "bookmarks" }) == horizontal else {
+            note("Incorrect tools or palette commands"); return false
+        }
+        browser.showPanel("archive")
+        await pause(0.65)
+        guard (anchor("Bookmarks", in: panel) != nil) == horizontal else {
+            note("Incorrect panel rail"); return false
+        }
+        let bounds = column.convert(column.bounds, to: nil)
+        func capture(_ name: String) async {
+            let rect = window.frame.divided(atDistance: browser.panelWidth + 16,
+                from: layout == "right" ? .minXEdge : .maxXEdge).slice
+            _ = await capturePreview(rect, in: window, name: name)
+        }
+        func click(_ title: String) async -> Bool {
+            guard let view = anchor(title, in: panel) else { note("Missing button \(title)"); return false }
+            await Self.clickHoverAction(window, point: view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
+            return true
+        }
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint) {
+            let location = CGPoint(x: point.x, y: bounds.maxY - point.y)
+            if type == .mouseMoved {
+                let p = window.convertPoint(toScreen: location)
+                let target = CGPoint(x: p.x, y: screen.frame.maxY - p.y)
+                CGWarpMouseCursorPosition(target)
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                        mouseButton: .left)?.postToPid(getpid())
+            } else if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        func drag(_ start: CGPoint, to end: CGPoint) async {
+            mouse(.mouseMoved, start)
+            await pause(0.12)
+            mouse(.leftMouseDown, start)
+            await pause(0.06)
+            for i in 1...22 {
+                await pause(0.018)
+                let t = CGFloat(i) / 22
+                mouse(.leftMouseDragged, CGPoint(x: start.x + t * (end.x - start.x), y: start.y + t * (end.y - start.y)))
+            }
+            await pause(0.12)
+            if let side = horizontal ? strip.pinPanel : browser.sidebarDragging {
+                note("Sidebar drag \(start) → \(end), target \(String(describing: side.target))")
+            }
+            mouse(.leftMouseUp, end)
+            await pause(0.45)
+        }
+        func verifySelection() async -> Bool {
+            let link = ArkBookmark(title: "Design", url: URL(string: "https://example.org/design"))
+            guard libraryModel.importBookmarkPins([loose, link], into: space) == 1 else { return false }
+            await pause(0.3)
+            guard window.attachedSheet == nil,
+                  space.pinned.filter({ $0.bookmarkURL == loose.url }).count == 1,
+                  space.pinned.contains(where: { $0.bookmarkURL == link.url }), browser.activeSplit?.tabs == panes,
+                  browser.library.savedSites == reading else { note("Direct import changed split or duplicated a pin"); return false }
+            note("PASS direct import without a sheet, duplicate skipped and split preserved")
+            browser.openBookmark(saved)
+            guard browser.currentSpace === secondary, browser.currentTab?.id == saved.id,
+                  secondary.pinned.count == 1, secondary.today.isEmpty else {
+                note("Opening bookmark did not focus original Space"); return false
+            }
+            browser.openBookmark(other)
+            guard browser.currentSpace === secondary, browser.currentTab?.id == saved.id,
+                  libraryModel.savedSites == reading else { note("Cross-profile open"); return false }
+            note("PASS bookmark action focused the original pin and rejected the other profile")
+            return true
+        }
+        if floating {
+            let point = horizontal ? CGPoint(x: bounds.width / 2, y: layout == "top" ? 2 : bounds.height - 2)
+                : CGPoint(x: layout == "right" ? window.frame.width - 2 : 2, y: 255)
+            mouse(.mouseMoved, point)
+            await pause(0.75)
+        }
+        guard await click("Command Palette"), browser.commandBar == .commands else {
+            note("Command Palette did not open"); return false
+        }
+        browser.commandBar = nil
+        await pause(0.35)
+        note("PASS \(layout) Command Palette, core actions and tool visibility")
+        func checkCommandDownloads() async -> Bool {
+            // Capture the button before the downloads preview replaces its tooltip.
+            guard let button = anchor("Command Palette", in: panel) else {
+                note("Missing Command Palette after dismissal"); return false
+            }
+            let rect = button.convert(button.bounds, to: nil)
+            let point = CGPoint(x: rect.midX, y: rect.midY)
+            let sample = EngineDownload(filename: "Progress QA.pdf", sourceURL: nil)
+            sample.progress = 0.65
+            browser.library.downloads.insert(sample, at: 0)
+            defer { browser.library.downloads.removeAll { $0 === sample } }
+            func containsDownloads(_ view: NSView) -> Bool {
+                view.identifier?.rawValue == "Ark.RecentDownloads" || view.subviews.contains { containsDownloads($0) }
+            }
+            func preview() -> NSWindow? {
+                window.childWindows?.first { $0.isVisible && $0.contentView.map { containsDownloads($0) } == true }
+            }
+            await pause(0.15)
+            mouse(.mouseMoved, CGPoint(x: point.x, y: bounds.maxY - point.y))
+            for _ in 0..<15 {
+                if preview() != nil { break }
+                await pause(0.1)
+            }
+            let screenRect = window.convertToScreen(rect)
+            guard let popup = preview(), (layout == "top" ? popup.frame.midY < screenRect.midY : popup.frame.midY > screenRect.midY) else {
+                note("Recent Downloads on \(layout): button \(screenRect), popup \(String(describing: preview()?.frame))"); return false
+            }
+            let inside = window.convertPoint(fromScreen: CGPoint(x: popup.frame.midX, y: popup.frame.midY))
+            mouse(.mouseMoved, CGPoint(x: inside.x, y: bounds.maxY - inside.y))
+            await pause(0.45)
+            guard preview() === popup else { note("Preview closed while moving into downloads"); return false }
+            _ = await capturePreview(screenRect.union(popup.frame).insetBy(dx: -8, dy: -8), in: window, name: "command-downloads")
+            mouse(.mouseMoved, CGPoint(x: point.x, y: bounds.maxY - point.y))
+            await pause(0.12)
+            await Self.clickHoverAction(window, point: point)
+            guard browser.commandBar == .commands, preview() == nil else {
+                note("Click did not replace Recent Downloads with Command Palette"); return false
+            }
+            browser.commandBar = nil
+            note("PASS \(layout) recent downloads hover, pointer crossing and one-click Command Palette")
+            return true
+        }
+        guard await checkCommandDownloads() else { return false }
+        await pause(0.35)
+        if !horizontal {
+            browser.showPanel("bookmarks")
+            guard browser.panel == "archive" else { note("Hidden panel still opened"); return false }
+            await capture("rail")
+            browser.togglePanel()
+            await pause(0.65)
+            if floating {
+                mouse(.mouseMoved, CGPoint(x: layout == "right" ? window.frame.width - 2 : 2, y: 255))
+                await pause(0.75)
+            }
+            guard let side = browser.sidebarDragging, let row = side.rowFrames[alpha.id] ?? side.rowFrames[beta.id],
+                  let folder = side.folderFrames[nested.id] else { note("Missing vertical drag source"); return false }
+            func sidePoint(_ frame: CGRect, in side: SidebarDragging) -> CGPoint {
+                CGPoint(x: side.originInWindow.x + frame.minX + frame.width * 0.25, y: side.originInWindow.y + frame.midY)
+            }
+            await drag(sidePoint(row, in: side), to: sidePoint(folder, in: side))
+            guard alpha.pinFolderID == nested.id, beta.pinFolderID == nested.id,
+                  browser.activeSplit?.tabs == panes else { note("Vertical split did not reach folder"); return false }
+            if space.pinFolders.first(where: { $0.id == nested.id })?.isCollapsed == true { space.togglePinFolder(nested.id) }
+            await pause(0.55)
+            guard let splitRow = side.rowFrames[alpha.id] ?? side.rowFrames[beta.id],
+                  let dest = side.folderFrames[project.id] else { note("Missing nested split row"); return false }
+            await drag(sidePoint(splitRow, in: side), to: sidePoint(dest, in: side))
+            guard alpha.pinFolderID == project.id, beta.pinFolderID == project.id,
+                  browser.activeSplit?.tabs == panes else { note("Sidebar split move failed"); return false }
+            if floating {
+                mouse(.mouseMoved, CGPoint(x: bounds.midX, y: bounds.midY))
+                await pause(0.85)
+                mouse(.mouseMoved, CGPoint(x: layout == "right" ? window.frame.width - 2 : 2, y: 255))
+                await pause(0.65)
+            }
+            // Hover creates a new Sidebar view and drag coordinator after it hides.
+            guard let live = browser.sidebarDragging, let moved = live.rowFrames[alpha.id] ?? live.rowFrames[beta.id],
+                  !floating || browser.isSidebarPeeking else { note("Missing re-revealed sidebar"); return false }
+            // Aim just below New Tab, inside the measured Today drop area.
+            let today = live.newTabFrame
+            guard !today.isEmpty else { note("Missing New Tab row"); return false }
+            let destination = CGPoint(x: live.originInWindow.x + today.midX,
+                                      y: live.originInWindow.y + min(today.maxY + 12, live.listFrame.maxY - 2))
+            await drag(sidePoint(moved, in: live), to: destination)
+            guard !alpha.isPinned, !beta.isPinned, space.today.map(\.id) == panes,
+                  browser.activeSplit?.tabs == panes, secondary.pinned.first?.bookmarkID == saved.id else {
+                note("Failed vertical Today return \(space.today.map(\.displayTitle))"); return false
+            }
+            note("PASS \(layout) split to nested folder, sidebar to parent, returned to Today in order")
+            return await verifySelection()
+        }
+        guard await click("Bookmarks"), browser.panel == "bookmarks", let pins = strip.pinPanel,
+              let origin = strip.panelOrigin,
+              let inbox = browser.sortedFavorites.first(where: { $0.url.path == "/inbox" }),
+              let reports = browser.sortedFavorites.first(where: { $0.url.path == "/reports" }) else {
+            note("Could not open Bookmarks"); return false
+        }
+        note("Panel \(origin) \(pins.sidebarBounds) strip \(strip.viewport)")
+        func point(_ frame: CGRect, _ x: CGFloat = 0.5) -> CGPoint {
+            CGPoint(x: origin.x + frame.minX + x * frame.width, y: origin.y + frame.midY)
+        }
+        func tap(_ point: CGPoint) async {
+            await Self.clickHoverAction(window, point: CGPoint(x: point.x, y: bounds.maxY - point.y))
+        }
+        func revealStrip() async {
+            if floating {
+                mouse(.mouseMoved, CGPoint(x: column.bounds.width * 0.5, y: layout == "top" ? 2 : bounds.height - 2))
+                await pause(0.45)
+            }
+        }
+        guard let inboxFrame = pins.tileFrames[inbox.id], let reportsFrame = pins.tileFrames[reports.id] else {
+            note("Missing favourite tiles"); return false
+        }
+        await drag(point(inboxFrame), to: point(reportsFrame))
+        guard browser.sortedFavorites.suffix(2).map(\.id) == [inbox.id, reports.id] else {
+            note("Favourites did not reorder \(browser.sortedFavorites.map(\.siteName))"); return false
+        }
+        note("PASS \(layout) favourite reorder")
+        await revealStrip()
+        guard let row = strip.frames[alpha.id] ?? strip.frames[beta.id], let folder = pins.folderFrames[nested.id] else {
+            note("Missing strip row or nested folder"); return false
+        }
+        await drag(CGPoint(x: row.minX + 32, y: row.midY), to: point(folder))
+        guard alpha.pinFolderID == nested.id, beta.pinFolderID == nested.id, browser.activeSplit?.tabs == panes else {
+            note("Strip split failed to reach nested folder"); return false
+        }
+        if space.pinFolders.first(where: { $0.id == nested.id })?.isCollapsed == true { await tap(point(folder, 0.15)) }
+        guard let splitRow = pins.rowFrames[alpha.id] ?? pins.rowFrames[beta.id],
+              let projectFrame = pins.folderFrames[project.id] else { note("Missing nested split row"); return false }
+        await pause(0.32)
+        await capture("bookmarks")
+        await tap(point(splitRow, 0.25))
+        guard browser.currentTab === alpha else { note("Did not select Alpha"); return false }
+        await tap(point(splitRow, 0.7))
+        guard browser.currentTab === beta, browser.activeSplit?.tabs == panes else { note("Did not select Beta"); return false }
+        await drag(point(splitRow, 0.25), to: point(projectFrame))
+        guard alpha.pinFolderID == project.id, beta.pinFolderID == project.id,
+              let moved = pins.rowFrames[alpha.id] ?? pins.rowFrames[beta.id] else {
+            note("Panel folder move failed"); return false
+        }
+        note("PASS \(layout) strip to nested folder, pane clicks and split move to parent")
+        await drag(point(moved, 0.25), to: point(pins.favouritesFrame, 0.16))
+        guard let tile = browser.sortedFavorites.first(where: { $0.split != nil }),
+              let savedFrame = pins.tileFrames[tile.id], !alpha.isPinned, !beta.isPinned,
+              browser.activeSplit?.favoriteID == tile.id else { note("Split to favourite failed"); return false }
+        // A new tile can wrap the grid and shift the folder down a row.
+        guard let shifted = pins.folderFrames[nested.id] else { note("Missing folder after grid change"); return false }
+        await drag(point(savedFrame), to: point(shifted))
+        guard alpha.pinFolderID == nested.id, beta.pinFolderID == nested.id,
+              browser.activeSplit?.tabs == panes, browser.activeSplit?.favoriteID == nil,
+              browser.currentTab === beta, !browser.favorites.contains(where: { $0.id == tile.id }),
+              let returned = pins.rowFrames[alpha.id] ?? pins.rowFrames[beta.id] else {
+            note("Split favourite to folder: nested \(alpha.pinFolderID == nested.id), panes \(browser.activeSplit?.tabs == panes), linked \(browser.activeSplit?.favoriteID != nil), focus \(browser.currentTab === beta)"); return false
+        }
+        note("PASS \(layout) split to favourite and back preserves IDs and focus")
+        await revealStrip()
+        let stripPoint = CGPoint(x: strip.viewport.midX, y: strip.viewport.midY)
+        await drag(point(returned, 0.25), to: stripPoint)
+        guard !alpha.isPinned, !beta.isPinned, space.today.map(\.id) == panes, browser.activeSplit?.tabs == panes else {
+            note("Panel split did not return to strip \(strip.viewport)"); return false
+        }
+        note("PASS \(layout) intact split back to Today")
+        guard let inboxTile = pins.tileFrames[inbox.id] else { return false }
+        await tap(point(inboxTile))
+        guard let favTab = browser.currentTab, favTab.favoriteID == inbox.id else { note("Tile did not open"); return false }
+        await revealStrip()
+        guard let favRow = strip.frames[favTab.id] else { note("Missing active favourite on strip"); return false }
+        await drag(CGPoint(x: favRow.minX + 28, y: favRow.midY), to: point(projectFrame))
+        guard favTab.pinFolderID == project.id, favTab.favoriteID == nil, !browser.favorites.contains(where: { $0.id == inbox.id }),
+              space.allTabs.filter({ $0.url == inbox.url }).count == 1 else { note("Strip favourite conversion failed"); return false }
+        // A selected split and an unrelated tab should travel as one ordered batch.
+        let extra = browser.newTab(url: URL(string: "https://example.org/extra"))
+        extra.customTitle = "Extra"
+        browser.clickSidebarTab(alpha, modifiers: .command, horizontal: true)
+        let order = browser.selectedSidebarTabs.map(\.id)
+        guard order.count == 3 else { note("Strip selection did not include all panes"); return false }
+        await revealStrip()
+        await pause(0.35)
+        guard let extraFrame = strip.frames[extra.id], let target = pins.folderFrames[nested.id] else { return false }
+        await drag(CGPoint(x: extraFrame.minX + 28, y: extraFrame.midY), to: point(target))
+        guard space.pinned.filter({ $0.pinFolderID == nested.id }).map(\.id) == order,
+              browser.split(containing: beta.id, in: space)?.tabs == panes else {
+            note("Bulk move to folder changed order or split"); return false
+        }
+        browser.clearSidebarPinSelection()
+        await pause(0.25)
+        await capture("batch")
+        guard let extraPin = pins.rowFrames[extra.id] else {
+            note("Missing pinned tab: rows \(pins.rowFrames.count), lift \(pins.lift != nil), folders \(space.pinFolders.map(\.isCollapsed)), selected \(order.contains(extra.id))")
+            note("Rows \(browser.visibleSidebarPinnedTabs(in: space).map(\.displayTitle)), nested \(space.pinned.filter { $0.pinFolderID == nested.id }.map(\.displayTitle))")
+            return false
+        }
+        await drag(point(extraPin), to: point(pins.listFrame, 0.6))
+        guard extra.isPinned, extra.pinFolderID == nil, space.rootPins.last === extra else { note("Unnest to root failed"); return false }
+        guard let last = pins.rowFrames[extra.id], let first = space.rootPins.first, let firstFrame = pins.rowFrames[first.id] else { return false }
+        await drag(point(last, 0.25), to: CGPoint(x: point(firstFrame).x, y: origin.y + firstFrame.minY + 1))
+        guard space.rootPins.first === extra else { note("Root pin reorder failed"); return false }
+        note("PASS \(layout) bulk split move, unnest and pin reorder")
+        browser.selectSpace(secondary)
+        await pause(0.55)
+        guard let secondPanel = strip.pinPanel, secondPanel !== pins, secondPanel.rowFrames[pin.id] == nil,
+              secondPanel.rowFrames[saved.id] != nil, secondPanel.tileFrames[reports.id] != nil else {
+            note("Stale Space pins"); return false
+        }
+        browser.selectSpace(personal)
+        await pause(0.55)
+        guard let personalPanel = strip.pinPanel, personalPanel.rowFrames[other.id] != nil,
+              personalPanel.tileFrames[reports.id] == nil else { note("Stale profile favourites"); return false }
+        browser.selectSpace(space)
+        browser.select(alpha)
+        await pause(0.4)
+        note("PASS \(layout) active favourite to pin, Space and profile isolation")
+        return await verifySelection()
+    }
+
     private func checkHorizontalSidebar(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
         guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location else { return false }
         if browser.intro != nil { browser.skipIntro() }
@@ -527,7 +1218,8 @@ struct ColumnsCheck {
             space.name = item.0
             space.symbol = item.1
         }
-        browser.selectSpace(browser.shownSpaces[1])
+        browser.selectSpace(browser.shownSpaces[floating ? 1 : 0])
+        browser.newTab(url: URL(string: "https://example.com"))
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         let acceptedMoves = window.acceptsMouseMovedEvents
@@ -537,7 +1229,7 @@ struct ColumnsCheck {
             window.acceptsMouseMovedEvents = acceptedMoves
         }
         await pause(0.7)
-        guard let column = browser.horizontalTabDrag.column, let content = window.contentView else { return false }
+        guard let column = browser.horizontalTabDrag.column else { return false }
         let bounds = column.convert(column.bounds, to: nil)
         let away = CGPoint(x: bounds.midX, y: bounds.midY)
         let edge = CGPoint(x: bounds.midX, y: layout == "top" ? bounds.maxY - 3 : bounds.minY + 3)
@@ -550,40 +1242,111 @@ struct ColumnsCheck {
             await pause(0.4)
         }
         await move(away)
-        var button: NSView? { anchor("Show Sidebar", in: column) }
-        guard (button == nil) == floating else { note("Unexpected initial sidebar button"); return false }
+        var button: NSView? { anchor("Change Space", in: column) }
+        guard (button == nil) == floating else { note("Unexpected initial Space selector"); return false }
         if floating { await move(edge) }
-        guard let toggle = button else { note("Missing sidebar icon"); return false }
-        let rect = toggle.convert(toggle.bounds, to: nil)
-        let point = CGPoint(x: rect.midX, y: rect.midY)
+        guard button != nil, anchor("Show Sidebar", in: column) == nil else {
+            note("Expected Space selector without a sidebar icon"); return false
+        }
         let strip = bounds.divided(atDistance: 48, from: layout == "top" ? .maxYEdge : .minYEdge).slice
         _ = await capturePreview(window.convertToScreen(strip), in: window, name: "strip")
-        await move(point)
-        await Self.clickHoverAction(window, point: point)
-        guard browser.isSidebarPeeking, let close = anchor("Close Sidebar", in: content),
-              browser.isSidebarDocked != floating else { note("Sidebar did not open"); return false }
-        let sidebar = CGRect(x: bounds.minX, y: bounds.minY, width: browser.floatingSidebarWidth + 20, height: bounds.height)
-        _ = await capturePreview(window.convertToScreen(sidebar), in: window, name: "sidebar")
-        let closeRect = close.convert(close.bounds, to: nil)
-        let closePoint = CGPoint(x: closeRect.midX, y: closeRect.midY)
-        await move(closePoint)
-        await Self.clickHoverAction(window, point: closePoint)
-        await move(away)
-        guard !browser.isSidebarPeeking, (button == nil) == floating else { note("Sidebar did not close"); return false }
-        note("\(layout) \(floating ? "floating" : "docked") sidebar opens and closes PASS")
-        if floating { await move(edge) }
-        let selector = CGPoint(x: rect.maxX + 32, y: rect.midY)
-        await move(selector)
-        let probe = SpaceDropdownProbe()
-        NotificationCenter.default.addObserver(probe, selector: #selector(SpaceDropdownProbe.track(_:)),
-                                               name: NSMenu.didBeginTrackingNotification, object: nil)
-        defer { NotificationCenter.default.removeObserver(probe) }
-        await Self.clickHoverAction(window, point: selector)
+        let space = browser.currentSpace
+        let name = space.name
+        let shortStart = browser.horizontalTabDrag.viewport.minX
+        space.name = "A long Space name that needs truncation"
         await pause(0.4)
-        note("Dropdown \(probe.titles)")
-        guard fixtures.allSatisfy({ item in probe.titles.contains { $0.contains(item.0) } }),
-              !probe.titles.contains("Show Sidebar") else { return false }
-        note("Space names and dropdown PASS")
+        _ = await capturePreview(window.convertToScreen(strip), in: window, name: "long-name")
+        let longStart = browser.horizontalTabDrag.viewport.minX
+        space.name += " even on a wide screen"
+        await pause(0.3)
+        guard shortStart > 0, longStart > shortStart, browser.horizontalTabDrag.viewport.minX == longStart else {
+            note("Unexpected tab positions for short and long names: \(shortStart), \(longStart)")
+            return false
+        }
+        space.name = name
+        await pause(0.3)
+        note("Space selector fits short names and caps long names PASS")
+        guard let trigger = anchor("Change Space", in: column) else { note("Missing Change Space"); return false }
+        let frame = trigger.convert(trigger.bounds, to: nil)
+        let selector = CGPoint(x: frame.midX, y: frame.midY)
+        var picker: NSWindow? {
+            window.childWindows?.first { $0.isVisible && $0.className.contains("Popover") }
+        }
+        let area = bounds.divided(atDistance: 360, from: layout == "top" ? .maxYEdge : .minYEdge).slice
+        let preview = window.convertToScreen(area.divided(atDistance: 420, from: .minXEdge).slice)
+        func press(_ code: CGKeyCode, flags: CGEventFlags = []) async {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+                event?.flags = flags
+                event?.postToPid(getpid())
+            }
+            await pause(0.45)
+        }
+        func openWithShortcut() async -> Bool {
+            await press(40, flags: [.maskControl, .maskCommand])
+            await pause(0.3)
+            guard picker?.firstResponder is NSTextView, browser.isSpacePickerPresented else {
+                note("Picker shortcut: presented=\(browser.isSpacePickerPresented), key=\(NSApp.keyWindow?.className ?? "none"), responder=\(String(describing: picker?.firstResponder))")
+                _ = await capturePreview(preview, in: window, name: "shortcut-failed")
+                return false
+            }
+            return true
+        }
+        await move(selector)
+        await pause(0.35)
+        _ = await capturePreview(preview, in: window, name: "hover")
+        await Self.clickHoverAction(window, point: selector)
+        await move(away)
+        _ = await capturePreview(preview, in: window, name: "picker")
+        guard let popup = picker, let editor = popup.firstResponder as? NSTextView, button != nil,
+              popup.frame.minX < window.convertPoint(toScreen: selector).x, browser.isSpacePickerPresented,
+              (layout == "top" ? popup.frame.midY < window.convertPoint(toScreen: selector).y
+                               : popup.frame.midY > window.convertPoint(toScreen: selector).y)
+        else { note("Space picker lost its anchor or filter focus: \(String(describing: picker?.firstResponder))"); return false }
+        editor.insertText("Orchid QA", replacementRange: editor.selectedRange())
+        await pause(0.35)
+        _ = await capturePreview(preview, in: window, name: "create")
+        await press(53)
+        guard editor.string.isEmpty, popup.isVisible, browser.currentSpace === space else {
+            note("Escape did not first clear the filter"); return false
+        }
+        await press(53)
+        guard picker == nil, !browser.isSpacePickerPresented, (button == nil) == floating,
+              browser.currentSpace === space else { note("Picker did not dismiss cleanly"); return false }
+        note("Change Space focus, reveal, filter and Escape PASS")
+        guard await openWithShortcut(), let search = picker?.firstResponder as? NSTextView else {
+            note("Change Space shortcut did not focus the filter"); return false
+        }
+        search.insertText("a", replacementRange: search.selectedRange())
+        await pause(0.3)
+        _ = await capturePreview(preview, in: window, name: "matching")
+        await press(125, flags: [.maskNumericPad, .maskSecondaryFn])
+        _ = await capturePreview(preview, in: window, name: "arrow")
+        await press(36)
+        guard browser.currentSpace.name == "Research", picker == nil else {
+            note("Arrow and Return selected \(browser.currentSpace.name), query=\(search.string), picker=\(browser.isSpacePickerPresented), key=\(NSApp.keyWindow?.className ?? "none")")
+            _ = await capturePreview(preview, in: window, name: "return-failed")
+            return false
+        }
+        guard await openWithShortcut(), let create = picker?.firstResponder as? NSTextView else { return false }
+        create.insertText("Orchid QA", replacementRange: create.selectedRange())
+        await pause(0.3)
+        await press(36)
+        guard browser.draftSpace?.name == "Orchid QA", browser.shownSpaces.count == fixtures.count,
+              picker == nil else { note("Unmatched filter did not open a named draft"); return false }
+        let sidebar = CGRect(x: bounds.minX, y: bounds.minY, width: browser.floatingSidebarWidth + 20, height: bounds.height)
+        _ = await capturePreview(window.convertToScreen(sidebar), in: window, name: "space-draft")
+        browser.dismissSpaceCreation()
+        await pause(0.4)
+        let commands = browser.availableCommands()
+        guard commands.contains(where: { $0.id == "new-space" }),
+              !commands.contains(where: { $0.id == "new-profile" }),
+              let file = NSApp.mainMenu?.item(withTitle: "File")?.submenu,
+              !file.items.contains(where: { $0.title.hasPrefix("New Profile") }) else {
+            note("Unexpected standalone profile creation action")
+            return false
+        }
+        note("Change Space shortcut, arrow selection and named draft PASS")
         return await checkSettingsCommand(window)
     }
 
@@ -592,9 +1355,12 @@ struct ColumnsCheck {
             guard let menu = NSApp.mainMenu?.items.first?.submenu else { return nil }
             menu.update()
             let matches = menu.items.filter { $0.title.hasPrefix("Settings") }
-            note("Settings entries: \(matches.map { "\($0.title) key=\($0.keyEquivalent) modifiers=\($0.keyEquivalentModifierMask.rawValue)" })")
-            guard matches.count == 1 else { note("Found \(matches.count) Settings items"); return nil }
-            return matches.first
+            guard matches.count == 1, let item = matches.first, item.image != nil else {
+                note("Expected one Settings item with its icon")
+                return nil
+            }
+            if #available(macOS 27.0, *), item.preferredImageVisibility != .visible { return nil }
+            return item
         }
         guard let item = settingsItem(), item.keyEquivalent == ",", item.keyEquivalentModifierMask == .command
         else { note("Missing default Settings shortcut"); return false }
@@ -615,15 +1381,6 @@ struct ColumnsCheck {
         else { note("Settings window did not open"); return false }
         note("One Settings item, remap, reset and Command-comma PASS")
         return true
-    }
-
-    @MainActor private final class SpaceDropdownProbe: NSObject {
-        var titles: [String] = []
-        @objc func track(_ notification: Notification) {
-            guard let menu = notification.object as? NSMenu else { return }
-            titles = menu.items.map(\.title)
-            menu.cancelTrackingWithoutAnimation()
-        }
     }
 
     /// Exercise the horizontal strip and its actual AppKit popover, including a hidden strip opened by the favicon.

@@ -553,8 +553,8 @@ struct SnapshotTour {
 
         let downloads = (0..<7).map { EngineDownload(filename: "File \($0)", sourceURL: nil) }
         downloads[1].isPrivate = true
-        let regular = DownloadsButton.recent(downloads, isPrivate: false).map(\.filename)
-        let onlyPrivate = DownloadsButton.recent(downloads, isPrivate: true).map(\.filename)
+        let regular = SidebarCommandButton.recent(downloads, isPrivate: false).map(\.filename)
+        let onlyPrivate = SidebarCommandButton.recent(downloads, isPrivate: true).map(\.filename)
         note("Downloads preview is private and keeps newest five in order: \(regular == [0, 2, 3, 4, 5].map { "File \($0)" } && onlyPrivate == ["File 1"])")
 
         let store = WKWebsiteDataStore.nonPersistent()
@@ -790,7 +790,7 @@ struct SnapshotTour {
                     passed = browser.newFolderSpaceID == space.id
                     browser.newFolderSpaceID = nil
                 case .newSpace:
-                    passed = browser.draftSpace != nil && browser.creationSheet == .space
+                    passed = browser.draftSpace != nil
                     browser.dismissSpaceCreation()
                 case .renameCurrentTab:
                     if let sheet = window.attachedSheet, let editor = sheet.firstResponder as? NSTextView {

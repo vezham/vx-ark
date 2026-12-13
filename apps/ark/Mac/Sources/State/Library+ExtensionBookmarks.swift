@@ -1,4 +1,5 @@
 import Foundation
+import BrowserCore
 import WebKitEngine
 
 extension Library {
@@ -54,7 +55,8 @@ extension Library {
 
     func extensionBookmarks(action: String, query: [String: Any]) -> Any? {
         guard let window = activeWindow, !window.currentSpace.isPrivate, window.currentTab?.isPrivate != true else { return nil }
-        let roots = bookmarks.nodes(for: window.currentSpace.websiteProfileID)
+        let profile = window.currentSpace.websiteProfileID
+        let roots = bookmarkTree(for: profile)
         typealias Entry = (node: ArkBookmark, parent: String, index: Int)
         func flatten(_ nodes: [ArkBookmark], parent: String) -> [Entry] {
             nodes.enumerated().flatMap { index, node -> [Entry] in
@@ -91,15 +93,34 @@ extension Library {
             return record(found.node, parent: found.parent, index: found.index, deep: deep)
         }
         func validURL(_ raw: String) -> URL? {
-            guard raw.count <= 8192, let parts = URLComponents(string: raw),
-                  ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
-                  parts.host != nil, parts.user == nil, parts.password == nil else { return nil }
-            return parts.url
+            guard raw.count <= 8192, let url = URL(string: raw), ArkBookmark.supports(url) else { return nil }
+            return url
         }
         func fresh(_ id: UUID) -> [String: Any]? {
             (extensionBookmarks(action: "get", query: ["id": id.uuidString]) as? [[String: Any]])?.first
         }
-        let profile = window.currentSpace.websiteProfileID
+        // Space nodes are virtual, read-only parents. A write to the bar itself
+        // creates a pin in the active Space.
+        let spaces = bookmarkSpaces(for: profile)
+        func owner(_ id: UUID) -> Space? {
+            spaces.first { space in
+                space.id == id || space.pinFolders.contains { $0.id == id && $0.feed == nil }
+                    || space.pinned.contains { $0.bookmarkID == id && $0.bookmarkURL != nil }
+            }
+        }
+        func destination(_ parent: UUID?) -> (Space, UUID?)? {
+            guard let parent else {
+                return spaces.contains(where: { $0 === window.currentSpace }) ? (window.currentSpace, nil) : nil
+            }
+            guard let space = owner(parent) else { return nil }
+            if parent == space.id { return (space, nil) }
+            guard space.pinFolders.contains(where: { $0.id == parent && $0.feed == nil }) else { return nil }
+            return (space, parent)
+        }
+        func changed(_ id: UUID) {
+            scheduleSave()
+            reportBookmarkChanges(profile: profile, before: roots, after: bookmarkTree(for: profile), target: id)
+        }
         switch action {
         case "create":
             let title = query["title"] as? String ?? ""
@@ -110,16 +131,20 @@ extension Library {
             guard parentText == "1" || parent != nil else { return nil }
             let index = query["index"] as? Int
             guard query["index"] == nil || index != nil else { return nil }
-            var node: ArkBookmark
+            guard let (space, folder) = destination(parent),
+                  index.map({ (0...space.bookmarkSiblings(folder).count).contains($0) }) ?? true else { return nil }
+            let id: UUID
             if let raw = query["url"] as? String {
                 guard let url = validURL(raw) else { return nil }
-                node = ArkBookmark(title: title, url: url)
+                id = space.addBookmarkPin(url: url, title: title, parent: folder).bookmarkID
             } else {
-                guard query["url"] == nil else { return nil }
-                node = ArkBookmark(title: title, children: [])
+                guard query["url"] == nil, title.count <= 100,
+                      let created = space.addPinFolder(named: title.isEmpty ? "New Folder" : title, inside: folder) else { return nil }
+                id = created.id
             }
-            guard bookmarks.add(node, to: parent, index: index, profile: profile) else { return nil }
-            return fresh(node.id)
+            if let index { space.placeBookmark(id, parent: folder, at: index) }
+            changed(id)
+            return fresh(id)
         case "update":
             guard let raw = query["id"] as? String, let id = UUID(uuidString: raw),
                   let found = all.first(where: { $0.node.id == id }) else { return nil }
@@ -130,7 +155,23 @@ extension Library {
                 guard !found.node.isFolder, let valid = validURL(address) else { return nil }
                 url = valid
             } else if query["url"] != nil { return nil }
-            guard bookmarks.update(id, title: title, url: url, profile: profile) else { return nil }
+            guard let space = owner(id) else { return nil }
+            guard id != space.id else { return nil }
+            if let tab = space.pinned.first(where: { $0.bookmarkID == id }) {
+                if query["title"] != nil { tab.customTitle = title.isEmpty ? nil : title }
+                if let url, url != tab.bookmarkURL {
+                    let atHome = !tab.canReturnToPinnedPage && !tab.hasLiveMacPage
+                    tab.pinnedHomeURL = url
+                    if atHome {
+                        tab.url = url
+                        tab.interactionState = nil
+                    }
+                }
+            } else {
+                guard title.count <= 100, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                space.renamePinFolder(id, to: title)
+            }
+            changed(id)
             return fresh(id)
         case "move":
             guard let raw = query["id"] as? String, let id = UUID(uuidString: raw),
@@ -139,14 +180,43 @@ extension Library {
             let parent = parentText == "1" ? nil : UUID(uuidString: parentText)
             let index = query["index"] as? Int
             guard (query["parentId"] == nil || query["parentId"] is String),
-                  (parentText == "1" || parent != nil), (query["index"] == nil || index != nil),
-                  bookmarks.move(id, to: parent, index: index, profile: profile) else { return nil }
+                  (parentText == "1" || parent != nil), (query["index"] == nil || index != nil) else { return nil }
+            guard let source = owner(id) else { return nil }
+            guard id != source.id, let (space, folder) = destination(parent),
+                  index.map({ (0...space.bookmarkSiblings(folder).count).contains($0) }) ?? true else { return nil }
+            if let tab = source.pinned.first(where: { $0.bookmarkID == id }) {
+                let members = window.sidebarMoveTargets(tab, groupRow: true)
+                if source !== space { window.moveSidebarTabs(members, to: space) }
+                guard space.movePinnedTabs(members.map(\.id), into: folder) != nil
+                    || members.allSatisfy({ $0.pinFolderID == folder && self.space(containing: $0) === space }) else { return nil }
+                if let index { space.placeBookmark(id, parent: folder, at: index, group: members) }
+            } else {
+                guard source === space else { return nil }
+                if let index { space.placeBookmark(id, parent: folder, at: index) }
+                else { _ = space.movePinFolder(id, into: folder) }
+                guard space.pinFolders.contains(where: { $0.id == id && $0.parentID == folder }) else { return nil }
+            }
+            changed(id)
             return fresh(id)
         case "remove", "removeTree":
             guard let raw = query["id"] as? String, let id = UUID(uuidString: raw),
                   let found = all.first(where: { $0.node.id == id }),
-                  action == "removeTree" || (found.node.children ?? []).isEmpty,
-                  bookmarks.remove(id, profile: profile) else { return nil }
+                  action == "removeTree" || (found.node.children ?? []).isEmpty else { return nil }
+            guard let space = owner(id) else { return nil }
+            guard id != space.id else { return nil }
+            // Never close live pages or delete a hidden feed through the bookmarks API.
+            if let tab = space.pinned.first(where: { $0.bookmarkID == id }) {
+                guard window.split(containing: tab.id, in: space) == nil else { return nil }
+                togglePinned(tab)
+            } else {
+                let ids = space.pinFolderTreeIDs(id)
+                guard !space.pinFolders.contains(where: { ids.contains($0.id) && $0.feed != nil }) else { return nil }
+                let tabs = space.pinned.filter { $0.pinFolderID.map(ids.contains) == true }
+                guard tabs.allSatisfy({ $0.bookmarkURL != nil }) else { return nil }
+                for tab in tabs.reversed() { togglePinned(tab) }
+                space.removeEmptyPinFolderTree(id)
+            }
+            changed(id)
             return true
         case "getTree": return [root(true)]
         case "getSubTree":
@@ -185,6 +255,31 @@ extension Library {
                     && (url == nil || address == url)
             }.map { record($0.node, parent: $0.parent, index: $0.index, deep: false) }
         default: return nil
+        }
+    }
+}
+
+private extension Space {
+    func bookmarkSiblings(_ parent: UUID?) -> [ArkBookmark] {
+        guard let parent else { return bookmarkChildren }
+        return bookmarkChildren.flatMap(\.descendants).first { $0.id == parent }?.children ?? []
+    }
+
+    /// The sidebar orders folders before pins. Clamp indices to that convention,
+    /// and place a split as a unit even if only one pane was addressed.
+    func placeBookmark(_ id: UUID, parent: UUID?, at index: Int, group: [BrowserTab] = []) {
+        let ids = Set(group.map(\.bookmarkID) + [id])
+        let siblings = bookmarkSiblings(parent).filter { !ids.contains($0.id) }
+        let remaining = siblings.dropFirst(index)
+        if pinFolders.contains(where: { $0.id == id }) {
+            _ = movePinFolder(id, into: parent, before: remaining.first(where: \.isFolder)?.id)
+        } else {
+            let moving = pinned.filter { ids.contains($0.bookmarkID) }
+            let target = remaining.first(where: { !$0.isFolder })?.id
+            var result = pinned.filter { !ids.contains($0.bookmarkID) }
+            let offset = result.firstIndex { $0.bookmarkID == target } ?? result.endIndex
+            result.insert(contentsOf: moving, at: offset)
+            pinned = result
         }
     }
 }

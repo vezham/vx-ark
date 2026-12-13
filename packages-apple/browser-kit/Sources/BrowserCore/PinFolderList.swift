@@ -470,7 +470,7 @@ public struct PinFolderList<TabRow: View>: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete Folder", role: .destructive) { deleteFolder?(folder.id) }
             } message: { _ in
-                Text("Deleting this folder will archive the tabs inside it and remove its nested folders.")
+                Text("This folder, its pinned tabs and nested folders will move to Trash on this Mac for 30 days.")
             }
             .alert(renameID == nil ? "New Pin Folder" : "Rename Pin Folder", isPresented: $editing) {
                 TextField("Folder Name", text: $folderName)

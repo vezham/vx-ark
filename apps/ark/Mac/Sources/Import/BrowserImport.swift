@@ -40,11 +40,11 @@ struct ImportSource: Identifiable, Hashable, Sendable {
 /// How the import lands. The card imports with the defaults; Configure changes them.
 struct ImportOptions: Hashable, Sendable {
     enum Bookmarks: String, CaseIterable, Hashable, Sendable {
-        case searchAndFavourites, searchOnly, skip
+        case pinsAndFavourites, pinsOnly, skip
         var label: String {
             switch self {
-            case .searchAndFavourites: "Find them with ⌘T, and pin the top few as Favourites"
-            case .searchOnly: "Just find them with ⌘T"
+            case .pinsAndFavourites: "Pin bookmarks and add the top few to Favourites"
+            case .pinsOnly: "Pin bookmarks only"
             case .skip: "Don't import bookmarks"
             }
         }
@@ -70,7 +70,7 @@ struct ImportOptions: Hashable, Sendable {
 
     var profile: String?
     var importBookmarks = true
-    var bookmarkMode: Bookmarks = .searchAndFavourites
+    var bookmarkMode: Bookmarks = .pinsAndFavourites
     var bookmarks: Bookmarks { importBookmarks ? bookmarkMode : .skip }
     var favouriteCount = 8
     var history = true
@@ -378,10 +378,9 @@ enum BrowserImport {
                     if options.arcSpaces {
                         out.spaces = arc.spaces
                         out.arcFavoritesByProfile = arc.favoritesByProfile
-                    }
-                    // Arc's bookmarks live in its sidebar, not a Bookmarks file: its pinned tabs
-                    // and top apps are the closest thing.
-                    if options.bookmarks != .skip {
+                    } else if options.bookmarks != .skip {
+                        // Only synthesize saved links for a bookmarks-only import.
+                        // Importing Spaces already restores those pins and favourites.
                         let pinned = arc.spaces.flatMap(\.pinned).map { (title: $0.title, url: $0.url) }
                         out.bookmarks += arc.topApps + pinned
                         if out.bar.isEmpty { out.bar = arc.topApps }
@@ -1018,12 +1017,10 @@ enum BrowserImport {
 // MARK: - Landing it in Ark
 
 extension Library {
-    /// Lands what was read: bookmarks and history into ⌘T's index, the top bookmarks as
-    /// Favourites, Arc's spaces as spaces. Tabs come in unloaded, so nothing starts loading.
+    /// Import bookmarks as unloaded pins, keeping visits and Favourites separate.
     @discardableResult
     func land(_ data: ImportedData, from source: ImportSource, options: ImportOptions) async -> ImportResult {
         var result = ImportResult()
-        let now = Date.now
         let profileMapKey = "ark.importedProfileIDs"
         var profileMap = UserDefaults.standard.dictionary(forKey: profileMapKey) as? [String: String] ?? [:]
         func destinationProfile(_ key: String?) -> UUID? {
@@ -1037,33 +1034,8 @@ extension Library {
             return profile.id
         }
         let importedProfile = (options.bookmarks != .skip || options.history) ? destinationProfile(data.sourceProfileKey) : nil
-        let importedHistory = profileHistory.store(for: importedProfile)
-        if options.bookmarks != .skip {
-            var seen = Set<String>()
-            let marks = data.bookmarks.filter { seen.insert(URLNormalizer.key(for: $0.url)).inserted }
-            func treeKeys(_ nodes: [ArkBookmark]) -> Set<String> {
-                nodes.reduce(into: Set<String>()) { keys, node in
-                    if let url = node.url { keys.insert(URLNormalizer.key(for: url)) }
-                    if let children = node.children { keys.formUnion(treeKeys(children)) }
-                }
-            }
-            let contained = treeKeys(data.bookmarkTree)
-            let tree = data.bookmarkTree + marks.filter { !contained.contains(URLNormalizer.key(for: $0.url)) }
-                .map { ArkBookmark(title: $0.title, url: $0.url) }
-            bookmarks.merge(tree, profile: importedProfile)
-            _ = await importedHistory.importVisits(marks.map { .init(url: $0.url, title: $0.title, visitCount: 1, lastVisit: now, isBookmark: true) })
-            result.bookmarks = marks.count
-            if options.bookmarks == .searchAndFavourites {
-                let profile = importedProfile
-                let room = max(0, options.favouriteCount - favorites(for: profile).count)
-                for b in data.bar.filter({ $0.url.scheme?.hasPrefix("http") == true }).prefix(room) where !isFavorite(b.url, profileID: profile) {
-                    addFavorite(url: b.url, title: b.title, profileID: profile)
-                    result.favourites += 1
-                }
-            }
-        }
         if options.history {
-            await importedHistory.importVisits(data.history)
+            await profileHistory.store(for: importedProfile).importVisits(data.history)
             result.history = data.history.count
         }
         let importedKey = "importedSpaces"
@@ -1095,6 +1067,35 @@ extension Library {
                 let profile = destinationProfile(key.isEmpty ? nil : key)
                 for favorite in favorites where !isFavorite(favorite.url, profileID: profile) {
                     addFavorite(url: favorite.url, title: favorite.title, profileID: profile)
+                    result.favourites += 1
+                }
+            }
+        }
+        // Import Spaces first so a browser profile can use its own newly imported Space.
+        if options.bookmarks != .skip {
+            var known = Set(data.bookmarkTree.flatMap(\.descendants).compactMap(\.url))
+            let extras = data.bookmarks.compactMap { entry -> ArkBookmark? in
+                guard ArkBookmark.supports(entry.url), known.insert(entry.url).inserted else { return nil }
+                return ArkBookmark(title: entry.title, url: entry.url)
+            }
+            let tree = data.bookmarkTree + extras
+            if !tree.isEmpty {
+                let candidates = bookmarkSpaces(for: importedProfile)
+                let destination: Space
+                if let space = candidates.first(where: { $0 === activeWindow?.currentSpace }) ?? candidates.first {
+                    destination = space
+                } else {
+                    destination = addSpace()
+                    destination.websiteProfileID = importedProfile
+                    destination.name = settings.websiteProfiles.first { $0.id == importedProfile }?.name ?? source.name
+                    result.spaces += 1
+                }
+                result.bookmarks = importBookmarkPins(tree, into: destination)
+            }
+            if options.bookmarks == .pinsAndFavourites {
+                let room = max(0, options.favouriteCount - favorites(for: importedProfile).count)
+                for b in data.bar.filter({ ArkBookmark.supports($0.url) }).prefix(room) where !isFavorite(b.url, profileID: importedProfile) {
+                    addFavorite(url: b.url, title: b.title, profileID: importedProfile)
                     result.favourites += 1
                 }
             }

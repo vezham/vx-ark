@@ -17,6 +17,7 @@ private struct DownloadHistoryEntry: Codable {
     let fileURL: URL
     let startedAt: Date
     let fileSize: Int64
+    var checkpoint: Data?
 }
 
 /// Everything the windows share: spaces, tabs, favourites, settings, live pages and downloads.
@@ -38,24 +39,27 @@ final class Library {
         } onChange: { [weak self, weak window, weak download] in
             Task { @MainActor in
                 guard let self, let download, self.downloads.contains(where: { $0 === download }) else { return }
+                // Keep observing stopped rows too, so a manual retry can finish in this same row.
+                if !download.isPrivate { self.scheduleDownloadHistorySave() }
+                if download.status != .finished { self.watchDownload(download, from: window) }
+                guard let target = window.flatMap({ candidate in
+                    self.windows.contains(where: { $0 === candidate }) ? candidate : nil
+                }) ?? self.activeWindow, target.showingPrivateContent == download.isPrivate,
+                   !target.isShowingDownloads else { return }
+                let message: String
                 switch download.status {
-                case .running:
-                    self.watchDownload(download, from: window)
                 case .finished:
-                    self.scheduleDownloadHistorySave()
-                    guard let target = window.flatMap({ candidate in
-                        self.windows.contains(where: { $0 === candidate }) ? candidate : nil
-                    }) ?? self.activeWindow else { return }
-                    guard !target.isShowingDownloads else { return }
                     if UserDefaults.standard.bool(forKey: Self.openDownloadsOnFinishKey), target.panel == nil {
                         target.openDownloads()
-                    } else {
-                        target.showToast("Downloaded \(download.filename)", actions: [ToastAction(title: "Show") { [weak target] in
-                            target?.openDownloads()
-                        }])
+                        return
                     }
-                case .failed, .cancelled: break
+                    message = "Downloaded \(download.filename)"
+                case .failed: message = "Download stopped – \(download.filename)"
+                case .cancelled, .running, .stopping, .stopped: return
                 }
+                target.showToast(message, actions: [ToastAction(title: "Show") { [weak target] in
+                    target?.openDownloads()
+                }])
             }
         }
     }
@@ -119,6 +123,7 @@ final class Library {
         newTabTilesByProfile[key] = tiles
         scheduleSave()
     }
+    let trash: LocalTrash
     var archive: [BrowserTab] = []
     var settings = BrowserSettings() {
         didSet {
@@ -166,7 +171,14 @@ final class Library {
     /// Coding agents over MCP. Made after everything else, since it reaches back into the library.
     @ObservationIgnored private(set) var agents: AgentBridge!
     @ObservationIgnored lazy var externalLinkChooser = ExternalLinkChooser(library: self)
-    var downloads: [EngineDownload] = [] { didSet { scheduleDownloadHistorySave() } }
+    var downloads: [EngineDownload] = [] {
+        didSet {
+            // Removing a stopped row must also release its partial file and reserved name.
+            for item in oldValue where (item.canResume || item.status == .stopping)
+                && !downloads.contains(where: { $0 === item }) { item.cancel() }
+            scheduleDownloadHistorySave()
+        }
+    }
     /// Permission answers given in private tabs, by host. Kept in memory and dropped with the private space.
     private var privatePermissions: [String: [String: Bool]] = [:]
     /// Explicit private-session Ask choices mask any saved non-private answer.
@@ -183,8 +195,8 @@ final class Library {
         }
     }
     /// Original placement for restoring a closed tab. This stays in memory with the tab.
-    private var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int, batchID: UUID?, split: TabSplit?)] = [:]
-    private var recentlyClosedAt: [UUID: Date] = [:]
+    private(set) var recentlyClosedPositions: [UUID: (spaceID: UUID, index: Int, batchID: UUID?, split: TabSplit?)] = [:]
+    private(set) var recentlyClosedAt: [UUID: Date] = [:]
     var latestTabCloseDate: Date? { recentlyClosed.last.flatMap { recentlyClosedAt[$0.id] } }
     private var recentlyClosedStepCount = 0
     /// The open windows, most recently active first.
@@ -218,7 +230,6 @@ final class Library {
     @ObservationIgnored var privateSiteShapes: [UUID: SiteStyles] = [:]
     /// Local Mac canvases; intentionally not part of browser sync yet.
     let easels: EaselStore
-    let bookmarks: BookmarkStore
     /// Live pages, by tab. The least recently used are unloaded past `capacity`.
     @ObservationIgnored let duplicatedDrafts = NSMapTable<BrowserTab, DuplicatedPageDraft>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
     @ObservationIgnored private(set) var controllers: [UUID: TabController] = [:]
@@ -258,6 +269,7 @@ final class Library {
         self.history = history
         profileHistory = ProfileHistoryStores(defaultStore: history)
         self.snapshotURL = snapshotURL
+        trash = LocalTrash(file: snapshotURL?.deletingLastPathComponent().appending(path: "trash.json"))
         syncCoordinator = BrowserSyncCoordinator(
             configurationURL: snapshotURL?.deletingLastPathComponent().appending(path: "sync-folder.json"))
         globalPrivacyControl = Preferences.globalPrivacyControl
@@ -270,7 +282,6 @@ final class Library {
         savedPreviewStore = support.map { SavedPreviewStore(directory: $0.appending(path: "SavedPreviews", directoryHint: .isDirectory)) }
         siteStyles = SiteStyles(fileURL: support?.appending(path: "site-styles.json"))
         easels = EaselStore(fileURL: (support ?? FileManager.default.temporaryDirectory).appending(path: "easels.json"))
-        bookmarks = BookmarkStore(fileURL: support?.appending(path: "bookmarks.json"))
         extensionCatalog = ExtensionCatalog(fileURL: support?.appending(path: "extensions.json"))
         extensionInstaller = ExtensionInstaller(
             root: (support ?? FileManager.default.temporaryDirectory).appending(path: "Extensions"),
@@ -294,7 +305,12 @@ final class Library {
         }
         if let support, let data = try? Data(contentsOf: support.appending(path: "downloads.json")),
            let saved = try? JSONDecoder().decode([DownloadHistoryEntry].self, from: data) {
-            downloads = saved.filter { $0.fileURL.isFileURL }.map { entry in
+            downloads = saved.filter { $0.fileURL.isFileURL }.compactMap { entry -> EngineDownload? in
+                if let encrypted = entry.checkpoint {
+                    guard let data = DownloadCheckpointKey.open(encrypted),
+                          let item = (engine as? WebKitEngine)?.restoreStoppedDownload(data) else { return nil }
+                    return item
+                }
                 let item = EngineDownload(filename: entry.filename, sourceURL: entry.sourceURL, startedAt: entry.startedAt)
                 item.finalURL = entry.finalURL
                 item.mimeType = entry.mimeType
@@ -306,6 +322,7 @@ final class Library {
                 return item
             }
         }
+        for item in downloads where item.canResume { watchDownload(item, from: nil) }
         if startedFresh {
             spaces.forEach { $0.prepareForFreshLaunch() }
             saveNow(sync: false)
@@ -318,9 +335,6 @@ final class Library {
         }
         applyBlocking()
         engine.extensionHost = self
-        bookmarks.onChange = { [weak self] profile, before, after, target in
-            self?.reportBookmarkChanges(profile: profile, before: before, after: after, target: target)
-        }
         reloadExtensions()
         agents = AgentBridge(library: self)
         BuiltInTools.register(in: workbench)
@@ -1045,10 +1059,6 @@ final class Library {
 
     func deleteWebsiteProfile(_ id: UUID) async {
         guard settings.websiteProfiles.contains(where: { $0.id == id }) else { return }
-        guard bookmarks.deleteProfile(id) else {
-            activeWindow?.showToast("Couldn’t delete the profile’s bookmarks. Try again.")
-            return
-        }
         let affectedSpaces = regularSpaces.filter { $0.websiteProfileID == id }
         let affectedTabs = affectedSpaces.flatMap(\.allTabs)
         for space in affectedSpaces {
@@ -1059,6 +1069,11 @@ final class Library {
             tab.interactionState = nil
             tab.websiteSessionProfileID = nil
         }
+        for item in downloads where item.profileID == id && item.status != .finished {
+            item.cancel()
+            item.retryHandler = nil
+        }
+        trash.remove(Set(trash.items(for: id).map(\.id)), profile: id)
         archive.removeAll { $0.websiteSessionProfileID == id }
         recentlyClosed.removeAll { $0.websiteSessionProfileID == id }
         let remainingClosed = Set(recentlyClosed.map(\.id))
@@ -1412,16 +1427,13 @@ final class Library {
         return true
     }
 
-    /// Archive the whole pinned sidebar item after checking every member's close guard.
-    func archivePinnedItem(_ pins: [BrowserTab], split: TabSplit?) {
+    /// Only a deletion enters Trash. Moving a pin into Today and unloading a page
+    /// leave its content accessible and must not create a second recovery path.
+    func trashPinnedItem(_ pins: [BrowserTab]) {
         guard let first = pins.first, let space = space(containing: first),
               pins.allSatisfy({ $0.isPinned && !$0.isPrivate && $0.favoriteID == nil && self.space(containing: $0) === space }),
               closeGuard.map({ pins.allSatisfy($0) }) ?? true else { return }
-        let batchID = UUID()
-        for pin in pins {
-            togglePinned(pin)
-            closeAfterApproval(pin, batchID: batchID, sidebarSplit: split, archiveOnClose: true)
-        }
+        deleteBookmarks(pins, in: space)
     }
 
     func deletePinFolder(_ id: UUID, in space: Space) {
@@ -1429,21 +1441,29 @@ final class Library {
         let ids = space.pinFolderTreeIDs(id)
         let tabs = space.pinned.filter { $0.pinFolderID.map(ids.contains) == true }
         if let closeGuard, !tabs.allSatisfy(closeGuard) { return }
-        let batchID = UUID()
+        deleteBookmarks(tabs, in: space, folderID: id)
+    }
+
+    private func deleteBookmarks(_ tabs: [BrowserTab], in space: Space, folderID: UUID? = nil) {
+        guard saveDeletedBookmarks(tabs, in: space, folderID: folderID) else {
+            activeWindow?.showToast("Couldn’t move bookmarks to Trash")
+            return
+        }
         for tab in tabs {
             togglePinned(tab)
-            closeAfterApproval(tab, batchID: batchID, sidebarSplit: nil, archiveOnClose: true)
+            closeAfterApproval(tab, batchID: nil, sidebarSplit: nil, archiveOnClose: false, remember: false)
         }
-        space.removeEmptyPinFolderTree(id)
+        if let folderID { space.removeEmptyPinFolderTree(folderID) }
         scheduleSave()
     }
 
-    private func closeAfterApproval(_ tab: BrowserTab, batchID: UUID?, sidebarSplit: TabSplit?, archiveOnClose: Bool) {
+    private func closeAfterApproval(_ tab: BrowserTab, batchID: UUID?, sidebarSplit: TabSplit?, archiveOnClose: Bool, remember: Bool = true) {
         guard let space = space(containing: tab) else { return }
         let mirrorOwner = owner(of: tab)
         for w in windows { w.closeGlanceIfSource(tab.id) }
         for w in windows { w.cancelPrompts(for: tab.id) }
-        if !space.isPrivate, !tab.isPrivate, !tab.isPinned, tab.url != nil || sidebarSplit != nil {
+        if remember, !space.isPrivate, !tab.isPrivate, !tab.isPinned, tab.url != nil || sidebarSplit != nil {
+            tab.websiteSessionProfileID = space.websiteProfileID
             controllers[tab.id]?.freeze()
             let previousBatch = recentlyClosed.last.flatMap { recentlyClosedPositions[$0.id]?.batchID }
             if batchID == nil || batchID != previousBatch { recentlyClosedStepCount += 1 }
@@ -1764,12 +1784,30 @@ final class Library {
         scheduleSave()
     }
 
-    func removeFavorite(_ fav: Favorite, profileID: UUID? = nil) {
+    func removeFavorite(_ fav: Favorite, profileID: UUID? = nil, moving: Bool = false) {
+        guard let stored = favorites(for: profileID).first(where: { $0.id == fav.id }) else { return }
+        if !moving, !trash.insert(.favorite(stored), title: stored.siteName, profile: profileID) {
+            activeWindow?.showToast("Couldn’t move favourite to Trash")
+            return
+        }
         let key = FavoriteProfileKey.key(for: profileID)
         favoritesByProfile[key, default: []].removeAll { $0.id == fav.id }
         // Its tabs go back to being ordinary Today tabs.
         for tab in allTabs where tab.favoriteID == fav.id { tab.favoriteID = nil }
-        if fav.split == nil { Task { await profileHistory.store(for: profileID).setBookmarked(fav.url, false) } }
+        if fav.split != nil {
+            // A split moved out of Favourites is a regular row again. Leaving
+            // its tile ID behind excludes it from the next saved snapshot.
+            for window in windows {
+                for space in spaces where space.websiteProfileID == profileID {
+                    var groups = window.splits(in: space)
+                    guard groups.contains(where: { $0.favoriteID == fav.id }) else { continue }
+                    for index in groups.indices where groups[index].favoriteID == fav.id { groups[index].favoriteID = nil }
+                    window.setSplits(groups, in: space)
+                }
+            }
+        } else {
+            Task { await profileHistory.store(for: profileID).setBookmarked(fav.url, false) }
+        }
         scheduleSave()
     }
 
@@ -1911,13 +1949,18 @@ final class Library {
         scheduleSave()
     }
 
-    func deleteSpace(_ space: Space) {
+    func deleteSpace(_ space: Space, discardEmptyDraft: Bool = false) {
         if space.isPrivate { closePrivateSpace(); return }
         guard regularSpaces.count > 1, let i = spaces.firstIndex(where: { $0.id == space.id }) else { return }
         let remaining = regularSpaces.filter { $0 !== space }
         let destination = remaining.first { $0.websiteProfileID == space.websiteProfileID } ?? remaining[0]
         for window in windows where window.isStandaloneWindow && window.selectedSpaceID == space.id {
             window.relocateStandaloneTabs(from: space, to: destination)
+        }
+        if !(discardEmptyDraft && space.allTabs.isEmpty && space.pinFolders.isEmpty),
+           !saveDeletedSpace(space, index: i) {
+            activeWindow?.showToast("Couldn’t move Space to Trash")
+            return
         }
         for window in windows { window.closedPeeks.removeAll { $0.spaceID == space.id } }
         space.allTabs.forEach { tab in
@@ -1942,6 +1985,8 @@ final class Library {
     /// Closes every private tab, which removes the Private space and throws its cookies away.
     func closePrivateSpace(keepingEmptyWindows: Bool = false) {
         guard let space = privateSpace else { return }
+        // WebKit owns any pending transfers. Forget their UI and URLs with this private session.
+        downloads.removeAll(where: \.isPrivate)
         pageSourceSnapshots = pageSourceSnapshots.filter { $0.value.privateWindowKey == nil }
         for window in windows {
             window.closedPrivateTabs.removeAll()
@@ -2052,7 +2097,7 @@ final class Library {
     }
 
     func clearArchive(profileID: UUID?) {
-        let ids = Set(archive.filter { $0.websiteSessionProfileID == profileID }.map(\.id))
+        let ids = Set((archive + recentlyClosed).filter { $0.websiteSessionProfileID == profileID }.map(\.id))
         for id in ids { _ = popRecentlyClosed(id) }
         archive.removeAll { ids.contains($0.id) }
         scheduleSave()
@@ -2140,7 +2185,11 @@ final class Library {
     }
 
     func forgetDownloadSources() {
-        for download in downloads { download.sourceURL = nil; download.finalURL = nil }
+        for download in downloads {
+            if download.canResume || download.status == .stopping { download.cancel() }
+            download.sourceURL = nil
+            download.finalURL = nil
+        }
         saveDownloadHistory()
     }
 
@@ -2149,7 +2198,14 @@ final class Library {
         downloadHistorySaveTask?.cancel()
         downloadHistorySaveTask = nil
         let entries = downloads.compactMap { item -> DownloadHistoryEntry? in
-            guard !item.isPrivate, item.status == .finished, let file = item.fileURL, file.isFileURL else { return nil }
+            guard !item.isPrivate, let file = item.fileURL, file.isFileURL else { return nil }
+            if item.canResume {
+                guard let data = (engine as? WebKitEngine)?.downloadCheckpoint(for: item),
+                      let encrypted = DownloadCheckpointKey.seal(data) else { return nil }
+                return DownloadHistoryEntry(filename: item.filename, sourceURL: nil, finalURL: nil, mimeType: nil,
+                                            fileURL: file, startedAt: item.startedAt, fileSize: -1, checkpoint: encrypted)
+            }
+            guard item.status == .finished else { return nil }
             func safeURL(_ url: URL?) -> URL? {
                 guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
                       var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
@@ -2321,7 +2377,7 @@ final class Library {
                         guard !inPrivate, let self, let window, window.currentSpace.id == spaceID,
                               !window.currentSpace.isPrivate, window.currentSpace.websiteProfileID == profileID,
                               window.currentTab?.isPrivate != true else { return [] }
-                        return self.bookmarks.nodes(for: profileID)
+                        return self.bookmarkTree(for: profileID)
                     }
                 }, isCurrent: { [weak window] in
                     await MainActor.run {
@@ -2378,8 +2434,9 @@ final class Library {
         }
     }
 
-    func saveNow(sync: Bool = true) {
-        guard let snapshotURL else { return }
+    @discardableResult
+    func saveNow(sync: Bool = true) -> Bool {
+        guard let snapshotURL else { return true }
         for c in controllers.values { c.freeze() }
         // Next launch opens on the space the active window shows (never Private).
         let shown = activeWindow?.currentSpace
@@ -2401,13 +2458,16 @@ final class Library {
         let snap = BrowserSnapshot(spaces: spaceRecords, selectedSpaceID: selected,
                                    favorites: favorites(for: nil), archive: archive.map(\.record), settings: settings,
                                    saved: savedSites, profileFavorites: favoritesByProfile, profileNewTabTiles: newTabTilesByProfile)
-        guard let data = try? JSONEncoder().encode(snap) else { return }
-        try? FileManager.default.createDirectory(at: snapshotURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: snapshotURL, options: .atomic)
+        do {
+            let data = try JSONEncoder().encode(snap)
+            try FileManager.default.createDirectory(at: snapshotURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: snapshotURL, options: .atomic)
+        } catch { return false }
         Task { await profileHistory.saveNow() }
         if sync, syncCoordinator.isConfigured {
             Task { [weak self] in await self?.syncNow() }
         }
+        return true
     }
 
     func syncNow() async {

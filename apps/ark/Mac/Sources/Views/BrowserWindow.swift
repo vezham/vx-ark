@@ -35,6 +35,17 @@ struct BrowserWindow: View {
         .containerBackground(.clear, for: .window)
         .overlay(SidebarPeekOverlay(docked: docked && !horizontal, revealAtEdge: !horizontal, onRight: sidebarPosition == "right"),
                  alignment: sidebarPosition == "right" ? .trailing : .leading)
+        // Render the lift once across both AppKit columns so it can follow
+        // the cursor from the pin panel to the page or horizontal tab strip.
+        .overlay(alignment: .topLeading) {
+            let drag = browser.horizontalTabDrag
+            if horizontal, drag.draggingFromPanel, let panel = drag.pinPanel, let origin = drag.panelOrigin {
+                LiftedTabRow().environment(panel)
+                    .modifier(SpaceDropTint())
+                    .offset(x: origin.x, y: origin.y)
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay(BrowserCommandBarOverlay(browser: browser))
         .overlay(BrowserIntroOverlay(browser: browser))
         .overlay {
@@ -94,15 +105,6 @@ struct BrowserWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             fullScreenChanged(note, to: false)
         }
-        .sheet(item: Binding<SpaceCreationMode?>(get: { browser.creationSheet == .profile ? .profile : nil },
-                             set: { if browser.creationSheet == .profile { browser.creationSheet = $0 } }), onDismiss: {
-            browser.tabMovingToNewSpace = nil
-            browser.tabsMovingToNewSpace = []
-            browser.folderMovingToNewSpace = nil
-            browser.profileCreationSpaceID = nil
-        }) { mode in
-            SpaceCreationSheet(browser: browser, mode: mode)
-        }
         .sheet(item: Binding(get: { browser.commandFolder }, set: { browser.commandFolderID = $0?.id })) { folder in
             VStack(alignment: .trailing) {
                 FolderPreviewContent(space: browser.currentSpace, folder: folder) { tab in
@@ -153,6 +155,9 @@ struct BrowserWindow: View {
         }
         .environment(\.folderPreviewTabIcon, { AnyView(TabIcon(tab: $0)) })
         .onChange(of: sidebarPosition) {
+            let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
+            browser.library.workbench.showsPinPanel = horizontal
+            if !horizontal, browser.panel == "bookmarks" { browser.panel = nil }
             browser.sidebarSiteMenu = nil
             browser.isSidebarPeeking = false
         }
@@ -325,7 +330,7 @@ private struct SidebarPeekOverlay: View {
                 let holds = SidebarPeek.Holds(pointerInside: pointerInside(width: browser.floatingSidebarWidth + 12),
                     popoverOpen: sidebarPopoverOpen || browser.sidebarMenuPresented,
                     tracking: RunLoop.main.currentMode == .eventTracking || NSEvent.pressedMouseButtons != 0,
-                    heldOpen: browser.creationSheet == .space || browser.isIntroHoldingSidebar || Date() < browser.sidebarRevealHoldUntil)
+                    heldOpen: browser.draftSpace != nil || browser.isIntroHoldingSidebar || Date() < browser.sidebarRevealHoldUntil)
                 away = SidebarPeek.away(after: holds, previous: away, step: SidebarPeek.checkEvery)
                 if SidebarPeek.shouldHide(away: away) {
                     withAnimation(Motion.peek) { browser.isSidebarPeeking = false }

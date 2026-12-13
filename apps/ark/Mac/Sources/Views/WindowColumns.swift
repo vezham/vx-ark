@@ -316,9 +316,9 @@ private struct PageColumn: View {
         }
         .overlay(alignment: sidebarPosition == "top" ? .top : .bottom) {
             if horizontal && !browser.isSidebarDocked {
-                let menuOpen = browser.sidebarSiteMenu == .horizontalSiteControls
+                let menuOpen = browser.sidebarSiteMenu == .horizontalSiteControls || browser.isSpacePickerPresented
                 VStack(spacing: 0) {
-                    if revealingTabs || previewHoldingBar != nil || browser.horizontalTabDrag.source != nil || menuOpen {
+                    if revealingTabs || previewHoldingBar != nil || browser.horizontalTabDrag.source != nil || browser.horizontalTabDrag.draggingFromPanel || menuOpen {
                         HorizontalBrowserTabs(above: sidebarPosition == "top") { id, visible in
                             if visible { previewHoldingBar = id }
                             else if previewHoldingBar == id { previewHoldingBar = nil }
@@ -335,16 +335,22 @@ private struct PageColumn: View {
                     MacHoverArea(updateAnchor: { tabBarAnchor.view = $0 }) { revealingTabs = $0 }
                         .id(menuOpen)
                 }
-                .onChange(of: menuOpen) { _, open in
+                .onChange(of: menuOpen || previewHoldingBar != nil) { _, open in
                     // AppKit can send the pointer exit to the popover instead of the bar.
                     guard !open, let bar = tabBarAnchor.view, let window = bar.window else { return }
                     revealingTabs = bar.bounds.contains(bar.convert(window.mouseLocationOutsideOfEventStream, from: nil))
                 }
             }
         }
-        .onChange(of: sidebarPosition) { revealingTabs = false; previewHoldingBar = nil; browser.clearSidebarPinSelection() }
+        .onChange(of: sidebarPosition) {
+            revealingTabs = false
+            previewHoldingBar = nil
+            browser.isSpacePickerPresented = false
+            browser.clearSidebarPinSelection()
+        }
         .onChange(of: browser.isSidebarDocked) {
             previewHoldingBar = nil
+            browser.isSpacePickerPresented = false
             if browser.sidebarSiteMenu == .horizontalSiteControls { browser.sidebarSiteMenu = nil }
         }
         .onChange(of: browser.revealCurrentTabRequest) {
@@ -471,6 +477,7 @@ private struct HorizontalAddressControls: View {
 }
 
 private struct HorizontalBrowserTabs: View {
+    @Environment(\.sidebarDropColor) private var dropColor
     let above: Bool
     var onPreviewVisibility: ((UUID, Bool) -> Void)?
     @State private var hoveredTab: UUID?
@@ -479,18 +486,6 @@ private struct HorizontalBrowserTabs: View {
     @Environment(Browser.self) private var browser
     @AppStorage(MacTabPreviewSettings.accountsKey) private var accountPreviews = true
     @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
-
-    // A native Menu can take a Text icon as the entire item title. Keep emoji
-    // and name in one title, including Spaces imported with a raw emoji.
-    @ViewBuilder private func spaceLabel(_ space: Space) -> some View {
-        let symbol = space.symbol
-        let glyph = symbol.hasPrefix("emoji:") ? String(symbol.dropFirst(6)) : symbol
-        if glyph.count == 1 && (symbol.hasPrefix("emoji:") || glyph.unicodeScalars.contains { !$0.isASCII && $0.properties.isEmoji }) {
-            Text(verbatim: "\(glyph)  \(space.name)")
-        } else {
-            Label(space.name, systemImage: symbol)
-        }
-    }
 
     var body: some View {
         // The sidebar omits favourite-backed Today tabs because they have their own tiles. A
@@ -510,26 +505,7 @@ private struct HorizontalBrowserTabs: View {
                     .gesture(WindowDragGesture())
                     .opacity(browser.isSidebarPeeking ? 0 : 1)
             }
-            SidebarIconButton(symbol: "sidebar.left", help: "Show Sidebar") {
-                withAnimation(Motion.peek) { browser.isSidebarPeeking = true }
-            }
-            Menu {
-                ForEach(browser.shownSpaces) { space in
-                    Button { browser.selectSpace(space) } label: { spaceLabel(space) }
-                }
-                if !browser.currentSpace.isPrivate && !browser.isStandaloneWindow {
-                    Divider()
-                    if space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty {
-                        Button(space.pinsCollapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs") { browser.togglePinnedSection() }
-                    }
-                    Button("New Space…") { browser.presentCreation(.space) }
-                    Button("New Profile…") { browser.presentCreation(.profile) }
-                }
-            } label: {
-                spaceLabel(space).labelStyle(.titleAndIcon).lineLimit(1)
-            }
-            .menuStyle(.borderlessButton).frame(maxWidth: 128, alignment: .leading)
-            .accessibilityLabel("Switch Space")
+            HorizontalSpacePicker(above: above)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: HorizontalTabDrag.spacing) {
@@ -540,14 +516,14 @@ private struct HorizontalBrowserTabs: View {
                             let bulkSelected = selectedIDs.contains(row.id)
                             let pinned = members?.allSatisfy(\.isPinned) ?? tab.isPinned
                             let unloadsPins = pinned && (members ?? [tab]).contains { $0.hasLiveMacPage || browser.isShowing($0.id) }
-                            let archivesPins = pinned && !unloadsPins
-                            let closeLabel = archivesPins ? "Archive Item" : split == nil
+                            let deletesPins = pinned && !unloadsPins
+                            let closeLabel = deletesPins ? "Move to Trash" : split == nil
                                 ? (unloadsPins ? "Unload " : "Close ") + tab.displayTitle
                                 : (unloadsPins ? "Unload Split View" : "Close Split View")
                             let selected = selectedRow == row.id
                             let highlighted = hasBulkSelection ? bulkSelected : selected
                             let preview = split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, accountsEnabled: accountPreviews, includesFavorites: true) : nil
-                            let suspended = drag.source != nil || browser.editingPinnedPage?.id == tab.id
+                            let suspended = drag.source != nil || drag.draggingFromPanel || browser.editingPinnedPage?.id == tab.id
                                 || browser.commandBar != nil || browser.sidebarSiteMenu != nil
                             HStack(spacing: 4) {
                                 Button {
@@ -567,7 +543,7 @@ private struct HorizontalBrowserTabs: View {
                                 .accessibilityAddTraits(highlighted ? .isSelected : [])
                                 .chromeHint(preview == nil && !suspended ? tab.hoverAddress : "")
                                 Button {
-                                    if archivesPins { browser.library.archivePinnedItem(members ?? [tab], split: split) }
+                                    if deletesPins { browser.library.trashPinnedItem(members ?? [tab]) }
                                     else if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
                                 } label: {
                                     Image(systemName: unloadsPins ? "minus" : "xmark")
@@ -578,7 +554,7 @@ private struct HorizontalBrowserTabs: View {
                                 .opacity(hoveredTab == tab.id || selected ? 1 : 0)
                                 .allowsHitTesting(hoveredTab == tab.id || selected)
                                 .accessibilityLabel(closeLabel)
-                                .chromeIconHint(archivesPins ? "Archive Item" : split == nil ? (unloadsPins ? "Unload Tab" : "Close Tab") : (unloadsPins ? "Unload Split View" : "Close Split View"), shortcut: selected && split == nil && !archivesPins ? Shortcuts.shared.display(.close) : nil)
+                                .chromeIconHint(deletesPins ? "Move to Trash" : split == nil ? (unloadsPins ? "Unload Tab" : "Close Tab") : (unloadsPins ? "Unload Split View" : "Close Split View"), shortcut: selected && split == nil && !deletesPins ? Shortcuts.shared.display(.close) : nil)
                             }
                             .padding(.horizontal, 10)
                             .frame(maxWidth: tabWidthLimit)
@@ -598,12 +574,19 @@ private struct HorizontalBrowserTabs: View {
                                 arrowEdge: above ? .bottom : .top,
                                 onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
                             ))
-                            .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: archivesPins ? "Close Split View" : closeLabel))
+                            .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: deletesPins ? "Close Split View" : closeLabel))
                             .modifier(HorizontalTabReordering(rowID: row.id, draggedRows: bulkSelected ? selectedIDs : [row.id]))
                             .id(row.id)
                         }
                     }
+                    .frame(height: 30)
                     .padding(.trailing, 40)
+                }
+                .overlay(alignment: .leading) {
+                    if let x = drag.panelInsertionX(in: browser) {
+                        Capsule().fill(dropColor).frame(width: 2, height: 24)
+                            .offset(x: x - 1).allowsHitTesting(false)
+                    }
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                     drag.viewport = $0
@@ -622,11 +605,10 @@ private struct HorizontalBrowserTabs: View {
                     if let selectedRow { proxy.scrollTo(selectedRow, anchor: .center) }
                 }
             }
-            .frame(minWidth: 98)
+            .frame(minWidth: 98, maxWidth: .infinity)
             HorizontalAddressControls(edge: above ? .top : .bottom)
                 .layoutPriority(1)
-            Button { browser.showCommandBar(.commands) } label: { Image(systemName: "command").frame(width: 26, height: 26).contentShape(.rect) }
-                .buttonStyle(.plain).chromeIconHint("Command Palette", shortcut: Shortcuts.shared.display(.commands)).accessibilityLabel("Command Palette")
+            SidebarCommandButton(tabBarEdge: above ? .top : .bottom, onPreviewVisibility: onPreviewVisibility)
             Button { browser.showCommandBar(.newTab) } label: { Image(systemName: "plus").frame(width: 26, height: 26).contentShape(.rect) }
                 .buttonStyle(.plain)
                 .chromeIconHint("New Tab", shortcut: Shortcuts.shared.display(.newTab))

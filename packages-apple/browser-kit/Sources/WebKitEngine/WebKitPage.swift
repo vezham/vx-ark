@@ -1507,6 +1507,33 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
     /// Names asked for up front (an extension's chrome.downloads.download({ filename })).
     private var requestedNames: [ObjectIdentifier: String] = [:]
     private var destinationFolders: [ObjectIdentifier: URL] = [:]
+    private var partialFiles: [ObjectIdentifier: URL] = [:]
+    // A resumed WebKit transfer can outlive the tab (or process) it came from.
+    private var resumeViews: [ObjectIdentifier: WKWebView] = [:]
+    private var stopped: [UUID: Checkpoint] = [:]
+
+    private struct Checkpoint: Codable {
+        let data: Data
+        let partial: URL
+        let destination: URL
+        let source: URL
+        let origin: URL?
+        let profile: UUID?
+        let date: Date
+        let received: Int64
+        let total: Int64
+        let modified: Date
+
+        var isIntact: Bool {
+            guard partial.isFileURL, destination.isFileURL,
+                  partial.deletingLastPathComponent() == destination.deletingLastPathComponent(),
+                  partial.lastPathComponent.hasPrefix(".ark-"), partial.pathExtension == "download",
+                  let info = try? partial.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
+            else { return false }
+            return info.isRegularFile == true && info.isSymbolicLink == false &&
+                info.fileSize == Int(received) && info.contentModificationDate == modified
+        }
+    }
     private final class SourcePage {
         weak var page: WebKitPage?
         init(_ page: WebKitPage) { self.page = page }
@@ -1525,34 +1552,76 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
     private var choosingFolder = false
 
     @discardableResult func adopt(_ download: WKDownload, from page: WebKitPage, filename: String? = nil) -> EngineDownload {
-        download.delegate = self
-        if let filename, !filename.isEmpty { requestedNames[ObjectIdentifier(download)] = filename }
-        let source = download.originalRequest?.url
-        origins[ObjectIdentifier(download)] = page.webView.url
-        pages[ObjectIdentifier(download)] = SourcePage(page)
+        let request = download.originalRequest
+        let source = request?.url
         let item = EngineDownload(filename: source?.lastPathComponent ?? "Download", sourceURL: source)
-        item.cancelHandler = { [weak download] in download?.cancel { _ in } }
-        let key = ObjectIdentifier(download)
-        items[key] = item
-        progress[key] = download.progress.observe(\.fractionCompleted) { p, _ in
-            let f = p.fractionCompleted
-            let received = p.completedUnitCount, total = p.totalUnitCount
-            Task { @MainActor in
-                guard item.status == .running else { return }
-                item.progress = f
-                item.bytesReceived = max(0, received)
-                item.totalBytes = total > 0 ? total : -1
+        if case .named(let id) = page.profile { item.profileID = id }
+        // Use the originating WebKit session. Do not keep cookies, headers or form data
+        // in a retry closure, or retry a POST, blob or extension-supplied path.
+        if filename == nil, let request, Self.canRestart(request) {
+            item.retryHandler = { [weak self, weak page] item in
+                guard let self, let page, !page.isClosed, let url = item.sourceURL else {
+                    item.retryHandler = nil
+                    item.status = .failed("Reopen the original page to download again.")
+                    return
+                }
+                self.start(item, from: page, request: URLRequest(url: url), origin: url)
             }
         }
+        track(download, as: item, from: page, origin: page.webView.url, filename: filename)
         page.delegate?.page(page, didStartDownload: item)
         return item
+    }
+
+    nonisolated static func canRestart(_ request: URLRequest) -> Bool {
+        guard let url = request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.user == nil, url.password == nil else { return false }
+        return request.httpMethod?.uppercased() == "GET" && request.httpBody == nil && request.httpBodyStream == nil
+    }
+
+    private func track(_ download: WKDownload, as item: EngineDownload, from page: WebKitPage?,
+                       origin: URL?, filename: String?, folder: URL? = nil, resuming: Bool = false) {
+        let key = ObjectIdentifier(download)
+        if let filename, !filename.isEmpty { requestedNames[key] = filename }
+        origins[key] = origin
+        if let page { pages[key] = SourcePage(page) }
+        if resuming { retried.insert(key) }
+        if let folder {
+            destinationFolders[key] = folder
+            retried.insert(key)
+        }
+        items[key] = item
+        item.cancelHandler = { [weak self, weak download] in
+            // WKDownload cancellation doesn't guarantee a subsequent failure callback.
+            self?.finish(key)
+            download?.cancel { _ in }
+        }
+        if resuming { enableStop(download, item: item) }
+        progress[key] = download.progress.observe(\.completedUnitCount) { [weak self] p, _ in
+            let received = p.completedUnitCount, total = p.totalUnitCount
+            Task { @MainActor in
+                guard let item = self?.items[key], item.status == .running else { return }
+                if resuming && total <= 0 && received == 0 { return }
+                item.bytesReceived = max(0, received)
+                item.totalBytes = total > 0 ? total : -1
+                item.progress = total > 0 ? min(1, Double(item.bytesReceived) / Double(total)) : 0
+            }
+        }
+        download.delegate = self
     }
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String) async -> URL? {
         let key = ObjectIdentifier(download)
-        items[key]?.finalURL = response.url
-        items[key]?.mimeType = response.mimeType
+        guard let item = items[key], item.status == .running else { return nil }
+        if let response = response as? HTTPURLResponse, response.statusCode >= 400 {
+            item.status = .failed("Server returned HTTP \(response.statusCode).")
+            finish(key)
+            return nil
+        }
+        item.finalURL = response.url
+        item.mimeType = response.mimeType
+        item.totalBytes = response.expectedContentLength
         var dir = destinationFolders[key] ?? engine?.downloadsDirectory ?? URL.downloadsDirectory
         var name = Self.downloadName(requestedNames[key] ?? suggestedFilename)
         let asksForFolder = UserDefaults.standard.bool(forKey: WebKitEngine.askDownloadFolderKey)
@@ -1578,35 +1647,153 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         requestedNames[key] = name
         let reserved = Set(items.values.compactMap { $0.fileURL?.standardizedFileURL.path })
+            .union(stopped.values.map { $0.destination.standardizedFileURL.path })
         let dest = chosenFile.map { Self.confirmedDestination($0, reserved: reserved) }
             ?? Self.uniqueDestination(for: name, in: dir, reserved: reserved)
-        if let item = items[ObjectIdentifier(download)] {
-            item.filename = dest.lastPathComponent
-            item.fileURL = dest
+        item.filename = dest.lastPathComponent
+        item.fileURL = dest
+        // WebKit can leave a cancelled transfer at its destination. Stage alongside
+        // the file so completion is a same-volume move and retries keep the name.
+        let partial = dir.appending(path: ".ark-\(UUID().uuidString).download")
+        partialFiles[key] = partial
+        if item.retryHandler != nil { enableStop(download, item: item) }
+        return partial
+    }
+
+    private func enableStop(_ download: WKDownload, item: EngineDownload) {
+        let key = ObjectIdentifier(download)
+        item.stopHandler = { [weak self, weak download, weak item] in
+            guard let self, let item, let download else {
+                item?.cancel()
+                return
+            }
+            // Only this callback owns the partial file until WebKit has flushed it.
+            item.cancelHandler = nil
+            download.cancel { [self, item] data in
+                guard items[key] === item else { return }
+                if item.status == .stopping {
+                    keepPartial(key, item: item, data: data)
+                    item.status = .stopped
+                } else {
+                    finish(key)
+                }
+            }
         }
-        return dest
+    }
+
+    private func keepPartial(_ key: ObjectIdentifier, item: EngineDownload, data: Data?) {
+        guard let data, !data.isEmpty, let source = item.sourceURL, item.retryHandler != nil,
+              let partial = partialFiles[key], let destination = item.fileURL,
+              let info = try? partial.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let modified = info.contentModificationDate, let size = info.fileSize, size > 0 else {
+            finish(key)
+            return
+        }
+        let point = Checkpoint(data: data, partial: partial, destination: destination, source: source,
+                               origin: origins[key], profile: item.profileID, date: item.startedAt,
+                               received: Int64(size), total: item.totalBytes, modified: modified)
+        partialFiles[key] = nil
+        finish(key)
+        install(point, on: item)
+    }
+
+    private func install(_ point: Checkpoint, on item: EngineDownload) {
+        stopped[item.id] = point
+        item.fileURL = point.destination
+        item.bytesReceived = point.received
+        item.totalBytes = point.total
+        item.progress = point.total > 0 ? min(1, Double(point.received) / Double(point.total)) : 0
+        item.cancelHandler = { [weak self, id = item.id] in
+            guard let point = self?.stopped.removeValue(forKey: id), point.isIntact else { return }
+            Self.discardPartial(point.partial)
+        }
+        item.resumeHandler = { [weak self] item in self?.resume(item) }
+    }
+
+    private func resume(_ item: EngineDownload) {
+        guard let point = stopped.removeValue(forKey: item.id), let engine, point.isIntact else {
+            item.cancelHandler = nil
+            item.status = .failed("Partial file changed or missing")
+            return
+        }
+        let config = WKWebViewConfiguration()
+        let profile: BrowsingProfile = item.isPrivate ? .ephemeral : point.profile.map(BrowsingProfile.named) ?? .standard
+        config.websiteDataStore = engine.websiteDataStore(for: profile)
+        let view = WKWebView(frame: .zero, configuration: config)
+        let attempt = Progress(totalUnitCount: 1)
+        item.cancelHandler = { attempt.cancel() }
+        // WebKit retains the destination in its opaque resume data. A resumed download
+        // skips decideDestinationUsing, so reconnect the existing file and observer here.
+        view.resumeDownload(fromResumeData: point.data) { [self, view] download in
+            guard !attempt.isCancelled, item.status == .running else {
+                download.cancel { _ in Self.discardPartial(point.partial) }
+                return
+            }
+            let key = ObjectIdentifier(download)
+            resumeViews[key] = view
+            partialFiles[key] = point.partial
+            track(download, as: item, from: nil, origin: point.origin, filename: nil, resuming: true)
+        }
+    }
+
+    func checkpoint(for item: EngineDownload) -> Data? {
+        guard !item.isPrivate, item.canResume, let point = stopped[item.id] else { return nil }
+        return try? PropertyListEncoder().encode(point)
+    }
+
+    func restore(_ data: Data) -> EngineDownload? {
+        guard let point = try? PropertyListDecoder().decode(Checkpoint.self, from: data),
+              Self.canRestart(URLRequest(url: point.source)), point.isIntact else { return nil }
+        let item = EngineDownload(filename: point.destination.lastPathComponent, sourceURL: point.source, startedAt: point.date)
+        item.profileID = point.profile
+        item.status = .stopped
+        // Allow a second stop even when the originating tab has gone away.
+        item.retryHandler = { [weak self] item in
+            guard let self, let engine, let url = item.sourceURL else { item.status = .failed("Source unavailable"); return }
+            let config = WKWebViewConfiguration()
+            config.websiteDataStore = engine.websiteDataStore(for: item.profileID.map(BrowsingProfile.named) ?? .standard)
+            let view = WKWebView(frame: .zero, configuration: config)
+            let attempt = Progress(totalUnitCount: 1)
+            item.cancelHandler = { attempt.cancel() }
+            view.startDownload(using: URLRequest(url: url)) { [self, view] download in
+                guard !attempt.isCancelled, item.status == .running else { download.cancel { _ in }; return }
+                resumeViews[ObjectIdentifier(download)] = view
+                track(download, as: item, from: nil, origin: url, filename: nil)
+            }
+        }
+        install(point, on: item)
+        return item
     }
 
     func downloadDidFinish(_ download: WKDownload) {
         let key = ObjectIdentifier(download)
-        if let item = items[key] {
-            item.bytesReceived = max(0, download.progress.completedUnitCount)
-            item.totalBytes = download.progress.totalUnitCount > 0 ? download.progress.totalUnitCount : -1
-            if let url = item.fileURL, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                item.fileSize = Int64(size)
-                if item.bytesReceived == 0 { item.bytesReceived = Int64(size) }
-            }
+        guard let item = items[key], item.status == .running else { return }
+        defer { finish(key) }
+        guard let partial = partialFiles[key], let destination = item.fileURL,
+              let size = try? partial.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+            item.status = .failed("The downloaded file is unavailable.")
+            return
         }
-        items[key]?.progress = 1
-        items[key]?.status = .finished
-        if let url = items[key]?.fileURL {
-            Self.quarantine(url, source: items[key]?.sourceURL, origin: origins[key])
+        // Another app may have saved a file here while the download was running.
+        let reserved = Set(items.compactMap { $0.key == key ? nil : $0.value.fileURL?.standardizedFileURL.path })
+        let url = Self.uniqueDestination(for: destination.lastPathComponent, in: destination.deletingLastPathComponent(),
+                                         reserved: reserved)
+        Self.quarantine(partial, source: item.sourceURL, origin: origins[key])
+        do { try FileManager.default.moveItem(at: partial, to: url) }
+        catch {
+            item.status = .failed(error.localizedDescription)
+            return
         }
-        // Bounce the Downloads stack in the Dock, like Safari.
-        if let url = items[key]?.fileURL {
-            DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: url.path)
-        }
-        finish(key)
+        partialFiles[key] = nil
+        item.filename = url.lastPathComponent
+        item.fileURL = url
+        item.fileSize = Int64(size)
+        item.bytesReceived = Int64(size)
+        item.totalBytes = Int64(size)
+        item.progress = 1
+        item.retryHandler = nil
+        item.status = .finished
+        DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: url.path)
     }
 
     func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
@@ -1629,8 +1816,15 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
             chooseDownloadFolder()
             return
         }
-        if items[key]?.status == .running { items[key]?.status = .failed(error.localizedDescription) }
-        finish(key)
+        if let item = items[key], item.status == .running {
+            keepPartial(key, item: item, data: resumeData)
+            switch (error as? URLError)?.code {
+            case .networkConnectionLost: item.status = .failed("Connection lost")
+            case .timedOut: item.status = .failed("Timed out")
+            case .notConnectedToInternet: item.status = .failed("Offline")
+            default: item.status = .failed(error.localizedDescription)
+            }
+        }
     }
 
     private func chooseDownloadFolder() {
@@ -1669,32 +1863,26 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
             entry.item.status = .failed("The page that started the download was closed.")
             return
         }
-        page.webView.startDownload(using: entry.request) { [weak self] download in
-            guard let self else { return }
-            guard entry.item.status == .running else { download.cancel { _ in }; return }
-            let key = ObjectIdentifier(download)
-            self.items[key] = entry.item
-            self.pages[key] = entry.page
-            self.origins[key] = entry.origin
-            self.requestedNames[key] = entry.filename
-            self.destinationFolders[key] = folder
-            self.retried.insert(key)
-            entry.item.fileURL = nil
-            entry.item.bytesReceived = 0
-            entry.item.totalBytes = -1
-            entry.item.cancelHandler = { [weak download] in download?.cancel { _ in } }
-            let item = entry.item
-            self.progress[key] = download.progress.observe(\.fractionCompleted) { progress, _ in
-                let fraction = progress.fractionCompleted
-                let received = progress.completedUnitCount, total = progress.totalUnitCount
-                Task { @MainActor in
-                    guard item.status == .running else { return }
-                    item.progress = fraction
-                    item.bytesReceived = max(0, received)
-                    item.totalBytes = total > 0 ? total : -1
-                }
+        start(entry.item, from: page, request: entry.request, origin: entry.origin, filename: entry.filename, folder: folder)
+    }
+
+    private func start(_ item: EngineDownload, from page: WebKitPage, request: URLRequest, origin: URL?,
+                       filename: String? = nil, folder: URL? = nil) {
+        // A cancel and a second retry can both land before WebKit returns the first handle.
+        let attempt = Progress(totalUnitCount: 1)
+        item.cancelHandler = { attempt.cancel() }
+        page.webView.startDownload(using: request) { [weak self] download in
+            guard !attempt.isCancelled, item.status == .running else { download.cancel { _ in }; return }
+            guard let self, !page.isClosed else {
+                download.cancel { _ in }
+                item.status = .failed("The page that started the download was closed.")
+                return
             }
-            download.delegate = self
+            item.fileURL = nil
+            item.bytesReceived = 0
+            item.totalBytes = -1
+            item.progress = 0
+            self.track(download, as: item, from: page, origin: origin, filename: filename, folder: folder)
         }
     }
 
@@ -1714,12 +1902,21 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
 
     private func finish(_ key: ObjectIdentifier) {
         progress[key] = nil
+        if let partial = partialFiles.removeValue(forKey: key) { Self.discardPartial(partial) }
+        resumeViews[key] = nil
+        items[key]?.stopHandler = nil
+        items[key]?.cancelHandler = nil
         items[key] = nil
         origins[key] = nil
         requestedNames[key] = nil
         destinationFolders[key] = nil
         pages[key] = nil
         retried.remove(key)
+    }
+
+    private static func discardPartial(_ partial: URL) {
+        // Never recursively remove a replacement directory.
+        _ = partial.withUnsafeFileSystemRepresentation { path in path.map { unlink($0) } }
     }
 
     /// Marks a finished download as coming from the internet, so Gatekeeper checks an app or
@@ -1797,6 +1994,12 @@ final class DownloadBridge: NSObject, WKDownloadDelegate {
         }
         return candidate
     }
+}
+
+extension WebKitEngine {
+    /// May contain sensitive request details. Only persist encrypted and locally.
+    public func downloadCheckpoint(for item: EngineDownload) -> Data? { downloads.checkpoint(for: item) }
+    public func restoreStoppedDownload(_ data: Data) -> EngineDownload? { downloads.restore(data) }
 }
 #endif
 

@@ -57,7 +57,13 @@ struct ToolCommand: Identifiable {
 
 @MainActor @Observable
 final class Workbench {
-    private(set) var tools: [Tool] = []
+    private var registeredTools: [Tool] = []
+    var showsPinPanel = Preferences.usesHorizontalTabBar
+    // The rail, tool picker and Command Palette all use the same layout filter.
+    var tools: [Tool] {
+        showsPinPanel ? registeredTools : registeredTools.filter { $0.id != "bookmarks" }
+    }
+
     private(set) var extensionPanelPages: [String: URL] = [:]
     /// Tools whose sidebar section is showing, in order. Saved.
     var sidebarToolIDs: [String] { didSet { UserDefaults.standard.set(sidebarToolIDs, forKey: "sidebarTools") } }
@@ -68,11 +74,12 @@ final class Workbench {
     }
 
     func register(_ tool: Tool) {
-        if let i = tools.firstIndex(where: { $0.id == tool.id }) { tools[i] = tool } else { tools.append(tool) }
+        if let i = registeredTools.firstIndex(where: { $0.id == tool.id }) { registeredTools[i] = tool }
+        else { registeredTools.append(tool) }
     }
 
     func unregister(owner: Tool.Owner) {
-        tools.removeAll { $0.owner == owner }
+        registeredTools.removeAll { $0.owner == owner }
         if case .plugin(let id) = owner { extensionPanelPages.removeValue(forKey: id) }
     }
 

@@ -807,7 +807,7 @@ public struct FileChooserRequest: Sendable {
 /// A file being saved. Engines create and update it; the app lists it.
 @MainActor @Observable
 public final class EngineDownload: Identifiable {
-    public enum Status: Equatable, Sendable { case running, finished, failed(String), cancelled }
+    public enum Status: Equatable, Sendable { case running, stopping, stopped, finished, failed(String), cancelled }
 
     public let id = UUID()
     public var filename: String
@@ -826,6 +826,10 @@ public final class EngineDownload: Identifiable {
     }
     public let startedAt: Date
     @ObservationIgnored public var cancelHandler: (() -> Void)?
+    public var profileID: UUID?
+    public var stopHandler: (() -> Void)?
+    public var resumeHandler: ((EngineDownload) -> Void)?
+    @ObservationIgnored public var retryHandler: ((EngineDownload) -> Void)?
     @ObservationIgnored public var statusChanged: ((Status, Status) -> Void)?
 
     public init(filename: String, sourceURL: URL?, startedAt: Date = Date()) {
@@ -834,9 +838,50 @@ public final class EngineDownload: Identifiable {
         self.startedAt = startedAt
     }
 
+    public var isActive: Bool { status == .running || status == .stopping }
+    public var canStop: Bool { status == .running && stopHandler != nil }
+    public var canResume: Bool { !isActive && status != .finished && resumeHandler != nil }
+
+    public func stop() {
+        guard canStop, let stopHandler else { return }
+        self.stopHandler = nil
+        status = .stopping
+        stopHandler()
+    }
+
+    public func resume() {
+        guard canResume, let resumeHandler else { return }
+        self.resumeHandler = nil
+        status = .running
+        resumeHandler(self)
+    }
+
     public func cancel() {
-        cancelHandler?()
-        if status == .running { status = .cancelled }
+        guard isActive || canResume else { return }
+        let cancel = cancelHandler
+        cancelHandler = nil
+        stopHandler = nil
+        resumeHandler = nil
+        status = .cancelled
+        cancel?()
+    }
+
+    public var canRetry: Bool {
+        !isActive && !canResume && status != .finished && sourceURL != nil && retryHandler != nil
+    }
+
+    /// An explicit restart, never an automatic replay of a request.
+    public func retry() {
+        guard canRetry, let retryHandler else { return }
+        fileURL = nil
+        finalURL = nil
+        mimeType = nil
+        fileSize = -1
+        bytesReceived = 0
+        totalBytes = -1
+        progress = 0
+        status = .running
+        retryHandler(self)
     }
 }
 

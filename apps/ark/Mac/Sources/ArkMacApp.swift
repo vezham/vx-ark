@@ -192,6 +192,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SpikeHarness.willMakeLibrary()
         #endif
         #if DEBUG
+        // Exercise snapshot persistence without reading or writing the user's library.
+        if let dir = ProcessInfo.processInfo.environment["ARK_COLUMNS_CHECK"],
+           ProcessInfo.processInfo.environment["ARK_CHECK_BOOKMARK_TABS"] != nil || ProcessInfo.processInfo.environment["ARK_CHECK_STORAGE"] != nil {
+            let fixture = ProcessInfo.processInfo.environment["ARK_CHECK_STORAGE"] != nil ? "storage-fixture" : "fixture-\(getpid())"
+            let snapshot = URL(fileURLWithPath: dir).appending(path: "\(fixture)/state.json")
+            return Library(engine: WebKitEngine(), history: HistoryStore(fileURL: nil), snapshotURL: snapshot)
+        }
         // The snapshot tour starts from a fresh state and leaves the real one alone.
         if ProcessInfo.processInfo.environment["ARK_SNAPSHOT"] != nil || ProcessInfo.processInfo.environment["ARK_COLUMNS_CHECK"] != nil
             || ProcessInfo.processInfo.environment["ARK_EXT_COMPAT_CHECK"] != nil
@@ -396,7 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if WebShortcutDelivery.shared.isReplay(event) { return true }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if event.keyCode == 53, let browser = library.window(for: event.window),
-           browser.horizontalTabDrag.source != nil {
+           browser.horizontalTabDrag.source != nil || browser.horizontalTabDrag.draggingFromPanel {
             browser.horizontalTabDrag.cancel(in: browser)
             return true
         }
@@ -566,6 +573,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if shortcuts.matches(.newTab, event) { browser.perform(.newTab); return true }
         if shortcuts.matches(.openLocation, event) { browser.perform(.openLocation); return true }
         if shortcuts.matches(.commands, event) { browser.perform(.commands); return true }
+        if action == .changeSpace, browser.canChangeSpaceFromToolbar {
+            if !event.isARepeat { browser.perform(.changeSpace) }
+            return true
+        }
         if browser.commandBar == nil, browser.currentAddress != nil, shortcuts.matches(.extensionsMenu, event) {
             if !event.isARepeat { browser.openExtensionsMenu() }
             return true

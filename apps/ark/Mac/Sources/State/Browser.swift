@@ -120,14 +120,12 @@ final class Browser {
     var translationPresented = false
     @ObservationIgnored weak var commandField: NSTextField?
     var commandBar: CommandBarMode?
-    var creationSheet: SpaceCreationMode?
     var draftProfileName = ""
     private(set) var draftSpace: Space?
     var displayedThemeSpace: Space { draftSpace ?? currentSpace }
     var tabMovingToNewSpace: BrowserTab?
     var tabsMovingToNewSpace: [BrowserTab] = []
     var folderMovingToNewSpace: (spaceID: UUID, folderID: UUID)?
-    var profileCreationSpaceID: UUID?
     var editingPinnedPage: BrowserTab?
     /// The automatic command bar over an extension new-tab page, until its focus is resolved.
     var extensionNewTabFocusWatch: ExtensionNewTabFocusWatch?
@@ -137,6 +135,7 @@ final class Browser {
     /// The tab bar and the temporary sidebar can both be visible. Only one owns the popover.
     enum SidebarSiteMenu { case siteControls, extensions, horizontalSiteControls }
     var sidebarSiteMenu: SidebarSiteMenu?
+    var isSpacePickerPresented = false
     var sidebarMenuPresented: Bool { sidebarSiteMenu == .siteControls || sidebarSiteMenu == .extensions }
     /// The undocked sidebar is showing over the page.
     var isSidebarPeeking = false
@@ -314,7 +313,7 @@ final class Browser {
                 receiveDetachedTabs(ids, focusing: tab, from: source, at: position)
             }
         case .releaseNotes: openReleaseNotesTab()
-        case .create(let mode): presentCreation(mode)
+        case .createSpace: presentSpaceCreation()
         case .externalLink(let url, let spaceID):
             newTab(url: url, in: regularSpaces.first { $0.id == spaceID }, source: .link)
         case .privateTab(let url):
@@ -369,7 +368,17 @@ final class Browser {
         set { library.settings = newValue }
     }
     var downloadsPopoverVisible = false
-    var downloads: [EngineDownload] { library.downloads }
+    var showingPrivateContent: Bool { isPrivateWindow || currentSpace.isPrivate || currentTab?.isPrivate == true }
+    var hasClosedTabsInProfile: Bool {
+        guard !showingPrivateContent else { return false }
+        let profile = currentSpace.websiteProfileID
+        return archive.contains { !$0.isPrivate && $0.websiteSessionProfileID == profile }
+            || recentlyClosed.contains { !$0.isPrivate && $0.websiteSessionProfileID == profile }
+    }
+    var downloads: [EngineDownload] {
+        let privateMode = showingPrivateContent
+        return library.downloads.filter { $0.isPrivate == privateMode }
+    }
     var filterStatus: FilterStatus { library.filterStatus }
     var recentlyClosed: [BrowserTab] {
         if isPrivateWindow || currentSpace.isPrivate || currentTab?.isPrivate == true { return closedPrivateTabs.map(\.tab) }
@@ -423,7 +432,10 @@ final class Browser {
         if let name = tab.customTitle { library.renameFavorite(favorite.id, to: name, profileID: profileID) }
         if let icon = tab.customIcon { library.setFavoriteIcon(favorite.id, icon: icon, profileID: profileID) }
     }
-    func removeFavorite(_ fav: Favorite) { library.removeFavorite(fav, profileID: currentSpace.websiteProfileID) }
+    func removeFavorite(_ fav: Favorite, moving: Bool = false) {
+        guard !currentSpace.isPrivate else { return }
+        library.removeFavorite(fav, profileID: currentSpace.websiteProfileID, moving: moving)
+    }
     func moveFavorite(_ fav: Favorite, before target: Favorite?) { library.moveFavorite(fav, before: target, profileID: currentSpace.websiteProfileID) }
     func togglePinned(_ tab: BrowserTab) { library.togglePinned(tab) }
     func move(_ tab: BrowserTab, to space: Space) {
@@ -721,7 +733,10 @@ final class Browser {
     func pinTargets(for tab: BrowserTab) -> [BrowserTab] {
         guard !isStandaloneWindow, !tab.isPrivate else { return [] }
         let selection = selectedSidebarTabs
-        guard selection.count > 1, selection.contains(where: { $0 === tab }) else { return [tab] }
+        guard selection.count > 1, selection.contains(where: { $0 === tab }) else {
+            let members = sidebarSplitMembers(containing: tab, in: currentSpace.allTabs, space: currentSpace)
+            return members.isEmpty ? [tab] : members
+        }
         return selection.allSatisfy { $0.isPinned == tab.isPinned } && canCreateFolder(with: selection, in: currentSpace)
             ? selection : []
     }
@@ -791,8 +806,10 @@ final class Browser {
     }
 
     func visibleSidebarPinnedTabs(in space: Space) -> [BrowserTab] {
-        guard !space.pinsCollapsed else { return [] }
-        if UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) != nil,
+        // Collapsing strip pins must leave the panel's nested rows selectable and draggable.
+        let inPanel = panel == "bookmarks" && library.workbench.showsPinPanel
+        guard inPanel || !space.pinsCollapsed else { return [] }
+        if !inPanel, UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) != nil,
            !UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey) {
             return space.pinned
         }
@@ -2101,29 +2118,21 @@ final class Browser {
 
     // MARK: Spaces
 
-    func presentCreation(_ mode: SpaceCreationMode, moving tab: BrowserTab? = nil, movingTabs: [BrowserTab] = [],
-                         movingFolder: (spaceID: UUID, folderID: UUID)? = nil,
-                         assigningProfileTo spaceID: UUID? = nil) {
+    func presentSpaceCreation(name: String = "", moving tab: BrowserTab? = nil, movingTabs: [BrowserTab] = [],
+                              movingFolder: (spaceID: UUID, folderID: UUID)? = nil) {
         guard !currentSpace.isPrivate else { return }
-        if mode != .space, draftSpace != nil { dismissSpaceCreation() }
         commandBar = nil
-        tabMovingToNewSpace = mode == .space ? tab : nil
-        tabsMovingToNewSpace = mode == .space ? movingTabs : []
-        folderMovingToNewSpace = mode == .space ? movingFolder : nil
-        profileCreationSpaceID = mode == .profile ? spaceID : nil
-        if mode == .space {
-            let used = Set(library.spaces.map(\.colorIndex))
-            let index = SpacePalette.colors.indices.first { !used.contains($0) } ?? library.spaces.count
-            draftProfileName = ""
-            let draft = Space(name: "", symbol: "circle.fill", colorIndex: index)
-            draft.websiteProfileID = currentSpace.websiteProfileID
-            draftSpace = draft
-        } else {
-            draftSpace = nil
-        }
-        creationSheet = mode
+        tabMovingToNewSpace = tab
+        tabsMovingToNewSpace = movingTabs
+        folderMovingToNewSpace = movingFolder
+        let used = Set(library.spaces.map(\.colorIndex))
+        let index = SpacePalette.colors.indices.first { !used.contains($0) } ?? library.spaces.count
+        draftProfileName = ""
+        let draft = Space(name: name, symbol: "circle.fill", colorIndex: index)
+        draft.websiteProfileID = currentSpace.websiteProfileID
+        draftSpace = draft
         let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
-        if mode == .space && !isSidebarPeeking && (!isSidebarDocked || position == "top" || position == "bottom") {
+        if !isSidebarPeeking && (!isSidebarDocked || position == "top" || position == "bottom") {
             sidebarOpenedForSpaceCreation = true
             isSidebarPeeking = true
         }
@@ -2136,7 +2145,6 @@ final class Browser {
         }
         draftSpace = nil
         draftProfileName = ""
-        creationSheet = nil
         tabMovingToNewSpace = nil
         tabsMovingToNewSpace = []
         folderMovingToNewSpace = nil
@@ -2289,7 +2297,7 @@ enum WindowRequest {
     case privateTab(URL?)
     case blank(UUID?)
     case receiveStandalone([BrowserTab], UUID, UUID)
-    case create(SpaceCreationMode)
+    case createSpace
 }
 
 enum WindowScope: String, CaseIterable {
@@ -2345,7 +2353,7 @@ enum Preferences {
     static let closeTabGoesBackKey = "closeTabGoesBack"
     static let newTabAfterLastKey = "newTabAfterLast"
     static let keepWindowAfterLastKey = "ark.tabs.keepWindowAfterLast"
-    static let alwaysShowDownloadsKey = "ark.downloads.alwaysShow"
+    static let previewDownloadsKey = "ark.downloads.previewOnHover"
     static let alternateSearchKey = "ark.search.alternate"
     static let alternateCustomKey = "ark.search.alternateCustom"
     static let alternateSearchTemplates = [
@@ -2527,6 +2535,7 @@ extension Browser {
         get { windowPanel }
         set {
             guard !isPrivateWindow || newValue == nil || newValue == "downloads" else { return }
+            guard newValue != "bookmarks" || library.workbench.showsPinPanel else { return }
             windowPanel = newValue
             if let newValue { Preferences.lastPanelTool = newValue }
         }
@@ -2603,6 +2612,11 @@ extension Browser {
 }
 
 extension Preferences {
+    static var usesHorizontalTabBar: Bool {
+        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
+        return position == "top" || position == "bottom"
+    }
+
     static var lastPanelTool: String {
         get { UserDefaults.standard.string(forKey: "lastPanelTool") ?? "notes" }
         set { UserDefaults.standard.set(newValue, forKey: "lastPanelTool") }

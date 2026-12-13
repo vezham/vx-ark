@@ -8,6 +8,7 @@ import SwiftUI
 final class HorizontalTabDrag {
     static let spacing: CGFloat = 4
     @ObservationIgnored weak var column: NSView?
+    weak var pinPanel: SidebarDragging?
     @ObservationIgnored var frames: [UUID: CGRect] = [:]
     @ObservationIgnored var viewport: CGRect = .zero
     @ObservationIgnored private var rows: [Browser.HorizontalTabRow] = []
@@ -29,6 +30,40 @@ final class HorizontalTabDrag {
     private(set) var insertion: Insertion?
     private(set) var offsets: [UUID: CGFloat] = [:]
     private(set) var detaching = false
+    var draggingFromPanel: Bool { source == nil && pinPanel?.lift != nil }
+
+    // The strip and pin panel both report SwiftUI .global frames in this
+    // window. Only the panel's row and tile frames are in local coordinates.
+    var panelOrigin: CGPoint? { pinPanel?.originInWindow }
+
+    func todaySlot(at point: CGPoint, in browser: Browser) -> Int? {
+        guard draggingFromPanel, !viewport.isEmpty, viewport.insetBy(dx: 0, dy: -6).contains(point) else { return nil }
+        return browser.horizontalTabRows.filter {
+            !$0.first.isPinned && (frames[$0.id]?.midX ?? .infinity) < point.x
+        }.count
+    }
+
+    func panelInsertionX(in browser: Browser) -> CGFloat? {
+        guard draggingFromPanel, case .today(let index) = pinPanel?.target else { return nil }
+        let rows = browser.horizontalTabRows
+        let next = rows.lazy.filter { !$0.first.isPinned }.dropFirst(index).first
+        let x = next.flatMap { frames[$0.id]?.minX } ?? rows.last.flatMap { frames[$0.id]?.maxX } ?? viewport.minX
+        return max(1, min(viewport.width - 1, x - viewport.minX))
+    }
+
+    private func updatePanel(at point: CGPoint, row: Browser.HorizontalTabRow, in browser: Browser) {
+        guard let pinPanel else { return }
+        guard browser.panel == "bookmarks", let origin = panelOrigin else {
+            pinPanel.cancelPanelDrag(in: browser)
+            return
+        }
+        let local = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+        guard pinPanel.sidebarBounds.contains(local) else {
+            pinPanel.cancelPanelDrag(in: browser)
+            return
+        }
+        pinPanel.dragFromStrip(row, at: local, in: browser)
+    }
 
     // Give a slightly diagonal reorder enough room before entering Split View.
     private func overBar(_ point: CGPoint) -> Bool {
@@ -83,6 +118,9 @@ final class HorizontalTabDrag {
             }
         }
 
+        if let row = rows.first(where: { $0.id == source }) {
+            updatePanel(at: point, row: row, in: browser)
+        }
         var drop: SidebarPageDrop?
         if !inStrip, !outside, moving.count == 1,
            let row = rows.first(where: { $0.id == source }), row.split == nil {
@@ -173,7 +211,9 @@ final class HorizontalTabDrag {
         guard let source, !cancelled else { return }
         let rows = browser.horizontalTabRows.filter { moving.contains($0.id) }
         guard rows.count == moving.count, let lifted = rows.first(where: { $0.id == source }) else { return }
-        if let desktopPoint {
+        if let panel = pinPanel, panel.lift != nil, browser.panel == "bookmarks" {
+            panel.endFromStrip(lifted, in: browser)
+        } else if let desktopPoint {
             let ids = Set(rows.flatMap { ($0.members ?? [$0.tab]).map(\.id) })
             guard !browser.library.windows.contains(where: { $0 !== browser && !ids.isDisjoint(with: $0.visibleTabIDs) }) else { return }
             let focus = browser.currentTab.flatMap { ids.contains($0.id) ? $0 : nil } ?? lifted.tab
@@ -186,6 +226,11 @@ final class HorizontalTabDrag {
     }
 
     func cancel(in browser: Browser) {
+        if draggingFromPanel, let pinPanel {
+            pinPanel.cancelledUntilRelease = true
+            pinPanel.cancelPanelDrag(in: browser)
+            return
+        }
         guard source != nil else { return }
         // Keep the gesture claimed until mouse-up so moving again after Esc cannot restart it.
         cancelled = true
@@ -200,6 +245,7 @@ final class HorizontalTabDrag {
     }
 
     private func removePreview(in browser: Browser) {
+        pinPanel?.cancelPanelDrag(in: browser)
         if let preview { preview.parent?.removeChildWindow(preview) }
         preview?.orderOut(nil)
         preview = nil

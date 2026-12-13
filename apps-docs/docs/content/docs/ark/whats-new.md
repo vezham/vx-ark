@@ -3,6 +3,14 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.39 · Bookmarks, Storage and downloads on Mac
+
+Bookmarks are now pinned tabs. With tabs at the top or bottom, open Tools → Bookmarks for your profile’s favourites and the current Space’s pins. Drag split tabs together into folders or back to Today. Use the Space picker to find or create a Space.
+
+Open Storage to search visited pages and closed tabs in Archive. Trash keeps deleted Spaces, folders, pins and favourites on this Mac for 30 days.
+
+Hover over the ⌘ button in any layout to see recent downloads. Click Stop to pause a file, then Resume to continue where you left off. Supported downloads can resume after you reopen Ark, except in private browsing. If a site can’t resume, Retry starts over.
+
 ## 1.1.38 · Site Controls and Spaces on Mac
 
 With tabs at the top or bottom, click the sliders to open Site Controls for the focused page. Click the address in the page header to edit it. When the header is hidden, the address appears beside the sliders.

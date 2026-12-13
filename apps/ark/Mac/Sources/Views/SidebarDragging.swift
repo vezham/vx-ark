@@ -59,15 +59,25 @@ extension Browser {
 /// where it will land, and on release it settles into that gap.
 @Observable @MainActor
 final class SidebarDragging {
+    let isPinPanel: Bool
+    @ObservationIgnored var cancelledUntilRelease = false
+
+    init(isPinPanel: Bool = false) {
+        self.isPinPanel = isPinPanel
+    }
+
     /// The window whose sidebar this is, for its own Today tabs. Set as a drag starts.
     @ObservationIgnored private weak var browser: Browser?
     private var showPinnedRows: Bool {
-        UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
+        isPinPanel || UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
     }
 
     /// The Today rows this window's sidebar shows.
     private func listedToday(in space: Space) -> [BrowserTab] {
-        browser?.visibleSidebarTodayTabs(in: space) ?? space.sidebarRowsCollapsingSplit(space.listedToday)
+        if isPinPanel, let browser {
+            return browser.horizontalTabRows.filter { !$0.first.isPinned }.map(\.first)
+        }
+        return browser?.visibleSidebarTodayTabs(in: space) ?? space.sidebarRowsCollapsingSplit(space.listedToday)
     }
 
     /// A folded group's visible row stands for this window's members when it is reordered.
@@ -232,18 +242,64 @@ final class SidebarDragging {
         return CGPoint(x: location.x - lift.grab.width, y: location.y - lift.grab.height)
     }
 
+    // MARK: Horizontal strip and pin panel
+
+    // The strip owns the pointer and the floating preview. The panel owns the
+    // insertion line, folder highlight, split preview and the eventual move.
+    func dragFromStrip(_ row: Browser.HorizontalTabRow, at point: CGPoint, in browser: Browser) {
+        let space = browser.currentSpace
+        guard !space.isPrivate, !browser.isPrivateWindow, !row.first.isPrivate else { return }
+        if let id = row.split?.favoriteID ?? (row.split == nil ? row.first.favoriteID : nil),
+           let favorite = browser.favorites.first(where: { $0.id == id }) {
+            guard browser.horizontalTabDrag.moving.count == 1 else { return }
+            let start = tileFrames[id]?.origin ?? point
+            changed(favorite, from: start, to: point, in: space, browser: browser, fromStrip: true)
+        } else {
+            let frame = CGRect(x: listFrame.minX + 10, y: point.y - 17, width: max(1, listFrame.width - 20), height: 34)
+            changed(row.first, from: point, to: point, in: space, browser: browser, stripFrame: frame)
+        }
+    }
+
+    func endFromStrip(_ row: Browser.HorizontalTabRow, in browser: Browser) {
+        guard let lift, lift.belongs(to: browser.currentSpace) else { return }
+        if lift.isFavourite, let favorite = browser.favorites.first(where: { $0.id == lift.tabID }) {
+            ended(favorite, in: browser.currentSpace, browser: browser)
+        } else {
+            ended(row.first, in: browser.currentSpace, browser: browser)
+        }
+    }
+
+    func cancelPanelDrag(in browser: Browser) {
+        guard isPinPanel, lift != nil else { return }
+        browser.sidebarPageDrop = nil
+        lift = nil
+        target = nil
+        gapBeforeSplit = nil
+        retarget = nil
+    }
+
+    private func stripTarget() -> Target? {
+        guard isPinPanel, let browser else { return nil }
+        let point = CGPoint(x: originInWindow.x + location.x, y: originInWindow.y + location.y)
+        return browser.horizontalTabDrag.todaySlot(at: point, in: browser).map(Target.today)
+    }
+
     // MARK: Gesture
 
     func changed(_ tab: BrowserTab, _ value: DragGesture.Value, in space: Space, browser: Browser) {
         changed(tab, from: value.startLocation, to: value.location, in: space, browser: browser)
     }
 
-    func changed(_ tab: BrowserTab, from start: CGPoint, to point: CGPoint, in space: Space, browser: Browser) {
+    func changed(_ tab: BrowserTab, from start: CGPoint, to point: CGPoint, in space: Space, browser: Browser, stripFrame: CGRect? = nil) {
+        guard !cancelledUntilRelease else { return }
         self.browser = browser
         if lift == nil {
-            guard let frame = rowFrames[tab.id] else { return }
+            guard let frame = stripFrame ?? rowFrames[tab.id] else { return }
             favouriteOrder = browser.sortedFavorites.map(\.id)
-            favouritesAllowed = canFavourite(tab, browser: browser)
+            let multi = stripFrame != nil ? browser.horizontalTabDrag.moving.count > 1 :
+                browser.selectedSidebarPinIDs.union(browser.selectedSidebarTodayIDs).contains(tab.id)
+                    && browser.selectedSidebarPinIDs.count + browser.selectedSidebarTodayIDs.count > 1
+            favouritesAllowed = !(isPinPanel && multi) && canFavourite(tab, browser: browser)
             if favouriteOrder.isEmpty { favouritesFrame = emptyFavouriteFrame }
             let origin = slot(of: tab, in: space)
             let members = tab.isPinned && !showPinnedRows ? [] : browser.sidebarSplitMembers(
@@ -251,11 +307,10 @@ final class SidebarDragging {
             location = point
             lift = Lift(tabID: tab.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, origin: origin,
                         grab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY),
-                        size: frame.size, isMultiRow: browser.selectedSidebarPinIDs.union(browser.selectedSidebarTodayIDs).contains(tab.id)
-                            && browser.selectedSidebarPinIDs.count + browser.selectedSidebarTodayIDs.count > 1,
+                        size: frame.size, isMultiRow: multi,
                         paneMembers: members)
             target = origin
-            return
+            if stripFrame == nil { return }
         }
         location = point
         retarget = { [weak self] in self?.update(tab, in: space) }
@@ -264,9 +319,10 @@ final class SidebarDragging {
 
     private func update(_ tab: BrowserTab, in space: Space) {
         guard lift != nil else { return }
-        let pageDrop = pageDrop(for: tab, in: space)
+        let strip = stripTarget()
+        let pageDrop = strip == nil ? pageDrop(for: tab, in: space) : nil
         if browser?.sidebarPageDrop != pageDrop { browser?.sidebarPageDrop = pageDrop }
-        let next = pageDrop == nil ? resolveTarget(for: tab, in: space) : nil
+        let next = strip ?? (pageDrop == nil ? resolveTarget(for: tab, in: space) : nil)
         // Keep the current gap while highlighting a split so the target stays under the pointer.
         if case .split = next { gapBeforeSplit = rowGapTarget }
         if case .groupWith = next { gapBeforeSplit = rowGapTarget }
@@ -298,7 +354,8 @@ final class SidebarDragging {
 
     /// A favourite picked up: it can move among the favourites, or come down into the list as a
     /// tab, pinned or not, and stop being a favourite.
-    func changed(_ fav: Favorite, from start: CGPoint, to point: CGPoint, in space: Space, browser: Browser) {
+    func changed(_ fav: Favorite, from start: CGPoint, to point: CGPoint, in space: Space, browser: Browser, fromStrip: Bool = false) {
+        guard !cancelledUntilRelease else { return }
         self.browser = browser
         if lift == nil {
             guard let frame = tileFrames[fav.id] else { return }
@@ -314,18 +371,18 @@ final class SidebarDragging {
             let origin = Target.favourite(order.firstIndex(of: fav.id) ?? 0)
             location = point
             // As a row it lines up with the list, held where the pointer is across it.
-            let rowWidth = newTabFrame.width > 0 ? newTabFrame.width : 240
+            let rowWidth = isPinPanel ? max(40, listFrame.width - 20) : newTabFrame.width > 0 ? newTabFrame.width : 240
             lift = Lift(tabID: fav.id, spaceID: space.id, profileRevision: space.websiteProfileRevision, isFavourite: true, origin: origin,
                         grab: CGSize(width: min(max(start.x - newTabFrame.minX, 20), rowWidth - 20), height: 17),
                         size: CGSize(width: rowWidth, height: 34),
                         tileGrab: CGSize(width: start.x - frame.minX, height: start.y - frame.minY))
             target = origin
-            return
+            if !fromStrip { return }
         }
         location = point
         retarget = { [weak self] in
             guard let self, lift != nil else { return }
-            let next = resolveFavouriteTarget(in: space)
+            let next = stripTarget() ?? resolveFavouriteTarget(in: space)
             if next != target { target = next }
         }
         retarget?()
@@ -380,16 +437,16 @@ final class SidebarDragging {
                       let members = browser.splitMembers(of: split, in: space) else { return }
                 let folderID = target.folderID
                 let pinned = target.isPinned || folderID != nil
-                let rows = pinned ? space.pinned.filter { $0.pinFolderID == folderID } : listedToday(in: space)
-                let others = rows.filter { !split.contains($0.id) }
-                let before = others.indices.contains(target.index) ? others[target.index] : nil
+                let pins = space.pinned.filter { $0.pinFolderID == folderID }
+                let rows = pinned ? browser.sidebarRows(pins, groups: browser.sidebarSplitGroups(in: pins, space: space)) : listedToday(in: space)
+                let before = target.folderHeaderID == nil ? rows.dropFirst(target.index).first { !split.contains($0.id) } : nil
                 // Existing single-page Favorites keep their tiles when a saved split becomes a row.
                 for member in members {
                     if member.favoriteID != nil { member.favoriteID = nil }
                     browser.library.move(member, before: before, pinned: pinned, fallback: space, folderID: folderID)
                     if pinned { member.pinAsRow = true }
                 }
-                browser.removeFavorite(fav)
+                browser.removeFavorite(fav, moving: true)
                 browser.scheduleSave()
                 return
             }
@@ -405,7 +462,7 @@ final class SidebarDragging {
                 let tab = space.today.first { $0.favoriteID == fav.id && browser.lists($0) }
                     ?? browser.newTab(url: fav.url, in: space, source: .bookmark, select: false)
                 applyFavoriteAppearance(fav, to: tab)
-                browser.removeFavorite(fav)
+                browser.removeFavorite(fav, moving: true)
                 browser.move(tab, before: before, pinned: true, folderID: folderID)
                 return
             }
@@ -416,7 +473,7 @@ final class SidebarDragging {
             let tab = space.today.first { $0.favoriteID == fav.id && browser.lists($0) }
                 ?? browser.newTab(url: fav.url, in: space, source: .bookmark, select: false)
             applyFavoriteAppearance(fav, to: tab)
-            browser.removeFavorite(fav)
+            browser.removeFavorite(fav, moving: true)
             browser.move(tab, before: before, pinned: target.isPinned)
         }
     }
@@ -438,7 +495,7 @@ final class SidebarDragging {
         }
         guard !space.isPrivate, listFrame.contains(location)
                 || newTabFrame.contains(location) else { return nil }
-        let pinned = location.y < newTabFrame.midY
+        let pinned = (isPinPanel || location.y < newTabFrame.midY)
         if showPinnedRows, pinned, listFrame.contains(location),
            let folder = space.pinFolders.first(where: { folderFrames[$0.id]?.contains(location) == true }) {
             return folder.feed == nil ? .folder(folder.id) : nil
@@ -469,6 +526,7 @@ final class SidebarDragging {
     }
 
     func cancelSplitOrEnd(_ tab: BrowserTab, in space: Space, browser: Browser) {
+        if isPinPanel { cancelPanelDrag(in: browser); return }
         browser.sidebarPageDrop = nil
         if case .split = target { target = lift?.origin }
         if case .groupWith = target { target = lift?.origin }
@@ -548,6 +606,9 @@ final class SidebarDragging {
             case .folderSlot(let id, let index):
                 let siblings = folderSiblings(id, excluding: tab, in: space, browser: browser)
                 browser.dropSidebarSelection(selection, before: siblings.dropFirst(index), pinned: true, folderID: id)
+            case .pinned(let index) where isPinPanel:
+                let siblings = rootPins(in: space).filter { $0 !== tab }
+                browser.dropSidebarSelection(selection, before: siblings.dropFirst(index), pinned: true, folderID: nil)
             case .today(let index):
                 let foldedIDs = Set(foldedGroupMembers(of: tab, in: space).map(\.id))
                 let siblings = listedToday(in: space).filter { $0 !== tab && !foldedIDs.contains($0.id) }
@@ -555,7 +616,7 @@ final class SidebarDragging {
             default:
                 break
             }
-            if target.isToday || target.folderID != nil {
+            if target.isToday || target.folderID != nil || (isPinPanel && target.isPinned) {
                 browser.selectMovedSidebarRows(selection)
                 return
             }
@@ -619,9 +680,9 @@ final class SidebarDragging {
         guard let url = tab.url else { return }
         let others = browser.sortedFavorites
         if let split = browser.split(containing: tab.id, in: browser.currentSpace) {
-            if let favorite = browser.favoriteSplit(split), index < others.count {
-                browser.moveFavorite(favorite, before: others[index])
-            }
+            guard let favorite = browser.favoriteSplit(split) else { return }
+            if index < others.count { browser.moveFavorite(favorite, before: others[index]) }
+            if tab.isPinned { browser.move(tab, before: nil, pinned: false) }
             return
         }
         browser.addFavorite(from: tab)
@@ -675,7 +736,7 @@ final class SidebarDragging {
         }
         guard listFrame.contains(location)
                 || newTabFrame.contains(location) else { return nil }
-        let pinned = location.y < newTabFrame.midY && !space.isPrivate && !tab.isPrivate
+        let pinned = (isPinPanel || location.y < newTabFrame.midY) && !space.isPrivate && !tab.isPrivate
         if showPinnedRows, pinned, listFrame.contains(location),
            let folder = space.pinFolders.first(where: { folderFrames[$0.id]?.contains(location) == true }) {
             return folder.feed == nil ? .folder(folder.id) : nil

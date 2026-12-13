@@ -140,6 +140,75 @@ struct WebsiteDataStoreTests {
         #expect(scripts[1]["js"] as? [String] == ["main.js"])
         #expect(FileManager.default.fileExists(atPath: prepared.appending(path: ExtensionCompat.storageGuardFile).path))
     }
+    @Test @MainActor func downloadCanStopAndRestartIndependently() {
+        let url = URL(string: "https://example.org/file")!
+        let transfer = EngineDownload(filename: "file", sourceURL: url)
+        var cancels = 0, retries = 0
+        transfer.cancelHandler = { cancels += 1 }
+        transfer.retryHandler = { _ in retries += 1 }
+        transfer.progress = 0.7
+        transfer.bytesReceived = 7
+        transfer.totalBytes = 10
+        transfer.retry()
+        #expect(retries == 0)
+        transfer.cancel()
+        transfer.cancel()
+        #expect(cancels == 1 && transfer.status == .cancelled)
+        transfer.retry()
+        #expect(retries == 1 && transfer.status == .running)
+        #expect(transfer.progress == 0 && transfer.bytesReceived == 0 && transfer.totalBytes == -1)
+        transfer.status = .failed("Interrupted")
+        #expect(transfer.canRetry)
+        transfer.sourceURL = nil
+        #expect(!transfer.canRetry)
+        transfer.sourceURL = url
+        transfer.status = .finished
+        transfer.cancel()
+        #expect(!transfer.canRetry && transfer.status == .finished)
+    }
+
+    @Test @MainActor func stoppingPreservesBytesAndOnlyResumesOnce() {
+        let item = EngineDownload(filename: "report", sourceURL: URL(string: "https://example.org/report"))
+        var stops = 0, resumes = 0, cancels = 0
+        item.bytesReceived = 256
+        item.totalBytes = 1024
+        item.progress = 0.25
+        item.stopHandler = { stops += 1 }
+        item.retryHandler = { _ in Issue.record("Resume must not restart from zero") }
+        item.stop()
+        item.stop()
+        item.retry()
+        #expect(stops == 1 && item.status == .stopping && item.isActive)
+        item.resumeHandler = { _ in resumes += 1 }
+        item.status = .stopped
+        #expect(item.canResume && !item.canRetry && !item.isActive)
+        item.retry()
+        item.resume()
+        item.resume()
+        #expect(resumes == 1 && item.status == .running && item.progress == 0.25 && item.bytesReceived == 256)
+        item.status = .failed("Connection lost")
+        item.resumeHandler = { _ in resumes += 1 }
+        item.cancelHandler = { cancels += 1 }
+        #expect(item.canResume && !item.canRetry)
+        item.cancel()
+        item.cancel()
+        item.resume()
+        #expect(cancels == 1 && resumes == 1 && !item.canResume && item.status == .cancelled)
+    }
+
+    @Test func downloadRestartOnlyAllowsPlainWebGets() {
+        var request = URLRequest(url: URL(string: "https://example.org/file")!)
+        #expect(DownloadBridge.canRestart(request))
+        request.httpMethod = "POST"
+        #expect(!DownloadBridge.canRestart(request))
+        request.httpMethod = "GET"
+        request.httpBody = Data([1])
+        #expect(!DownloadBridge.canRestart(request))
+        for url in ["file:///tmp/file", "blob:https://example.org/file", "https://user:secret@example.org/file"] {
+            #expect(!DownloadBridge.canRestart(URLRequest(url: URL(string: url)!)))
+        }
+    }
+
     @Test func downloadDestinationsAvoidReservedNamesAndDirectories() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "ark-download-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

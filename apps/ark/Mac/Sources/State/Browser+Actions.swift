@@ -223,7 +223,7 @@ extension Browser {
         }
         if shapeableSiteHost != nil { out.append(BrowserCommand(id: "shape-site-element", title: "Move or Resize Page Element…", keywords: ["boost", "element", "customize"])) }
         if currentAddress != nil {
-            if usesHorizontalTabBar {
+            if Preferences.usesHorizontalTabBar {
                 out.append(BrowserCommand(id: "site-controls", title: "Site Controls", keywords: ["permissions", "developer mode", "site settings"]))
             }
             out.append(BrowserCommand(id: ShortcutAction.extensionsMenu.rawValue, title: ShortcutAction.extensionsMenu.title, keywords: ["extension", "toolbar", "add-on"]))
@@ -271,6 +271,10 @@ extension Browser {
             out.append(BrowserCommand(id: "open-split:" + favorite.id.uuidString, title: favorite.displayName,
                                       subtitle: "Saved Split View", keywords: ["favorite", "split"]))
         }
+        if canChangeSpaceFromToolbar {
+            out.append(BrowserCommand(id: ShortcutAction.changeSpace.rawValue, title: ShortcutAction.changeSpace.title,
+                                      keywords: ["switch", "filter", "spaces"]))
+        }
         for s in spaces where s.id != selectedSpaceID {
             out.append(BrowserCommand(id: "space:" + s.id.uuidString, title: "Switch to \(s.name)", subtitle: "Space", keywords: ["space"]))
         }
@@ -282,14 +286,11 @@ extension Browser {
                 out.append(BrowserCommand(id: ShortcutAction.newFolder.rawValue, title: ShortcutAction.newFolder.title, keywords: ["pins", "organize"]))
             }
             out.append(BrowserCommand(id: "new-space", title: "New Space…", keywords: ["space", "profile"]))
-            out.append(BrowserCommand(id: "new-profile", title: "New Profile…", keywords: ["profile", "account"]))
         }
-        if !downloads.isEmpty {
-            out.append(BrowserCommand(id: "downloads", title: "Show Downloads", subtitle: "\(downloads.count) files", keywords: ["files"]))
-        }
+        out.append(BrowserCommand(id: "downloads", title: "Show Downloads", keywords: ["files"]))
         if !isPrivateWindow {
             out.append(BrowserCommand(id: "view-history", title: "View History", keywords: ["visited", "browsing history"]))
-            out.append(BrowserCommand(id: "archive", title: "Show Archive", subtitle: "\(archive.count) archived tabs", keywords: ["history", "closed"]))
+            out.append(BrowserCommand(id: "archive", title: "Show Storage", subtitle: "Archive and Trash", keywords: ["history", "archive", "trash", "closed"]))
         }
         out.append(BrowserCommand(id: "library", title: "Library", keywords: ["extensions", "plugins", "add-ons", "packs", "manage extensions"]))
         out.append(BrowserCommand(id: "settings", title: "Settings", keywords: ["preferences", "search engine"]))
@@ -304,7 +305,7 @@ extension Browser {
         // Tools add their own: "Open Radar", "Stop All Agents"…
         for (tool, command) in library.workbench.commands {
             out.append(BrowserCommand(id: Workbench.commandID(tool, command), title: command.title,
-                                      subtitle: command.subtitle, keywords: command.keywords + [tool.title]))
+                                      subtitle: command.subtitle, keywords: command.keywords + [tool.title, tool.id]))
         }
         return out
     }
@@ -362,6 +363,7 @@ extension Browser {
             return
         }
         switch id {
+        case ShortcutAction.changeSpace.rawValue: perform(.changeSpace)
         case ShortcutAction.renameCurrentTab.rawValue: perform(.renameCurrentTab)
         case ShortcutAction.resetSpacePins.rawValue: perform(.resetSpacePins)
         case ShortcutAction.clearCookiesAndRefresh.rawValue: perform(.clearCookiesAndRefresh)
@@ -439,8 +441,7 @@ extension Browser {
         case "little-ark": library.showLinkPreview(nil, destination: currentSpace)
         case "close-private": closePrivateSpace()
         case ShortcutAction.newFolder.rawValue: perform(.newFolder)
-        case "new-space": presentCreation(.space)
-        case "new-profile": presentCreation(.profile)
+        case "new-space": presentSpaceCreation()
         case "downloads": openDownloads()
         case "view-history": openHistoryTab()
         case "archive": showPanel("archive")
@@ -855,14 +856,11 @@ extension Browser {
         } else { inspector.perform(show) }
     }
 
-    private var usesHorizontalTabBar: Bool {
-        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
-        return position == "top" || position == "bottom"
-    }
+    var canChangeSpaceFromToolbar: Bool { Preferences.usesHorizontalTabBar && !isStandaloneWindow && !isPrivateWindow }
 
     func openSiteControls() {
         guard currentAddress != nil else { return }
-        if usesHorizontalTabBar {
+        if Preferences.usesHorizontalTabBar {
             sidebarSiteMenu = .horizontalSiteControls
         } else {
             if !isSidebarDocked { isSidebarPeeking = true }
@@ -872,7 +870,7 @@ extension Browser {
 
     func openExtensionsMenu() {
         guard currentAddress != nil else { return }
-        if !isSidebarDocked || usesHorizontalTabBar { isSidebarPeeking = true }
+        if !isSidebarDocked || Preferences.usesHorizontalTabBar { isSidebarPeeking = true }
         sidebarSiteMenu = sidebarSiteMenu == .extensions ? nil : .extensions
     }
 
@@ -906,7 +904,7 @@ extension Browser {
             if !selection.isEmpty { duplicateSidebarTabs(selection) }
             else if let tab = currentTab { duplicateSidebarTabs([tab]) }
         case .clearArchive:
-            guard !isPrivateWindow, !archive.isEmpty else { return }
+            guard hasClosedTabsInProfile else { return }
             showPanel("archive")
             confirmingArchiveClear = true
         case .collapseFolders, .expandFolders:
@@ -915,13 +913,19 @@ extension Browser {
                 currentSpace.togglePinFolder(folder.id)
             }
             scheduleSave()
-        case .newSpace: presentCreation(.space)
+        case .changeSpace:
+            guard canChangeSpaceFromToolbar else { return }
+            commandBar = nil
+            sidebarSiteMenu = nil
+            isSpacePickerPresented.toggle()
+        case .newSpace: presentSpaceCreation()
         case .newFolder:
             guard !isStandaloneWindow, !currentSpace.isPrivate else { return }
-            let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
             let selected = selectedSidebarTabs
             if canCreateFolder(with: selected, in: currentSpace) { beginFolder(with: selected); return }
-            if !isSidebarDocked || position == "top" || position == "bottom" { isSidebarPeeking = true }
+            if Preferences.usesHorizontalTabBar {
+                showPanel("bookmarks")
+            } else if !isSidebarDocked { isSidebarPeeking = true }
             newFolderSpaceID = currentSpace.id
         case .manageSpaces: library.openSettings(pane: "spaces")
         case .networkInspector: showWebInspector(.network)

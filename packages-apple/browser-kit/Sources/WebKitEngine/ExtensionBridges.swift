@@ -461,7 +461,7 @@ enum ExtensionBridges {
                 return ["id": id, "url": extensionDownloadURL(item), "finalUrl": extensionDownloadURL(item.finalURL ?? item.sourceURL),
                         "mime": item.mimeType ?? "", "filename": item.fileURL?.path ?? item.filename,
                         "startTime": ISO8601DateFormatter().string(from: item.startedAt), "state": state,
-                        "paused": false, "canResume": false, "bytesReceived": item.bytesReceived, "totalBytes": item.totalBytes,
+                        "paused": item.status == .stopped, "canResume": item.canResume, "bytesReceived": item.bytesReceived, "totalBytes": item.totalBytes,
                         "fileSize": item.fileSize, "exists": item.fileURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
                         "danger": "safe", "incognito": false]
             }, nil)
@@ -523,7 +523,7 @@ enum ExtensionBridges {
 
     private static func downloadState(_ status: EngineDownload.Status) -> String {
         switch status {
-        case .running: "in_progress"
+        case .running, .stopping, .stopped: "in_progress"
         case .finished: "complete"
         case .failed, .cancelled: "interrupted"
         }

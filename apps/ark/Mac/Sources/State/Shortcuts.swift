@@ -172,7 +172,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case collapseFolders = "collapse-folders", expandFolders = "expand-folders", manageSpaces = "manage-spaces"
     case networkInspector = "network-inspector", sharePage = "share-page"
     // Spaces and window
-    case nextSpace = "next-space", previousSpace = "previous-space"
+    case changeSpace = "change-space", nextSpace = "next-space", previousSpace = "previous-space"
     case nextProfile = "next-profile", previousProfile = "previous-profile"
     case sidebar, toolbar, panel, notes, downloads, revealCurrentTab = "reveal-current-tab"
     // Page
@@ -223,7 +223,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
              .focusPreviousSplitPane, .focusNextSplitPane, .focusSplitPane1, .focusSplitPane2,
              .focusSplitPane3, .focusSplitPane4, .focusOtherSplitPane, .reverseSplitPanes,
              .pin, .favourite, .archive, .history, .library, .resetPinnedTab, .keepPreview, .previewDestination, .renameCurrentTab, .duplicateTab, .clearArchive: .tabs
-        case .exitContext, .minimizeWindow, .windowFullscreen, .preferences, .hideArk, .hideOthers, .quit, .nextSpace, .previousSpace, .sidebar, .toolbar, .panel, .notes, .downloads, .revealCurrentTab, .revealTabInSidebar, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
+        case .exitContext, .minimizeWindow, .windowFullscreen, .preferences, .hideArk, .hideOthers, .quit, .changeSpace, .nextSpace, .previousSpace, .sidebar, .toolbar, .panel, .notes, .downloads, .revealCurrentTab, .revealTabInSidebar, .manageSpaces, .newFolder, .newSpace, .resetSpacePins, .collapseFolders, .expandFolders: .spaces
         case .nextProfile, .previousProfile: .profiles
         default: .page
         }
@@ -248,7 +248,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .newTab: "New Tab"
         case .openLocation: "Open Location"
         case .duplicateTab: "Duplicate Tab"
-        case .clearArchive: "Clear Archive…"
+        case .clearArchive: "Clear Closed Tabs…"
         case .collapseFolders: "Collapse All Folders"
         case .expandFolders: "Expand All Folders"
         case .keepPreview: "Open Little Ark or Peek in Space"
@@ -261,6 +261,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .newFolder: "New Folder…"
         case .newSpace: "New Space…"
         case .manageSpaces: "Manage Spaces…"
+        case .changeSpace: "Change Space"
         case .networkInspector: "Network Inspector"
         case .sharePage: "Share…"
         case .commands: "Commands and Tools"
@@ -297,7 +298,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .pin: "Pin Tab"
         case .resetPinnedTab: "Reset Tab to Original URL"
         case .favourite: "Add to Favourites"
-        case .archive: "Archived Tabs"
+        case .archive: "Storage"
         case .history: "View History"
         case .library: "View Library"
         case .nextSpace: "Next Space"
@@ -368,6 +369,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case (.newTab, _): return [k("t")]
         case (.openLocation, _): return [k("l")]
         case (.commands, _): return [k("k")]
+        case (.changeSpace, _): return [k("k", ctrlCmd)]
         case (.newWindow, _): return [k("n")]
         case (.blankWindow, .ark): return [k("n", [.control, .command])]
         case (.blankWindow, _): return []

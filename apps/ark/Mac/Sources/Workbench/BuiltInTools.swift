@@ -34,19 +34,19 @@ enum BuiltInTools {
             ]))
 
         workbench.register(Tool(
+            id: "bookmarks", title: "Bookmarks", symbol: "bookmark",
+            summary: "Profile favourites and pinned tabs in this Space",
+            panel: { AnyView(BookmarksPanel()) }))
+
+        workbench.register(Tool(
             id: "downloads", title: "Downloads", symbol: "arrow.down.circle",
             summary: "Files you've downloaded, with Open and Show in Finder",
             panel: { AnyView(DownloadsPanel()) }))
 
         workbench.register(Tool(
-            id: "archive", title: "Archive", symbol: "archivebox",
-            summary: "Restore archived tabs",
-            panel: { AnyView(ArchivePanel()) }))
-
-        workbench.register(Tool(
-            id: "bookmarks", title: "Bookmarks", symbol: "bookmark",
-            summary: "Saved links and folders for this profile",
-            panel: { AnyView(BookmarksPanel()) }))
+            id: "archive", title: "Storage", symbol: "archivebox",
+            summary: "Find visited pages, reopen closed tabs and restore deleted items",
+            panel: { AnyView(StoragePanel()) }))
 
         workbench.register(Tool(
             id: "saved", title: "Reading List", symbol: "eyeglasses",

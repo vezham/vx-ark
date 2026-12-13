@@ -109,6 +109,7 @@ struct BrowserCommands: Commands {
     @Environment(\.openSettings) private var openSettings
     @FocusedValue(\.browser) private var focused
     @FocusedValue(\.browserCopyMenuState) private var focusedCopyMenu
+    @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @StateObject private var spaceMenu: SpaceMenuModel
@@ -135,6 +136,7 @@ struct BrowserCommands: Commands {
         }
         CommandGroup(replacing: .appSettings) {
             Button(ShortcutAction.preferences.title, systemImage: "gearshape") { openSettings() }
+                .labelStyle(.titleAndIcon)
                 .keyboardShortcut(keys.shortcut(.preferences))
         }
         CommandGroup(replacing: .appVisibility) {
@@ -171,8 +173,6 @@ struct BrowserCommands: Commands {
             Button(ShortcutAction.newNoteInSplit.title) { browser?.newDocument(inSplit: true) }
                 .keyboardShortcut(keys.shortcut(.newNoteInSplit))
                 .disabled(browser == nil)
-            Button("New Profile…") { create(.profile) }
-                .disabled(browser?.currentSpace.isPrivate == true)
             Button("Open Location…") { newTab(.editCurrent) }
                 .keyboardShortcut(keys.shortcut(.openLocation))
             Button("Commands and Tools") { newTab(.commands) }
@@ -452,12 +452,12 @@ struct BrowserCommands: Commands {
             Button("View History") { browser?.openHistoryTab() }
                 .keyboardShortcut(keys.shortcut(.history))
                 .disabled(browser?.isPrivateWindow != false)
-            Button("View Archive…") { browser?.showPanel("archive") }
+            Button("View Storage…") { browser?.showPanel("archive") }
                 .keyboardShortcut(keys.shortcut(.archive))
                 .disabled(browser?.isPrivateWindow != false)
             Button(ShortcutAction.clearArchive.title) { browser?.perform(.clearArchive) }
                 .keyboardShortcut(keys.shortcut(.clearArchive))
-                .disabled(browser?.isPrivateWindow != false || browser?.archive.isEmpty != false)
+                .disabled(browser?.hasClosedTabsInProfile != true)
         }
 
         CommandMenu("Tabs") {
@@ -546,6 +546,11 @@ struct BrowserCommands: Commands {
         }
 
         CommandMenu("Spaces") {
+            if sidebarPosition == "top" || sidebarPosition == "bottom" {
+                Button(ShortcutAction.changeSpace.title) { browser?.perform(.changeSpace) }
+                    .keyboardShortcut(keys.shortcut(.changeSpace))
+                    .disabled(browser == nil || browser?.isStandaloneWindow == true || browser?.isPrivateWindow == true)
+            }
             Button("Next Space") { browser?.selectAdjacentSpace(1) }
                 .keyboardShortcut(keys.shortcut(.nextSpace))
             Button("Previous Space") { browser?.selectAdjacentSpace(-1) }
@@ -559,7 +564,10 @@ struct BrowserCommands: Commands {
             Button(ShortcutAction.manageSpaces.title) { browser?.perform(.manageSpaces) }
                 .keyboardShortcut(keys.shortcut(.manageSpaces))
                 .disabled(browser == nil)
-            Button("New Space…") { create(.space) }
+            Button("New Space…") {
+                if let browser { browser.presentSpaceCreation() }
+                else { library.openWindow(.createSpace) }
+            }
                 .keyboardShortcut(keys.shortcut(.newSpace))
                 .disabled(browser?.currentSpace.isPrivate == true)
             Button("Close Private Tabs") { if let browser { browser.closePrivateSpace() } else { library.closePrivateSpace() } }
@@ -592,11 +600,6 @@ struct BrowserCommands: Commands {
     }
 
     /// Cmd-T and friends. With every window closed they open a fresh one.
-    private func create(_ mode: SpaceCreationMode) {
-        if let browser { browser.presentCreation(mode) }
-        else { library.openWindow(.create(mode)) }
-    }
-
     private func newTab(_ mode: CommandBarMode) {
         if let browser { browser.showCommandBar(mode) } else { library.openWindow() }
     }

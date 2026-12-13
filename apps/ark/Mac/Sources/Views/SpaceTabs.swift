@@ -86,21 +86,36 @@ struct SpaceTabs: View {
     var body: some View {
         @Bindable var browser = browser
         let space = browser.currentSpace
-        let allRootPins = space.pinsCollapsed || browser.isStandaloneWindow ? [] : (showPinnedRows ? space.rootPins : space.pinned)
-        let pinnedSplit = showPinnedRows ? browser.sidebarSplitGroups(in: allRootPins, space: space) : []
+        let collapsed = !dragging.isPinPanel && space.pinsCollapsed
+        let useRows = dragging.isPinPanel || showPinnedRows
+        let allRootPins = collapsed || browser.isStandaloneWindow ? [] : (useRows ? space.rootPins : space.pinned)
+        let pinnedSplit = useRows ? browser.sidebarSplitGroups(in: allRootPins, space: space) : []
         let rootPins = browser.sidebarRows(allRootPins, groups: pinnedSplit)
-        let listedToday = browser.listedToday(in: space)
+        let listedToday = dragging.isPinPanel ? [] : browser.listedToday(in: space)
         let todaySplit = browser.sidebarSplitGroups(in: listedToday, space: space)
-        let todayTabs = browser.visibleSidebarTodayTabs(in: space)
+        let todayTabs = dragging.isPinPanel ? [] : browser.visibleSidebarTodayTabs(in: space)
         let groupHeaders = firstGroupMembers(in: todayTabs)
-        let pinned = slots(rootPins, pinned: true, gapAllowed: !space.pinsCollapsed && !space.isPrivate)
-        let today = slots(todayTabs, pinned: false)
+        let pinned = slots(rootPins, pinned: true, gapAllowed: !collapsed && !space.isPrivate)
+        let today = slots(todayTabs, pinned: false, gapAllowed: !dragging.isPinPanel)
         let hints = shortcutHints
         ZStack {
           ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if browser.isStandaloneWindow {
+                    if dragging.isPinPanel {
+                        HStack(spacing: 6) {
+                            SpaceSymbolView(space.symbol)
+                            Text(space.name).lineLimit(1)
+                        }
+                        .font(.headline).foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                        .dropDestination(for: String.self, action: { items, _ in _ = moveFolderToRoot(items, in: space) })
+                        if space.pinned.isEmpty && space.pinFolders.isEmpty && browser.newFolderSpaceID == nil {
+                            Text("Drag tabs here to pin them").font(.callout).foregroundStyle(.secondary).padding(8)
+                        }
+                    } else if browser.isStandaloneWindow {
                         Text(space.name)
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(.secondary)
@@ -201,8 +216,10 @@ struct SpaceTabs: View {
                                 browser.newFolderSpaceID = nil
                                 if let name, browser.currentSpace === space,
                                    space.addPinFolder(named: name) != nil {
-                                    space.pinsCollapsed = false
-                                    showPinnedRows = true
+                                    if !dragging.isPinPanel {
+                                        space.pinsCollapsed = false
+                                        showPinnedRows = true
+                                    }
                                     browser.library.scheduleSave()
                                 }
                             }
@@ -211,7 +228,7 @@ struct SpaceTabs: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
                     }
-                    if showPinnedRows && !browser.isStandaloneWindow && !space.isPrivate && !space.pinsCollapsed { PinFolderList(
+                    if useRows && !browser.isStandaloneWindow && !space.isPrivate && !collapsed { PinFolderList(
                         space: space, save: browser.library.scheduleSave,
                         dropTarget: dragging.target?.folderHeaderID,
                         coordinateSpace: SidebarDragging.coordinateSpace,
@@ -236,7 +253,7 @@ struct SpaceTabs: View {
                             browser.library.movePinFolder(folderID, from: space, to: destination)
                         },
                         moveFolderToNewSpace: { folderID in
-                            browser.presentCreation(.space, movingFolder: (space.id, folderID))
+                            browser.presentSpaceCreation(movingFolder: (space.id, folderID))
                         },
                         turnFolderIntoSpace: { folder in
                             guard space.pinFolders.contains(where: { $0.id == folder.id && $0.feed == nil }) else { return }
@@ -249,7 +266,7 @@ struct SpaceTabs: View {
                                 destination.symbol = icon.hasPrefix("emoji:") ? icon : "emoji:\(icon)"
                             }
                             guard browser.library.movePinFolder(folder.id, from: space, to: destination) else {
-                                browser.library.deleteSpace(destination)
+                                browser.library.deleteSpace(destination, discardEmptyDraft: true)
                                 return
                             }
                             destination.removePinFolder(folder.id)
@@ -262,29 +279,33 @@ struct SpaceTabs: View {
                         rootFeedRequest: $addingRootFeed
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)
-                    } }
+                    }
+                    .fixedSize(horizontal: false, vertical: dragging.isPinPanel)
+                    }
 
                     if !pinned.isEmpty {
-                        let squareLayout = !showPinnedRows || rootPins.contains { $0.pinAsRow == false }
+                        let squareLayout = !useRows || rootPins.contains { $0.pinAsRow == false }
                         let layout = squareLayout ? AnyLayout(PinLayout()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                        let squareGap = !showPinnedRows || dragging.lift.flatMap { lift in rootPins.first { $0.id == lift.tabID } }?.pinAsRow == false
+                        let squareGap = !useRows || dragging.lift.flatMap { lift in rootPins.first { $0.id == lift.tabID } }?.pinAsRow == false
                         layout {
                             ForEach(pinned) { slot in
                                 row(slot, in: space, split: pinnedSplit)
-                                    .layoutValue(key: SquarePin.self, value: slot.tab.map { !showPinnedRows || $0.pinAsRow == false } ?? squareGap)
+                                    .layoutValue(key: SquarePin.self, value: slot.tab.map { !useRows || $0.pinAsRow == false } ?? squareGap)
                             }
                         }
                     }
 
-                    if !space.isPrivate {
+                    if !dragging.isPinPanel && !space.isPrivate {
                         TodaySectionHeader(space: space)
-                            .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
+                            .dropDestination(for: String.self, action: { items, _ in _ = moveFolderToRoot(items, in: space) })
                     }
-                    NewTabRow(commandHeld: heldModifiers.contains(.command))
-                        .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
-                            dragging.newTabFrame = $0
-                        }
+                    if !dragging.isPinPanel {
+                        NewTabRow(commandHeld: heldModifiers.contains(.command))
+                            .dropDestination(for: String.self, action: { items, _ in _ = moveFolderToRoot(items, in: space) })
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
+                                dragging.newTabFrame = $0
+                            }
+                    }
 
                     ForEach(today) { slot in
                         if let tab = slot.tab, groupHeaders.contains(tab.id), let group = tab.todayGroup {
@@ -315,14 +336,14 @@ struct SpaceTabs: View {
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { browser.showCommandBar(.newTab) }
-                        .dropDestination(for: String.self, action: { items, _ in moveFolderToRoot(items, in: space) })
+                        .dropDestination(for: String.self, action: { items, _ in _ = moveFolderToRoot(items, in: space) })
                         .padding(.horizontal, -10)
                 }
                 .frame(minHeight: listFrame.height, alignment: .top)
                 .padding(.horizontal, 10)
             }
             .contextMenu {
-                if !space.isPrivate && !browser.isStandaloneWindow { spaceMenu(for: space) }
+                if !dragging.isPinPanel && !space.isPrivate && !browser.isStandaloneWindow { spaceMenu(for: space) }
             }
             .scrollIndicators(.never)
             .scrollPosition($scroll)
@@ -366,7 +387,7 @@ struct SpaceTabs: View {
                 deletingSpace = nil
             }
         } message: { space in
-            Text("Delete \(space.name) and its tabs and folders?")
+            Text("Move \(space.name), its tabs and folders to Trash on this Mac for 30 days?")
         }
         .popover(item: $editingSpaceTheme) { space in
             SpaceThemeEditor(space: space) { browser.library.scheduleSave() }
@@ -439,8 +460,6 @@ struct SpaceTabs: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
-            Divider()
-            Button("New Profile…") { browser.presentCreation(.profile, assigningProfileTo: space.id) }
         }
         Divider()
         Button("New Folder", systemImage: "folder.badge.plus") { browser.newFolderSpaceID = space.id }
@@ -508,7 +527,7 @@ struct SpaceTabs: View {
         if let tab = slot.tab {
             let count = split.first { $0.contains { $0.id == tab.id } }?.count ?? 1
             DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count,
-                            flatPin: tab.isPinned && !showPinnedRows)
+                            flatPin: tab.isPinned && !showPinnedRows && !dragging.isPinPanel)
                 .id("reveal-\(tab.id)")
         } else if let lift = dragging.lift, !lift.isFavourite, dragging.rowGapTarget == lift.origin,
                   let tab = space.allTabs.first(where: { $0.id == lift.tabID }) {
@@ -606,13 +625,6 @@ private struct DraggableTabRow: View {
                bulkSelected: browser.selectedSidebarPinIDs.contains(tab.id) || browser.selectedSidebarTodayIDs.contains(tab.id),
                paneMembers: members, isLifted: collapsed || nativeDragPreview)
             .overlay { splitDropIndicator }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
-                let rows = UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil
-                    || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
-                // A disappearing row can report its old frame after its replacement has appeared.
-                guard !collapsed, !tab.isPinned || flatPin != rows else { return }
-                dragging.rowFrames[tab.id] = $0
-            }
             .simultaneousGesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
                 .updating($held) { _, held, _ in held = true }
                 .onChanged { dragging.changed(tab, $0, in: space, browser: browser) }
@@ -625,11 +637,21 @@ private struct DraggableTabRow: View {
                 if !now {
                     // Give onEnded the release before cleaning up a cancelled gesture.
                     DispatchQueue.main.async {
+                        dragging.cancelledUntilRelease = false
                         if dragging.isLifted(tab.id) { dragging.cancelSplitOrEnd(tab, in: space, browser: browser) }
                     }
                 }
             }
             .frame(height: collapsed ? 0 : nil, alignment: .top)
+            // Measure after folding. A freshly moved row can first appear
+            // while lifted, then expand in the exact same position on release.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
+                let rows = dragging.isPinPanel || UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil
+                    || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
+                // A disappearing row can report its old frame after its replacement has appeared.
+                guard $0.height > 0, !tab.isPinned || flatPin != rows else { return }
+                dragging.rowFrames[tab.id] = $0
+            }
             .opacity(collapsed ? 0 : 1)
             .clipped()
             .overlay(alignment: insertionEdge == .bottom ? .bottom : .top) {
@@ -760,7 +782,7 @@ struct TabRow: View {
     var body: some View {
         let dimmed = dimSleepingTabs && !selected && !bulkSelected && !hovering && !isLifted && draft == nil
             && !tab.hasLiveMacPage && tab.url != nil && !browser.isShowing(tab.id)
-        let square = tab.isPinned && (!showPinnedRows || (tab.pinFolderID == nil && tab.pinAsRow == false))
+        let square = tab.isPinned && ((!dragging.isPinPanel && !showPinnedRows) || (tab.pinFolderID == nil && tab.pinAsRow == false))
         let address = selected && draft == nil ? TabAddressAtRest.make(tab.url) : nil
         let showAddress = address.map { $0.warns || (showActiveAddress && !hovering) } ?? false
         HStack(spacing: square ? 0 : 10) {
@@ -1041,12 +1063,12 @@ struct TabRow: View {
     private func tabActionButton(for target: BrowserTab, visible: Bool) -> some View {
         let pins = target.isPinned ? (paneMembers.isEmpty ? [target] : paneMembers) : []
         let unload = pins.contains { $0.hasLiveMacPage || browser.isShowing($0.id) }
-        let archive = !pins.isEmpty && !unload
-        let title = archive ? "Archive Item" : unload ? (pins.count > 1 ? "Unload Split View" : "Unload Tab") : "Close Tab"
+        let deletesPins = !pins.isEmpty && !unload
+        let title = deletesPins ? "Move to Trash" : unload ? (pins.count > 1 ? "Unload Split View" : "Unload Tab") : "Close Tab"
         return Button {
             withAnimation(Motion.snappy) {
-                if archive {
-                    browser.library.archivePinnedItem(pins, split: browser.split(containing: target.id, in: browser.currentSpace))
+                if deletesPins {
+                    browser.library.trashPinnedItem(pins)
                 } else if unload && pins.count > 1 {
                     browser.closeSidebarRow(target)
                 } else {
@@ -1062,7 +1084,7 @@ struct TabRow: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .accessibilityLabel(Text(verbatim: title))
-        .chromeIconHint(title, shortcut: browser.currentTab?.id == target.id && !archive && pins.count <= 1 ? Shortcuts.shared.display(.close) : nil)
+        .chromeIconHint(title, shortcut: browser.currentTab?.id == target.id && !deletesPins && pins.count <= 1 ? Shortcuts.shared.display(.close) : nil)
         .onHover { hoveringClose = visible && $0 }
         .onChange(of: visible) { if !$0 { hoveringClose = false } }
         .opacity(visible ? 1 : 0)
@@ -1414,7 +1436,7 @@ struct TabMenu: View {
             .labelsHidden()
             }
             Divider()
-            Button("New Space…", systemImage: "plus") { browser.presentCreation(.space, moving: tab, movingTabs: moving) }
+            Button("New Space…", systemImage: "plus") { browser.presentSpaceCreation(moving: tab, movingTabs: moving) }
         }
     }
 
@@ -1695,70 +1717,61 @@ struct PinnedPageEditor: View {
     }
 }
 
-// MARK: - Downloads
+// MARK: - Command Palette and recent downloads
 
-struct SidebarLibraryCommands: View {
+struct SidebarCommandButton: View {
+    var tabBarEdge: Edge?
+    var onPreviewVisibility: ((UUID, Bool) -> Void)?
+    @AppStorage(Preferences.previewDownloadsKey) private var previewDownloads = true
     @Environment(Browser.self) private var browser
-
-    var body: some View {
-        if !browser.isPrivateWindow {
-            Button("Archived Tabs…", systemImage: "archivebox") { browser.showPanel("archive") }
-            Button("Library", systemImage: "square.grid.2x2") { browser.openLibrary() }
-        }
-        Button("Settings…", systemImage: "gearshape") { browser.library.openSettings() }
-    }
-}
-
-/// The click menu stays available while a short hover previews recent downloads.
-struct DownloadsButton: View {
-    @Environment(Browser.self) private var browser
-    @Environment(SidebarDragging.self) private var dragging
+    @Environment(SidebarDragging.self) private var dragging: SidebarDragging?
     @State private var anchor = PopupAnchor()
     @State private var hovering = false
     @State private var preview: NSPopover?
+    @State private var previewID = UUID()
 
     static func recent(_ downloads: [EngineDownload], isPrivate: Bool) -> [EngineDownload] {
-        Array(downloads.lazy.filter { $0.isPrivate == isPrivate }.prefix(5))
+        let visible = downloads.filter { $0.isPrivate == isPrivate }
+        let active = visible.filter { $0.status == .running }
+        // Keep a long-running download reachable after newer files have finished.
+        let ids = Set((active + visible.filter { $0.status != .running }).prefix(5).map(\.id))
+        return visible.filter { ids.contains($0.id) }
     }
 
     var body: some View {
-        let running = browser.downloads.filter { $0.status == .running }
-        let showing = browser.isShowingDownloads
-        let hasDownloads = browser.downloads.contains { $0.isPrivate == browser.currentSpace.isPrivate }
-        let eligible = hasDownloads && !showing && dragging.lift == nil && browser.draftSpace == nil
+        let downloads = browser.downloads
+        let running = downloads.filter { $0.status == .running }
+        let eligible = previewDownloads && !downloads.isEmpty && !browser.isShowingDownloads
+            && dragging?.lift == nil && browser.horizontalTabDrag.source == nil && !browser.horizontalTabDrag.draggingFromPanel
+            && browser.draftSpace == nil && !browser.isSpacePickerPresented
             && browser.sidebarSiteMenu == nil && browser.commandBar == nil
-        Menu {
-            Button("Downloads", systemImage: "arrow.down.circle") { browser.openDownloads(toggles: true) }
-            Divider()
-            SidebarLibraryCommands()
+        Button {
+            preview?.close()
+            browser.showCommandBar(.commands)
         } label: {
             ZStack {
                 if !running.isEmpty {
                     Circle().stroke(.quaternary, lineWidth: 2)
-                    Circle().trim(from: 0, to: running.map(\.progress).reduce(0, +) / Double(running.count))
+                    Circle().trim(from: 0, to: max(0.04, running.map(\.progress).reduce(0, +) / Double(running.count)))
                         .stroke(.secondary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 11, weight: .semibold))
+                Image(systemName: "command")
+                    .font(.system(size: running.isEmpty ? 14 : 11, weight: .medium))
             }
             .frame(width: 20, height: 20)
-            .frame(width: 28, height: 26)
-            .background(showing ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
-                        in: .rect(cornerRadius: 6, style: .continuous))
+            .frame(width: tabBarEdge == nil ? 28 : 26, height: 26)
             .contentShape(.rect)
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .accessibilityLabel("Library & settings")
+        .accessibilityLabel("Command Palette")
+        .accessibilityValue(running.isEmpty ? "" : "\(running.count) downloading")
         .buttonStyle(.plain)
-        .foregroundStyle(showing ? .primary : .secondary)
-        .opacity(browser.downloads.isEmpty && !showing ? 0.5 : 1)
+        .foregroundStyle(hovering ? .primary : .secondary)
         .background {
             if hovering { Circle().fill(.primary.opacity(0.09)) }
         }
         .background(MacHoverArea(updateAnchor: { anchor.view = $0 }) { hovering = $0 })
-        .chromeHint(eligible ? "" : "Library & settings")
+        .chromeIconHint(eligible ? "" : "Command Palette", shortcut: Shortcuts.shared.display(.commands))
         .task(id: hovering && eligible) {
             guard hovering, eligible, NSEvent.pressedMouseButtons == 0 else { return }
             do { try await Task.sleep(for: .milliseconds(420)) } catch { return }
@@ -1767,21 +1780,25 @@ struct DownloadsButton: View {
                   view.bounds.contains(view.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)) else { return }
             guard preview == nil, let content = window.contentView else { return }
             let popover = NSPopover()
-            // Transient popovers swallow the first click on the Library menu.
+            // Keep clicks on the Command Palette button working while the preview is open.
             popover.behavior = .applicationDefined
             popover.animates = false
             let host = NSHostingController(rootView: RecentDownloads(
                 browser: browser, dismiss: { [weak popover] in popover?.close() }))
+            host.view.identifier = NSUserInterfaceItemIdentifier("Ark.RecentDownloads")
             popover.contentViewController = host
             popover.contentSize = host.view.fittingSize
-            popover.show(relativeTo: view.convert(view.bounds, to: content), of: content, preferredEdge: .maxY)
+            popover.show(relativeTo: view.convert(view.bounds, to: content), of: content,
+                         preferredEdge: tabBarEdge == .top ? .minY : .maxY)
             preview = popover
         }
         .task(id: preview != nil) {
             guard let popover = preview else { return }
+            onPreviewVisibility?(previewID, true)
             defer {
                 popover.close()
                 if preview === popover { preview = nil }
+                onPreviewVisibility?(previewID, false)
             }
             // Moving across windows can skip hover events. Track only while open
             // and allow a short crossing between the button and the popover.
@@ -1791,14 +1808,16 @@ struct DownloadsButton: View {
                 let point = NSEvent.mouseLocation
                 let button = window.convertToScreen(view.convert(view.bounds, to: nil))
                 let panel = popover.contentViewController?.view.window?.frame ?? button
-                let crossing = CGRect(x: button.minX, y: button.minY, width: button.width,
-                                      height: max(button.height, panel.minY - button.minY))
+                // Bridge the gap whether AppKit placed the preview above or below the button.
+                let crossing = button.union(CGRect(x: button.minX, y: panel.minY,
+                                                   width: button.width, height: panel.height))
                 outside = crossing.contains(point) || panel.contains(point) ? 0 : outside + 1
                 if outside >= 3 || !window.isVisible || !NSApp.isActive { return }
             }
         }
         .onChange(of: eligible) { if !eligible { preview?.close() } }
         .onChange(of: browser.selectedSpaceID) { preview?.close() }
+        .onChange(of: tabBarEdge) { preview?.close() }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
             preview?.close()
             hovering = false
@@ -1817,16 +1836,22 @@ private struct RecentDownloads: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Recent Downloads").font(.headline)
+                let count = browser.downloads.filter { $0.status == .running }.count
+                Text(count > 1 ? "Downloading \(count) files" : "Recent Downloads").font(.headline)
                 Spacer()
                 Button("Show All") {
                     dismiss()
                     browser.openDownloads()
-                }.buttonStyle(.link)
+                }.buttonStyle(.link).chromeHint("Show All Downloads")
             }
             Divider()
-            ForEach(DownloadsButton.recent(browser.downloads, isPrivate: browser.currentSpace.isPrivate)) {
-                DownloadRow(item: $0)
+            ForEach(SidebarCommandButton.recent(browser.library.downloads, isPrivate: browser.showingPrivateContent)) { item in
+                DownloadRow(item: item)
+                    .contextMenu {
+                        if item.isActive || item.canResume {
+                            Button("Cancel Download", systemImage: "xmark", action: item.cancel)
+                        }
+                    }
             }
         }
         .frame(width: 280)
@@ -1929,11 +1954,11 @@ struct DownloadsPanel: View {
                     Button("Open Downloads Folder", systemImage: "folder", action: openFolder)
                     Spacer()
                     Button(term.isEmpty && fileKind == nil ? "Clear" : "Clear Matches") {
-                        let finished = Set(visible.filter { $0.status != .running }.map(\.id))
+                        let finished = Set(visible.filter { !$0.isActive }.map(\.id))
                         browser.library.downloads.removeAll { finished.contains($0.id) }
                     }
-                        .disabled(!visible.contains { $0.status != .running })
-                        .chromeHint("Remove finished downloads from the list. The files stay.")
+                        .disabled(!visible.contains { !$0.isActive })
+                        .chromeHint("Clear the list and discard stopped transfers. Completed files stay.")
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
@@ -1949,9 +1974,17 @@ struct DownloadsPanel: View {
     }
 
     @ViewBuilder private func menu(for item: EngineDownload) -> some View {
-        if item.status == .running {
-            Button("Cancel Download", systemImage: "xmark") { item.cancel() }
-        } else {
+        if item.canStop {
+            Button("Stop Download", systemImage: "xmark.circle", action: item.stop)
+        }
+        if item.canResume {
+            Button("Resume Download", systemImage: "arrow.clockwise", action: item.resume)
+        }
+        if item.isActive || item.canResume {
+            Button("Cancel Download", systemImage: "xmark", action: item.cancel)
+        } else if item.canRetry {
+            Button("Retry Download", systemImage: "arrow.clockwise", action: item.retry)
+        } else if item.status == .finished {
             Button("Open", systemImage: "arrow.up.forward.app") { open(item) }.disabled(item.availableFile == nil)
             Button("Quick Look", systemImage: "eye") { preview = item.availableFile }
                 .disabled(item.availableFile == nil)
@@ -1966,7 +1999,7 @@ struct DownloadsPanel: View {
                 NSPasteboard.general.setString(source.absoluteString, forType: .string)
             }
         }
-        if item.status != .running {
+        if !item.isActive {
             Divider()
             Button("Remove from List", systemImage: "minus.circle") { remove(item.id) }
         }
@@ -1978,7 +2011,7 @@ struct DownloadsPanel: View {
 
     private func remove(_ id: UUID?) {
         guard let id else { return }
-        browser.library.downloads.removeAll { $0.id == id && $0.status != .running }
+        browser.library.downloads.removeAll { $0.id == id && !$0.isActive }
     }
 }
 
@@ -2039,14 +2072,30 @@ private struct DownloadRow: View {
                 switch item.status {
                 case .running: Text(transferDetail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 case .finished: Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                case .stopping: Text("Stopping…").font(.caption).foregroundStyle(.secondary)
+                case .stopped:
+                    Text(item.canResume ? "\(transferDetail) — stopped" : "Stopped · Restart required")
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                 case .cancelled: Text("Cancelled").font(.caption).foregroundStyle(.secondary)
-                case .failed(let why): Text(why).font(.caption).foregroundStyle(.red).lineLimit(1)
+                case .failed(let why):
+                    Text("Stopped · \(why)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .help(why)
                 }
             }
             Spacer(minLength: 0)
             if item.status == .running {
-                Button { item.cancel() } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).chromeIconHint("Cancel")
+                let title = item.canStop ? "Stop Download" : "Cancel Download"
+                Button {
+                    if item.canStop { item.stop() } else { item.cancel() }
+                } label: { Image(systemName: "xmark.circle.fill").frame(width: 24, height: 24) }
+                .buttonStyle(.plain).foregroundStyle(.secondary).chromeIconHint(title)
+                .accessibilityLabel(Text(title))
+            } else if item.canResume || item.canRetry {
+                let title = item.canResume ? "Resume Download" : "Retry Download"
+                Button {
+                    if item.canResume { item.resume() } else { item.retry() }
+                } label: { Image(systemName: "arrow.clockwise.circle").frame(width: 24, height: 24) }
+                .buttonStyle(.plain).chromeIconHint(title).accessibilityLabel(Text(title))
             } else if file != nil {
                 Button {
                     if let url = item.availableFile { NSWorkspace.shared.activateFileViewerSelecting([url]) }
