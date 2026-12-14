@@ -37,6 +37,11 @@ struct SpaceCreationSidebar: View {
                         TextField("Space name…", text: $draft.name)
                             .textFieldStyle(.plain)
                             .focused($nameFocused)
+                            .task {
+                                await Task.yield()
+                                guard !Task.isCancelled else { return }
+                                nameFocused = true
+                            }
                             .onSubmit(create)
                     }
                     .creationRow()
@@ -118,7 +123,6 @@ struct SpaceCreationSidebar: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 10)
         }
-        .onAppear { nameFocused = true }
     }
 
     private var spaceIllustration: some View {

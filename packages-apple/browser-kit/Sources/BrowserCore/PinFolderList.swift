@@ -890,7 +890,7 @@ public struct PinFolderList<TabRow: View>: View {
                     }
                     if let moveFolderToNewSpace {
                         if !moveFolderDestinations.isEmpty { Divider() }
-                        Button("New Space…", systemImage: "plus") { moveFolderToNewSpace(folder.id) }
+                        Button("New Space…", systemImage: SpaceSymbolView.newSpaceIcon) { moveFolderToNewSpace(folder.id) }
                     }
                 }
             }

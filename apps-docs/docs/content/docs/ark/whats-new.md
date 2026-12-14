@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.40 · Pinned tabs and New Space on Mac
+
+The top and bottom tab bars now show only Today tabs. Find favourites and the current Space’s pins in Tools → Bookmarks. Split tabs stay together when you drag them.
+
+Click the new stacked icon in the left or right sidebar to create a Space directly. Hiding the sidebar cancels the draft and returns you to your page. Locking the sidebar keeps your draft open.
+
 ## 1.1.39 · Bookmarks, Storage and downloads on Mac
 
 Bookmarks are now pinned tabs. With tabs at the top or bottom, open Tools → Bookmarks for your profile’s favourites and the current Space’s pins. Drag split tabs together into folders or back to Today. Use the Space picker to find or create a Space.

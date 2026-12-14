@@ -38,15 +38,13 @@ final class HorizontalTabDrag {
 
     func todaySlot(at point: CGPoint, in browser: Browser) -> Int? {
         guard draggingFromPanel, !viewport.isEmpty, viewport.insetBy(dx: 0, dy: -6).contains(point) else { return nil }
-        return browser.horizontalTabRows.filter {
-            !$0.first.isPinned && (frames[$0.id]?.midX ?? .infinity) < point.x
-        }.count
+        return browser.horizontalTabRows.count { (frames[$0.id]?.midX ?? .infinity) < point.x }
     }
 
     func panelInsertionX(in browser: Browser) -> CGFloat? {
         guard draggingFromPanel, case .today(let index) = pinPanel?.target else { return nil }
         let rows = browser.horizontalTabRows
-        let next = rows.lazy.filter { !$0.first.isPinned }.dropFirst(index).first
+        let next = rows.dropFirst(index).first
         let x = next.flatMap { frames[$0.id]?.minX } ?? rows.last.flatMap { frames[$0.id]?.maxX } ?? viewport.minX
         return max(1, min(viewport.width - 1, x - viewport.minX))
     }

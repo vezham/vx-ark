@@ -46,7 +46,7 @@ private struct SpacePickerContent: View {
     @FocusState private var searching: Bool
 
     private enum Choice: Hashable {
-        case space(UUID), pins, newSpace
+        case space(UUID), newSpace
     }
 
     private var term: String { filter.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -60,10 +60,7 @@ private struct SpacePickerContent: View {
             query.isEmpty || item.name.localizedStandardContains(query) ? .space(item.id) : nil
         }
         guard !space.isPrivate, !browser.isStandaloneWindow else { return result }
-        if query.isEmpty {
-            if space.pinsCollapsed || !space.pinned.isEmpty || !space.pinFolders.isEmpty { result.append(.pins) }
-            result.append(.newSpace)
-        } else if !browser.shownSpaces.contains(where: { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame }) {
+        if query.isEmpty || !browser.shownSpaces.contains(where: { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame }) {
             result.append(.newSpace)
         }
         return result
@@ -120,19 +117,11 @@ private struct SpacePickerContent: View {
             if items.isEmpty {
                 Text("No matching Spaces").foregroundStyle(.secondary).padding(.vertical, 8)
             }
-            if items.count > rows.count {
+            if items.contains(.newSpace) {
                 if !rows.isEmpty { Divider() }
-                VStack(spacing: 0) {
-                    if items.contains(.pins) {
-                        let collapsed = browser.currentSpace.pinsCollapsed
-                        row(.pins, title: collapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs") {
-                            Image(systemName: collapsed ? "chevron.down" : "chevron.up")
-                        }
-                    }
-                    row(.newSpace, title: term.isEmpty ? "New Space…" : "New Space “\(term)”",
-                        shortcut: Shortcuts.shared.display(.newSpace)) {
-                        Image(systemName: "plus.rectangle.on.rectangle")
-                    }
+                row(.newSpace, title: term.isEmpty ? "New Space…" : "New Space “\(term)”",
+                    shortcut: Shortcuts.shared.display(.newSpace)) {
+                    Image(systemName: SpaceSymbolView.newSpaceIcon)
                 }
             }
         }
@@ -179,7 +168,6 @@ private struct SpacePickerContent: View {
         switch choice {
         case .space(let id):
             if let space = browser.shownSpaces.first(where: { $0.id == id }) { browser.selectSpace(space) }
-        case .pins: browser.togglePinnedSection()
         case .newSpace: browser.presentSpaceCreation(name: term)
         }
     }

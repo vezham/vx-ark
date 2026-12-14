@@ -564,10 +564,11 @@ struct BrowserCommands: Commands {
             Button(ShortcutAction.manageSpaces.title) { browser?.perform(.manageSpaces) }
                 .keyboardShortcut(keys.shortcut(.manageSpaces))
                 .disabled(browser == nil)
-            Button("New Space…") {
+            Button("New Space…", systemImage: SpaceSymbolView.newSpaceIcon) {
                 if let browser { browser.presentSpaceCreation() }
                 else { library.openWindow(.createSpace) }
             }
+                .labelStyle(.titleAndIcon)
                 .keyboardShortcut(keys.shortcut(.newSpace))
                 .disabled(browser?.currentSpace.isPrivate == true)
             Button("Close Private Tabs") { if let browser { browser.closePrivateSpace() } else { library.closePrivateSpace() } }

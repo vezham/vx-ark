@@ -159,7 +159,7 @@ struct BrowserWindow: View {
             browser.library.workbench.showsPinPanel = horizontal
             if !horizontal, browser.panel == "bookmarks" { browser.panel = nil }
             browser.sidebarSiteMenu = nil
-            browser.isSidebarPeeking = false
+            browser.updateSpaceCreationSidebar()
         }
         .onChange(of: browser.selectedSpaceID) {
             browser.commandFolderID = nil

@@ -51,8 +51,12 @@ struct Sidebar: View {
         VStack(spacing: 10) {
             topRowView
             if let draft = browser.draftSpace {
-                SpaceCreationSidebar(browser: browser, draft: draft)
-                    .id(draft.id)
+                // The collapsed split-view column stays mounted behind the floating sidebar.
+                // Only the visible form should claim the editor and Return/Escape shortcuts.
+                if isFloating == browser.isSidebarPeeking {
+                    SpaceCreationSidebar(browser: browser, draft: draft)
+                        .id(draft.id)
+                }
             } else {
             agentDrivingPill
             addressPill
@@ -110,7 +114,7 @@ struct Sidebar: View {
         let developer = browser.developerModeForCurrentSite && browser.glance == nil
         let canReload = browser.currentAddress != nil
         let sidebarButton = SidebarIconButton(symbol: sidebarPosition == "right" ? "sidebar.right" : "sidebar.left", help: sidebarHelp, shortcut: horizontal ? nil : Shortcuts.shared.display(.sidebar)) {
-            if horizontal { browser.isSidebarPeeking = false } else { browser.toggleSidebar() }
+            if horizontal { browser.closeSidebarOverlay() } else { browser.toggleSidebar() }
         }
         let backButton = historyButton(.back, enabled: canGoBack)
         let forwardButton = historyButton(.forward, enabled: canGoForward)
@@ -191,22 +195,35 @@ struct Sidebar: View {
 
     private var bottomRow: some View {
         HStack(spacing: 4) {
-            if sidebarPosition == "right" { addMenu } else { SidebarCommandButton() }
+            if sidebarPosition == "right" { spaceAction } else { SidebarCommandButton() }
             if browser.isStandaloneWindow {
                 Spacer(minLength: 0)
             } else {
                 SpaceSwitcher()
             }
-            if sidebarPosition == "right" { SidebarCommandButton() } else { addMenu }
+            if sidebarPosition == "right" { SidebarCommandButton() } else { spaceAction }
         }
         .frame(height: 30)
         .opacity(controlActiveState == .inactive ? 0.55 : 1)
     }
 
+    @ViewBuilder
+    private var spaceAction: some View {
+        if sidebarPosition == "top" || sidebarPosition == "bottom" {
+            addMenu
+        } else {
+            SidebarIconButton(symbol: SpaceSymbolView.newSpaceIcon, help: "New Space",
+                              shortcut: Shortcuts.shared.display(.newSpace),
+                              enabled: !browser.currentSpace.isPrivate && !browser.isStandaloneWindow) {
+                browser.presentSpaceCreation()
+            }
+        }
+    }
+
     private var addMenu: some View {
         Menu {
             if !browser.currentSpace.isPrivate && !browser.isStandaloneWindow {
-                Button("New Space…", systemImage: "plus.rectangle.on.rectangle") { browser.presentSpaceCreation() }
+                Button("New Space…", systemImage: SpaceSymbolView.newSpaceIcon) { browser.presentSpaceCreation() }
                 Button("New Folder…", systemImage: "folder.badge.plus") { browser.perform(.newFolder) }
                 Button("New Easel", systemImage: "rectangle.on.rectangle.angled") {
                     guard let board = browser.library.easels.addBoard() else {

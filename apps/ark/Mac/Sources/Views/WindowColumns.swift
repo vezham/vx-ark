@@ -354,7 +354,7 @@ private struct PageColumn: View {
             if browser.sidebarSiteMenu == .horizontalSiteControls { browser.sidebarSiteMenu = nil }
         }
         .onChange(of: browser.revealCurrentTabRequest) {
-            if horizontal && !browser.isSidebarDocked { revealingTabs = true }
+            if horizontal && !browser.isSidebarDocked && browser.currentTab?.isPinned != true { revealingTabs = true }
         }
     }
 }
@@ -514,12 +514,7 @@ private struct HorizontalBrowserTabs: View {
                             let tab = row.tab
                             let members = row.members
                             let bulkSelected = selectedIDs.contains(row.id)
-                            let pinned = members?.allSatisfy(\.isPinned) ?? tab.isPinned
-                            let unloadsPins = pinned && (members ?? [tab]).contains { $0.hasLiveMacPage || browser.isShowing($0.id) }
-                            let deletesPins = pinned && !unloadsPins
-                            let closeLabel = deletesPins ? "Move to Trash" : split == nil
-                                ? (unloadsPins ? "Unload " : "Close ") + tab.displayTitle
-                                : (unloadsPins ? "Unload Split View" : "Close Split View")
+                            let closeLabel = split == nil ? "Close " + tab.displayTitle : "Close Split View"
                             let selected = selectedRow == row.id
                             let highlighted = hasBulkSelection ? bulkSelected : selected
                             let preview = split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, accountsEnabled: accountPreviews, includesFavorites: true) : nil
@@ -543,10 +538,9 @@ private struct HorizontalBrowserTabs: View {
                                 .accessibilityAddTraits(highlighted ? .isSelected : [])
                                 .chromeHint(preview == nil && !suspended ? tab.hoverAddress : "")
                                 Button {
-                                    if deletesPins { browser.library.trashPinnedItem(members ?? [tab]) }
-                                    else if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
+                                    if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
                                 } label: {
-                                    Image(systemName: unloadsPins ? "minus" : "xmark")
+                                    Image(systemName: "xmark")
                                         .font(.system(size: 9, weight: .semibold))
                                         .frame(width: 18, height: 18).contentShape(.rect)
                                 }
@@ -554,7 +548,8 @@ private struct HorizontalBrowserTabs: View {
                                 .opacity(hoveredTab == tab.id || selected ? 1 : 0)
                                 .allowsHitTesting(hoveredTab == tab.id || selected)
                                 .accessibilityLabel(closeLabel)
-                                .chromeIconHint(deletesPins ? "Move to Trash" : split == nil ? (unloadsPins ? "Unload Tab" : "Close Tab") : (unloadsPins ? "Unload Split View" : "Close Split View"), shortcut: selected && split == nil && !deletesPins ? Shortcuts.shared.display(.close) : nil)
+                                .chromeIconHint(split == nil ? "Close Tab" : "Close Split View",
+                                                shortcut: selected && split == nil ? Shortcuts.shared.display(.close) : nil)
                             }
                             .padding(.horizontal, 10)
                             .frame(maxWidth: tabWidthLimit)
@@ -574,7 +569,7 @@ private struct HorizontalBrowserTabs: View {
                                 arrowEdge: above ? .bottom : .top,
                                 onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
                             ))
-                            .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: deletesPins ? "Close Split View" : closeLabel))
+                            .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: closeLabel))
                             .modifier(HorizontalTabReordering(rowID: row.id, draggedRows: bulkSelected ? selectedIDs : [row.id]))
                             .id(row.id)
                         }

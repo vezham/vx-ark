@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Space icons use SF Symbol names, or an `emoji:` prefix for a custom emoji.
 public struct SpaceSymbolView: View {
+    public static let newSpaceIcon = "rectangle.stack.badge.plus"
+
     private let symbol: String
 
     public init(_ symbol: String) { self.symbol = symbol }

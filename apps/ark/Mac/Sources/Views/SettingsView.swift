@@ -1614,7 +1614,7 @@ private struct SpacesSettings: View {
                 .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 12, style: .continuous))
                 HStack {
                     Spacer()
-                    Button("Add Space", systemImage: "plus") { browser.addSpace() }.id("Add Space")
+                    Button("Add Space", systemImage: SpaceSymbolView.newSpaceIcon) { browser.addSpace() }.id("Add Space")
                         .buttonStyle(.glass)
                         .buttonBorderShape(.capsule)
                 }

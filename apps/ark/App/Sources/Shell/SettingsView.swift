@@ -203,7 +203,7 @@ struct SettingsView: View {
                     ForEach(browser.regularSpaces) { space in
                         SpaceEditorRow(space: space)
                     }
-                    Button("Add Space", systemImage: "plus") { browser.addSpace() }
+                    Button("Add Space", systemImage: SpaceSymbolView.newSpaceIcon) { browser.addSpace() }
                     Button("Import Space Links or Bookmarks…", systemImage: "square.and.arrow.down") {
                         importingBackup = false
                         isImportingSpace = true

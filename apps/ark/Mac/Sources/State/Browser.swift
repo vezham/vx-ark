@@ -44,7 +44,7 @@ final class Browser {
     /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []
     @ObservationIgnored private var pinMoveUndo: PinMoveUndo?
-    @ObservationIgnored private var horizontalMoveUndo: (space: UUID, pins: TabOrderChange, today: TabOrderChange)?
+    @ObservationIgnored private var horizontalMoveUndo: (space: UUID, today: TabOrderChange)?
     /// The tab this window shows in each space it has visited. Two windows never show the same tab.
     private var tabSelection: [UUID: UUID] = [:] {
         didSet {
@@ -806,7 +806,7 @@ final class Browser {
     }
 
     func visibleSidebarPinnedTabs(in space: Space) -> [BrowserTab] {
-        // Collapsing strip pins must leave the panel's nested rows selectable and draggable.
+        // Bookmarks is independent of the vertical sidebar's disclosure state.
         let inPanel = panel == "bookmarks" && library.workbench.showsPinPanel
         guard inPanel || !space.pinsCollapsed else { return [] }
         if !inPanel, UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) != nil,
@@ -1373,8 +1373,16 @@ final class Browser {
         reader = nil
     }
 
-    /// Pinned then today: the order the sidebar shows and Cmd-1…9 count.
-    var orderedTabs: [BrowserTab] { (isStandaloneWindow || currentSpace.pinsCollapsed ? [] : currentSpace.pinned) + today(in: currentSpace) }
+    /// Keep the recent-tab switcher's pin eligibility independent of the tab bar.
+    var orderedTabs: [BrowserTab] {
+        let space = currentSpace
+        return (isStandaloneWindow || space.pinsCollapsed ? [] : space.pinned) + today(in: space)
+    }
+
+    /// Numbered and adjacent navigation follow the visible tab list.
+    private var tabNavigationOrder: [BrowserTab] {
+        library.workbench.showsPinPanel ? today(in: currentSpace) : orderedTabs
+    }
 
     struct HorizontalTabRow: Identifiable {
         let first: BrowserTab
@@ -1397,7 +1405,7 @@ final class Browser {
     /// Drawing, range selection and bulk commands all use the order visible on the tab strip.
     var horizontalTabRows: [HorizontalTabRow] {
         let space = currentSpace
-        let tabs = orderedTabs
+        let tabs = today(in: space)
         let ids = Set(tabs.map(\.id))
         var grouped: [UUID: (TabSplit, [BrowserTab])] = [:]
         for split in splits(in: space) where split.tabs.allSatisfy(ids.contains) && canShowSplit(split, in: space) {
@@ -1426,9 +1434,6 @@ final class Browser {
         let following = remaining[insertion...]
         remaining.insert(contentsOf: moving, at: insertion)
         guard remaining.map(\.id) != rows.map(\.id) else { return nil }
-        // Pins precede Today. Repinning is an explicit action.
-        if let firstToday = remaining.firstIndex(where: { !$0.first.isPinned }),
-           remaining[firstToday...].contains(where: { $0.first.isPinned }) { return nil }
         return (moving, following)
     }
 
@@ -1451,18 +1456,14 @@ final class Browser {
         guard let undo = horizontalMoveUndo else { return false }
         horizontalMoveUndo = nil
         let space = currentSpace
-        guard undo.space == space.id, let pins = undo.pins.restored(in: space.pinned),
-              let today = undo.today.restored(in: space.today) else { return false }
-        if undo.pins.before != undo.pins.after { space.pinned = pins }
-        if undo.today.before != undo.today.after {
-            space.today = today
-            library.tabMirroringDidChange(in: space, from: self)
-        }
+        guard undo.space == space.id, let today = undo.today.restored(in: space.today) else { return false }
+        space.today = today
+        library.tabMirroringDidChange(in: space, from: self)
         scheduleSave()
         return true
     }
 
-    /// Reorder the visible slots without changing pin status, folder ownership or another window's tabs.
+    /// Reorder this window's Today slots, keeping split rows together and other windows' slots in place.
     func reorderHorizontalTabs(_ rowIDs: Set<UUID>, relativeTo targetID: UUID, after: Bool) {
         let rows = horizontalTabRows
         guard let placement = horizontalTabPlacement(in: rows, moving: rowIDs, relativeTo: targetID, after: after) else { return }
@@ -1470,29 +1471,18 @@ final class Browser {
         for row in rows {
             for tab in row.members ?? [row.tab] { rowForTab[tab.id] = row.id }
         }
-        func reordered(_ stored: [BrowserTab]) -> [BrowserTab] {
-            let visible = stored.filter { rowForTab[$0.id] != nil }
-            let groups = Dictionary(grouping: visible) { rowForTab[$0.id] }
-            let lifted = placement.moving.flatMap { groups[$0.id] ?? [] }
-            guard !lifted.isEmpty else { return stored }
-            var ordered = visible.filter { tab in rowForTab[tab.id].map(rowIDs.contains) != true }
-            let next = placement.following.lazy.compactMap { groups[$0.id]?.first }.first
-            let index = next.flatMap { tab in ordered.firstIndex { $0.id == tab.id } } ?? ordered.endIndex
-            ordered.insert(contentsOf: lifted, at: index)
-            var iterator = ordered.makeIterator()
-            return stored.map { tab in rowForTab[tab.id] != nil ? iterator.next() ?? tab : tab }
-        }
         let space = currentSpace
-        let pins = reordered(space.pinned)
-        let today = reordered(space.today)
-        func visibleIDs(_ tabs: [BrowserTab]) -> [UUID] { tabs.compactMap { rowForTab[$0.id] != nil ? $0.id : nil } }
-        horizontalMoveUndo = (space.id, TabOrderChange(before: visibleIDs(space.pinned), after: visibleIDs(pins)),
-                              TabOrderChange(before: visibleIDs(space.today), after: visibleIDs(today)))
-        if pins.map(\.id) != space.pinned.map(\.id) { space.pinned = pins }
-        if today.map(\.id) != space.today.map(\.id) {
-            space.today = today
-            library.tabMirroringDidChange(in: space, from: self)
-        }
+        let visible = today(in: space)
+        let groups = Dictionary(grouping: visible) { rowForTab[$0.id] }
+        let lifted = placement.moving.flatMap { groups[$0.id] ?? [] }
+        var ordered = visible.filter { tab in rowForTab[tab.id].map(rowIDs.contains) != true }
+        let next = placement.following.lazy.compactMap { groups[$0.id]?.first }.first
+        let index = next.flatMap { tab in ordered.firstIndex { $0.id == tab.id } } ?? ordered.endIndex
+        ordered.insert(contentsOf: lifted, at: index)
+        horizontalMoveUndo = (space.id, TabOrderChange(before: visible.map(\.id), after: ordered.map(\.id)))
+        var iterator = ordered.makeIterator()
+        space.today = space.today.map { tab in rowForTab[tab.id] != nil ? iterator.next() ?? tab : tab }
+        library.tabMirroringDidChange(in: space, from: self)
         scheduleSave()
     }
 
@@ -1500,11 +1490,10 @@ final class Browser {
     /// The default remains Ark's existing tab order unless this is explicitly enabled.
     var numberedTabTargets: [(id: UUID, tab: BrowserTab)] {
         guard UserDefaults.standard.bool(forKey: "ark.tabs.groupedNumbers") else {
-            return orderedTabs.map { ($0.id, $0) }
+            return tabNavigationOrder.map { ($0.id, $0) }
         }
         let space = currentSpace
-        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
-        if position == "top" || position == "bottom" {
+        if library.workbench.showsPinPanel {
             return horizontalTabRows.map { ($0.id, $0.tab) }
         }
         let pins = visibleSidebarPinnedTabs(in: space)
@@ -1568,10 +1557,10 @@ final class Browser {
     }
 
     func selectAdjacentTab(_ delta: Int) {
-        let tabs = orderedTabs
+        let tabs = tabNavigationOrder
         guard let first = tabs.first else { return }
         guard let cur = currentTab, let i = tabs.firstIndex(where: { $0.id == cur.id }) else {
-            let hiddenPin = currentSpace.pinsCollapsed && currentTab?.isPinned == true
+            let hiddenPin = currentTab?.isPinned == true
             guard tabs.count > 1 || hiddenPin else { return }
             select(hiddenPin && delta < 0 ? tabs.last ?? first : first)
             return
@@ -2131,11 +2120,13 @@ final class Browser {
         let draft = Space(name: name, symbol: "circle.fill", colorIndex: index)
         draft.websiteProfileID = currentSpace.websiteProfileID
         draftSpace = draft
-        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
-        if !isSidebarPeeking && (!isSidebarDocked || position == "top" || position == "bottom") {
-            sidebarOpenedForSpaceCreation = true
-            isSidebarPeeking = true
-        }
+        if !isSidebarPeeking { updateSpaceCreationSidebar() }
+    }
+
+    /// Keep an open editor visible when changing layouts or locking the floating sidebar.
+    func updateSpaceCreationSidebar() {
+        sidebarOpenedForSpaceCreation = draftSpace != nil && (!isSidebarDocked || Preferences.usesHorizontalTabBar)
+        isSidebarPeeking = sidebarOpenedForSpaceCreation
     }
 
     func dismissSpaceCreation() {
@@ -2165,11 +2156,19 @@ final class Browser {
 
     // MARK: Sidebar
 
+    /// Hiding the editor must also release the theme preview that covers the page.
+    func closeSidebarOverlay() {
+        if draftSpace != nil { dismissSpaceCreation() }
+        isSidebarPeeking = false
+    }
+
     func revealCurrentTab() {
         guard let tab = currentTab else { return }
         let space = currentSpace
+        let horizontal = library.workbench.showsPinPanel
         if tab.isPinned {
-            space.pinsCollapsed = false
+            if horizontal { showPanel("bookmarks") }
+            else { space.pinsCollapsed = false }
             var folderID = tab.pinFolderID
             var visited = Set<UUID>()
             while let id = folderID, visited.insert(id).inserted,
@@ -2180,8 +2179,7 @@ final class Browser {
             scheduleSave()
         }
         if let group = tab.todayGroup { foldedTodayGroupIDs.remove(group.id) }
-        let position = UserDefaults.standard.string(forKey: "ark.sidebar.position")
-        if !isSidebarDocked, position != "top", position != "bottom" {
+        if !isSidebarDocked, !horizontal {
             sidebarRevealHoldUntil = Date().addingTimeInterval(2)
             isSidebarPeeking = true
         }
@@ -2201,7 +2199,8 @@ final class Browser {
             self?.isSidebarMoving = false
         }
         isSidebarDocked.toggle()
-        isSidebarPeeking = false
+        if isSidebarDocked { updateSpaceCreationSidebar() }
+        else { closeSidebarOverlay() }
     }
 
     // MARK: Toast

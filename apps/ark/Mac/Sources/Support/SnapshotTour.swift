@@ -1677,12 +1677,15 @@ struct SnapshotTour {
                 await pause(1.0)
             }
             let foldersOpen = space.pinFolders.filter { $0.id == parent.id || $0.id == child.id }.allSatisfy { !$0.isCollapsed }
-            note("Reveal Current Tab shortcut opens nested folders and pinned section: \(browser.revealCurrentTabRequest == before + 1 && !space.pinsCollapsed && foldersOpen)")
+            let horizontal = Preferences.usesHorizontalTabBar
+            let pinsVisible = horizontal ? browser.panel == "bookmarks" && space.pinsCollapsed : !space.pinsCollapsed
+            note("Reveal Current Tab shortcut opens nested folders and pinned section: \(browser.revealCurrentTabRequest == before + 1 && pinsVisible && foldersOpen)")
             note("Reveal diagnostic: requests=\(before)->\(browser.revealCurrentTabRequest), pinnedCollapsed=\(space.pinsCollapsed), foldersOpen=\(foldersOpen), selected=\(browser.currentTab?.id == tab.id), shortcut=\(Shortcuts.shared.display(.revealCurrentTab) ?? "none")")
             let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
-            let horizontal = layout == "top" || layout == "bottom"
             if horizontal {
-                note("Horizontal bar contains the selected pin: \(browser.horizontalTabRows.contains { $0.contains(tab.id) })")
+                let pins = browser.horizontalTabDrag.pinPanel
+                let visible = pins?.rowFrames[tab.id].map { pins?.listFrame.intersects($0) == true } ?? false
+                note("Selected pin visible in Bookmarks only: \(visible && !browser.horizontalTabRows.contains { $0.contains(tab.id) })")
             } else if let dragging = browser.sidebarDragging, let frame = dragging.rowFrames[tab.id] {
                 note("Revealed pin row in sidebar viewport: \(dragging.listFrame.intersects(frame)); row=\(frame), viewport=\(dragging.listFrame)")
             } else {
@@ -1712,10 +1715,13 @@ struct SnapshotTour {
             await pause(0.7)
             let splitFoldersOpen = space.pinFolders.filter { $0.id == parent.id || $0.id == child.id }.allSatisfy { !$0.isCollapsed }
             if horizontal {
-                let splitRow = browser.horizontalTabRows.first { $0.contains(partner.id) }
+                let pins = browser.horizontalTabDrag.pinPanel
+                let splitRow = pins?.rowFrames[tab.id] ?? pins?.rowFrames[partner.id]
                 let revealed = browser.revealCurrentTabRequest == splitRequest + 1 && splitReady && splitFoldersOpen
-                    && splitRow?.contains(tab.id) == true && !browser.isSidebarDocked
-                note("Reveal shortcut targets the current split in the hidden \(layout) tab bar: \(revealed)")
+                    && browser.panel == "bookmarks" && space.pinsCollapsed && !browser.isSidebarDocked
+                    && splitRow.map { pins?.listFrame.intersects($0) == true } == true
+                    && !browser.horizontalTabRows.contains { $0.contains(partner.id) || $0.contains(tab.id) }
+                note("Reveal shortcut targets the pinned split in Bookmarks with the \(layout) tab bar hidden: \(revealed)")
                 saveVisible("reveal-split-hidden-sidebar", in: window)
                 return
             }

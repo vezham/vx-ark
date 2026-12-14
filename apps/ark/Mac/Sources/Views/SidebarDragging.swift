@@ -75,7 +75,7 @@ final class SidebarDragging {
     /// The Today rows this window's sidebar shows.
     private func listedToday(in space: Space) -> [BrowserTab] {
         if isPinPanel, let browser {
-            return browser.horizontalTabRows.filter { !$0.first.isPinned }.map(\.first)
+            return browser.horizontalTabRows.map(\.first)
         }
         return browser?.visibleSidebarTodayTabs(in: space) ?? space.sidebarRowsCollapsingSplit(space.listedToday)
     }

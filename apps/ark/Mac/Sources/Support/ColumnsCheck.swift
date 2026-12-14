@@ -31,6 +31,10 @@ struct ColumnsCheck {
             let passed = await checkBookmarkTabs(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
         }
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SPACE_DISMISS"] {
+            let passed = await checkSpaceDismissal(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_HORIZONTAL_SIDEBAR"] {
             let passed = await checkHorizontalSidebar(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -847,7 +851,8 @@ struct ColumnsCheck {
         alpha.customTitle = "Alpha"
         beta.customTitle = "Beta"
         let panes = [alpha.id, beta.id]
-        space.pinsCollapsed = horizontal
+        // Exercise both saved sidebar states without relying on collapsed pins to hide them.
+        space.pinsCollapsed = horizontal && floating
         space.togglePinFolder(nested.id)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -903,8 +908,34 @@ struct ColumnsCheck {
         note("PASS direct pin imports across three Spaces and two profiles, nested folders, repeated import, split unchanged")
         browser.pinTabs(from: alpha)
         guard alpha.isPinned && beta.isPinned, browser.activeSplit?.tabs == panes else { note("Split pin failed"); return false }
+        if horizontal {
+            browser.revealCurrentTab()
+            await pause(0.65)
+            UserDefaults.standard.set(floating, forKey: "ark.tabs.groupedNumbers")
+            guard browser.panel == "bookmarks", space.pinsCollapsed == floating,
+                  browser.horizontalTabRows.isEmpty, browser.numberedTabTargets.isEmpty,
+                  let pins = strip.pinPanel, pins.rowFrames[alpha.id] != nil || pins.rowFrames[beta.id] != nil else {
+                note("Reveal did not isolate the pinned split in Bookmarks"); return false
+            }
+            browser.togglePanel()
+            await pause(0.6)
+        }
         browser.pinTabs(from: beta)
         guard !alpha.isPinned && !beta.isPinned, browser.activeSplit?.tabs == panes else { note("Split unpin failed"); return false }
+        if horizontal {
+            let numbers = browser.numberedTabTargets.map(\.id)
+            guard browser.horizontalTabRows.count == 1, browser.horizontalTabRows.first?.split?.tabs == panes,
+                  numbers == (floating ? browser.horizontalTabRows.map(\.id) : space.today.map(\.id)),
+                  space.pinsCollapsed == floating else {
+                note("Unpinned split did not return as the only active row"); return false
+            }
+            browser.select(pin)
+            browser.selectAdjacentTab(1)
+            guard browser.currentTab === space.today.first, browser.activeSplit?.tabs == panes else {
+                note("Next Tab did not return from a pin to the active split"); return false
+            }
+            note("PASS \(layout) pinned split revealed in Bookmarks, Today-only strip and shortcuts, sidebar state preserved")
+        }
         note("PASS pin and unpin from either pane")
         guard let column = strip.column, let panel = window.contentView else { return false }
         let commands = Set(browser.availableCommands().map(\.id))
@@ -1115,7 +1146,8 @@ struct ColumnsCheck {
             note("Missing strip row or nested folder"); return false
         }
         await drag(CGPoint(x: row.minX + 32, y: row.midY), to: point(folder))
-        guard alpha.pinFolderID == nested.id, beta.pinFolderID == nested.id, browser.activeSplit?.tabs == panes else {
+        guard alpha.pinFolderID == nested.id, beta.pinFolderID == nested.id, browser.activeSplit?.tabs == panes,
+              browser.horizontalTabRows.isEmpty, strip.frames.isEmpty else {
             note("Strip split failed to reach nested folder"); return false
         }
         if space.pinFolders.first(where: { $0.id == nested.id })?.isCollapsed == true { await tap(point(folder, 0.15)) }
@@ -1150,7 +1182,8 @@ struct ColumnsCheck {
         await revealStrip()
         let stripPoint = CGPoint(x: strip.viewport.midX, y: strip.viewport.midY)
         await drag(point(returned, 0.25), to: stripPoint)
-        guard !alpha.isPinned, !beta.isPinned, space.today.map(\.id) == panes, browser.activeSplit?.tabs == panes else {
+        guard !alpha.isPinned, !beta.isPinned, space.today.map(\.id) == panes, browser.activeSplit?.tabs == panes,
+              browser.horizontalTabRows.count == 1, browser.horizontalTabRows.first?.split?.tabs == panes else {
             note("Panel split did not return to strip \(strip.viewport)"); return false
         }
         note("PASS \(layout) intact split back to Today")
@@ -1192,7 +1225,7 @@ struct ColumnsCheck {
         note("PASS \(layout) bulk split move, unnest and pin reorder")
         browser.selectSpace(secondary)
         await pause(0.55)
-        guard let secondPanel = strip.pinPanel, secondPanel !== pins, secondPanel.rowFrames[pin.id] == nil,
+        guard browser.horizontalTabRows.isEmpty, let secondPanel = strip.pinPanel, secondPanel !== pins, secondPanel.rowFrames[pin.id] == nil,
               secondPanel.rowFrames[saved.id] != nil, secondPanel.tileFrames[reports.id] != nil else {
             note("Stale Space pins"); return false
         }
@@ -1207,6 +1240,62 @@ struct ColumnsCheck {
         return await verifySelection()
     }
 
+    /// Closing the last visible Space editor must also remove its page-blocking theme preview.
+    private func checkSpaceDismissal(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard let content = window.contentView else { return false }
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        let horizontal = layout == "top" || layout == "bottom"
+        let space = browser.currentSpace
+        let ids = browser.shownSpaces.map(\.id)
+        let url = directory.appending(path: "space-dismiss.html")
+        let html = "<title>Ready</title><script>let n=0; window.onclick=()=>document.title='Click '+(++n)</script>"
+        do { try html.write(to: url, atomically: true, encoding: .utf8) }
+        catch { note("Space dismissal fixture failed: \(error)"); return false }
+        let tab = browser.newTab(url: url)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        guard let web = browser.currentController?.page.view as? WKWebView else { return false }
+        for _ in 0..<60 where web.title != "Ready" || web.isLoading { await pause(0.1) }
+        guard web.title == "Ready" else { note("Test page did not load"); return false }
+        func click(_ title: String) async -> Bool {
+            guard let button = anchor(title, in: content) else { note("Missing \(title)"); return false }
+            let frame = button.convert(button.bounds, to: nil)
+            await Self.clickHoverAction(window, point: CGPoint(x: frame.midX, y: frame.midY))
+            return true
+        }
+        for (index, action) in ["Cancel", horizontal ? "Close Sidebar" : "Hide Sidebar"].enumerated() {
+            browser.presentSpaceCreation(name: "Unfinished", moving: tab, movingTabs: [tab])
+            browser.draftProfileName = "Unused"
+            await pause(0.55)
+            guard anchor("Choose Space icon", in: content) != nil else { note("Editor missing"); return false }
+            if index == 0 {
+                sendEscape(to: window)
+                await pause(0.5)
+            } else {
+                if !horizontal && floating {
+                    guard await click("Lock Sidebar"), browser.isSidebarDocked, !browser.isSidebarPeeking,
+                          browser.draftSpace?.name == "Unfinished", browser.tabMovingToNewSpace === tab,
+                          anchor("Choose Space icon", in: content) != nil else { note("Lock lost draft"); return false }
+                }
+                guard await click(action) else { return false }
+            }
+            let docked = (horizontal || index == 0) && !floating
+            guard browser.draftSpace == nil, browser.draftProfileName.isEmpty, browser.tabMovingToNewSpace == nil,
+                  browser.tabsMovingToNewSpace.isEmpty, browser.folderMovingToNewSpace == nil,
+                  browser.isSidebarDocked == docked, !browser.isSidebarPeeking, browser.displayedThemeSpace === space,
+                  browser.currentTab === tab, browser.shownSpaces.map(\.id) == ids else {
+                note("\(action) failed: draft=\(browser.draftSpace != nil), docked=\(browser.isSidebarDocked), peeking=\(browser.isSidebarPeeking)")
+                return false
+            }
+            let frame = web.convert(web.bounds, to: nil)
+            await Self.clickHoverAction(window, point: CGPoint(x: frame.midX, y: frame.midY))
+            guard web.title == "Click \(index + 1)" else { note("Page unresponsive after \(action)"); return false }
+            note("PASS \(layout) \(action) restored the same clickable page")
+        }
+        return true
+    }
+
     private func checkHorizontalSidebar(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
         guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location else { return false }
         if browser.intro != nil { browser.skipIntro() }
@@ -1219,6 +1308,9 @@ struct ColumnsCheck {
             space.symbol = item.1
         }
         browser.selectSpace(browser.shownSpaces[floating ? 1 : 0])
+        let pinned = browser.newTab(url: URL(string: "https://example.org/#pin"))
+        browser.move(pinned, before: nil, pinned: true, folderID: nil)
+        browser.currentSpace.pinsCollapsed = floating
         browser.newTab(url: URL(string: "https://example.com"))
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -1245,7 +1337,7 @@ struct ColumnsCheck {
         var button: NSView? { anchor("Change Space", in: column) }
         guard (button == nil) == floating else { note("Unexpected initial Space selector"); return false }
         if floating { await move(edge) }
-        guard button != nil, anchor("Show Sidebar", in: column) == nil else {
+        guard pinned.isPinned, browser.horizontalTabDrag.frames.count == 1, button != nil, anchor("Show Sidebar", in: column) == nil else {
             note("Expected Space selector without a sidebar icon"); return false
         }
         let strip = bounds.divided(atDistance: 48, from: layout == "top" ? .maxYEdge : .minYEdge).slice
@@ -1339,6 +1431,12 @@ struct ColumnsCheck {
         browser.dismissSpaceCreation()
         await pause(0.4)
         let commands = browser.availableCommands()
+        guard NSImage(systemSymbolName: SpaceSymbolView.newSpaceIcon, accessibilityDescription: nil) != nil,
+              browser.symbol(forCommand: "new-space") == SpaceSymbolView.newSpaceIcon,
+              let spaces = NSApp.mainMenu?.item(withTitle: "Spaces")?.submenu,
+              spaces.item(withTitle: "New Space…")?.image != nil else {
+            note("Missing New Space icon"); return false
+        }
         guard commands.contains(where: { $0.id == "new-space" }),
               !commands.contains(where: { $0.id == "new-profile" }),
               let file = NSApp.mainMenu?.item(withTitle: "File")?.submenu,
@@ -2035,6 +2133,57 @@ struct ColumnsCheck {
         guard await waitForSlot(offscreen.id), browser.currentSpace === offscreen else {
             note("An offscreen selection did not scroll back into view"); return false
         }
+        guard liveHover, !horizontal else { return true }
+
+        // Open the draft twice, first cancelling and then creating a Space in the disposable library.
+        let originalIDs = browser.shownSpaces.map(\.id)
+        let away = CGPoint(x: window.frame.width / 2, y: window.frame.height / 2)
+        for cancel in [true, false] {
+            if floating && !browser.isSidebarPeeking {
+                movePointer(CGPoint(x: layout == "right" ? window.frame.width - 3 : 3, y: away.y))
+                await pause(0.75)
+            }
+            guard let button = anchor("New Space", in: content), anchor("Add to Sidebar", in: content) == nil,
+                  let command = anchor("Command Palette", in: content) else {
+                note("Missing direct New Space action"); return false
+            }
+            let rect = button.convert(button.bounds, to: nil)
+            let center = CGPoint(x: rect.midX, y: rect.midY)
+            let other = command.convert(command.bounds, to: nil)
+            guard (rect.midX < other.midX) == (layout == "right") else { note("Footer actions reversed"); return false }
+            movePointer(center)
+            await pause(0.75)
+            let frame = window.convertToScreen(rect)
+            guard let hint = window.childWindows?.first(where: { $0.isVisible && $0.ignoresMouseEvents && $0 is NSPanel }),
+                  hint.frame.minX <= frame.midX, hint.frame.maxX >= frame.midX else {
+                note("Missing New Space hint"); return false
+            }
+            if cancel {
+                let footer = frame.union(window.convertToScreen(other)).union(hint.frame).insetBy(dx: -8, dy: -6)
+                _ = await capturePreview(footer.intersection(window.frame), in: window, name: "new-space")
+            }
+            await Self.clickHoverAction(window, point: center)
+            let opened = browser.draftSpace != nil
+            movePointer(away)
+            await pause(0.65)
+            guard browser.draftSpace?.name == "", browser.shownSpaces.map(\.id) == originalIDs,
+                  browser.isSidebarPeeking == floating, !hint.isVisible,
+                  let editor = window.firstResponder as? NSTextView else {
+                note("New Space click \(center), cancel=\(cancel), opened=\(opened), draft=\(browser.draftSpace != nil), peeking=\(browser.isSidebarPeeking), tooltip=\(hint.isVisible), responder=\(String(describing: window.firstResponder))")
+                _ = await capturePreview(window.frame, in: window, name: "draft-failure")
+                return false
+            }
+            editor.insertText("Space QA", replacementRange: editor.selectedRange())
+            if cancel { sendEscape(to: window) }
+            else { editor.insertNewline(nil) }
+            await pause(0.85)
+            guard browser.draftSpace == nil, !browser.isSidebarPeeking, browser.isSidebarDocked != floating,
+                  cancel ? browser.shownSpaces.map(\.id) == originalIDs && browser.currentSpace === offscreen
+                         : browser.shownSpaces.count == originalIDs.count + 1 && browser.currentSpace.name == "Space QA" else {
+                note("New Space \(cancel ? "cancel" : "submit") changed the wrong state"); return false
+            }
+        }
+        note("PASS \(layout) New Space button, hint, focus, pointer exit, Escape and creation")
         return true
     }
 

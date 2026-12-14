@@ -1436,7 +1436,7 @@ struct TabMenu: View {
             .labelsHidden()
             }
             Divider()
-            Button("New Space…", systemImage: "plus") { browser.presentSpaceCreation(moving: tab, movingTabs: moving) }
+            Button("New Space…", systemImage: SpaceSymbolView.newSpaceIcon) { browser.presentSpaceCreation(moving: tab, movingTabs: moving) }
         }
     }
 
