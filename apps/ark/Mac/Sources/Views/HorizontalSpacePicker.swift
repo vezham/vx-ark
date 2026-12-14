@@ -123,6 +123,9 @@ private struct SpacePickerContent: View {
                     shortcut: Shortcuts.shared.display(.newSpace)) {
                     Image(systemName: SpaceSymbolView.newSpaceIcon)
                 }
+                #if DEBUG
+                .background { ColumnsCheck.SpaceActionMarker(title: "New Space…").allowsHitTesting(false) }
+                #endif
             }
         }
         .buttonStyle(.plain)

@@ -106,8 +106,8 @@ struct Sidebar: View {
 
     /// Mirror the groups on the right, preserving the order within each group.
     private var topRow: some View {
-        let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
-        let sidebarHelp = horizontal ? "Close Sidebar" : (browser.sidebarToggleWillHide ? "Hide Sidebar" : "Lock Sidebar")
+        let closeOnly = (sidebarPosition == "top" || sidebarPosition == "bottom") && browser.draftSpace == nil
+        let sidebarHelp = closeOnly ? "Close Sidebar" : (browser.sidebarToggleWillHide ? "Hide Sidebar" : "Lock Sidebar")
         let canGoBack = browser.glance?.page.state.canGoBack ?? (browser.currentTab?.canGoBack == true)
         let canGoForward = browser.glance?.page.state.canGoForward ?? (browser.currentTab?.canGoForward == true)
         let isLoading = browser.glance?.page.state.isLoading ?? (browser.currentTab?.isLoading == true)
@@ -117,8 +117,8 @@ struct Sidebar: View {
             .frame(width: WindowButtons.width, height: 28)
             .padding(onRight ? .leading : .trailing, developer ? 8 : 14)
         let canReload = browser.currentAddress != nil
-        let sidebarButton = SidebarIconButton(symbol: sidebarPosition == "right" ? "sidebar.right" : "sidebar.left", help: sidebarHelp, shortcut: horizontal ? nil : Shortcuts.shared.display(.sidebar)) {
-            if horizontal { browser.closeSidebarOverlay() } else { browser.toggleSidebar() }
+        let sidebarButton = SidebarIconButton(symbol: sidebarPosition == "right" ? "sidebar.right" : "sidebar.left", help: sidebarHelp, shortcut: closeOnly ? nil : Shortcuts.shared.display(.sidebar)) {
+            if closeOnly { browser.closeSidebarOverlay() } else { browser.toggleSidebar() }
         }
         let backButton = historyButton(.back, enabled: canGoBack)
         let forwardButton = historyButton(.forward, enabled: canGoForward)

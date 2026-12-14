@@ -860,7 +860,8 @@ struct ColumnsCheck {
     }
 
     private func anchor(_ title: String, in view: NSView) -> NSView? {
-        if view.identifier?.rawValue == "VxTooltip." + title, !view.visibleRect.isEmpty,
+        if let id = view.identifier?.rawValue, id == "VxTooltip." + title || id == "SpaceAction." + title,
+           !view.visibleRect.isEmpty,
            !view.isHiddenOrHasHiddenAncestor { return view }
         for child in view.subviews {
             if let found = anchor(title, in: child) { return found }
@@ -1422,6 +1423,15 @@ struct ColumnsCheck {
         return await verifySelection()
     }
 
+    /// Measure SwiftUI actions that have no tooltip anchor, including rows inside a popover.
+    struct SpaceActionMarker: NSViewRepresentable {
+        let title: String
+        func makeNSView(context: Context) -> NSView { NSView() }
+        func updateNSView(_ view: NSView, context: Context) {
+            view.identifier = NSUserInterfaceItemIdentifier("SpaceAction." + title)
+        }
+    }
+
     /// Closing the last visible Space editor must also remove its page-blocking theme preview.
     private func checkSpaceDismissal(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
         guard let content = window.contentView else { return false }
@@ -1431,7 +1441,11 @@ struct ColumnsCheck {
         let space = browser.currentSpace
         let ids = browser.shownSpaces.map(\.id)
         let url = directory.appending(path: "space-dismiss.html")
-        let html = "<title>Ready</title><script>let n=0; window.onclick=()=>document.title='Click '+(++n)</script>"
+        let html = """
+        <title>Ready</title><style>body{display:grid;place-items:center;margin:0;height:100vh;
+        background:#145a64;color:white;font:20px system-ui}</style>
+        <body>Page ready<script>let n=0; window.onclick=()=>document.title='Click '+(++n)</script>
+        """
         do { try html.write(to: url, atomically: true, encoding: .utf8) }
         catch { note("Space dismissal fixture failed: \(error)"); return false }
         let tab = browser.newTab(url: url)
@@ -1440,19 +1454,70 @@ struct ColumnsCheck {
         guard let web = browser.currentController?.page.view as? WKWebView else { return false }
         for _ in 0..<60 where web.title != "Ready" || web.isLoading { await pause(0.1) }
         guard web.title == "Ready" else { note("Test page did not load"); return false }
-        func click(_ title: String, movePointer: Bool = false) async -> Bool {
-            guard let button = anchor(title, in: content) else { note("Missing \(title)"); return false }
+        let original = CGEvent(source: nil)?.location
+        let acceptedMoves = window.acceptsMouseMovedEvents
+        if horizontal { window.acceptsMouseMovedEvents = true }
+        defer {
+            window.acceptsMouseMovedEvents = acceptedMoves
+            if horizontal, let original { CGWarpMouseCursorPosition(original) }
+        }
+        func move(_ point: CGPoint, in owner: NSWindow) async {
+            guard let screen = NSScreen.screens.first else { return }
+            let p = owner.convertPoint(toScreen: point)
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                    mouseCursorPosition: CGPoint(x: p.x, y: screen.frame.maxY - p.y),
+                    mouseButton: .left)?.post(tap: .cghidEventTap)
+            await pause(0.15)
+        }
+        func click(_ title: String, in owner: NSWindow = window, movePointer: Bool = false) async -> Bool {
+            guard let root = owner.contentView, let button = anchor(title, in: root) else {
+                note("Missing \(title)"); return false
+            }
             let frame = button.convert(button.bounds, to: nil)
             let point = CGPoint(x: frame.midX, y: frame.midY)
-            if movePointer, let screen = NSScreen.screens.first {
-                let p = window.convertPoint(toScreen: point)
-                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
-                        mouseCursorPosition: CGPoint(x: p.x, y: screen.frame.maxY - p.y),
-                        mouseButton: .left)?.post(tap: .cghidEventTap)
-                await pause(0.12)
-            }
-            await Self.clickHoverAction(window, point: point)
+            if movePointer { await move(point, in: owner) }
+            await Self.clickHoverAction(owner, point: point)
             return true
+        }
+        func sidebarShortcut() async {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: 1, keyDown: down)
+                event?.flags = .maskCommand
+                event?.postToPid(getpid())
+            }
+            await pause(0.45)
+        }
+        let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
+        func openFromPicker() async -> Bool {
+            if !NSApp.isActive || !window.isKeyWindow {
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+                await pause(0.25)
+            }
+            await move(center, in: window)
+            await pause(0.3)
+            guard (anchor("Change Space", in: content) == nil) == floating else {
+                note("Unexpected initial tab bar"); return false
+            }
+            if floating {
+                await move(CGPoint(x: center.x, y: layout == "top" ? content.bounds.maxY - 3 : 3), in: window)
+                await pause(0.3)
+            }
+            guard await click("Change Space", movePointer: true), browser.isSpacePickerPresented,
+                  let picker = window.childWindows?.first(where: { $0.isVisible && $0.className.contains("Popover") }),
+                  await click("New Space…", in: picker, movePointer: true) else {
+                note("Could not select New Space from the picker (presented=\(browser.isSpacePickerPresented))"); return false
+            }
+            for _ in 0..<10 where !(window.firstResponder is NSTextView) { await pause(0.08) }
+            guard !browser.isSpacePickerPresented, browser.isSidebarPeeking, browser.isSidebarDocked == !floating,
+                  browser.availableCommands().contains(where: { $0.id == "sidebar" && $0.title == "Hide Sidebar" }),
+                  let draft = browser.draftSpace, draft.name.isEmpty, browser.displayedThemeSpace === draft,
+                  let editor = window.firstResponder as? NSTextView else {
+                note("New Space failed: picker=\(browser.isSpacePickerPresented), peeking=\(browser.isSidebarPeeking), draft=\(browser.draftSpace != nil), key=\(window.isKeyWindow), focus=\(window.firstResponder?.className ?? "none")"); return false
+            }
+            editor.insertText("Unfinished", replacementRange: editor.selectedRange())
+            await pause(0.2)
+            return draft.name == "Unfinished"
         }
         if floating && !horizontal {
             // Start from a real hover. Opening the draft programmatically skips this path.
@@ -1464,14 +1529,8 @@ struct ColumnsCheck {
                           browser.availableCommands().contains(where: { $0.id == "sidebar" && $0.title == "Hide Sidebar" })
                     else { note("Missing fresh hover editor or Hide Sidebar command"); return false }
                     draft.name = "Unfinished"
-                    if action == "⌘S" {
-                        for down in [true, false] {
-                            let event = CGEvent(keyboardEventSource: nil, virtualKey: 1, keyDown: down)
-                            event?.flags = .maskCommand
-                            event?.postToPid(getpid())
-                        }
-                        await pause(0.45)
-                    } else if !(await click(action, movePointer: true)) { return false }
+                    if action == "⌘S" { await sidebarShortcut() }
+                    else if !(await click(action, movePointer: true)) { return false }
                     guard !browser.isSidebarDocked, !Preferences.sidebarDocked, !browser.isSidebarPeeking,
                           browser.draftSpace == nil, anchor("Choose Space icon", in: content) == nil,
                           browser.displayedThemeSpace === space, browser.currentTab === tab,
@@ -1485,14 +1544,21 @@ struct ColumnsCheck {
                 note("PASS \(layout) hover → New Space → \(action) dismissed editor without docking")
             }
         }
-        for (index, action) in ["Cancel", horizontal ? "Close Sidebar" : "Hide Sidebar"].enumerated() {
-            browser.presentSpaceCreation(name: "Unfinished", moving: tab, movingTabs: [tab])
+        let actions = horizontal ? ["Hide Sidebar", "Cancel", "Esc", "⌘S"] : ["Esc", "Hide Sidebar"]
+        for (index, action) in actions.enumerated() {
+            if horizontal {
+                guard await openFromPicker() else { return false }
+            } else {
+                browser.presentSpaceCreation(name: "Unfinished", moving: tab, movingTabs: [tab])
+            }
             browser.draftProfileName = "Unused"
             await pause(0.55)
             guard anchor("Choose Space icon", in: content) != nil else { note("Editor missing"); return false }
-            if index == 0 {
+            if action == "Esc" {
                 sendEscape(to: window)
                 await pause(0.5)
+            } else if action == "⌘S" {
+                await sidebarShortcut()
             } else {
                 if !horizontal && floating {
                     // An explicit Always Show selection in Settings still preserves the editor.
@@ -1502,12 +1568,19 @@ struct ColumnsCheck {
                           browser.draftSpace?.name == "Unfinished", browser.tabMovingToNewSpace === tab,
                           anchor("Choose Space icon", in: content) != nil else { note("Lock lost draft"); return false }
                 }
-                guard await click(action) else { return false }
+                guard await click(action, movePointer: horizontal) else { return false }
             }
-            let docked = (horizontal || index == 0) && !floating
+            let docked = (horizontal || action == "Esc") && !floating
+            if horizontal {
+                await move(center, in: window)
+                let region = CGRect(x: center.x - 120, y: center.y - 55, width: 240, height: 110)
+                guard await capturePreview(window.convertToScreen(region), in: window, name: "dismiss-\(index)") != nil else { return false }
+            }
             guard browser.draftSpace == nil, browser.draftProfileName.isEmpty, browser.tabMovingToNewSpace == nil,
                   browser.tabsMovingToNewSpace.isEmpty, browser.folderMovingToNewSpace == nil,
-                  browser.isSidebarDocked == docked, !browser.isSidebarPeeking, browser.displayedThemeSpace === space,
+                  browser.isSidebarDocked == docked, Preferences.sidebarDocked == docked, !browser.isSidebarPeeking,
+                  !browser.isSpacePickerPresented, anchor("Choose Space icon", in: content) == nil,
+                  browser.displayedThemeSpace === space, browser.currentSpace === space,
                   browser.currentTab === tab, browser.shownSpaces.map(\.id) == ids else {
                 note("\(action) failed: draft=\(browser.draftSpace != nil), docked=\(browser.isSidebarDocked), peeking=\(browser.isSidebarPeeking)")
                 return false

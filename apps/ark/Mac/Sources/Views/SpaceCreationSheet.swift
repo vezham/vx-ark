@@ -95,6 +95,9 @@ struct SpaceCreationSidebar: View {
                 Button("Cancel") { browser.dismissSpaceCreation() }
                     .buttonStyle(.plain)
                     .keyboardShortcut(.cancelAction)
+                    #if DEBUG
+                    .background { ColumnsCheck.SpaceActionMarker(title: "Cancel").allowsHitTesting(false) }
+                    #endif
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 20)

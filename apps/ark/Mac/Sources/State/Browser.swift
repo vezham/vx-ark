@@ -2156,10 +2156,9 @@ final class Browser {
 
     // MARK: Sidebar
 
-    /// An open Space editor owns the revealed sidebar until it is dismissed.
-    var sidebarToggleWillHide: Bool {
-        isSidebarDocked || (draftSpace != nil && isSidebarPeeking && !Preferences.usesHorizontalTabBar)
-    }
+    /// In Top and Bottom, the tab strip can be docked while the Space editor floats.
+    private var hasFloatingSpaceEditor: Bool { draftSpace != nil && isSidebarPeeking }
+    var sidebarToggleWillHide: Bool { isSidebarDocked || hasFloatingSpaceEditor }
 
     /// Hiding the editor must also release the theme preview that covers the page.
     func closeSidebarOverlay() {
@@ -2195,7 +2194,7 @@ final class Browser {
     /// `.animation(value:)` covers the rest. `withAnimation` first flushes any pending SwiftUI update,
     /// and a change made during that flush was sometimes dropped, so ⌘S (or the button) did nothing.
     func toggleSidebar() {
-        if !isSidebarDocked && sidebarToggleWillHide {
+        if hasFloatingSpaceEditor {
             closeSidebarOverlay()
             return
         }

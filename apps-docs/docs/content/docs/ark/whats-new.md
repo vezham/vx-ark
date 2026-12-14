@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.42 · Closing New Space on Mac
+
+With tabs at the top or bottom, click Hide Sidebar or Cancel, or press Esc or ⌘S to discard a New Space draft. The theme preview closes and you return to the same page. Your tab bar stays docked or set to reveal on hover.
+
 ## 1.1.41 · Window controls and sidebar reveal on Mac
 
 The window controls now appear and hide with the sidebar or tab bar. They sit at the outer edge of either sidebar and at the left end of the top or bottom tab bar. The address header stays clear in Developer Mode and Split View.
