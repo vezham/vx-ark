@@ -83,31 +83,9 @@ struct ColumnsCheck {
             let passed = await checkSplitCloses(window, browser: browser, right: layout == "right")
             exit(passed ? 0 : 1)
         }
-        if ProcessInfo.processInfo.environment["ARK_CHECK_FULLSCREEN_CONTROLS"] == "1" {
-            func hasVisibleControls(_ view: NSView) -> Bool {
-                guard !view.isHiddenOrHasHiddenAncestor else { return false }
-                return view is WindowButtonsView || view.subviews.contains(where: hasVisibleControls)
-            }
-            await pause(1)
-            if !browser.isSidebarDocked { browser.toggleSidebar(); await pause(1) }
-            for full in [false, true, false] {
-                if window.styleMask.contains(.fullScreen) != full { window.toggleFullScreen(nil) }
-                var matched = false
-                for _ in 0..<50 {
-                    await pause(0.2)
-                    if let content = window.contentView, browser.isFullScreen == full,
-                       window.styleMask.contains(.fullScreen) == full,
-                       hasVisibleControls(content) == !full,
-                       browser.titleBarButtons.count == 3,
-                       browser.titleBarButtons.allSatisfy({ $0.isHidden == !full }) {
-                        matched = true; break
-                    }
-                }
-                note("\(layout) fullscreen=\(full) controls matched=\(matched)")
-                guard matched else { exit(1) }
-                await pause(1)
-            }
-            exit(0)
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_FULLSCREEN_CONTROLS"] {
+            let passed = await checkWindowControls(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
         }
         let right = layout == "right"
         if ProcessInfo.processInfo.environment["ARK_CHECK_HOVER_FOLDER"] == "1" {
@@ -340,6 +318,210 @@ struct ColumnsCheck {
         await checkSidebarDrag()
         save(window, "2-sidebar")
         exit(edgeHoverPassed ? 0 : 1)
+    }
+
+    private func checkWindowControls(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location,
+              let content = window.contentView else { return false }
+        let accepted = window.acceptsMouseMovedEvents
+        defer {
+            CGWarpMouseCursorPosition(original)
+            window.acceptsMouseMovedEvents = accepted
+        }
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        let normal = browser.newTab(url: URL(string: "https://example.org/#normal"))
+        let developer = browser.newTab(url: URL(string: "https://example.com/#developer"))
+        let second = browser.newTab(url: URL(string: "https://example.com/#second"))
+        let first = browser.newTab(url: URL(string: "https://example.org/#first"))
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.acceptsMouseMovedEvents = true
+        // A new tab's URL is set asynchronously by WebKit. Developer mode is keyed by host.
+        for _ in 0..<80 {
+            if [normal, developer, first, second].allSatisfy({ $0.url?.host != nil }) { break }
+            await pause(0.1)
+        }
+        browser.select(developer)
+        if !browser.developerModeForCurrentSite { browser.toggleDeveloperModeForCurrentSite() }
+        browser.select(first)
+        browser.splitWith(second)
+        // WindowSizing places the window asynchronously. Size the fixture after that pass,
+        // clear of changes to the Dock's height as each QA app launches.
+        await pause(0.5)
+        window.setFrame(screen.visibleFrame.insetBy(dx: 36, dy: 36), display: true)
+        await pause(0.5)
+        let horizontal = layout == "top" || layout == "bottom"
+        let right = layout == "right", bottom = layout == "bottom"
+        func groups(in view: NSView) -> [WindowButtonsView] {
+            guard !view.isHiddenOrHasHiddenAncestor, view.alphaValue > 0, !view.visibleRect.isEmpty else { return [] }
+            if let group = view as? WindowButtonsView { return [group] }
+            return view.subviews.flatMap { groups(in: $0) }
+        }
+        func frame(_ view: NSView) -> CGRect { view.convert(view.bounds, to: nil) }
+        func developerIcon() -> CGRect? {
+            anchor(horizontal ? "Open Site Controls" : "Open Sidebar Site Controls", in: content).map(frame)
+        }
+        // Measure all four insets against the live content bounds. A display resize should
+        // resize the page by exactly the same amount and must never introduce a spacer.
+        func pageInsets() -> EdgeInsets? {
+            guard let card = browser.pageCardFrame() else { return nil }
+            return EdgeInsets(top: card.minY, leading: card.minX, bottom: content.bounds.height - card.maxY,
+                              trailing: content.bounds.width - card.maxX)
+        }
+        func focusFixture() async {
+            // macOS may return focus to the previous app when switching desktops.
+            guard !NSApp.isActive || !window.isKeyWindow else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            await pause(0.5)
+        }
+        func move(_ x: CGFloat, _ y: CGFloat, dwell: Double = 0.6) async {
+            let p = window.convertPoint(toScreen: CGPoint(x: x, y: y))
+            let target = CGPoint(x: p.x, y: screen.frame.maxY - p.y)
+            // Use the live pointer for both edge tracking and the system title bar.
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                    mouseButton: .left)?.post(tap: .cghidEventTap)
+            await pause(dwell)
+        }
+        func reveal() async {
+            await focusFixture()
+            let bounds = content.bounds
+            // Approach from the page to cross the window's real tracking area.
+            for offset: CGFloat in [16, 8, 4, 3] {
+                let x = horizontal ? bounds.midX : (right ? bounds.maxX - offset : offset)
+                let y = horizontal ? (bottom ? offset : bounds.maxY - offset) : bounds.midY
+                await move(x, y, dwell: offset == 3 ? 0.6 : 0.04)
+            }
+        }
+        func check(_ stage: String, revealed: Bool) async -> Bool {
+            let full = browser.isFullScreen
+            let bounds = content.bounds
+            let region = CGRect(x: right ? bounds.maxX - 490 : 0, y: bottom ? 0 : bounds.maxY - 82, width: 490, height: 82)
+            guard await capturePreview(window.convertToScreen(region), in: window, name: stage) != nil else { return false }
+            let bar = horizontal ? anchor("Change Space", in: content) != nil : browser.isSidebarDocked || browser.isSidebarPeeking
+            let visible = groups(in: content)
+            let system = browser.titleBarButtons
+            guard bar == revealed, visible.count == (revealed && !full ? 1 : 0),
+                  system.count == 3, system.allSatisfy({ $0.isHidden != full }) else {
+                let mouse = window.mouseLocationOutsideOfEventStream
+                note("\(stage) bar=\(bar), groups=\(visible.count), title bar hidden=\(system.map(\.isHidden)), pointer=\(mouse), bounds=\(bounds), key=\(window.isKeyWindow), active=\(NSApp.isActive)")
+                return false
+            }
+            if stage.hasSuffix("-buttons"), window.childWindows?.contains(where: {
+                $0 is NSPanel && $0.isVisible && $0.ignoresMouseEvents
+            }) == true {
+                note("\(stage) tooltip appeared through window controls"); return false
+            }
+            let page = browser.splitDropPageFrame
+            let topGap = PageCard.inset + (layout == "top" && !floating ? 42 : 0)
+            let bottomGap = PageCard.inset + (bottom && !floating ? 42 : 0)
+            guard abs(page.minY - topGap) < 1, abs(bounds.height - page.maxY - bottomGap) < 1 else {
+                note("\(stage) unexpected gap \(page) in \(bounds)"); return false
+            }
+            guard let group = visible.first else { return true }
+            let buttons = group.subviews.compactMap { $0 as? NSButton }
+            let rects = buttons.map(frame)
+            let row = rects.reduce(CGRect.null) { $0.union($1) }
+            let edge = right ? bounds.maxX - row.maxX : row.minX
+            let center = bottom ? row.midY : bounds.maxY - row.midY
+            let neighbor = horizontal ? "Change Space" : (floating ? "Lock Sidebar" : "Hide Sidebar")
+            guard buttons.count == 3, buttons.allSatisfy({ $0.isEnabled && !$0.isHidden && $0.window === window }),
+                  rects == rects.sorted(by: { $0.minX < $1.minX }),
+                  abs(edge - 12) <= 1, abs(center - 21) <= 1,
+                  let action = anchor(neighbor, in: content),
+                  abs(frame(action).midY - row.midY) <= 1, !row.intersects(frame(action)) else {
+                note("\(stage) buttons=\(rects), \(neighbor)=\(String(describing: anchor(neighbor, in: content).map(frame)))")
+                return false
+            }
+            return true
+        }
+        for stage in ["window", "fullscreen", "returned"] {
+            let full = stage == "fullscreen"
+            if window.styleMask.contains(.fullScreen) != full {
+                if full {
+                    if floating {
+                        // Re-enter the same edge without changing tabs. The previous
+                        // overlay may have covered the edge's last tracking area.
+                        await reveal()
+                        guard await check("window-repeat", revealed: true) else { return false }
+                    }
+                    guard let zoom = groups(in: content).first?.subviews.last as? NSButton else {
+                        note("Missing green button at \(window.mouseLocationOutsideOfEventStream)"); return false
+                    }
+                    let center = frame(zoom)
+                    await move(center.midX, center.midY)
+                    guard zoom.window === window else { note("Lost green button on hover"); return false }
+                    zoom.performClick(nil)
+                } else { window.toggleFullScreen(nil) }
+                for _ in 0..<50 where window.styleMask.contains(.fullScreen) != full || browser.isFullScreen != full {
+                    await pause(0.2)
+                }
+                await pause(1.2)
+            }
+            guard browser.isFullScreen == full, window.styleMask.contains(.fullScreen) == full else {
+                note("\(stage) failed to switch full screen"); return false
+            }
+            await focusFixture()
+            let bounds = content.bounds
+            await move(bounds.midX, bounds.midY)
+            for (name, tab) in [("normal", normal), ("developer", developer), ("split", first)] {
+                browser.select(tab)
+                await pause(0.32)
+                let label = stage + "-" + name
+                guard browser.currentTab === tab, browser.developerModeForCurrentSite == (tab === developer),
+                      browser.activeSplit?.tabs == (tab === first ? [first.id, second.id] : nil),
+                      browser.showsPageToolbar == (tab !== normal) else {
+                    note("\(label) invalid fixture: host=\(tab.url?.host ?? "none"), developer=\(browser.developerModeForCurrentSite), split=\(browser.activeSplit != nil)")
+                    return false
+                }
+                guard await check(label, revealed: !floating) else { return false }
+                guard let before = pageInsets() else { return false }
+                let icon = developerIcon()
+                if tab === developer && icon == nil { note("\(label) missing developer icon"); return false }
+                if floating {
+                    await reveal()
+                    guard await check(label + "-hover", revealed: true), pageInsets() == before, developerIcon() == icon
+                    else { note("\(label) reveal changed page or site control"); return false }
+                }
+                if !full {
+                    await move(right ? bounds.maxX - 42 : 42, bottom ? 21 : bounds.maxY - 21)
+                    guard await check(label + "-buttons", revealed: true) else { return false }
+                }
+                await move(bounds.midX, bounds.midY)
+                if floating {
+                    guard await check(label + "-hidden", revealed: false), developerIcon() == icon else { return false }
+                }
+                guard pageInsets() == before else {
+                    note("\(label) page insets changed from \(before) to \(String(describing: pageInsets()))")
+                    return false
+                }
+                note("PASS \(layout) \(label) floating=\(floating)")
+            }
+            if full {
+                // Reveal the system title bar at the top edge of the display, above the app's safe area.
+                guard let display = window.screen else { return false }
+                let edge = window.convertPoint(fromScreen: CGPoint(x: window.frame.midX, y: display.frame.maxY))
+                await move(edge.x, edge.y, dwell: 0.75)
+                let buttons = browser.titleBarButtons
+                // Wait for the system-owned drop-down's animation to reach the display.
+                for _ in 0..<10 {
+                    if let host = buttons.first?.window, let button = buttons.first,
+                       display.frame.contains(host.convertToScreen(frame(button))) { break }
+                    await pause(0.1)
+                }
+                let rects = buttons.compactMap { button in
+                    button.window?.convertToScreen(button.convert(button.bounds, to: nil))
+                }
+                let group = rects.reduce(CGRect.null) { $0.union($1) }
+                note("System title bar \(group) on \(display.frame) visible=\(buttons.map { $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })")
+                guard rects.count == 3, display.frame.contains(group), group.maxX < display.frame.minX + 100,
+                      group.minY > display.frame.maxY - 100,
+                      buttons.allSatisfy({ $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor }) else { return false }
+                await move(bounds.midX, bounds.midY)
+            }
+        }
+        return true
     }
 
     private func checkFocusedTabReturn(_ window: NSWindow, browser: Browser) async -> Bool {
@@ -1258,11 +1440,50 @@ struct ColumnsCheck {
         guard let web = browser.currentController?.page.view as? WKWebView else { return false }
         for _ in 0..<60 where web.title != "Ready" || web.isLoading { await pause(0.1) }
         guard web.title == "Ready" else { note("Test page did not load"); return false }
-        func click(_ title: String) async -> Bool {
+        func click(_ title: String, movePointer: Bool = false) async -> Bool {
             guard let button = anchor(title, in: content) else { note("Missing \(title)"); return false }
             let frame = button.convert(button.bounds, to: nil)
-            await Self.clickHoverAction(window, point: CGPoint(x: frame.midX, y: frame.midY))
+            let point = CGPoint(x: frame.midX, y: frame.midY)
+            if movePointer, let screen = NSScreen.screens.first {
+                let p = window.convertPoint(toScreen: point)
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                        mouseCursorPosition: CGPoint(x: p.x, y: screen.frame.maxY - p.y),
+                        mouseButton: .left)?.post(tap: .cghidEventTap)
+                await pause(0.12)
+            }
+            await Self.clickHoverAction(window, point: point)
             return true
+        }
+        if floating && !horizontal {
+            // Start from a real hover. Opening the draft programmatically skips this path.
+            for action in ["Hide Sidebar", "⌘S"] {
+                let passed = await checkEdgeHover(window, browser: browser, right: layout == "right") {
+                    guard anchor("Lock Sidebar", in: content) != nil, await click("New Space", movePointer: true),
+                          let draft = browser.draftSpace, draft.name.isEmpty,
+                          anchor("Choose Space icon", in: content) != nil,
+                          browser.availableCommands().contains(where: { $0.id == "sidebar" && $0.title == "Hide Sidebar" })
+                    else { note("Missing fresh hover editor or Hide Sidebar command"); return false }
+                    draft.name = "Unfinished"
+                    if action == "⌘S" {
+                        for down in [true, false] {
+                            let event = CGEvent(keyboardEventSource: nil, virtualKey: 1, keyDown: down)
+                            event?.flags = .maskCommand
+                            event?.postToPid(getpid())
+                        }
+                        await pause(0.45)
+                    } else if !(await click(action, movePointer: true)) { return false }
+                    guard !browser.isSidebarDocked, !Preferences.sidebarDocked, !browser.isSidebarPeeking,
+                          browser.draftSpace == nil, anchor("Choose Space icon", in: content) == nil,
+                          browser.displayedThemeSpace === space, browser.currentTab === tab,
+                          browser.shownSpaces.map(\.id) == ids else {
+                        note("\(layout) \(action) after New Space: docked=\(browser.isSidebarDocked), peeking=\(browser.isSidebarPeeking), same draft=\(browser.draftSpace === draft)")
+                        return false
+                    }
+                    return true
+                }
+                guard passed else { return false }
+                note("PASS \(layout) hover → New Space → \(action) dismissed editor without docking")
+            }
         }
         for (index, action) in ["Cancel", horizontal ? "Close Sidebar" : "Hide Sidebar"].enumerated() {
             browser.presentSpaceCreation(name: "Unfinished", moving: tab, movingTabs: [tab])
@@ -1274,7 +1495,10 @@ struct ColumnsCheck {
                 await pause(0.5)
             } else {
                 if !horizontal && floating {
-                    guard await click("Lock Sidebar"), browser.isSidebarDocked, !browser.isSidebarPeeking,
+                    // An explicit Always Show selection in Settings still preserves the editor.
+                    browser.setSidebarDocked(true)
+                    await pause(0.45)
+                    guard browser.isSidebarDocked, !browser.isSidebarPeeking,
                           browser.draftSpace?.name == "Unfinished", browser.tabMovingToNewSpace === tab,
                           anchor("Choose Space icon", in: content) != nil else { note("Lock lost draft"); return false }
                 }
@@ -1292,6 +1516,13 @@ struct ColumnsCheck {
             await Self.clickHoverAction(window, point: CGPoint(x: frame.midX, y: frame.midY))
             guard web.title == "Click \(index + 1)" else { note("Page unresponsive after \(action)"); return false }
             note("PASS \(layout) \(action) restored the same clickable page")
+        }
+        if floating && !horizontal {
+            guard await checkEdgeHover(window, browser: browser, right: layout == "right", whileRevealed: {
+                await click("Lock Sidebar", movePointer: true)
+            }), browser.isSidebarDocked, browser.draftSpace == nil, await click("Hide Sidebar"),
+               !browser.isSidebarDocked else { note("Normal lock or hide failed"); return false }
+            note("PASS \(layout) Lock Sidebar and Hide Sidebar outside New Space")
         }
         return true
     }

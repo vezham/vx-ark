@@ -23,7 +23,7 @@ struct Sidebar: View {
     @State private var swipe = SidebarSpaceSwipe()
 
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
-    static let minimumWidth: CGFloat = 12 + WindowButtons.width + 4 * 28 + 4 * 2 + 12
+    static let minimumWidth: CGFloat = 12 + WindowButtons.width + 14 + 4 * 28 + 4 * 2 + 12
     static let maximumWidth: CGFloat = 420
     nonisolated static let defaultWidth: CGFloat = 260
 
@@ -104,14 +104,18 @@ struct Sidebar: View {
         #endif
     }
 
-    /// Place the sidebar toggle at the window edge and navigation beside the page.
+    /// Mirror the groups on the right, preserving the order within each group.
     private var topRow: some View {
         let horizontal = sidebarPosition == "top" || sidebarPosition == "bottom"
-        let sidebarHelp = horizontal ? "Close Sidebar" : (browser.isSidebarDocked ? "Hide Sidebar" : "Lock Sidebar")
+        let sidebarHelp = horizontal ? "Close Sidebar" : (browser.sidebarToggleWillHide ? "Hide Sidebar" : "Lock Sidebar")
         let canGoBack = browser.glance?.page.state.canGoBack ?? (browser.currentTab?.canGoBack == true)
         let canGoForward = browser.glance?.page.state.canGoForward ?? (browser.currentTab?.canGoForward == true)
         let isLoading = browser.glance?.page.state.isLoading ?? (browser.currentTab?.isLoading == true)
         let developer = browser.developerModeForCurrentSite && browser.glance == nil
+        let onRight = sidebarPosition == "right"
+        let windowButtons = WindowButtons()
+            .frame(width: WindowButtons.width, height: 28)
+            .padding(onRight ? .leading : .trailing, developer ? 8 : 14)
         let canReload = browser.currentAddress != nil
         let sidebarButton = SidebarIconButton(symbol: sidebarPosition == "right" ? "sidebar.right" : "sidebar.left", help: sidebarHelp, shortcut: horizontal ? nil : Shortcuts.shared.display(.sidebar)) {
             if horizontal { browser.closeSidebarOverlay() } else { browser.toggleSidebar() }
@@ -145,20 +149,19 @@ struct Sidebar: View {
         }
 
         return HStack(spacing: developer ? 0 : 2) {
-            if !browser.isFullScreen {
-                WindowButtons().frame(width: WindowButtons.width, height: 28)
-            }
-            if sidebarPosition != "right" {
+            if onRight {
+                progressButton
+            } else {
+                if !browser.isFullScreen { windowButtons }
                 sidebarButton
                 Spacer(minLength: 0)
-            } else {
-                progressButton
             }
             backButton
             forwardButton
-            if sidebarPosition == "right" {
+            if onRight {
                 Spacer(minLength: 0)
                 sidebarButton
+                if !browser.isFullScreen { windowButtons }
             } else {
                 progressButton
             }
@@ -167,7 +170,7 @@ struct Sidebar: View {
         // A little more room from the window's top and side edges than a title bar gives, like
         // other Mac apps with a sidebar. Floating, the card's 6 pt inset makes up part of it, so the
         // buttons sit in the same place docked or floating.
-        .padding(.horizontal, (isFloating ? 6 : 12) - (developer ? 3 : 0))
+        .padding(.horizontal, isFloating ? 6 : 12)
         .frame(height: 28)
         .padding(.top, isFloating ? 1 : 7)
         .contentShape(.rect)

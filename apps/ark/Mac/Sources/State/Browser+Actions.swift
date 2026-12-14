@@ -255,7 +255,7 @@ extension Browser {
         if canTogglePageToolbar {
             out.append(BrowserCommand(id: ShortcutAction.toolbar.rawValue, title: showsPageToolbar ? "Hide Toolbar" : "Show Toolbar", keywords: ["page", "header"]))
         }
-        out.append(BrowserCommand(id: "sidebar", title: isSidebarDocked ? "Hide Sidebar" : "Show Sidebar", keywords: ["toggle"]))
+        out.append(BrowserCommand(id: "sidebar", title: sidebarToggleWillHide ? "Hide Sidebar" : "Show Sidebar", keywords: ["toggle"]))
         out.append(BrowserCommand(id: "new-window", title: "New Window", keywords: ["window"]))
         out.append(BrowserCommand(id: ShortcutAction.newNote.rawValue, title: ShortcutAction.newNote.title, keywords: ["document", "write"]))
         out.append(BrowserCommand(id: ShortcutAction.newNoteInSplit.rawValue, title: ShortcutAction.newNoteInSplit.title, keywords: ["document", "write", "pane"]))

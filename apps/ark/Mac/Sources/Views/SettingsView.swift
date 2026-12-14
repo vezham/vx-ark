@@ -634,7 +634,7 @@ private struct InterfaceSettings: View {
                                 library.activeWindow?.isSidebarDocked ?? Preferences.sidebarDocked
                             }, set: { docked in
                                 if let window = library.activeWindow {
-                                    if window.isSidebarDocked != docked { window.toggleSidebar() }
+                                    window.setSidebarDocked(docked)
                                 } else { Preferences.sidebarDocked = docked }
                             })) {
                                 Text("Always show").tag(true)

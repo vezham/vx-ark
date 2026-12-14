@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import WebKit
 import BrowserCore
+import VxUI
 
 /// The window's three columns, sidebar | page | panel, on AppKit's split view.
 ///
@@ -258,6 +259,11 @@ private struct PageColumn: View {
     @State private var previewHoldingBar: UUID?
     @State private var tabBarAnchor = PopupAnchor()
     private var horizontal: Bool { sidebarPosition == "top" || sidebarPosition == "bottom" }
+    private var barMenuOpen: Bool { browser.sidebarSiteMenu == .horizontalSiteControls || browser.isSpacePickerPresented }
+    private var showsFloatingBar: Bool {
+        horizontal && !browser.isSidebarDocked && (revealingTabs || previewHoldingBar != nil ||
+            browser.horizontalTabDrag.source != nil || browser.horizontalTabDrag.draggingFromPanel || barMenuOpen)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -279,6 +285,8 @@ private struct PageColumn: View {
                     }
                     .background(PageCardMarker(browser: browser))
             }
+            // AppKit still tracks the split and developer controls beneath an overlay.
+            .environment(\.vxTooltipsEnabled, !browser.isSidebarPeeking && !showsFloatingBar)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.splitDropPageFrame = $0 }
             .overlay(alignment: .topLeading) {
                 if let drop = browser.sidebarPageDrop {
@@ -316,29 +324,39 @@ private struct PageColumn: View {
         }
         .overlay(alignment: sidebarPosition == "top" ? .top : .bottom) {
             if horizontal && !browser.isSidebarDocked {
-                let menuOpen = browser.sidebarSiteMenu == .horizontalSiteControls || browser.isSpacePickerPresented
                 VStack(spacing: 0) {
-                    if revealingTabs || previewHoldingBar != nil || browser.horizontalTabDrag.source != nil || browser.horizontalTabDrag.draggingFromPanel || menuOpen {
+                    if showsFloatingBar {
                         HorizontalBrowserTabs(above: sidebarPosition == "top") { id, visible in
                             if visible { previewHoldingBar = id }
                             else if previewHoldingBar == id { previewHoldingBar = nil }
                         }
                             .background {
-                                if glass && !reduceTransparency { Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 10)) }
-                                else { Color(nsColor: .windowBackgroundColor) }
+                                if glass && !reduceTransparency {
+                                    // Keep the page title and developer URL from showing through the strip.
+                                    let shape = RoundedRectangle(cornerRadius: 10)
+                                    shape.fill(Color(nsColor: .windowBackgroundColor))
+                                        .overlay { Color.clear.glassEffect(.regular, in: shape) }
+                                } else { Color(nsColor: .windowBackgroundColor) }
                             }
                     } else {
                         Color.clear.frame(height: 6).contentShape(Rectangle())
                     }
                 }
                 .background {
-                    MacHoverArea(updateAnchor: { tabBarAnchor.view = $0 }) { revealingTabs = $0 }
-                        .id(menuOpen)
+                    MacHoverArea(updateAnchor: { tabBarAnchor.view = $0 }) { inside in
+                        revealingTabs = inside || pointerInsideTabBar
+                    }
+                    .id(barMenuOpen)
+                    .id(browser.isFullScreen)
                 }
-                .onChange(of: menuOpen || previewHoldingBar != nil) { _, open in
+                .onChange(of: barMenuOpen || previewHoldingBar != nil) { _, open in
                     // AppKit can send the pointer exit to the popover instead of the bar.
-                    guard !open, let bar = tabBarAnchor.view, let window = bar.window else { return }
-                    revealingTabs = bar.bounds.contains(bar.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+                    if !open { revealingTabs = pointerInsideTabBar }
+                }
+                .onChange(of: browser.isFullScreen) { revealingTabs = false }
+                // Active-app tracking stops without an exit if focus leaves Ark over the strip.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
+                    revealingTabs = false
                 }
             }
         }
@@ -349,6 +367,7 @@ private struct PageColumn: View {
             browser.clearSidebarPinSelection()
         }
         .onChange(of: browser.isSidebarDocked) {
+            revealingTabs = false
             previewHoldingBar = nil
             browser.isSpacePickerPresented = false
             if browser.sidebarSiteMenu == .horizontalSiteControls { browser.sidebarSiteMenu = nil }
@@ -356,6 +375,11 @@ private struct PageColumn: View {
         .onChange(of: browser.revealCurrentTabRequest) {
             if horizontal && !browser.isSidebarDocked && browser.currentTab?.isPinned != true { revealingTabs = true }
         }
+    }
+
+    private var pointerInsideTabBar: Bool {
+        guard let bar = tabBarAnchor.view, let window = bar.window else { return false }
+        return bar.bounds.contains(bar.convert(window.mouseLocationOutsideOfEventStream, from: nil))
     }
 }
 
@@ -498,12 +522,16 @@ private struct HorizontalBrowserTabs: View {
         let selectedRow = browser.currentTab.flatMap { current in rows.first { $0.contains(current.id) }?.id }
         HStack(spacing: 6) {
             if !browser.isFullScreen {
-                WindowButtons()
-                    .frame(width: WindowButtons.width, height: 28)
-                    .padding(.trailing, 8)
-                    .contentShape(.rect)
-                    .gesture(WindowDragGesture())
-                    .opacity(browser.isSidebarPeeking ? 0 : 1)
+                // A temporary sidebar (for example, New Space) owns the controls while
+                // open. Preserve the strip's layout without leaving live buttons under it.
+                Group {
+                    if browser.isSidebarPeeking { Color.clear }
+                    else { WindowButtons() }
+                }
+                .frame(width: WindowButtons.width, height: 28)
+                .padding(.trailing, 10)
+                .contentShape(.rect)
+                .gesture(WindowDragGesture())
             }
             HorizontalSpacePicker(above: above)
             ScrollViewReader { proxy in
@@ -609,7 +637,7 @@ private struct HorizontalBrowserTabs: View {
                 .chromeIconHint("New Tab", shortcut: Shortcuts.shared.display(.newTab))
                 .accessibilityLabel("New Tab")
         }
-        .padding(.horizontal, 8)
+        .padding(.trailing, 8)
         .padding(.vertical, 4)
         .padding(.horizontal, PageCard.inset)
         .frame(height: 42)

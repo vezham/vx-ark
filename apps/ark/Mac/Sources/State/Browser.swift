@@ -2123,7 +2123,7 @@ final class Browser {
         if !isSidebarPeeking { updateSpaceCreationSidebar() }
     }
 
-    /// Keep an open editor visible when changing layouts or locking the floating sidebar.
+    /// Keep an open editor visible when changing layouts or sidebar settings.
     func updateSpaceCreationSidebar() {
         sidebarOpenedForSpaceCreation = draftSpace != nil && (!isSidebarDocked || Preferences.usesHorizontalTabBar)
         isSidebarPeeking = sidebarOpenedForSpaceCreation
@@ -2155,6 +2155,11 @@ final class Browser {
     }
 
     // MARK: Sidebar
+
+    /// An open Space editor owns the revealed sidebar until it is dismissed.
+    var sidebarToggleWillHide: Bool {
+        isSidebarDocked || (draftSpace != nil && isSidebarPeeking && !Preferences.usesHorizontalTabBar)
+    }
 
     /// Hiding the editor must also release the theme preview that covers the page.
     func closeSidebarOverlay() {
@@ -2190,6 +2195,15 @@ final class Browser {
     /// `.animation(value:)` covers the rest. `withAnimation` first flushes any pending SwiftUI update,
     /// and a change made during that flush was sometimes dropped, so ⌘S (or the button) did nothing.
     func toggleSidebar() {
+        if !isSidebarDocked && sidebarToggleWillHide {
+            closeSidebarOverlay()
+            return
+        }
+        setSidebarDocked(!isSidebarDocked)
+    }
+
+    func setSidebarDocked(_ docked: Bool) {
+        guard isSidebarDocked != docked else { return }
         // The page holds its width while the sidebar moves, then resizes once (see PageHost).
         sidebarMoveTask?.cancel()
         isSidebarMoving = true
@@ -2198,7 +2212,7 @@ final class Browser {
             guard !Task.isCancelled else { return }
             self?.isSidebarMoving = false
         }
-        isSidebarDocked.toggle()
+        isSidebarDocked = docked
         if isSidebarDocked { updateSpaceCreationSidebar() }
         else { closeSidebarOverlay() }
     }

@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.41 · Window controls and sidebar reveal on Mac
+
+The window controls now appear and hide with the sidebar or tab bar. They sit at the outer edge of either sidebar and at the left end of the top or bottom tab bar. The address header stays clear in Developer Mode and Split View.
+
+If you open New Space from a sidebar revealed on hover, click Hide Sidebar or press ⌘S to cancel the draft and return to your page. Reveal on Hover stays on.
+
 ## 1.1.40 · Pinned tabs and New Space on Mac
 
 The top and bottom tab bars now show only Today tabs. Find favourites and the current Space’s pins in Tools → Bookmarks. Split tabs stay together when you drag them.

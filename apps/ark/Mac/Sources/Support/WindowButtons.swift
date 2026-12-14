@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The window's close, minimise and zoom buttons, as part of the sidebar's top row, like Arc.
+/// The window's close, minimise and zoom buttons travel with the visible sidebar or tab strip.
 ///
 /// They're AppKit's own buttons (`NSWindow.standardWindowButton(_:for:)`), so they look, hover and
 /// act like the real ones, but they live in the sidebar: they slide and fade with it, docked or
@@ -11,8 +11,8 @@ struct WindowButtons: NSViewRepresentable {
 
     func updateNSView(_ view: WindowButtonsView, context: Context) {}
 
-    /// The row's width for the buttons: AppKit's spacing, plus the gap after them.
-    static let width: CGFloat = 74
+    /// Keep the space beside the group outside its frame so it can sit at either end of the row.
+    static let width: CGFloat = 3 * 14 + 2 * 9
 }
 
 final class WindowButtonsView: NSView {
@@ -71,7 +71,7 @@ final class WindowButtonsView: NSView {
     /// be the sidebar's copies. Read while in a window; full screen moves these same buttons into
     /// AppKit's drop-down title bar, so the caller keeps hold of them from before.
     static func titleBarButtons(of window: NSWindow) -> [NSButton] {
-        [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { kind in
+        kinds.compactMap { kind in
             guard let button = window.standardWindowButton(kind) else { return nil }
             var v: NSView? = button.superview
             while let s = v { if s is WindowButtonsView { return nil }; v = s.superview }
@@ -96,7 +96,7 @@ final class WindowButtonsView: NSView {
     override func mouseMoved(with event: NSEvent) { track(event) }
     override func mouseExited(with event: NSEvent) { setHovering(false) }
 
-    /// In the group while over the three buttons (the view is a little wider than they are).
+    /// Include the gaps between buttons in the group hover.
     private func track(_ event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         let group = buttons.reduce(NSRect.null) { $0.union($1.frame) }.insetBy(dx: -2, dy: -2)

@@ -99,9 +99,7 @@ struct BrowserWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             fullScreenChanged(note, to: true)
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
-            fullScreenChanged(note, to: false)
-        }
+        // Let AppKit finish returning the title bar before restoring the bar's controls.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             fullScreenChanged(note, to: false)
         }
@@ -212,9 +210,8 @@ struct BrowserWindow: View {
         if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
         if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
         if window.isMovableByWindowBackground { window.isMovableByWindowBackground = false }
-        // The sidebar draws its own traffic lights (WindowButtons), which move with it, so in a window
-        // the title bar's are hidden. In full screen the title bar's also drop down with the menu
-        // bar, as in every app. AppKit rebuilds the title bar on the way in and out, so this runs then too.
+        // Windowed controls belong to the sidebar or strip. Only the system's drop-down
+        // title bar owns them in full screen. AppKit rebuilds that bar on the way in and out.
         let fullScreen = window.styleMask.contains(.fullScreen) || browser.isFullScreen
         // Found while in a window, and kept: full screen moves the same buttons elsewhere.
         if !window.styleMask.contains(.fullScreen) {
@@ -265,24 +262,28 @@ private struct SidebarPeekOverlay: View {
         if !docked { peekingSidebar }
     }
 
-    /// With the sidebar hidden, pointing at the window's left edge slides it over the page, like Arc.
+    /// With the sidebar hidden, pointing at its window edge slides it over the page.
     private var peekingSidebar: some View {
         ZStack(alignment: onRight ? .trailing : .leading) {
-            // The window gutter is outside the page. Keep the page's own edge clickable.
-            if revealAtEdge {
+            // The overlay can swallow the old gutter's exit event. Create a fresh tracking
+            // area each time the sidebar closes, entirely outside the clickable page.
+            if revealAtEdge && !browser.isSidebarPeeking {
                 Color.clear
                     .frame(width: PageCard.inset)
                     .contentShape(.rect)
-                    .background(MacHoverArea { inside in
-                        peekReveal?.cancel()
-                        guard inside, !browser.isSidebarPeeking else { return }
-                        peekReveal = Task { @MainActor in
-                            try? await Task.sleep(for: .seconds(SidebarPeek.revealDwell))
-                            guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0,
-                                  pointerInside(width: PageCard.inset) else { return }
-                            withAnimation(Motion.peek) { browser.isSidebarPeeking = true }
+                    .background {
+                        MacHoverArea { inside in
+                            peekReveal?.cancel()
+                            guard inside, !browser.isSidebarPeeking else { return }
+                            peekReveal = Task { @MainActor in
+                                try? await Task.sleep(for: .seconds(SidebarPeek.revealDwell))
+                                guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0,
+                                      pointerInside(width: PageCard.inset) else { return }
+                                withAnimation(Motion.peek) { browser.isSidebarPeeking = true }
+                            }
                         }
-                    })
+                        .id(browser.isFullScreen)
+                    }
             }
             if browser.isSidebarPeeking {
                 let space = browser.displayedThemeSpace

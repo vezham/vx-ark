@@ -1,6 +1,11 @@
 import AppKit
 import SwiftUI
 
+public extension EnvironmentValues {
+    /// Floating chrome can cover a control without removing its AppKit tracking area.
+    @Entry var vxTooltipsEnabled = true
+}
+
 /// Use the label directly for controls with their own presentation, like a switcher.
 public struct VxTooltipLabel: View {
     private let title: String
@@ -44,7 +49,9 @@ private struct TooltipModifier: ViewModifier {
     let title: String
     let shortcut: String?
     let hoverDiameter: CGFloat?
-    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isEnabled) private var controlEnabled
+    @Environment(\.vxTooltipsEnabled) private var tooltipsEnabled
+    private var enabled: Bool { controlEnabled && tooltipsEnabled }
     @State private var hovering = false
 
     func body(content: Content) -> some View {
