@@ -11,6 +11,14 @@ private struct TabNumberHintsKey: EnvironmentKey {
     static let defaultValue: [UUID: Int] = [:]
 }
 
+/// Only the sidebar containing the inline editor should stay revealed.
+struct SpaceNameEditingKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 private extension EnvironmentValues {
     var tabNumberHints: [UUID: Int] {
         get { self[TabNumberHintsKey.self] }
@@ -156,6 +164,7 @@ struct SpaceTabs: View {
                                     }
                                 }
                                 .font(.system(size: 13, weight: .semibold))
+                                .preference(key: SpaceNameEditingKey.self, value: true)
                             } else {
                                 Text(space.name)
                                     .font(.system(size: 13, weight: .bold))
@@ -445,7 +454,8 @@ struct SpaceTabs: View {
     @ViewBuilder private func spaceMenu(for space: Space) -> some View {
         Button("Change Space Icon…", systemImage: "face.smiling") { editingSpaceIcon = space }
         Button("Rename Space…", systemImage: "pencil") {
-            renamingSpace = space
+            // Let the menu return keyboard focus before the field requests it.
+            DispatchQueue.main.async { renamingSpace = space }
         }
         Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
         Menu("Set Profile") {

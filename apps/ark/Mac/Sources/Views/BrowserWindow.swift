@@ -254,6 +254,7 @@ private struct SidebarPeekOverlay: View {
     @Environment(Browser.self) private var browser
     @Environment(\.colorScheme) private var scheme
     @State private var peekReveal: Task<Void, Never>?
+    @State private var editingSpaceName = false
     let docked: Bool
     let revealAtEdge: Bool
     var onRight = false
@@ -318,6 +319,8 @@ private struct SidebarPeekOverlay: View {
             }
         }
         .frame(maxHeight: .infinity)
+        // The Rename menu item can leave the pointer beyond the sidebar's edge.
+        .onPreferenceChange(SpaceNameEditingKey.self) { editingSpaceName = $0 }
         .onDisappear {
             peekReveal?.cancel()
             browser.floatingSidebarResizeDelta = 0
@@ -331,7 +334,8 @@ private struct SidebarPeekOverlay: View {
                 let holds = SidebarPeek.Holds(pointerInside: pointerInside(width: browser.floatingSidebarWidth + 12),
                     popoverOpen: sidebarPopoverOpen || browser.sidebarMenuPresented,
                     tracking: RunLoop.main.currentMode == .eventTracking || NSEvent.pressedMouseButtons != 0,
-                    heldOpen: browser.draftSpace != nil || browser.isIntroHoldingSidebar || Date() < browser.sidebarRevealHoldUntil)
+                    heldOpen: editingSpaceName || browser.draftSpace != nil || browser.isIntroHoldingSidebar
+                        || Date() < browser.sidebarRevealHoldUntil)
                 away = SidebarPeek.away(after: holds, previous: away, step: SidebarPeek.checkEvery)
                 if SidebarPeek.shouldHide(away: away) {
                     withAnimation(Motion.peek) { browser.isSidebarPeeking = false }

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.44 · Renaming Spaces on Mac
+
+When you choose Rename Space, you can start typing right away. A sidebar revealed on hover now stays open while you edit, even if the pointer moves over the page. Press Return or click away to save, or press Esc to cancel.
+
 ## 1.1.43 · New Space theme preview on Mac
 
 When you create a Space, the dot beside Choose a Theme now previews the gradient or solid colour you selected, just as it does in Settings.
