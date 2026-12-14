@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.45 · Confirming Space deletion on Mac
+
+Ark now asks before moving a Space to Trash from Settings or the Space icon’s right-click menu. The confirmation stays open when you move the pointer away from a sidebar revealed on hover. Click Cancel or press Esc to keep the Space.
+
 ## 1.1.44 · Renaming Spaces on Mac
 
 When you choose Rename Space, you can start typing right away. A sidebar revealed on hover now stays open while you edit, even if the pointer moves over the page. Press Return or click away to save, or press Esc to cancel.

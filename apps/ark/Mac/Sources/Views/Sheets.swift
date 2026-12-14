@@ -179,6 +179,20 @@ struct LibraryListPeriod: Hashable, Comparable {
 }
 
 extension View {
+    func confirmSpaceDeletion(_ pending: Binding<Space?>, in library: Library) -> some View {
+        let presented = Binding(get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } })
+        return alert("Delete Space?", isPresented: presented, presenting: pending.wrappedValue) { space in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                // Another window may have removed or replaced the Space while the alert was open.
+                guard library.regularSpaces.contains(where: { $0 === space }) else { return }
+                withAnimation(Motion.spring) { library.deleteSpace(space) }
+            }
+        } message: { space in
+            Text("Move \(space.name), its tabs and folders to Trash on this Mac for 30 days?")
+        }
+    }
+
     func libraryPanelRow() -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
             .frame(minHeight: 46)

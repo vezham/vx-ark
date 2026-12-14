@@ -40,6 +40,7 @@ final class Browser {
     /// Changes on every reveal request, including repeated requests for the same tab.
     var revealCurrentTabRequest = 0
     var newFolderSpaceID: UUID?
+    var spacePendingDeletion: Space?
     var sidebarRevealHoldUntil: Date = .distantPast
     /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []
@@ -526,7 +527,6 @@ final class Browser {
             library.move(tab, before: target, pinned: pinned, fallback: space, folderID: folderID)
         }
     }
-    func deleteSpace(_ space: Space) { library.deleteSpace(space) }
     func closePrivateSpace() {
         if isPrivateWindow { closePrivateWindow() }
         else { library.closePrivateSpace() }

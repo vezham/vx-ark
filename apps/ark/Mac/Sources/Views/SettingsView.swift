@@ -1573,6 +1573,7 @@ private struct SidebarPreviewSettings: View {
 @MainActor
 private struct SpacesSettings: View {
     @Environment(Library.self) private var browser
+    @State private var spacePendingDeletion: Space?
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     /// The space being dragged by its handle, how far it has moved, and the slot it would drop into.
     @State private var dragging: UUID?
@@ -1595,6 +1596,7 @@ private struct SpacesSettings: View {
                     ForEach(Array(spaces.enumerated()), id: \.element.id) { i, space in
                         let lifted = dragging == space.id
                         SpaceEditor(space: space,
+                                    onDelete: { spacePendingDeletion = space },
                                     onDrag: { drag(space.id, from: i, by: $0, count: spaces.count) },
                                     onDrop: { drop(from: i) })
                             .padding(.horizontal, 12)
@@ -1621,6 +1623,7 @@ private struct SpacesSettings: View {
             }
             .padding(20)
         }
+        .confirmSpaceDeletion($spacePendingDeletion, in: browser)
     }
 
     /// How far a row slides to make room for the dragged one.
@@ -1665,6 +1668,7 @@ private struct SpaceEditor: View {
     @State private var renamingProfileID: UUID?
     @State private var deletingProfileID: UUID?
     @State private var confirmingProfileDeletion = false
+    let onDelete: () -> Void
     /// The handle's drag: how far it has moved down (negative is up), then the drop.
     let onDrag: (CGFloat) -> Void
     let onDrop: () -> Void
@@ -1696,9 +1700,10 @@ private struct SpaceEditor: View {
                 }
                 .controlSize(.small)
             }
-            Button(role: .destructive) { browser.deleteSpace(space) } label: { Image(systemName: "trash") }
+            Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }
                 .buttonStyle(.borderless)
                 .disabled(browser.regularSpaces.count < 2)
+                .accessibilityLabel("Delete \(space.name)")
                 .help("Delete space and its tabs")
         }
         .onChange(of: space.name) { browser.scheduleSave() }

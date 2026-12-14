@@ -48,8 +48,6 @@ struct SpaceTabs: View {
     @State private var renamingSpace: Space?
     @State private var editingSpaceTheme: Space?
     @State private var editingSpaceIcon: Space?
-    @State private var deletingSpace: Space?
-    @State private var showingSpaceDelete = false
     private struct SharedCollection: Identifiable {
         let id: UUID
         let archive: SpaceLinkArchive
@@ -387,17 +385,6 @@ struct SpaceTabs: View {
         .sheet(item: $sharingCollection) { collection in
             HostedCollectionSheet(collectionID: collection.id, archive: collection.archive)
         }
-        .alert("Delete Space?", isPresented: $showingSpaceDelete, presenting: deletingSpace) { space in
-            Button("Cancel", role: .cancel) { deletingSpace = nil }
-            Button("Delete", role: .destructive) {
-                if browser.regularSpaces.count > 1, browser.library.spaces.contains(where: { $0 === space }) {
-                    withAnimation(Motion.spring) { browser.deleteSpace(space) }
-                }
-                deletingSpace = nil
-            }
-        } message: { space in
-            Text("Move \(space.name), its tabs and folders to Trash on this Mac for 30 days?")
-        }
         .popover(item: $editingSpaceTheme) { space in
             SpaceThemeEditor(space: space) { browser.library.scheduleSave() }
         }
@@ -506,8 +493,7 @@ struct SpaceTabs: View {
         }
         Divider()
         Button("Delete Space", systemImage: "trash", role: .destructive) {
-            deletingSpace = space
-            showingSpaceDelete = true
+            browser.spacePendingDeletion = space
         }
         .disabled(browser.regularSpaces.count <= 1)
     }

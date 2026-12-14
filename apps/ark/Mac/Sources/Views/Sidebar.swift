@@ -1331,7 +1331,7 @@ struct SpaceSwitcher: View {
                         Button("Edit Spaces…", systemImage: "pencil") { browser.library.openSettings(pane: "spaces") }
                         if browser.regularSpaces.count > 1 {
                             Button("Delete \(s.name)", systemImage: "trash", role: .destructive) {
-                                withAnimation(Motion.spring) { browser.deleteSpace(s) }
+                                browser.spacePendingDeletion = s
                             }
                         }
                     }
