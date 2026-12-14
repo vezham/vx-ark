@@ -131,6 +131,17 @@ private struct HueStrip: View {
     }
 }
 
+/// Preview the same solid colour or gradient in New Space and Settings.
+struct SpaceThemeSwatch: View {
+    let space: Space
+
+    var body: some View {
+        Circle()
+            .fill(SpacePalette.color(for: space))
+            .overlay { if let gradient = space.gradient { gradient.surface.clipShape(Circle()) } }
+    }
+}
+
 /// The space's colour as a swatch that opens its theme.
 struct SpaceThemeButton: View {
     @Bindable var space: Space
@@ -139,9 +150,7 @@ struct SpaceThemeButton: View {
 
     var body: some View {
         Button { open.toggle() } label: {
-            Circle()
-                .fill(SpacePalette.color(for: space))
-                .overlay { if let gradient = space.gradient { gradient.surface.clipShape(Circle()) } }
+            SpaceThemeSwatch(space: space)
                 .frame(width: 18, height: 18)
                 .overlay(Circle().strokeBorder(.primary.opacity(0.15)))
                 .overlay(alignment: .bottomTrailing) {

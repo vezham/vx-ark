@@ -72,7 +72,7 @@ struct SpaceCreationSidebar: View {
                             Image(systemName: "paintbrush.fill").foregroundStyle(.secondary)
                             Text("Choose a Theme").fontWeight(.semibold)
                             Spacer()
-                            Circle().fill(SpacePalette.color(for: draft)).frame(width: 16, height: 16)
+                            SpaceThemeSwatch(space: draft).frame(width: 16, height: 16)
                         }
                         .creationRow()
                     }

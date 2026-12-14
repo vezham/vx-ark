@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.43 · New Space theme preview on Mac
+
+When you create a Space, the dot beside Choose a Theme now previews the gradient or solid colour you selected, just as it does in Settings.
+
 ## 1.1.42 · Closing New Space on Mac
 
 With tabs at the top or bottom, click Hide Sidebar or Cancel, or press Esc or ⌘S to discard a New Space draft. The theme preview closes and you return to the same page. Your tab bar stays docked or set to reveal on hover.
