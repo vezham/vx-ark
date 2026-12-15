@@ -4,7 +4,7 @@
   "private": true,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vezham/vx-fe-kit.git",
+    "url": "git+https://github.com/vezham/vx-ark.git",
     "directory": "packages-apple/config"
   },
   "type": "module",

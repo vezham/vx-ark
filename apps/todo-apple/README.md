@@ -12,12 +12,13 @@ The todo screen stacks active and completed tasks in narrow windows and at acces
 
 ### Repeat the cross-client check
 
-Use a disposable workspace with the Go API on `127.0.0.1:47831` and the built PWA served on `127.0.0.1:4173`. From `27-vx-apple`, with the other repositories checked out alongside it, run these commands on the Mac.
+Use a disposable workspace with the Go API on `127.0.0.1:47831` and the built PWA served on `127.0.0.1:4173`. From the root of this checkout, with the other repositories checked out alongside it, run these commands on the Mac.
 
 ```sh
 TODO_TEST_API=http://127.0.0.1:47831/api/ pnpm nx run todo-apple:test
+swift_smoke="$PWD/dist/todo-smoke"
 cd ../27-vx-fe
-TODO_SWIFT_SMOKE="$PWD/../27-vx-apple/dist/todo-smoke" pnpm nx run todo-e2e:e2e --skip-nx-cache
+TODO_SWIFT_SMOKE="$swift_smoke" pnpm nx run todo-e2e:e2e --skip-nx-cache
 ```
 
 The browser suite tests offline creation and reload, a lost acknowledgement, editing and deletion. With `TODO_SWIFT_SMOKE` set, it also creates a browser todo, completes it through the actual Swift store, and checks the updated checkbox in the browser. Run `pnpm nx run todo-api:test` from `27-vx-be` to exercise concurrent retries, API restart and pagination separately.
