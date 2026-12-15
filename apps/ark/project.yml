@@ -11,6 +11,8 @@ settings:
     SWIFT_VERSION: '6.0'
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
+  VxMembership:
+    path: ../../packages-apple/vx-membership
   VxUI:
     path: ../../packages-apple/vx-ui
   BrowserKit:
@@ -31,6 +33,7 @@ targets:
       - App/Sources
       - App/Resources
     dependencies:
+      - package: VxMembership
       - package: BrowserKit
         product: BrowserCore
       - package: BrowserKit
@@ -103,6 +106,7 @@ targets:
       - Shared/SyncOptionsView.swift
       - Shared/AddressPrompt.swift
       - Shared/ArkSignupLink.swift
+      - Shared/ArkMembershipCard.swift
       - Mac/Sources
       - Mac/Resources
       - path: Shared/AppIcon.icon
@@ -122,6 +126,7 @@ targets:
       - package: BrowserKit
         product: Extensibility
       - package: VxUI
+      - package: VxMembership
       - package: Sparkle
     info:
       path: Mac/Info.plist

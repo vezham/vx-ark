@@ -495,7 +495,7 @@ private struct AppInfoSettings: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            MembershipCard(name: memberName)
+            ArkMembershipCard()
                 .padding(.leading, 20).padding(.top, 20)
             if #available(macOS 26.0, *) {
                 appDetails.scrollContentBackground(.hidden).scrollEdgeEffectHidden(true, for: .top)
@@ -505,12 +505,6 @@ private struct AppInfoSettings: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
-    }
-
-    private var memberName: String {
-        if let space = library.activeWindow?.currentSpace, !space.isPrivate,
-           let profile = library.websiteProfileName(for: space) { return profile }
-        return NSUserName()
     }
 
     private var appDetails: some View {

@@ -346,6 +346,15 @@ struct SettingsView: View {
                     }
 
                 Section("About") {
+                    NavigationLink("My Ark") {
+                        ScrollView {
+                            ArkMembershipCard()
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 24)
+                        }
+                        .navigationTitle("My Ark")
+                        .navigationBarTitleDisplayMode(.inline)
+                    }
                     ArkSignupLink()
                     Link("Ark Website", destination: URL(string: "https://ark.vezham.com")!)
                     LabeledContent("Version", value: Self.version)

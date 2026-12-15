@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.48 · Your Ark membership card
+
+Your card now stays the same across Spaces, profiles and private windows on each device. The front shows your five most recent anniversary stamps, with older ones fading into the background. Flip the card to see your stamp collection or save either side as a PNG.
+
+Open Settings → My Ark on Mac, or find My Ark under About in Settings on iPhone and iPad.
+
 ## 1.1.47 · Tab menus and sharing on Mac
 
 Right-click a tab, pin or favourite and choose Share to see your Mac’s sharing options. In Split View, you can share all the links in pane order or choose one page under Tab Options. File → Share opens the macOS share sheet for the focused page or Peek preview.

@@ -1,0 +1,21 @@
+{
+  "name": "vx-membership-apple",
+  "projectType": "library",
+  "sourceRoot": "packages-apple/vx-membership/Sources",
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "swift build --scratch-path ../../dist/vx-membership-apple",
+        "cwd": "packages-apple/vx-membership"
+      }
+    },
+    "test-swift": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "swift test --scratch-path ../../dist/vx-membership-apple-tests",
+        "cwd": "packages-apple/vx-membership"
+      }
+    }
+  }
+}

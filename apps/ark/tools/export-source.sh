@@ -10,8 +10,8 @@ notes=apps-docs/docs/content/docs/ark/whats-new.md
 if git -C "$workspace" cat-file -e "$commit:$notes" 2>/dev/null; then
   paths+=("$notes")
 fi
-# Older releases predate VxUI or include BrowserKit inside apps/ark.
-for package in packages-apple/browser-kit packages-apple/vx-ui; do
+# Only include packages that existed in the requested release.
+for package in packages-apple/browser-kit packages-apple/vx-ui packages-apple/vx-membership; do
   if git -C "$workspace" cat-file -e "$commit:$package/Package.swift" 2>/dev/null; then
     paths+=("$package")
   fi
