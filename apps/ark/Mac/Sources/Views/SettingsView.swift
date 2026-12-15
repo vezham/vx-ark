@@ -288,7 +288,7 @@ struct SettingsView: View {
             "Last synced",
             "Choose Shared Folder…",
             "Sync Now",
-            "Delete Ark data from iCloud…",
+            "Delete browser data from iCloud…",
             "Spaces, folders and pins", "Favorites", "Today tabs", "History & Archive", "Browser preferences",
             "Tabs from other devices",
         ],
@@ -883,13 +883,13 @@ private struct SyncSettings: View {
                     }
                     .disabled(isSyncing || library.syncCoordinator.connectingCloud)
                     if library.syncCoordinator.usesCloud {
-                        Button("Delete Ark data from iCloud…", role: .destructive) { confirmCloudErase = true }.id("Delete Ark data from iCloud…")
+                        Button("Delete browser data from iCloud…", role: .destructive) { confirmCloudErase = true }.id("Delete browser data from iCloud…")
                             .disabled(isSyncing || library.syncCoordinator.connectingCloud)
-                            .alert("Delete Ark data from iCloud?", isPresented: $confirmCloudErase) {
+                            .alert("Delete browser data from iCloud?", isPresented: $confirmCloudErase) {
                                 Button("Cancel", role: .cancel) { }
                                 Button("Delete", role: .destructive) { Task { await library.syncCoordinator.eraseCloudData() } }
                             } message: {
-                                Text("This removes Ark’s synced data from your private iCloud database. Local browser data and shared folders stay on your devices. Other connected devices stop syncing with iCloud on their next sync.")
+                                Text("This removes synced browser data from iCloud. Your membership card, local browser data and shared folders stay intact. Other devices stop syncing browser data on their next sync.")
                             }
                     }
                 }

@@ -11,8 +11,10 @@ Ark uses `iCloud.app.vezham.ark`. The older `iCloud.app.vezham.ark.qa` belongs t
 
 Before the first public release, open [CloudKit Database](https://icloud.developer.apple.com/dashboard/database/teams/P9W66784XL/containers/iCloud.app.vezham.ark/environments/DEVELOPMENT/types)
 and confirm the container and Development environment. Review **Deploy Schema Changes** with the release owner.
-The expected custom record type is `ArkBrowserSnapshot` with `snapshot` (Asset) and `eraseGeneration` (String).
-Stop if the preview contains unexpected changes. After the owner deploys the schema, verify both fields in Production and test sync with the signed build before publishing.
+The browser uses `ArkBrowserSnapshot` with `snapshot` (Asset) and `eraseGeneration` (String).
+Membership adds `VxMembershipCard` with a single encrypted data field, `card`. It uses the private database and needs no indexes or public grants.
+Stop if the preview contains unexpected changes. After the owner deploys the schema, verify the fields in Production and test sync with the signed build before publishing.
+With browser sync off, rename a test card and change its design on separate devices. Confirm both edits and the earliest issued date appear on both devices.
 
 The shared scripts in `vx/tools/release-apple/` read these settings from the Git ref being packaged. Keep signing credentials, the Sparkle private key, and upload tokens in Xcode, the keychain, or CI secrets.
 

@@ -1,23 +1,35 @@
 import BrowserCore
 import SwiftUI
 import VxMembership
-#if os(iOS)
-import UIKit
-#endif
 
 struct ArkMembershipCard: View {
-    // One local card across Spaces, profiles and private windows.
-    var body: some View {
+    // Shared across windows and profiles, independent of the browser sync coordinator.
+    static let store: VxMembershipStore = {
         #if os(macOS)
-        let memberName = NSUserName()
         let snapshot = Library.defaultSnapshotURL()
         #else
-        let memberName = UIDevice.current.model
         let snapshot = BrowserState.defaultSnapshotURL()
         #endif
-        VxMembershipCard(
-            appName: "Ark", memberName: memberName, storageKey: "ark.membership",
-            installationDirectory: snapshot.deletingLastPathComponent()
+        var container = BrowserCloudBridge.containerIdentifier
+        var storageKey = "ark.membership"
+        #if DEBUG
+        if CommandLine.arguments.contains("--ui-testing") {
+            container = nil
+            storageKey += ".ui-test"
+        }
+        #endif
+        return VxMembershipStore(
+            storageKey: storageKey,
+            installationDirectory: snapshot.deletingLastPathComponent(),
+            cloudContainer: container
         )
+    }()
+
+    var body: some View {
+        #if os(macOS)
+        VxMembershipCard(appName: "Ark", store: Self.store, suggestedName: NSUserName())
+        #else
+        VxMembershipCard(appName: "Ark", store: Self.store)
+        #endif
     }
 }

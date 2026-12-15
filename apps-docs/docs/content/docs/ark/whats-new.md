@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.49 · One membership card across devices
+
+Use the pencil in My Ark to choose the name on your card. With iCloud available, your saved name, design and earliest issued date follow you across Mac, iPhone and iPad. Your anniversary stamps follow that date, even when browser sync is off.
+
+Each iCloud account has its own card. Sign out to use a separate local card, or sign back in to see your original card again.
+
 ## 1.1.48 · Your Ark membership card
 
 Your card now stays the same across Spaces, profiles and private windows on each device. The front shows your five most recent anniversary stamps, with older ones fading into the background. Flip the card to see your stamp collection or save either side as a PNG.

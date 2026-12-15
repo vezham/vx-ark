@@ -875,6 +875,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        ArkMembershipCard.store.refresh()
         Task { await library.syncNow() }
         #if DEBUG
         if ProcessInfo.processInfo.environment["ARK_SNAPSHOT"] == nil { library.screenshotMonitor.refreshLocationIfChanged() }

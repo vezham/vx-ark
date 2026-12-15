@@ -40,10 +40,18 @@ Ark 1.0.6 includes the Resource Timing bundle target. It displays the current pa
 
 Other Ark tool bundles use identifier `app.vezham.ark.devtools.<catalog-id>`, integer Info.plist key `ArkDeveloperToolAPI` = 1, and an `NSViewController` principal class. Ark sets its `representedObject` to the selected `WKWebView` before loading its view. A plugin runs as native code inside Ark. Both its signed archive and its Developer ID bundle signature must validate. The app-update feed has separate settings under `targets.macos.release.sparkle`.
 
+## Membership card
+
+My Ark uses the private `VxMembershipCard` record in the app’s CloudKit container.
+Its encrypted `card` field stores the user-confirmed name, design, edit times and issued day.
+Each Apple Account has its own card. A signed-out device uses a local card.
+Browser sync, shared folders and browser data deletion operate independently.
+The Mac Debug build has no iCloud entitlement and stays local.
+
 ## Enable the CloudKit folder bridge
 
 Provision a private CloudKit container for both app IDs and enable iCloud in the signing profiles. Set `cloudKitContainer` in `apps/ark/vx.deploy.yaml` to its `iCloud.…` identifier. Project generation adds the container and CloudKit service entitlements. The private database uses record type `ArkBrowserSnapshot` with an optional Asset field named `snapshot` and an optional String field named `eraseGeneration`. Ark 1.0.7 partitions entries by key across 16 records of that type and reads the original 1.0.6 record during migration. Upgrade all peers to receive new writes. Deploy that schema to production before distributing a signed beta.
 
 In Settings → Sync, choose **Sync Spaces and pins with my private iCloud database**. With iCloud alone, Ark keeps a local merge file scoped to the container and Apple account. To bridge an existing folder, choose it first, then connect iCloud. Subsequent syncs exchange timestamped entries with the private database and apply them to Ark. Choosing another folder clears cloud consent. Today-tab indexes and the search engine setting stay outside the cloud record.
 
-With iCloud connected, **Delete Ark data from iCloud…** clears the snapshots for this Apple account. Ark keeps a marker on each cleared record so disconnected devices can recognize erasure before uploading. Local browser data and shared-folder files stay in place. If deletion is interrupted, confirm it again to finish. For beta verification, use two signed Ark clients and a disposable Apple test account.
+With iCloud connected, **Delete browser data from iCloud…** clears the snapshots for this Apple account. Ark keeps a marker on each cleared record so disconnected devices can recognize erasure before uploading. Local browser data and shared-folder files stay in place. If deletion is interrupted, confirm it again to finish. For beta verification, use two signed Ark clients and a disposable Apple test account.

@@ -30,6 +30,7 @@ struct ArkApp: App {
                 }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
+                    ArkMembershipCard.store.refresh()
                     await browser.syncNow()
                     browser.archiveStaleTabs()
                     while !Task.isCancelled {

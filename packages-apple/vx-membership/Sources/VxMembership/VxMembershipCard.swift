@@ -6,15 +6,21 @@ import AppKit
 import UIKit
 #endif
 
-/// A local membership card with four designs, anniversary stamps and PNG export.
+/// A membership card with four designs, anniversary stamps and PNG export.
 public struct VxMembershipCard: View {
     private static let cardWidth: CGFloat = 218
     private static let cardHeight: CGFloat = 327
     private let appName: String
     private let stampCode: String
-    private let name: String
-    private let issued: Date
-    @AppStorage private var design: Int
+    @ObservedObject private var store: VxMembershipStore
+    private let suggestedName: String?
+    private var displayName: String? { store.card?.name ?? (store.status == .local ? suggestedName : nil) }
+    private var name: String { displayName ?? "\(appName) Member" }
+    private var issued: Date { store.card?.issued ?? .now }
+    private var design: Int { store.card?.design ?? 0 }
+    @State private var draft = ""
+    @State private var editingName = false
+    @State private var editingSession: UUID?
     @State private var pointer: UnitPoint?
     @State private var back = false
     @State private var exportError: String?
@@ -25,23 +31,18 @@ public struct VxMembershipCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
-    /// Use a stable storage key across launches and a short stamp code for longer product names.
-    /// The installation directory seeds the first issue date. Without it the card starts today.
-    public init(appName: String, memberName: String, stampCode: String? = nil,
-                storageKey: String, installationDirectory: URL? = nil) {
+    /// A suggested name is local until the user explicitly saves it.
+    public init(appName: String, store: VxMembershipStore, suggestedName: String? = nil, stampCode: String? = nil) {
         self.appName = appName
         self.stampCode = stampCode ?? appName.uppercased()
-        name = memberName
-        _design = AppStorage(wrappedValue: 0, "\(storageKey).design")
-        issued = Self.issueDate(key: "\(storageKey).issued", directory: installationDirectory)
+        self.suggestedName = suggestedName
+        self.store = store
     }
 
-    static func issueDate(key: String, directory: URL?, defaults: UserDefaults = .standard) -> Date {
-        if let date = defaults.object(forKey: key) as? Date { return date }
-        let creation = try? directory?.resourceValues(forKeys: [.creationDateKey]).creationDate
-        let date = min(creation ?? .now, .now)
-        defaults.set(date, forKey: key)
-        return date
+    public init(appName: String, memberName: String, stampCode: String? = nil,
+                storageKey: String, installationDirectory: URL? = nil) {
+        self.init(appName: appName, store: VxMembershipStore(storageKey: storageKey,
+                  installationDirectory: installationDirectory), suggestedName: memberName, stampCode: stampCode)
     }
 
     private let palettes: [[Color]] = [
@@ -54,8 +55,52 @@ public struct VxMembershipCard: View {
     private let stampInk = Color(red: 0.23, green: 0.20, blue: 0.76)
 
     public var body: some View {
+        Group {
+            if store.card != nil {
+                content
+            } else {
+                VStack(spacing: 10) {
+                    if store.status == .waiting {
+                        Text("Couldn’t check iCloud").foregroundStyle(.secondary)
+                        Button("Try Again") { store.refresh() }
+                    } else {
+                        ProgressView("Checking iCloud…")
+                    }
+                }
+                .frame(width: Self.cardWidth, height: Self.cardHeight)
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                await store.syncNow()
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            }
+        }
+        .onChange(of: store.session) {
+            editingName = false
+            draft = ""
+            back = false
+            #if os(iOS)
+            document = nil
+            showingExporter = false
+            #endif
+        }
+        .alert("Name on card", isPresented: $editingName) {
+            TextField("Display name", text: $draft)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                if editingSession == store.session { store.rename(draft) }
+            }
+            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.count > 64)
+        } message: {
+            Text(store.status == .local ? "This name appears on the card and its exported front." :
+                 "This name appears on the exported front and syncs to your devices through iCloud.")
+        }
+    }
+
+    private var content: some View {
         TimelineView(.periodic(from: .now, by: 60)) { time in
-            let calendar = Calendar.current
+            let calendar = Calendar(identifier: .gregorian)
             let years = max(0, calendar.dateComponents([.year], from: calendar.startOfDay(for: issued),
                                                         to: calendar.startOfDay(for: time.date)).year ?? 0)
             VStack(spacing: 10) {
@@ -93,7 +138,7 @@ public struct VxMembershipCard: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { flipCard() }
-                    .accessibilityLabel("\(name)’s \(appName) membership card")
+                    .accessibilityLabel(displayName == nil ? "\(appName) membership card" : "\(name)’s \(appName) membership card")
                     .accessibilityValue("Issued \(issued.formatted(date: .long, time: .omitted)), \(years) anniversaries")
                     .accessibilityHint(back ? "Show the front of the card" : "Show the stamp collection")
                     .help(back ? "Show card front" : "View membership stamps")
@@ -101,8 +146,16 @@ public struct VxMembershipCard: View {
                 HStack(spacing: 16) {
                     Button { flipCard() } label: { Image(systemName: "arrow.triangle.2.circlepath") }
                         .help("Flip card").accessibilityLabel("Flip card")
-                    Button { design = (design + 1) % palettes.count } label: { Image(systemName: "dice") }
+                        .accessibilityValue(back ? "Stamp collection" : "Front")
+                    Button { store.setDesign((design + 1) % palettes.count) } label: { Image(systemName: "dice") }
                         .help("Change card design").accessibilityLabel("Change card design")
+                        .accessibilityValue("Design \(design + 1) of \(palettes.count)")
+                    Button {
+                        draft = store.card?.name ?? suggestedName ?? ""
+                        editingSession = store.session
+                        editingName = true
+                    } label: { Image(systemName: "pencil") }
+                        .help("Edit name").accessibilityLabel("Edit name")
                     Button { export(years: years) } label: { Image(systemName: "square.and.arrow.down") }
                         .help("Save card as PNG").accessibilityLabel("Save card as PNG")
                 }
@@ -113,6 +166,21 @@ public struct VxMembershipCard: View {
                 .buttonBorderShape(.circle)
                 .buttonStyle(.bordered)
                 #endif
+                if store.status == .waiting {
+                    Button("Waiting for iCloud · Retry") { store.refresh() }.font(.caption)
+                } else {
+                    VStack(spacing: 4) {
+                        if displayName == nil {
+                            Text("Use the pencil to add your name.")
+                        }
+                        if store.status == .local {
+                            Text("Only on this device")
+                        } else {
+                            Label(store.status == .synced ? "Synced with iCloud" : "Syncing with iCloud…", systemImage: "icloud")
+                        }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         #if os(iOS)
@@ -168,7 +236,9 @@ public struct VxMembershipCard: View {
                     .frame(height: 162)
                 Text(name).font(.system(size: 23, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.65)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("\(appName.uppercased()) MEMBER").font(.caption.monospaced().bold())
+                if displayName != nil {
+                    Text("\(appName.uppercased()) MEMBER").font(.caption.monospaced().bold())
+                }
             }
             Spacer(minLength: 0)
             if !back && years > 0 {
@@ -266,15 +336,17 @@ public struct VxMembershipCard: View {
     }
 
     private func export(years: Int) {
+        guard store.card != nil else { return }
         guard let data = pngData(years: years, back: back, appearance: colorScheme) else {
             exportError = "The card image could not be rendered."
             return
         }
         #if os(macOS)
+        let session = store.session
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = exportName
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url, store.session == session else { return }
         do { try data.write(to: url, options: .atomic) }
         catch { exportError = error.localizedDescription }
         #else
