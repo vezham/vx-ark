@@ -67,21 +67,36 @@ struct AddressField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: AddressField
         private var lastEditWasInsertion = true
-        private var appliedCompletion: InlineCompletion?
+        private var pendingCompletion: Task<Void, Never>?
+        private var requestedCompletion: InlineCompletion?
         private var selectedOnFirstTap = false
 
         init(_ parent: AddressField) { self.parent = parent }
 
         func apply(_ completion: InlineCompletion?, to field: UITextField) {
-            guard completion != appliedCompletion else { return }
-            appliedCompletion = completion
-            guard let completion, field.markedTextRange == nil,
-                  field.text == completion.typed else { return }
-            field.text = completion.fullText
-            if let start = field.position(from: field.beginningOfDocument, offset: (completion.typed as NSString).length),
-               let end = field.position(from: start, offset: (completion.completion as NSString).length) {
-                field.selectedTextRange = field.textRange(from: start, to: end)
+            guard completion != requestedCompletion else { return }
+            cancelCompletion()
+            guard let completion, field.text == completion.typed else { return }
+            requestedCompletion = completion
+            // Replacing text and selection in the middle of a burst can overwrite
+            // queued keystrokes. Suggestions still update on every edit.
+            pendingCompletion = Task { @MainActor [weak field] in
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                guard !Task.isCancelled, let field, field.isFirstResponder,
+                      field.markedTextRange == nil, field.text == completion.typed,
+                      let caret = field.selectedTextRange, caret.isEmpty,
+                      field.offset(from: caret.end, to: field.endOfDocument) == 0 else { return }
+                field.text = completion.fullText
+                if let start = field.position(from: field.beginningOfDocument, offset: completion.typed.utf16.count) {
+                    field.selectedTextRange = field.textRange(from: start, to: field.endOfDocument)
+                }
             }
+        }
+
+        private func cancelCompletion() {
+            pendingCompletion?.cancel()
+            pendingCompletion = nil
+            requestedCompletion = nil
         }
 
         /// Tab (or Right Arrow, which UIKit already handles) accepts the selected completion tail.
@@ -89,21 +104,22 @@ struct AddressField: UIViewRepresentable {
             guard let range = field.selectedTextRange, !range.isEmpty,
                   field.offset(from: range.end, to: field.endOfDocument) == 0 else { return }
             field.selectedTextRange = field.textRange(from: field.endOfDocument, to: field.endOfDocument)
-            appliedCompletion = nil
+            cancelCompletion()
             // Not an insertion, so the engine doesn't stack a second completion on top.
             parent.onTextChange(field.text ?? "", false)
         }
 
         func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange,
                        replacementString string: String) -> Bool {
+            cancelCompletion()
             lastEditWasInsertion = !string.isEmpty
             return true
         }
 
         @objc func editingChanged(_ field: UITextField) {
+            cancelCompletion()
             // Ignore intermediate IME composition (e.g. Japanese, Chinese input).
             guard field.markedTextRange == nil else { return }
-            appliedCompletion = nil
             parent.onTextChange(field.text ?? "", lastEditWasInsertion)
         }
 
@@ -116,12 +132,13 @@ struct AddressField: UIViewRepresentable {
         }
 
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            cancelCompletion()
             parent.onSubmit(textField.text ?? "")
             return false
         }
 
         func textFieldShouldClear(_ textField: UITextField) -> Bool {
-            appliedCompletion = nil
+            cancelCompletion()
             DispatchQueue.main.async { self.parent.onTextChange("", false) }
             return true
         }

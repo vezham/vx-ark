@@ -34,6 +34,32 @@ private func sample(_ id: UUID, tabs: [TabRecord] = []) -> BrowserSnapshot {
     func cleanup() { try? FileManager.default.removeItem(at: root) }
 }
 
+@Test func emptyFirstSyncDoesNotOverridePeerOrderOrPreventLaterClears() throws {
+    let space = UUID()
+    // A lost order would fall back to sorting by ID. Start with the opposite.
+    let tabs = [page("first"), page("second")].sorted { $0.id.uuidString > $1.id.uuidString }
+    let full = sample(space, tabs: tabs)
+    let empty = sample(space)
+    let options = BrowserSyncOptions()
+    let order = "openOrder:\(space)"
+    let initial = BrowserSyncItems.projection(full, options: options)
+    let blank = BrowserSyncItems.projection(empty, options: options)
+    let receiver = BrowserSyncMerge.stamp(current: blank, base: [:], deviceID: "Z", now: 101)
+    #expect(receiver[order]?.value == "[]")
+    for joining in [false, true] {
+        let sender = BrowserSyncMerge.stamp(current: initial, base: [:], deviceID: "A", now: 100, joining: joining)
+        let agreed = BrowserSyncMerge.merge([sender, receiver])
+        #expect(agreed == BrowserSyncMerge.merge([receiver, sender]))
+        let received = BrowserSyncItems.applyingSession(BrowserSyncMerge.live(agreed), to: empty, options: options)
+        #expect(received.spaces[0].today.map(\.id) == tabs.map(\.id))
+
+        let cleared = BrowserSyncMerge.pass(current: blank, base: agreed, peers: [sender], deviceID: "Z", now: 102)
+        #expect(cleared[order]?.value == "[]")
+        let updated = BrowserSyncItems.applyingSession(BrowserSyncMerge.live(cleared), to: full, options: options)
+        #expect(updated.spaces[0].today.isEmpty)
+    }
+}
+
 @Test @MainActor func mirrorRoundTripRestoresOrderSplitActivityAndDeletion() async throws {
     let pair = try Pair()
     defer { pair.cleanup() }

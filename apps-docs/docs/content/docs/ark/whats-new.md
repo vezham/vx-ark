@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.50 · Address entry and synced tab order
+
+On iPhone and iPad, you can type a full address quickly without autocomplete replacing characters as you type.
+
+When a new device joins sync, an empty Today list now preserves the order of tabs from your other device. You can still reorder or clear those tabs.
+
 ## 1.1.49 · One membership card across devices
 
 Use the pencil in My Ark to choose the name on your card. With iCloud available, your saved name, design and earliest issued date follow you across Mac, iPhone and iPad. Your anniversary stamps follow that date, even when browser sync is off.

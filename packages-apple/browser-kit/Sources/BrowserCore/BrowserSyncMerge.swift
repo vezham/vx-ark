@@ -79,11 +79,18 @@ public enum BrowserSyncMerge {
                              protectedPrefixes: [String] = [], protectedCollectionFloor: Int = 5,
                              understands: (String, String) -> Bool = { _, _ in true }) -> [String: BrowserSyncEntry] {
         let previousTime = base.values.map(\.timestamp).filter(\.isFinite).max() ?? 0
-        let clock = joining ? 0 : max(now.isFinite ? now : 0, previousTime + 0.001)
+        let tick: TimeInterval = 0.001
+        let clock = joining ? 0 : max(now.isFinite ? now : 0, previousTime + tick)
         var result = base
 
         func changed(_ key: String, _ value: String?) -> BrowserSyncEntry {
             var entry = BrowserSyncEntry(value: value, timestamp: clock, deviceID: deviceID)
+            // A fresh, empty Today list has no ordering preference. Keep its
+            // marker for pin-only layouts, but let a populated peer win even
+            // when both devices join at once. Clearing a known list is an edit.
+            if key.hasPrefix("openOrder:"), base[key] == nil, let value {
+                entry.timestamp = value == "[]" ? 0 : max(tick, clock)
+            }
             if let previous = base[key], key.hasPrefix("openTab:") || key.hasPrefix("archived:") || key.hasPrefix("visit:") {
                 let cycle = previous.revision ?? 0
                 entry.revision = (previous.value == nil) == (value == nil) ? previous.revision : min(cycle, UInt64.max - 1) + 1

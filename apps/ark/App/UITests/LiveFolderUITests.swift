@@ -8,13 +8,7 @@ final class LiveFolderUITests: XCTestCase {
         continueAfterFailure = false
         let listener = try FeedFixture.listener()
         defer { listener.cancel() }
-        let ready = expectation(description: "Feed is listening on loopback")
-        listener.stateUpdateHandler = { state in
-            if case .ready = state { ready.fulfill() }
-        }
-        listener.start(queue: FeedFixture.queue)
-        wait(for: [ready], timeout: 10)
-        let port = try XCTUnwrap(listener.port)
+        let port = try FeedFixture.start(listener, in: self)
 
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "1", "--posture", "folded"]
@@ -40,8 +34,41 @@ final class LiveFolderUITests: XCTestCase {
     }
 }
 
+@MainActor
+final class AddressEntryUITests: XCTestCase {
+    func testTypingWholeURLKeepsEveryCharacterAndOpensPage() throws {
+        continueAfterFailure = false
+        let listener = try FeedFixture.listener()
+        defer { listener.cancel() }
+        let port = try FeedFixture.start(listener, in: self)
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "1"]
+        app.launch()
+        let newTab = app.buttons["New Tab"].firstMatch
+        XCTAssertTrue(newTab.waitForExistence(timeout: 15))
+        newTab.tap()
+        let field = app.textFields["Search or enter URL"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        let address = "http://127.0.0.1:\(port.rawValue)/article"
+        // A single burst exercises inline completion while UIKit still has edits queued.
+        field.typeText(address)
+        XCTAssertEqual(field.value as? String, address)
+        field.typeText("\n")
+        XCTAssertTrue(app.webViews.staticTexts["Article opened"].firstMatch.waitForExistence(timeout: 15))
+    }
+}
+
 private enum FeedFixture {
     static let queue = DispatchQueue(label: "ark.live-folder-uitest")
+
+    @MainActor static func start(_ listener: NWListener, in test: XCTestCase) throws -> NWEndpoint.Port {
+        let ready = test.expectation(description: "Article server is listening on loopback")
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+        listener.start(queue: queue)
+        test.wait(for: [ready], timeout: 10)
+        return try XCTUnwrap(listener.port)
+    }
 
     static func listener() throws -> NWListener {
         let parameters = NWParameters.tcp
