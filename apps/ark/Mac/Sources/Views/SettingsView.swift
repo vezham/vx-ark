@@ -1695,7 +1695,7 @@ private struct SpaceEditor: View {
             if space.id != Preferences.agentSpaceID { profileMenu }
             if space.id != Preferences.agentSpaceID,
                let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.websiteProfileName(for: space)) {
-                ShareLink(item: archive, preview: SharePreview(space.name)) {
+                Button { CollectionFileShare.show(archive) } label: {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
                 .controlSize(.small)

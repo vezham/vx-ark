@@ -21,6 +21,11 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if ProcessInfo.processInfo.environment["ARK_CHECK_TAB_MENUS"] == "1" {
+            let passed = checkTabMenus(browser, layout: layout)
+            guard passed else { exit(1) }
+            exit(await checkMenuBar(browser, layout: layout) ? 0 : 1)
+        }
         if let raw = ProcessInfo.processInfo.environment["ARK_CHECK_STORAGE"], let port = UInt16(raw) {
             let downloads = await checkDownloads(window, browser: browser, layout: layout, port: port)
             if ProcessInfo.processInfo.environment["ARK_CHECK_RELAUNCH"] == "1" { exit(downloads ? 0 : 1) }
@@ -734,6 +739,115 @@ struct ColumnsCheck {
         guard !browser.library.downloads.contains(where: \.isPrivate), browser.downloads.count == 8 else {
             note("Private rows leaked past the end of the session"); return false
         }
+        return true
+    }
+
+    private func checkTabMenus(_ browser: Browser, layout: String) -> Bool {
+        let library = browser.library
+        let space = browser.currentSpace
+        guard let folder = space.addPinFolder(named: "Menu QA") else { return false }
+        var folderPins: [UUID] { space.pinned.filter { $0.pinFolderID == folder.id }.map(\.id) }
+        let a = space.addBookmarkPin(url: URL(string: "https://example.com/a")!, title: "A", parent: folder.id)
+        let b = space.addBookmarkPin(url: URL(string: "https://example.com/b")!, title: "B", parent: folder.id)
+        let split = TabSplit(first: a.id, second: b.id, focused: b.id)
+        browser.storeSplit(split, in: space)
+        guard let members = browser.splitMembers(of: split, in: space),
+              members.compactMap(browser.sidebarLink).map(\.path) == ["/a", "/b"],
+              !SpaceLinkArchive.Link.isSafeWebURL(URL(string: "ark://library")!) else {
+            note("Wrong split link order or internal URL shared"); return false
+        }
+        let guardBeforeTest = library.closeGuard
+        library.closeGuard = { $0 !== b }
+        library.archiveSplit(split, in: browser)
+        library.closeGuard = guardBeforeTest
+        guard folderPins == split.tabs else {
+            note("A cancelled close changed the pinned split"); return false
+        }
+        browser.close(a)
+        guard a.isPinned, a.pinFolderID == folder.id, b.isPinned else { note("Unload removed a pin"); return false }
+        browser.storeSplit(split, in: space)
+        library.archiveSplit(split, pane: b, in: browser)
+        guard folderPins == [a.id], library.archive.first === b,
+              !b.isPinned, browser.split(containing: a.id, in: space) == nil else {
+            note("Archiving a pane changed its sibling"); return false
+        }
+        let c = space.addBookmarkPin(url: URL(string: "https://example.com/c")!, title: "C", parent: folder.id)
+        let next = TabSplit(first: a.id, second: c.id, focused: a.id)
+        browser.storeSplit(next, in: space)
+        library.archiveSplit(split, in: browser)
+        guard folderPins == next.tabs else { note("Stale split menu changed the new pair"); return false }
+        library.archiveSplit(next, in: browser)
+        guard library.archive.prefix(3).map(\.id) == [a.id, c.id, b.id], folderPins.isEmpty else {
+            note("Split archive lost pane order"); return false
+        }
+        note("PASS \(layout) split links, close guard, unload, pane and group archiving, stale menu protection")
+        return true
+    }
+
+    private func checkMenuBar(_ browser: Browser, layout: String) async -> Bool {
+        guard let window = browser.nsWindow else { return false }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        if browser.intro != nil { browser.skipIntro() }
+        let first = URL(string: "https://example.com/#first")!
+        let a = browser.library.insertTab(url: first, in: browser.currentSpace, for: browser, deferLoad: true)
+        let b = browser.library.insertTab(url: URL(string: "https://example.com/#second"),
+                                         in: browser.currentSpace, for: browser, deferLoad: true)
+        browser.select(a)
+        browser.addFavorite(url: first, title: "First")
+        browser.splitWith(b)
+        await pause(0.5)
+        guard browser.activeSplit?.tabs == [a.id, b.id], browser.shareablePageLink?.fragment == "first" else {
+            note("Wrong initial selection: \(browser.currentTab === a), \(browser.activeSplit != nil), \(browser.shareablePageLink?.fragment ?? "-")")
+            return false
+        }
+        guard let bar = NSApp.mainMenu,
+              bar.items.map(\.title).filter({ ["Spaces", "Tabs", "Archive"].contains($0) }) == ["Spaces", "Tabs", "Archive"],
+              let file = bar.item(withTitle: "File")?.submenu, let view = bar.item(withTitle: "View")?.submenu,
+              let tabs = bar.item(withTitle: "Tabs")?.submenu, let spaces = bar.item(withTitle: "Spaces")?.submenu
+        else { note("Missing or misordered menu bar sections"); return false }
+        func refresh(_ menu: NSMenu) {
+            // SwiftUI builds the contents lazily when AppKit opens each top-level menu.
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+        }
+        func enabled(_ menu: NSMenu, _ title: String) -> Bool {
+            let matches = menu.items.filter { $0.title == title }
+            return matches.count == 1 && matches.first?.isEnabled == true
+        }
+        for menu in [view, tabs, file, spaces] { refresh(menu) }
+        let horizontal = layout == "top" || layout == "bottom"
+        let disclosure = view.items.contains { $0.title.hasSuffix("Pinned Tabs") }
+        guard disclosure != horizontal, enabled(view, "Add Split View"), enabled(view, "Close This Split Pane"),
+              enabled(tabs, "New Folder…"), enabled(tabs, "Add Split to Favourites"),
+              enabled(spaces, "Rename Space…"), enabled(file, "Share…") else {
+            note("Window active: \(window.isKeyWindow). Enabled commands: \([tabs, view, file, spaces].map { $0.items.filter(\.isEnabled).map(\.title) })")
+            return false
+        }
+        let other = browser.newTab(url: nil, select: false)
+        browser.closeOtherTabs(than: a)
+        guard browser.activeSplit?.tabs == [a.id, b.id], !browser.currentSpace.today.contains(where: { $0 === other })
+        else { note("Close Other Tabs broke the current split"); return false }
+        browser.toggleFavoriteForCurrentTab()
+        browser.focusSplitPane(b)
+        await pause(0.35)
+        refresh(tabs)
+        guard browser.shareablePageLink?.fragment == "second", enabled(tabs, "Remove Split from Favourites"),
+              browser.isFavorite(first) else { note("Split favourite or focused link incorrect"); return false }
+        let preview = URL(string: "https://example.com/#preview")!
+        guard browser.previewLink(preview, from: b), browser.shareablePageLink == preview
+        else { note("Share missed Peek"); return false }
+        browser.closeGlance()
+        guard browser.shareablePageLink?.fragment == "second" else { note("Stale Peek link"); return false }
+        browser.openLibrary()
+        await pause(0.4)
+        refresh(file)
+        refresh(view)
+        guard browser.shareablePageLink == nil, file.item(withTitle: "Share…")?.isEnabled == false,
+              view.item(withTitle: "Close This Split Pane")?.isEnabled == false else {
+            note("Library kept page or split commands"); return false
+        }
+        note("PASS \(layout) native menus, focused pane, split favourite, Peek and internal page sharing")
         return true
     }
 

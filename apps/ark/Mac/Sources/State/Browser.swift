@@ -54,6 +54,7 @@ final class Browser {
     var revealCurrentTabRequest = 0
     var newFolderSpaceID: UUID?
     var spacePendingDeletion: Space?
+    var spaceThemeFromMenu: Space?
     var websiteProfileDraft: WebsiteProfileDraft?
     var sidebarRevealHoldUntil: Date = .distantPast
     /// Today tabs selected for a bulk action in this window.
@@ -1978,10 +1979,18 @@ final class Browser {
         return true
     }
 
+    func otherTodayTabs(than keep: BrowserTab) -> [BrowserTab] {
+        guard space(containing: keep) === currentSpace, lists(keep) else { return [] }
+        let kept = Set(split(containing: keep.id, in: currentSpace)?.tabs ?? [keep.id])
+        return listedToday(in: currentSpace).filter { !kept.contains($0.id) }
+    }
+
     func closeOtherTabs(than keep: BrowserTab) {
-        // The tab chosen in the menu becomes the survivor, as it does in Search.
+        // The entire split is one tab row, even when only one pane has focus.
+        let targets = otherTodayTabs(than: keep)
+        guard !targets.isEmpty else { return }
         select(keep)
-        closeTodayBatch(listedToday(in: currentSpace).filter { $0.id != keep.id })
+        closeTodayBatch(targets)
     }
 
     enum SidebarArchiveScope { case selected, others, above, below }

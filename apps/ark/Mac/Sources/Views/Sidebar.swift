@@ -394,8 +394,11 @@ struct AddressPill: View {
                         shortcut: Shortcuts.shared.display(.openLocation))
             .contextMenu {
                 if let url = browser.currentAddress {
-                    Button("Copy URL", systemImage: "link", action: copyAddress)
-                    ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
+                    Button("Copy Link", action: copyAddress)
+                        .keyboardShortcut(Shortcuts.shared.shortcut(.copyLink))
+                    if let tab = browser.currentTab, let link = browser.sidebarLink(tab) {
+                        PageShareMenu(urls: [link])
+                    }
                     if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                         Divider()
                         Button("Capture…", systemImage: "viewfinder") { browser.selectPageArea(markup: true) }
@@ -536,10 +539,17 @@ struct SiteMenu: View {
 
     @ViewBuilder private func pageActions(_ url: URL) -> some View {
         HStack(spacing: 6) {
-            ShareLink(item: browser.settings.cleanedLinkForSharing(url)) {
+            let link = browser.currentTab.flatMap(browser.sidebarLink) ?? browser.settings.cleanedLinkForSharing(url)
+            Menu {
+                PageShareDestinations(links: [link])
+            } label: {
                 Image(systemName: "square.and.arrow.up").frame(maxWidth: .infinity, minHeight: 30)
                     .background(.quaternary, in: .rect(cornerRadius: 6))
-            }.accessibilityLabel("Share").chromeHint("Share this page")
+            }
+            .menuIndicator(.hidden)
+            .menuStyle(.borderlessButton)
+            .disabled(!SpaceLinkArchive.Link.isSafeWebURL(link))
+            .accessibilityLabel("Share").chromeHint("Share this page")
             if browser.editableSiteStyleHost != nil {
                 actionButton("Edit Boosts", icon: "paintbrush") { browser.editSiteStyle() }
             }
@@ -915,15 +925,15 @@ struct FavoriteTile: View {
                     }
                     let urls = saved.layout.urls.map(browser.settings.cleanedLinkForSharing)
                     Button("Copy Links", systemImage: "link") { browser.copyLinks(urls) }
-                    ShareLink(item: urls.map(\.absoluteString).joined(separator: "\n")) {
-                        Label("Share Split View…", systemImage: "square.and.arrow.up")
-                    }
+                    PageShareMenu(urls: urls, isSplit: true)
                 } else {
-                    Button("Copy Link", systemImage: "link") {
+                    Button("Copy Link") {
                         browser.copyLink(favorite.url)
                     }
-                    ShareLink(item: favorite.url) { Label("Share…", systemImage: "square.and.arrow.up") }
+                    .keyboardShortcut(Shortcuts.shared.shortcut(.copyLink))
+                    PageShareMenu(urls: [browser.settings.cleanedLinkForSharing(favorite.url)])
                 }
+                Divider()
                 Button("Change Icon…", systemImage: "face.smiling") { editingIcon = true }
                 Button("Rename…", systemImage: "pencil") {
                     renaming = true
@@ -952,6 +962,7 @@ struct FavoriteTile: View {
                         } ?? true)
                         Button("Edit…") { editingAddress = true }
                     }
+                    Divider()
                     Button("Open in Split View", systemImage: "rectangle.split.2x1") { browser.split(favorite: favorite) }
                         .disabled(!browser.canSplit(favorite: favorite))
                     Button("Duplicate", systemImage: "plus.square.on.square") {
@@ -975,18 +986,19 @@ struct FavoriteTile: View {
                     }
                     .pickerStyle(.menu)
                 }
-                Divider()
                 if favorite.split == nil {
-                    Button("Open in New Tab", systemImage: "plus.square.on.square") {
-                        browser.newTab(url: favorite.url, in: browser.currentSpace, source: .bookmark)
-                    }
-                    PreviewLinkButton(url: favorite.url)
-                    if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }) {
-                        Button("Close Tab", systemImage: "xmark") { browser.close(tab) }
+                    Menu("More") {
+                        Button("Open in New Tab", systemImage: "plus.square.on.square") {
+                            browser.newTab(url: favorite.url, in: browser.currentSpace, source: .bookmark)
+                        }
+                        PreviewLinkButton(url: favorite.url)
+                        if let tab = browser.currentSpace.today.first(where: { $0.favoriteID == favorite.id && browser.lists($0) }) {
+                            Button("Close Tab", systemImage: "xmark") { browser.close(tab) }
+                        }
                     }
                 }
                 Divider()
-                Button("Remove from Favourites", systemImage: "star.slash", role: .destructive) {
+                Button("Remove Favourite", systemImage: "star.slash", role: .destructive) {
                     withAnimation(Motion.snappy) { browser.removeFavorite(favorite) }
                 }
             }

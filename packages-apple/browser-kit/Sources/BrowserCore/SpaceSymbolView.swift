@@ -46,6 +46,12 @@ public struct SpaceSymbolView: View {
     }
 
     #if os(macOS)
+    /// Keep native NSMenuItems and SwiftUI labels in the same leading icon column.
+    @MainActor public var menuIcon: NSImage? {
+        if let emoji { return Self.menuImage(for: emoji) }
+        return NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    }
+
     private static func menuImage(for emoji: Character) -> NSImage {
         NSImage(size: NSSize(width: 16, height: 16), flipped: false) { bounds in
             let glyph = NSAttributedString(string: String(emoji), attributes: [.font: NSFont.menuFont(ofSize: 13)])

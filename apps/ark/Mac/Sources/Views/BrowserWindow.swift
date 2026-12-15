@@ -61,6 +61,9 @@ struct BrowserWindow: View {
         // A hover sidebar can disappear as the pointer moves to a dialog.
         .confirmSpaceDeletion($browser.spacePendingDeletion, in: browser.library)
         .editWebsiteProfile($browser.websiteProfileDraft, in: browser.library)
+        .popover(item: $browser.spaceThemeFromMenu, attachmentAnchor: .point(.top), arrowEdge: .top) { space in
+            SpaceThemeEditor(space: space) { browser.scheduleSave() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
             if let window = note.object as? NSWindow, window === browser.nsWindow {
                 browser.cancelRecentTabCycle()
@@ -337,7 +340,7 @@ private struct SidebarPeekOverlay: View {
                 let holds = SidebarPeek.Holds(pointerInside: pointerInside(width: browser.floatingSidebarWidth + 12),
                     popoverOpen: sidebarPopoverOpen || browser.sidebarMenuPresented,
                     tracking: RunLoop.main.currentMode == .eventTracking || NSEvent.pressedMouseButtons != 0,
-                    heldOpen: editingSpaceName || browser.spacePendingDeletion != nil || browser.websiteProfileDraft != nil
+                    heldOpen: editingSpaceName || browser.newFolderSpaceID != nil || browser.spacePendingDeletion != nil || browser.websiteProfileDraft != nil
                         || browser.draftSpace != nil
                         || browser.isIntroHoldingSidebar || Date() < browser.sidebarRevealHoldUntil)
                 away = SidebarPeek.away(after: holds, previous: away, step: SidebarPeek.checkEvery)

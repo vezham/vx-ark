@@ -387,9 +387,7 @@ private struct PageColumn: View {
 private struct HorizontalTabMenu: ViewModifier {
     @Environment(Browser.self) private var browser
     let tab: BrowserTab
-    let split: TabSplit?
-    let members: [BrowserTab]?
-    let closeLabel: String
+    let groupRow: Bool
     @State private var iconTargets: [BrowserTab] = []
     @State private var renaming = false
     @State private var original = ""
@@ -401,7 +399,7 @@ private struct HorizontalTabMenu: ViewModifier {
             original = tab.displayTitle
             name = original
             renaming = true
-        }, editIcon: { iconTargets = $0 })
+        }, editIcon: { iconTargets = $0 }, groupRow: groupRow)
     }
 
     func body(content: Content) -> some View {
@@ -420,22 +418,7 @@ private struct HorizontalTabMenu: ViewModifier {
             .popover(isPresented: Binding(get: { !iconTargets.isEmpty }, set: { if !$0 { iconTargets = [] } })) {
                 SidebarTabIconEditor(targets: $iconTargets)
             }
-            .contextMenu {
-                let selection = browser.selectedSidebarTabs
-                if selection.count > 1, selection.contains(where: { $0 === tab }) {
-                    tabMenu
-                } else if let split, let members {
-                    SplitRowMenuActions(tab: tab, split: split, members: members)
-                    Button("Duplicate Split View") { browser.duplicateSidebarTabs(members) }
-                    if !browser.currentSpace.isPrivate {
-                        Button("Add Split to Favourites") { browser.favoriteSplit(split) }
-                            .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
-                    }
-                    Divider()
-                    Menu(tab.displayTitle) { tabMenu }
-                    Button(closeLabel) { browser.closeSplitRow(split) }
-                } else { tabMenu }
-            }
+            .contextMenu { tabMenu }
     }
 }
 
@@ -540,7 +523,6 @@ private struct HorizontalBrowserTabs: View {
                         ForEach(rows) { row in
                             let split = row.split
                             let tab = row.tab
-                            let members = row.members
                             let bulkSelected = selectedIDs.contains(row.id)
                             let closeLabel = split == nil ? "Close " + tab.displayTitle : "Close Split View"
                             let selected = selectedRow == row.id
@@ -597,7 +579,7 @@ private struct HorizontalBrowserTabs: View {
                                 arrowEdge: above ? .bottom : .top,
                                 onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
                             ))
-                            .modifier(HorizontalTabMenu(tab: tab, split: split, members: members, closeLabel: closeLabel))
+                            .modifier(HorizontalTabMenu(tab: tab, groupRow: split != nil))
                             .modifier(HorizontalTabReordering(rowID: row.id, draggedRows: bulkSelected ? selectedIDs : [row.id]))
                             .id(row.id)
                         }

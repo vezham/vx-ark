@@ -4,6 +4,23 @@ import Testing
 @testable import BrowserCore
 
 @Suite struct SpaceLinkArchiveTests {
+    #if os(macOS)
+    @Test @MainActor func fileSharingProvidesUniqueLocalJSONFiles() throws {
+        let space = Space(name: "Design/Review:Work")
+        space.today = [BrowserTab(url: URL(string: "https://example.com/shared")),
+                       BrowserTab(url: URL(string: "ark://library")),
+                       BrowserTab(url: URL(string: "file:///tmp/private"))]
+        let archive = try #require(SpaceLinkArchive(space: space))
+        let first = try archive.temporaryShareFile()
+        defer { try? FileManager.default.removeItem(at: first.deletingLastPathComponent()) }
+        let second = try archive.temporaryShareFile()
+        defer { try? FileManager.default.removeItem(at: second.deletingLastPathComponent()) }
+        #expect(first != second)
+        #expect(first.lastPathComponent == "Ark - Design Review Work.json")
+        #expect(try SpaceLinkArchive(data: Data(contentsOf: first)).today.map(\.url.absoluteString) == ["https://example.com/shared"])
+    }
+    #endif
+
     @Test @MainActor func restoresVersionOneWithFreshTabIDsAndOriginalOrder() throws {
         let oldExport = """
             {"version":1,"name":"Work","pinned":[{"title":"Pinned","url":"https://example.com/pin"}],

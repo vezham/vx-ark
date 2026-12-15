@@ -55,7 +55,11 @@ private final class SpaceMenuModel: NSObject, ObservableObject {
         let generation = observationGeneration
         let visible = withObservationTracking {
             let spaces = library.activeWindow?.shownSpaces ?? library.regularSpaces
-            for space in spaces { _ = space.name }
+            _ = library.activeWindow?.selectedSpaceID
+            for space in spaces {
+                _ = space.name
+                _ = space.symbol
+            }
             _ = Shortcuts.shared.overrides
             return spaces
         } onChange: { [weak self] in
@@ -89,6 +93,9 @@ private final class SpaceMenuModel: NSObject, ObservableObject {
         for (index, space) in spaces.enumerated() {
             let item = menu.items[first + 1 + index]
             item.title = space.name
+            item.image = SpaceSymbolView(space.symbol).menuIcon
+            if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
+            item.state = library?.activeWindow?.selectedSpaceID == space.id ? .on : .off
             Shortcuts.shared.applyKey(Shortcuts.shared.keys(for: .space(space.id), in: spaces).first, to: item)
         }
     }
@@ -127,6 +134,29 @@ struct BrowserCommands: Commands {
     }
     private var hasPage: Bool { tab?.url != nil }
     private var keys: Shortcuts { Shortcuts.shared }
+    private var canOrganizeSpace: Bool {
+        guard let browser else { return false }
+        return !browser.isStandaloneWindow && !browser.currentSpace.isPrivate && browser.draftSpace == nil
+    }
+    private var closeTitle: String {
+        guard let tab, !tab.isPrivate else { return "Close Tab" }
+        if tab.isPinned { return "Unload Tab" }
+        return tab.url == nil ? "Close Tab" : "Archive Tab"
+    }
+
+    // A split is saved as a unit, independently of any favourite for a single pane's URL.
+    private var favouriteCommand: (title: String, enabled: Bool) {
+        guard let browser, let tab, browser.canManageFavorite(for: tab), let url = tab.url else {
+            return ("Add to Favourites", false)
+        }
+        if let split = browser.activeSplit {
+            if browser.favorites.contains(where: { $0.id == split.favoriteID }) {
+                return ("Remove Split from Favourites", true)
+            }
+            return ("Add Split to Favourites", browser.savedFavoriteSplit(split) != nil)
+        }
+        return (browser.isFavorite(url) ? "Remove from Favourites" : "Add to Favourites", true)
+    }
 
     var body: some Commands {
         @Bindable var typing = library.pageTyping
@@ -154,65 +184,56 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(replacing: .newItem) {
-            Button("New Tab") { newTab(.newTab) }
+            Button("New Tab…") { newTab(.newTab) }
                 .keyboardShortcut(keys.shortcut(.newTab))
             Button("New Window") { library.openWindow() }
                 .keyboardShortcut(keys.shortcut(.newWindow))
             Button("Blank Window") { library.openWindow(.blank(browser?.currentSpace.id)) }
                 .keyboardShortcut(keys.shortcut(.blankWindow))
+            Button("New Private Window") { library.openWindow(.privateTab(nil)) }
+                .keyboardShortcut(keys.shortcut(.privateTab))
             Button("New Little Ark Window") { library.showLinkPreview(nil, destination: browser?.currentSpace) }
                 .keyboardShortcut(keys.shortcut(.littleArk))
-            Button("New Private Window") { library.openWindow(.privateTab(nil)) }
-            .keyboardShortcut(keys.shortcut(.privateTab))
+            Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }
+                .keyboardShortcut(keys.shortcut(.reopen))
+                .disabled(browser?.reopenCommand == nil)
+            Button("Open Location…") { newTab(.editCurrent) }
+                .keyboardShortcut(keys.shortcut(.openLocation))
+            Button("Open Command Bar") { newTab(.commands) }
+                .keyboardShortcut(keys.shortcut(.commands))
+            Divider()
             Button("New Easel") { browser?.createEasel() }
                 .keyboardShortcut(keys.shortcut(.newEasel))
                 .disabled(browser == nil || browser?.currentSpace.isPrivate == true)
-            Button(ShortcutAction.newNote.title) { browser?.newDocument(inSplit: false) }
-                .keyboardShortcut(keys.shortcut(.newNote))
-                .disabled(browser == nil)
-            Button(ShortcutAction.newNoteInSplit.title) { browser?.newDocument(inSplit: true) }
-                .keyboardShortcut(keys.shortcut(.newNoteInSplit))
-                .disabled(browser == nil)
-            Button("Open Location…") { newTab(.editCurrent) }
-                .keyboardShortcut(keys.shortcut(.openLocation))
-            Button("Commands and Tools") { newTab(.commands) }
-                .keyboardShortcut(keys.shortcut(.commands))
+            Menu("New Document") {
+                Button(ShortcutAction.newNote.title) { browser?.newDocument(inSplit: false) }
+                    .keyboardShortcut(keys.shortcut(.newNote))
+                    .disabled(browser == nil)
+                Button(ShortcutAction.newNoteInSplit.title) { browser?.newDocument(inSplit: true) }
+                    .keyboardShortcut(keys.shortcut(.newNoteInSplit))
+                    .disabled(browser == nil)
+                Button(ShortcutAction.chatGPTMessage.title) { browser?.perform(.chatGPTMessage) }
+                    .keyboardShortcut(keys.shortcut(.chatGPTMessage))
+                    .disabled(browser == nil)
+            }
             Divider()
-            Button("Close Tab") {
+            Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
+                .keyboardShortcut(keys.shortcut(.closeWindow))
+            Button(closeTitle) {
                 guard let window = NSApp.keyWindow else { return }
                 if let preview = window.windowController as? LinkPreviewWindow {
                     preview.close()
                 } else if let owner = library.window(for: window), let current = owner.currentTab {
-                    withAnimation(Motion.snappy) { owner.close(current) }
+                    _ = withAnimation(Motion.snappy) { owner.close(current) }
                 } else {
                     window.performClose(nil)
                 }
             }
             .keyboardShortcut(keys.shortcut(.close))
-            Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
-                .keyboardShortcut(keys.shortcut(.closeWindow))
-            Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }
-                .keyboardShortcut(keys.shortcut(.reopen))
-                .disabled(browser?.reopenCommand == nil)
-            Button(ShortcutAction.duplicateTab.title) { browser?.perform(.duplicateTab) }
-                .keyboardShortcut(keys.shortcut(.duplicateTab))
-                .disabled(tab == nil)
-            Button(ShortcutAction.chatGPTMessage.title) { browser?.perform(.chatGPTMessage) }
-                .keyboardShortcut(keys.shortcut(.chatGPTMessage))
-                .disabled(browser == nil)
-            Button("Move Tab to New Window") { if let tab { browser?.openInNewWindow(tab) } }
-                .disabled(tab == nil)
-            Button("Save Page As…") { browser?.saveCurrentPage() }
-                .keyboardShortcut(keys.shortcut(.savePage))
-                .disabled(browser?.currentController?.page.view is WKWebView == false)
+            Divider()
             Button(ShortcutAction.sharePage.title) { browser?.perform(.sharePage) }
                 .keyboardShortcut(keys.shortcut(.sharePage))
-                .disabled(!hasPage)
-            Button("Print…") { browser?.printCurrentPage() }
-                .keyboardShortcut(keys.shortcut(.printPage))
-                .disabled(browser?.currentController?.page.view is WKWebView == false)
-            Button("Translate Page…") { browser?.translationPresented = true }
-                .disabled(!(browser?.currentController?.page.view is WKWebView) || !["https", "http"].contains(tab?.url?.scheme?.lowercased()))
+                .disabled(browser?.shareablePageLink == nil)
             Menu("Capture and Mark Up") {
                 Button("Select Area…") { browser?.selectPageArea(markup: true) }
                     .keyboardShortcut(keys.shortcut(.capture))
@@ -221,37 +242,49 @@ struct BrowserCommands: Commands {
                 Button("Visible Page") { browser?.captureVisiblePage(markup: true) }
                 Button("Full Page") { browser?.copyFullPageImage(markup: true) }
                     .keyboardShortcut(keys.shortcut(.captureFullPage))
+                Divider()
+                Button("Copy Full Page Image") { browser?.copyFullPageImage() }
+                    .disabled(!hasPage)
+                Button("Capture Page to Easel") { browser?.capturePageToEasel() }
+                    .disabled(tab?.isPrivate != false || !["http", "https"].contains(tab?.url?.scheme?.lowercased() ?? "") || browser?.isCapturingPage != false)
+                Button("Copy Page Area…") { browser?.selectPageArea() }
+                    .disabled(!hasPage)
+                Button("Copy Page Element…") { browser?.selectPageElement() }
+                    .disabled(!hasPage)
+                Button("Save Full Page Image…") { browser?.copyFullPageImage(save: true) }
+                    .disabled(!hasPage)
+                Button("Save Page Area…") { browser?.selectPageArea(save: true) }
+                    .disabled(!hasPage)
+                Button("Save Page Element…") { browser?.selectPageElement(save: true) }
+                    .disabled(!hasPage)
             }
-            .disabled(tab?.url == nil)
-            Button("Copy Full Page Image") { browser?.copyFullPageImage() }
-                .disabled(!hasPage)
-            Button("Capture Page to Easel") { browser?.capturePageToEasel() }
-                .disabled(tab?.isPrivate != false || !["http", "https"].contains(tab?.url?.scheme?.lowercased() ?? "") || browser?.isCapturingPage != false)
-            Button("Copy Page Area…") { browser?.selectPageArea() }
-                .disabled(!hasPage)
-            Button("Copy Page Element…") { browser?.selectPageElement() }
-                .disabled(!hasPage)
-            Button("Save Full Page Image…") { browser?.copyFullPageImage(save: true) }
-                .disabled(!hasPage)
-            Button("Save Page Area…") { browser?.selectPageArea(save: true) }
-                .disabled(!hasPage)
-            Button("Save Page Element…") { browser?.selectPageElement(save: true) }
-                .disabled(!hasPage)
+            .disabled(!hasPage)
+            Button("Save Page As…") { browser?.saveCurrentPage() }
+                .keyboardShortcut(keys.shortcut(.savePage))
+                .disabled(browser?.currentController?.page.view is WKWebView == false)
+            Button("Print…") { browser?.printCurrentPage() }
+                .keyboardShortcut(keys.shortcut(.printPage))
+                .disabled(browser?.currentController?.page.view is WKWebView == false)
+            Button("Translate Page…") { browser?.translationPresented = true }
+                .disabled(!(browser?.currentController?.page.view is WKWebView) || !["https", "http"].contains(tab?.url?.scheme?.lowercased()))
             Button(browser?.currentPageInReadingList == true ? "Remove from Reading List" : "Save for Later") { browser?.toggleSavedSite() }
                 .disabled(browser?.currentSpace.isPrivate != false || tab?.isPrivate != false
                           || !["http", "https"].contains(tab?.url?.scheme?.lowercased() ?? ""))
-            Button("Export Space Links…") { browser?.exportSpaceLinks() }
-                .disabled(browser?.canExportSpaceLinks != true)
-            Button("Export All Spaces as Bookmarks…") { browser?.exportAllSpacesBookmarks() }
-                .disabled(browser == nil)
-            Button("Export All Spaces Backup…") { browser?.exportAllSpacesBackup() }
-                .disabled(browser == nil)
-            Button("Import Spaces Backup…") { browser?.importAllSpacesBackup() }
-                .disabled(browser == nil)
-            Button("Import Arc Sidebar File…") { browser?.importArcSidebarFile() }
-                .disabled(browser?.canExportSpaceLinks != true)
-            Button("Import Space Links or Bookmarks…") { browser?.importSpaceLinks() }
-                .disabled(browser == nil)
+            Divider()
+            Menu("Import and Export") {
+                Button("Export Space Links…") { browser?.exportSpaceLinks() }
+                    .disabled(browser?.canExportSpaceLinks != true)
+                Button("Export All Spaces as Bookmarks…") { browser?.exportAllSpacesBookmarks() }
+                    .disabled(browser == nil)
+                Button("Export All Spaces Backup…") { browser?.exportAllSpacesBackup() }
+                    .disabled(browser == nil)
+                Button("Import Spaces Backup…") { browser?.importAllSpacesBackup() }
+                    .disabled(browser == nil)
+                Button("Import Arc Sidebar File…") { browser?.importArcSidebarFile() }
+                    .disabled(browser?.canExportSpaceLinks != true)
+                Button("Import Space Links or Bookmarks…") { browser?.importSpaceLinks() }
+                    .disabled(browser == nil)
+            }
         }
 
         CommandGroup(after: .pasteboard) {
@@ -317,58 +350,106 @@ struct BrowserCommands: Commands {
                 .disabled(!hasPage)
         }
 
-        CommandGroup(replacing: .sidebar) {
-            Button(browser?.showsPageToolbar == false ? "Show Toolbar" : "Hide Toolbar") { browser?.perform(.toolbar) }
-                .keyboardShortcut(keys.shortcut(.toolbar))
-                .disabled(browser?.canTogglePageToolbar != true)
+        CommandGroup(replacing: .toolbar) {
             Button(browser?.sidebarToggleWillHide == false ? "Show Sidebar" : "Hide Sidebar") {
                 guard let browser else { return }
                 browser.toggleSidebar()
             }
             .keyboardShortcut(keys.shortcut(.sidebar))
             .disabled(browser == nil)
+            Button(browser?.showsPageToolbar == false ? "Show Toolbar" : "Hide Toolbar") { browser?.perform(.toolbar) }
+                .keyboardShortcut(keys.shortcut(.toolbar))
+                .disabled(browser?.canTogglePageToolbar != true)
+            if sidebarPosition == "left" || sidebarPosition == "right" {
+                Button(browser?.currentSpace.pinsCollapsed == true ? "Expand Pinned Tabs" : "Collapse Pinned Tabs") {
+                    browser?.togglePinnedSection()
+                }
+                .disabled(!canOrganizeSpace)
+            }
             Button(browser?.panel == nil ? "Show Panel" : "Hide Panel") { browser?.togglePanel() }
                 .keyboardShortcut(keys.shortcut(.panel))
                 .disabled(browser == nil)
             Button("Notes") { browser?.showPanel("notes", toggles: true) }
                 .keyboardShortcut(keys.shortcut(.notes))
                 .disabled(browser == nil)
-            Button("Reveal Current Tab") { browser?.revealCurrentTab() }
-                .keyboardShortcut(keys.shortcut(.revealCurrentTab))
-                .disabled(tab == nil)
+            Menu("Folders and Groups") {
+                Button(ShortcutAction.collapseFolders.title) { browser?.perform(.collapseFolders) }
+                    .keyboardShortcut(keys.shortcut(.collapseFolders))
+                    .disabled(browser?.currentSpace.pinFolders.contains(where: { !$0.isCollapsed }) != true)
+                Button(ShortcutAction.expandFolders.title) { browser?.perform(.expandFolders) }
+                    .keyboardShortcut(keys.shortcut(.expandFolders))
+                    .disabled(browser?.currentSpace.pinFolders.contains(where: { $0.isCollapsed }) != true)
+                Button("Fold All Groups") { browser?.setAllTodayGroupsFolded(true) }
+                    .disabled(browser?.canFoldAllTodayGroups != true)
+                Button("Unfold All Groups") { browser?.setAllTodayGroupsFolded(false) }
+                    .disabled(browser?.canUnfoldAllTodayGroups != true)
+            }
+            Divider()
+            Button("Stop Loading") { browser?.stopLoading() }
+                .keyboardShortcut(keys.shortcut(.stop))
+                .disabled(browser?.glance.map { !$0.page.state.isLoading } ?? (tab?.isLoading != true))
+            Button("Refresh the Page") { browser?.reload() }
+                .keyboardShortcut(keys.shortcut(.reload))
+                .disabled(browser?.glance.map { $0.url == nil } ?? !hasPage)
+            Button("Force Refresh the Page") { browser?.reloadFromOrigin() }
+                .keyboardShortcut(keys.shortcut(.hardReload))
+                .disabled(browser?.glance.map { $0.url == nil } ?? !hasPage)
+            Button(ShortcutAction.clearCookiesAndRefresh.title) { browser?.perform(.clearCookiesAndRefresh) }
+                .keyboardShortcut(keys.shortcut(.clearCookiesAndRefresh))
+                .disabled(browser?.canEmptyVisibleSiteCache != true)
+            Button("Clear Cache and Refresh") { browser?.clearVisibleSiteDataAndReload(cookies: false) }
+                .disabled(browser?.canEmptyVisibleSiteCache != true)
+            Button(browser?.reloadWithoutCacheForVisiblePage == true ? "Use Cache for Site Reloads" : "Reload This Site Without Cache") {
+                browser?.toggleReloadWithoutCacheForVisiblePage()
+            }
+            .disabled(browser?.canToggleReloadCache != true)
+            Divider()
+            Button("Add Split View") { browser?.addBlankSplitPane() }
+                .keyboardShortcut(keys.shortcut(.addSplitPane))
+                .disabled(browser?.canAddSplitPane != true)
+            Button("Close This Split Pane") {
+                if let browser, browser.activeSplit != nil, let tab = browser.currentTab { browser.close(tab) }
+            }
+            .keyboardShortcut(keys.shortcut(.closeSplitPane))
+            .disabled(browser?.activeSplit == nil)
+            Button(ShortcutAction.separateSplitPane.title) {
+                if let browser, let tab = browser.currentTab { browser.removeSplitPane(tab) }
+            }
+            .keyboardShortcut(keys.shortcut(.separateSplitPane))
+            .disabled(browser?.activeSplit == nil)
             Button("Expand Current Split") { browser?.expandCurrentSplit() }
                 .disabled(browser?.activeSplit == nil)
-            Button(ShortcutAction.collapseFolders.title) { browser?.perform(.collapseFolders) }
-                .keyboardShortcut(keys.shortcut(.collapseFolders))
-                .disabled(browser?.currentSpace.pinFolders.contains(where: { !$0.isCollapsed }) != true)
-            Button(ShortcutAction.expandFolders.title) { browser?.perform(.expandFolders) }
-                .keyboardShortcut(keys.shortcut(.expandFolders))
-                .disabled(browser?.currentSpace.pinFolders.contains(where: { $0.isCollapsed }) != true)
-            Button("Fold All Groups") { browser?.setAllTodayGroupsFolded(true) }
-                .disabled(browser?.canFoldAllTodayGroups != true)
-            Button("Unfold All Groups") { browser?.setAllTodayGroupsFolded(false) }
-                .disabled(browser?.canUnfoldAllTodayGroups != true)
-        }
-
-        CommandGroup(before: .toolbar) {
-            Button("Fill My Contact Details…") { browser?.fillMyContactDetails() }
-                .disabled(!hasPage)
-            Button("Fill Saved Password…") { browser?.fillSavedPassword() }
-                .disabled(!hasPage)
-            Button("Save Password from Page…") { browser?.savePasswordFromPage() }
-                .disabled(!hasPage)
-            Menu("Dark Page for This Site") {
-                Button("Automatic") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(nil) }
-                Button("Always Darken") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(true) }
-                Button("Keep Site Appearance") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(false) }
+            Menu("More Split Options") {
+                Button("Split View With…") { browser?.isSplitPickerPresented = true }
+                    .disabled(browser?.canChooseSplitPartner != true)
+                Button(ShortcutAction.focusPreviousSplitPane.title) { browser?.focusAdjacentSplitPane(-1) }
+                    .keyboardShortcut(keys.shortcut(.focusPreviousSplitPane))
+                    .disabled(browser?.activeSplit == nil)
+                Button(ShortcutAction.focusNextSplitPane.title) { browser?.focusAdjacentSplitPane(1) }
+                    .keyboardShortcut(keys.shortcut(.focusNextSplitPane))
+                    .disabled(browser?.activeSplit == nil)
+                ForEach(Array([ShortcutAction.focusSplitPane1, .focusSplitPane2, .focusSplitPane3, .focusSplitPane4].enumerated()), id: \.offset) { index, action in
+                    Button(action.title) { browser?.focusSplitPane(number: index + 1) }
+                        .keyboardShortcut(keys.shortcut(action))
+                        .disabled((browser?.activeSplit?.tabs.count ?? 0) <= index)
+                }
+                Button(ShortcutAction.focusOtherSplitPane.title) { browser?.focusOtherSplitPane() }
+                    .keyboardShortcut(keys.shortcut(.focusOtherSplitPane))
+                    .disabled(browser?.activeSplit == nil)
+                Button(ShortcutAction.reverseSplitPanes.title) { browser?.reverseSplitPanes() }
+                    .keyboardShortcut(keys.shortcut(.reverseSplitPanes))
+                    .disabled(browser?.activeSplit == nil)
+                Button("Separate Split Tabs") { browser?.separateSplit() }
+                    .disabled(browser?.activeSplit == nil)
             }
-            .disabled((browser?.engine as? WebKitEngine)?.darkPagesEnabled != true || browser?.currentTab?.url == nil)
-            Button("Edit Boosts…") { browser?.editSiteStyle() }
-                .disabled(browser?.editableSiteStyleHost == nil)
-            Button("Hide Page Element…") { browser?.selectSiteElementToHide() }
-                .disabled(browser?.editableSiteStyleHost == nil)
-            Button("Move or Resize Page Element…") { browser?.selectSiteElementToShape() }
-                .disabled(browser?.shapeableSiteHost == nil)
+            Divider()
+            Button("Zoom In") { browser?.zoom(1) }
+                .keyboardShortcut(keys.shortcut(.zoomIn))
+            Button("Zoom Out") { browser?.zoom(-1) }
+                .keyboardShortcut(keys.shortcut(.zoomOut))
+            Button(browser?.isReaderShowing == true ? "Actual Size" : PageZoom.resetTitle) { browser?.zoom(0) }
+                .keyboardShortcut(keys.shortcut(.zoomReset))
+            Divider()
             Button("Picture in Picture") {
                 if let browser, let tab = browser.currentTab {
                     browser.library.videoPictureInPicture.toggle(for: tab, in: browser)
@@ -388,28 +469,26 @@ struct BrowserCommands: Commands {
             Button(ShortcutAction.extensionsMenu.title) { browser?.openExtensionsMenu() }
                 .keyboardShortcut(keys.shortcut(.extensionsMenu))
                 .disabled(browser?.currentAddress == nil)
-            Divider()
-            Button("Reload Page") { browser?.reload() }
-                .keyboardShortcut(keys.shortcut(.reload))
-                .disabled(browser?.glance.map { $0.url == nil } ?? !hasPage)
-            Button("Reload Without Cache") { browser?.reloadFromOrigin() }
-                .keyboardShortcut(keys.shortcut(.hardReload))
-                .disabled(browser?.glance.map { $0.url == nil } ?? !hasPage)
-            Button(browser?.reloadWithoutCacheForVisiblePage == true ? "Use Cache for Site Reloads" : "Reload This Site Without Cache") {
-                browser?.toggleReloadWithoutCacheForVisiblePage()
+            Menu("Page Tools") {
+                Button("Fill My Contact Details…") { browser?.fillMyContactDetails() }
+                    .disabled(!hasPage)
+                Button("Fill Saved Password…") { browser?.fillSavedPassword() }
+                    .disabled(!hasPage)
+                Button("Save Password from Page…") { browser?.savePasswordFromPage() }
+                    .disabled(!hasPage)
+                Menu("Dark Page for This Site") {
+                    Button("Automatic") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(nil) }
+                    Button("Always Darken") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(true) }
+                    Button("Keep Site Appearance") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(false) }
+                }
+                .disabled((browser?.engine as? WebKitEngine)?.darkPagesEnabled != true || browser?.currentTab?.url == nil)
+                Button("Edit Boosts…") { browser?.editSiteStyle() }
+                    .disabled(browser?.editableSiteStyleHost == nil)
+                Button("Hide Page Element…") { browser?.selectSiteElementToHide() }
+                    .disabled(browser?.editableSiteStyleHost == nil)
+                Button("Move or Resize Page Element…") { browser?.selectSiteElementToShape() }
+                    .disabled(browser?.shapeableSiteHost == nil)
             }
-            .disabled(browser?.canToggleReloadCache != true)
-            Button("Stop") { browser?.stopLoading() }
-                .keyboardShortcut(keys.shortcut(.stop))
-                .disabled(browser?.glance.map { !$0.page.state.isLoading } ?? (tab?.isLoading != true))
-            Divider()
-            Button("Zoom In") { browser?.zoom(1) }
-                .keyboardShortcut(keys.shortcut(.zoomIn))
-            Button("Zoom Out") { browser?.zoom(-1) }
-                .keyboardShortcut(keys.shortcut(.zoomOut))
-            Button(browser?.isReaderShowing == true ? "Actual Size" : PageZoom.resetTitle) { browser?.zoom(0) }
-                .keyboardShortcut(keys.shortcut(.zoomReset))
-            Divider()
             Button(browser?.blockingDisabledForCurrentSite == true ? "Turn Blockers On for This Site" : "Turn Blockers Off for This Site") {
                 browser?.toggleBlockingForCurrentSite()
             }
@@ -439,113 +518,25 @@ struct BrowserCommands: Commands {
             Divider()
         }
 
-        CommandMenu("Archive") {
-            Button("Go Back") { browser?.goBack() }
-                .keyboardShortcut(keys.historyMenuShortcut(for: .back))
-                .disabled(browser?.glance.map { !$0.page.state.canGoBack } ?? (tab?.canGoBack != true && browser?.isReaderShowing != true))
-            Button("Go Forward") { browser?.goForward() }
-                .keyboardShortcut(keys.historyMenuShortcut(for: .forward))
-                .disabled(browser?.glance.map { !$0.page.state.canGoForward } ?? (tab?.canGoForward != true))
-            Divider()
-            Button(browser?.reopenCommand?.title ?? "Reopen Closed Tab") { browser?.reopenClosedTab() }
-                .disabled(browser?.reopenCommand == nil)
-            Button("View History") { browser?.openHistoryTab() }
-                .keyboardShortcut(keys.shortcut(.history))
-                .disabled(browser?.isPrivateWindow != false)
-            Button("View Storage…") { browser?.showPanel("archive") }
-                .keyboardShortcut(keys.shortcut(.archive))
-                .disabled(browser?.isPrivateWindow != false)
-            Button(ShortcutAction.clearArchive.title) { browser?.perform(.clearArchive) }
-                .keyboardShortcut(keys.shortcut(.clearArchive))
-                .disabled(browser?.hasClosedTabsInProfile != true)
-        }
-
-        CommandMenu("Tabs") {
-            Button("Reset Tab to Original URL") {
-                if let browser, let tab = browser.currentTab { browser.returnToPinnedPage(tab) }
-            }
-            .keyboardShortcut(keys.shortcut(.resetPinnedTab))
-            .disabled(tab?.canReturnToPinnedPage != true)
-            Button("Add Blank Page to Split View") { browser?.addBlankSplitPane() }
-                .keyboardShortcut(keys.shortcut(.addSplitPane))
-                .disabled(browser?.canAddSplitPane != true)
-            Button("Close Split Pane") {
-                if let browser, let tab = browser.currentTab { browser.close(tab) }
-            }
-                .keyboardShortcut(keys.shortcut(.closeSplitPane))
-                .disabled(browser?.activeSplit == nil)
-            Button("Split View With…") { browser?.isSplitPickerPresented = true }
-                .disabled(browser?.canChooseSplitPartner != true)
-            Button(ShortcutAction.focusPreviousSplitPane.title) { browser?.focusAdjacentSplitPane(-1) }
-                .keyboardShortcut(keys.shortcut(.focusPreviousSplitPane))
-                .disabled(browser?.activeSplit == nil)
-            Button(ShortcutAction.focusNextSplitPane.title) { browser?.focusAdjacentSplitPane(1) }
-                .keyboardShortcut(keys.shortcut(.focusNextSplitPane))
-                .disabled(browser?.activeSplit == nil)
-            ForEach(Array([ShortcutAction.focusSplitPane1, .focusSplitPane2, .focusSplitPane3, .focusSplitPane4].enumerated()), id: \.offset) { index, action in
-                Button(action.title) { browser?.focusSplitPane(number: index + 1) }
-                    .keyboardShortcut(keys.shortcut(action))
-                    .disabled((browser?.activeSplit?.tabs.count ?? 0) <= index)
-            }
-            Button(ShortcutAction.focusOtherSplitPane.title) { browser?.focusOtherSplitPane() }
-                .keyboardShortcut(keys.shortcut(.focusOtherSplitPane))
-                .disabled(browser?.activeSplit == nil)
-            Button(ShortcutAction.reverseSplitPanes.title) { browser?.reverseSplitPanes() }
-                .keyboardShortcut(keys.shortcut(.reverseSplitPanes))
-                .disabled(browser?.activeSplit == nil)
-            Button("Separate Split Tabs") { browser?.separateSplit() }
-                .disabled(browser?.activeSplit == nil)
-            Button(ShortcutAction.separateSplitPane.title) {
-                if let browser, let tab = browser.currentTab { browser.removeSplitPane(tab) }
-            }
-            .keyboardShortcut(keys.shortcut(.separateSplitPane))
-            .disabled(browser?.activeSplit == nil)
-            Divider()
-            Button(ShortcutAction.tabSwitcherForward.title) { browser?.controlTab(1) }
-                .keyboardShortcut(keys.shortcut(.tabSwitcherForward))
-            Button(ShortcutAction.tabSwitcherBackward.title) { browser?.controlTab(-1) }
-                .keyboardShortcut(keys.shortcut(.tabSwitcherBackward))
-            Button("Next Tab") { browser?.selectAdjacentTab(1) }
-                .keyboardShortcut(keys.shortcut(.nextTab))
-            Button("Previous Tab") { browser?.selectAdjacentTab(-1) }
-                .keyboardShortcut(keys.shortcut(.previousTab))
-            Button(ShortcutAction.lastUsedTab.title) { browser?.selectLastUsedTab() }
-                .keyboardShortcut(keys.shortcut(.lastUsedTab))
-                .disabled(browser?.lastUsedTab == nil)
-            Button(ShortcutAction.recentTabs.title) { browser?.showRecentTabs() }
-                .keyboardShortcut(keys.shortcut(.recentTabs))
-                .disabled((browser?.orderedTabs.count ?? 0) < 2)
-            Divider()
-            let pinTargets = if let browser, let tab { browser.pinTargets(for: tab) } else { [BrowserTab]() }
-            let pinAction = tab?.isPinned == true ? "Unpin" : "Pin"
-            Button(pinTargets.count > 1 ? "\(pinAction) \(pinTargets.count) Tabs" : "\(pinAction) Tab") {
-                if let browser, let tab { withAnimation(Motion.snappy) { browser.pinTabs(from: tab) } }
-            }
-            .keyboardShortcut(keys.shortcut(.pin))
-            .disabled(pinTargets.isEmpty)
-            Button(tab?.url.map { browser?.isFavorite($0) == true } == true ? "Remove from Favourites" : "Add to Favourites") {
-                browser?.toggleFavoriteForCurrentTab()
-            }
-            .keyboardShortcut(keys.shortcut(.favourite))
-            .disabled(browser?.canManageFavorite(for: tab) != true)
-            Button("Add Page to New Tab Sites") {
-                if let browser, let tab { browser.addPageToNewTabTiles(tab) }
-            }
-            .disabled(!hasPage || tab?.isPrivate != false)
-            Button("Close Other Tabs") { if let browser, let tab { browser.closeOtherTabs(than: tab) } }
-                .keyboardShortcut(keys.shortcut(.closeOthers))
-                .disabled((browser.map { b in b.today(in: b.currentSpace).count } ?? 0) < 2)
-            Button("Clear Today's Tabs") { if let browser { withAnimation(Motion.snappy) { browser.clearToday() } } }
-                .keyboardShortcut(keys.shortcut(.clearToday))
-                .disabled(browser.map { $0.clearableTodayTabs(in: $0.currentSpace).isEmpty } != false)
-            Divider()
-            ForEach(1...9, id: \.self) { n in
-                Button(n == 9 && !ninthTab ? "Last Tab" : "Tab \(n)") { browser?.selectTab(number: n) }
-                    .keyboardShortcut(keys.shortcut(ShortcutAction.sidebarItems[n - 1]))
-            }
-        }
+        CommandGroup(replacing: .sidebar) { }
 
         CommandMenu("Spaces") {
+            Button("New Space…", systemImage: SpaceSymbolView.newSpaceIcon) {
+                if let browser { browser.presentSpaceCreation() }
+                else { library.openWindow(.createSpace) }
+            }
+            .labelStyle(.titleAndIcon)
+            .keyboardShortcut(keys.shortcut(.newSpace))
+            .disabled(browser?.currentSpace.isPrivate == true)
+            Button("Edit Theme…") { browser?.spaceThemeFromMenu = browser?.currentSpace }
+                .disabled(!canOrganizeSpace)
+            Button("Rename Space…") { renameCurrentSpace() }
+                .disabled(!canOrganizeSpace)
+            if let browser, canOrganizeSpace, browser.currentSpace.id != Preferences.agentSpaceID {
+                Menu("Change Profile") {
+                    SpaceProfileChoices(browser: browser, space: browser.currentSpace)
+                }
+            }
             if sidebarPosition == "top" || sidebarPosition == "bottom" {
                 Button(ShortcutAction.changeSpace.title) { browser?.perform(.changeSpace) }
                     .keyboardShortcut(keys.shortcut(.changeSpace))
@@ -557,22 +548,105 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.previousSpace))
             Divider()
             ForEach(spaceMenu.spaces) { space in
-                Button(space.name) { browser?.performShortcut(.space(space.id), flags: []) }
-                    .keyboardShortcut(keys.keys(for: .space(space.id), in: spaceMenu.spaces).first?.keyboardShortcut)
+                Button { browser?.performShortcut(.space(space.id), flags: []) } label: {
+                    SpaceSymbolView(space.symbol).menuLabel(space.name)
+                }
+                .keyboardShortcut(keys.keys(for: .space(space.id), in: spaceMenu.spaces).first?.keyboardShortcut)
             }
             Divider()
             Button(ShortcutAction.manageSpaces.title) { browser?.perform(.manageSpaces) }
                 .keyboardShortcut(keys.shortcut(.manageSpaces))
                 .disabled(browser == nil)
-            Button("New Space…", systemImage: SpaceSymbolView.newSpaceIcon) {
-                if let browser { browser.presentSpaceCreation() }
-                else { library.openWindow(.createSpace) }
-            }
-                .labelStyle(.titleAndIcon)
-                .keyboardShortcut(keys.shortcut(.newSpace))
-                .disabled(browser?.currentSpace.isPrivate == true)
             Button("Close Private Tabs") { if let browser { browser.closePrivateSpace() } else { library.closePrivateSpace() } }
                 .disabled(browser?.privateSpace == nil)
+        }
+
+        CommandMenu("Tabs") {
+            Button("New Tab…") { newTab(.newTab) }
+            let pinTargets = if let browser, let tab { browser.pinTargets(for: tab) } else { [BrowserTab]() }
+            let pinAction = tab?.isPinned == true ? "Unpin" : "Pin"
+            Button(pinTargets.count > 1 ? "\(pinAction) \(pinTargets.count) Tabs" : "\(pinAction) Tab") {
+                if let browser, let tab { withAnimation(Motion.snappy) { browser.pinTabs(from: tab) } }
+            }
+            .keyboardShortcut(keys.shortcut(.pin))
+            .disabled(pinTargets.isEmpty)
+            Button(ShortcutAction.newFolder.title) { browser?.perform(.newFolder) }
+                .keyboardShortcut(keys.shortcut(.newFolder))
+                .disabled(!canOrganizeSpace)
+            let favourite = favouriteCommand
+            Button(favourite.title) { browser?.toggleFavoriteForCurrentTab() }
+                .keyboardShortcut(keys.shortcut(.favourite))
+                .disabled(!favourite.enabled)
+            Divider()
+            Button("Next Tab") { browser?.selectAdjacentTab(1) }
+                .keyboardShortcut(keys.shortcut(.nextTab))
+            Button("Previous Tab") { browser?.selectAdjacentTab(-1) }
+                .keyboardShortcut(keys.shortcut(.previousTab))
+            let reveal = tab?.isPinned == true ? "Reveal Tab in Bookmarks" : "Reveal Tab in Tab Bar"
+            Button(Preferences.usesHorizontalTabBar ? reveal : ShortcutAction.revealTabInSidebar.title) { browser?.revealCurrentTab() }
+                .keyboardShortcut(keys.shortcut(.revealTabInSidebar) ?? keys.shortcut(.revealCurrentTab))
+                .disabled(tab == nil)
+            Menu("Switch Tab") {
+                Button(ShortcutAction.tabSwitcherForward.title) { browser?.controlTab(1) }
+                    .keyboardShortcut(keys.shortcut(.tabSwitcherForward))
+                Button(ShortcutAction.tabSwitcherBackward.title) { browser?.controlTab(-1) }
+                    .keyboardShortcut(keys.shortcut(.tabSwitcherBackward))
+                Button(ShortcutAction.lastUsedTab.title) { browser?.selectLastUsedTab() }
+                    .keyboardShortcut(keys.shortcut(.lastUsedTab))
+                    .disabled(browser?.lastUsedTab == nil)
+                Button(ShortcutAction.recentTabs.title) { browser?.showRecentTabs() }
+                    .keyboardShortcut(keys.shortcut(.recentTabs))
+                    .disabled((browser?.orderedTabs.count ?? 0) < 2)
+                Divider()
+                ForEach(1...9, id: \.self) { n in
+                    Button(n == 9 && !ninthTab ? "Last Tab" : "Tab \(n)") { browser?.selectTab(number: n) }
+                        .keyboardShortcut(keys.shortcut(ShortcutAction.sidebarItems[n - 1]))
+                }
+            }
+            Divider()
+            Button(ShortcutAction.duplicateTab.title) { browser?.perform(.duplicateTab) }
+                .keyboardShortcut(keys.shortcut(.duplicateTab))
+                .disabled(tab == nil)
+            Button("Move Tab to New Window") { if let tab { browser?.openInNewWindow(tab) } }
+                .disabled(tab == nil)
+            Button("Add Page to New Tab Sites") {
+                if let browser, let tab { browser.addPageToNewTabTiles(tab) }
+            }
+            .disabled(!hasPage || tab?.isPrivate != false)
+            Button("Reset Tab to Original URL") {
+                if let browser, let tab = browser.currentTab { browser.returnToPinnedPage(tab) }
+            }
+            .keyboardShortcut(keys.shortcut(.resetPinnedTab))
+            .disabled(tab?.canReturnToPinnedPage != true)
+            Divider()
+            Button("Close Other Tabs") { if let browser, let tab { browser.closeOtherTabs(than: tab) } }
+                .keyboardShortcut(keys.shortcut(.closeOthers))
+                .disabled(tab.map { browser?.otherTodayTabs(than: $0).isEmpty != false } ?? true)
+            Button("Clear Today") { if let browser { withAnimation(Motion.snappy) { browser.clearToday() } } }
+                .keyboardShortcut(keys.shortcut(.clearToday))
+                .disabled(browser.map { $0.clearableTodayTabs(in: $0.currentSpace).isEmpty } != false)
+            Button(ShortcutAction.resetSpacePins.title) { browser?.perform(.resetSpacePins) }
+                .keyboardShortcut(keys.shortcut(.resetSpacePins))
+                .disabled(!canOrganizeSpace || browser?.currentSpace.pinned.contains(where: \.canReturnToPinnedPage) != true)
+        }
+
+        CommandMenu("Archive") {
+            Button("Go Back") { browser?.goBack() }
+                .keyboardShortcut(keys.historyMenuShortcut(for: .back))
+                .disabled(browser?.glance.map { !$0.page.state.canGoBack } ?? (tab?.canGoBack != true && browser?.isReaderShowing != true))
+            Button("Go Forward") { browser?.goForward() }
+                .keyboardShortcut(keys.historyMenuShortcut(for: .forward))
+                .disabled(browser?.glance.map { !$0.page.state.canGoForward } ?? (tab?.canGoForward != true))
+            Divider()
+            Button("View History") { browser?.openHistoryTab() }
+                .keyboardShortcut(keys.shortcut(.history))
+                .disabled(browser?.isPrivateWindow != false)
+            Button("View Storage…") { browser?.showPanel("archive") }
+                .keyboardShortcut(keys.shortcut(.archive))
+                .disabled(browser?.isPrivateWindow != false)
+            Button(ShortcutAction.clearArchive.title) { browser?.perform(.clearArchive) }
+                .keyboardShortcut(keys.shortcut(.clearArchive))
+                .disabled(browser?.hasClosedTabsInProfile != true)
         }
 
         if Set(library.regularSpaces.map(\.websiteProfileID)).count > 1 {
@@ -597,6 +671,26 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.downloads))
                 .disabled(browser == nil)
             Divider()
+        }
+    }
+
+    private func renameCurrentSpace() {
+        guard canOrganizeSpace, let browser, let window = browser.nsWindow else { return }
+        let space = browser.currentSpace
+        let field = NSTextField(string: space.name)
+        field.frame.size = NSSize(width: 260, height: 24)
+        let alert = NSAlert()
+        alert.messageText = "Rename Space"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { response in
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard response == .alertFirstButtonReturn, !name.isEmpty, name != space.name,
+                  browser.library.spaces.contains(where: { $0 === space }) else { return }
+            space.name = name
+            browser.scheduleSave()
         }
     }
 

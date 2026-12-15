@@ -171,7 +171,9 @@ extension Browser {
                 out.append(BrowserCommand(id: "zoom-reset", title: isReaderShowing ? "Actual Size" : PageZoom.resetTitle, keywords: ["zoom", "reset"]))
                 out.append(BrowserCommand(id: "blockers", title: blockingDisabledForCurrentSite ? "Turn Blockers On for This Site" : "Turn Blockers Off for This Site",
                                           keywords: ["ads", "adblock", "trackers", "content blocker"]))
-                out.append(BrowserCommand(id: "share", title: "Share…", keywords: ["send"]))
+                if shareablePageLink != nil {
+                    out.append(BrowserCommand(id: "share", title: "Share…", keywords: ["send"]))
+                }
                 if library.developerTools {
                     out.append(BrowserCommand(id: "inspector", title: "Web Inspector", keywords: ["developer", "devtools", "inspect", "console"]))
                 }
@@ -187,7 +189,7 @@ extension Browser {
             out.append(BrowserCommand(id: ShortcutAction.clearCookiesAndRefresh.rawValue, title: ShortcutAction.clearCookiesAndRefresh.title, keywords: ["site", "reload"]))
             out.append(BrowserCommand(id: "toggle-reload-cache", title: reloadWithoutCacheForVisiblePage ? "Use Cache for Site Reloads" : "Reload This Site Without Cache", keywords: ["developer", "cache", "refresh"]))
         }
-        if today(in: currentSpace).count > 1 {
+        if let currentTab, !otherTodayTabs(than: currentTab).isEmpty {
             out.append(BrowserCommand(id: "close-others", title: "Close Other Tabs", keywords: ["tabs", "clean"]))
         }
         if canFoldAllTodayGroups {
@@ -654,12 +656,14 @@ extension Browser {
         }
     }
 
+    /// Resolve the clicked tab even if it isn't focused or a failed navigation left another page loaded.
+    func sidebarLink(_ tab: BrowserTab) -> URL? {
+        if let failed = tab.loadError?.url, ["http", "https"].contains(failed.scheme?.lowercased() ?? "") { return failed }
+        return (tab.url ?? tab.pinnedHomeURL).map(linkForCopy)
+    }
+
     func copySidebarLinks(_ tabs: [BrowserTab]) {
-        let urls = tabs.compactMap { tab -> URL? in
-            if let failed = tab.loadError?.url, ["http", "https"].contains(failed.scheme?.lowercased() ?? "") { return failed }
-            return tab.url.map(linkForCopy)
-        }
-        copyLinks(urls)
+        copyLinks(tabs.compactMap(sidebarLink))
     }
 
     func copyLinks(_ urls: [URL], to pasteboard: NSPasteboard = .general) {
@@ -1132,10 +1136,19 @@ extension Browser {
         openLibrary("easels")
     }
 
+    var shareablePageLink: URL? {
+        // File → Share follows the visible page, including a Peek overlay or the focused pane.
+        guard let link = visibleLinkForCopy, SpaceLinkArchive.Link.isSafeWebURL(link.url) else { return nil }
+        return link.preserveURL ? link.url : linkForCopy(link.url)
+    }
+
     func shareCurrentPage() {
-        guard let url = currentTab?.url, let view = currentController?.page.view else { return }
+        guard let url = shareablePageLink, let view = glance?.page.view ?? currentController?.page.view else { return }
+        let anchor = view.window == nil ? nsWindow?.contentView : view
+        guard let anchor else { return }
         let picker = NSSharingServicePicker(items: [url])
-        picker.show(relativeTo: NSRect(x: view.bounds.midX, y: view.bounds.maxY - 1, width: 1, height: 1), of: view, preferredEdge: .minY)
+        let y = anchor.isFlipped ? anchor.bounds.minY + 1 : anchor.bounds.maxY - 1
+        picker.show(relativeTo: NSRect(x: anchor.bounds.midX, y: y, width: 1, height: 1), of: anchor, preferredEdge: .minY)
     }
 
     func toggleFavoriteForCurrentTab() {

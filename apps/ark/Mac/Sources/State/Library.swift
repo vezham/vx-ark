@@ -2033,6 +2033,24 @@ final class Library {
         scheduleSave()
     }
 
+    /// Archive only the pane or group named by the split menu. Unload and Remove Pin
+    /// stay separate actions. Validate the whole selection before changing any pin.
+    func archiveSplit(_ displayed: TabSplit, pane: BrowserTab? = nil, in browser: Browser) {
+        let space = browser.currentSpace
+        guard !space.isPrivate, let split = browser.split(containing: displayed.first, in: space),
+              split.tabs == displayed.tabs, browser.canShowSplit(split, in: space),
+              let members = browser.splitMembers(of: split, in: space) else { return }
+        let targets = members.filter { pane == nil || $0 === pane }
+        guard !targets.isEmpty, targets.allSatisfy({ !$0.isPrivate && $0.favoriteID == nil && $0.url != nil }),
+              closeGuard.map({ targets.allSatisfy($0) }) ?? true else { return }
+        for tab in targets {
+            if tab.isPinned { togglePinned(tab) }
+            closeAfterApproval(tab, batchID: nil, sidebarSplit: nil, archiveOnClose: false, remember: false)
+        }
+        recordArchived(targets, spaceID: space.id, profileID: space.websiteProfileID)
+        scheduleSave()
+    }
+
     /// Archive an open Today tab through the normal close path, retaining its profile for restoration.
     func archiveTab(_ tab: BrowserTab) {
         guard !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil,

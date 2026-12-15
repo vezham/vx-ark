@@ -26,6 +26,29 @@ private extension EnvironmentValues {
     }
 }
 
+struct SpaceProfileChoices: View {
+    let browser: Browser
+    let space: Space
+
+    var body: some View {
+        let profiles: [(id: UUID?, name: String)] = [(nil, "Default")] + browser.settings.websiteProfiles.map { ($0.id, $0.name) }
+        Picker("Profile", selection: Binding(
+            get: { space.websiteProfileID },
+            set: { browser.library.assignWebsiteProfile($0, to: space) }
+        )) {
+            ForEach(profiles.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, id: \.id) { profile in
+                Text(profile.name).tag(profile.id)
+            }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+        Divider()
+        Button("New Profile…", systemImage: "person.badge.plus") {
+            browser.websiteProfileDraft = WebsiteProfileDraft(for: space)
+        }
+    }
+}
+
 /// The part of the sidebar that belongs to the current space. It slides out and the new space's
 /// tabs cascade in when the space changes, and all of it stays clipped inside the sidebar.
 struct SpaceTabs: View {
@@ -447,21 +470,7 @@ struct SpaceTabs: View {
         Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
         if space.id != Preferences.agentSpaceID {
             Menu("Set Profile") {
-                let profiles: [(id: UUID?, name: String)] = [(nil, "Default")] + browser.settings.websiteProfiles.map { ($0.id, $0.name) }
-                Picker("Profile", selection: Binding(
-                    get: { space.websiteProfileID },
-                    set: { browser.library.assignWebsiteProfile($0, to: space) }
-                )) {
-                    ForEach(profiles.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, id: \.id) { profile in
-                        Text(profile.name).tag(profile.id)
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-                Divider()
-                Button("New Profile…", systemImage: "person.badge.plus") {
-                    browser.websiteProfileDraft = WebsiteProfileDraft(for: space)
-                }
+                SpaceProfileChoices(browser: browser, space: space)
             }
         }
         Divider()
@@ -1265,44 +1274,37 @@ struct CallBadge: View {
     }
 }
 
-struct SplitRowMenuActions: View {
+private extension TabSplit {
+    func canAddPane(beside id: UUID) -> Bool {
+        [Axis.sideBySide, .stacked].contains { layout.splitting(id, with: id, on: $0) != nil }
+    }
+}
+
+private struct SplitRowMenuActions: View {
     @Environment(Browser.self) private var browser
     let tab: BrowserTab
     let split: TabSplit
     let members: [BrowserTab]
 
     var body: some View {
-        let canAddPane = [TabSplit.Axis.sideBySide, .stacked].contains { axis in
-            split.layout.splitting(tab.id, with: tab.id, on: axis) != nil
-        }
-        let links = members.compactMap { member -> String? in
-            guard let url = member.url else { return nil }
-            return (member.loadError?.url == url ? url : browser.settings.cleanedLinkForSharing(url)).absoluteString
-        }.joined(separator: "\n")
+        let links = members.compactMap(browser.sidebarLink).filter(SpaceLinkArchive.Link.isSafeWebURL)
         if !links.isEmpty {
-            ShareLink(item: links) { Label("Share Split View…", systemImage: "square.and.arrow.up") }
+            PageShareMenu(urls: links, isSplit: true)
+            Divider()
         }
         Button("Separate All Tabs", systemImage: "rectangle.split.2x1") { browser.separateSplit(containing: tab) }
         Button("Add Tab…", systemImage: "plus") {
             browser.select(tab)
             browser.addBlankSplitPane(beside: tab)
         }
-        .disabled(!canAddPane)
-        Button("Add Existing Tab…", systemImage: "rectangle.on.rectangle") {
-            browser.select(tab)
-            browser.isSplitPickerPresented = true
-        }
-        .disabled(!canAddPane)
+        .disabled(!split.canAddPane(beside: tab.id))
         if members.count == 2 {
             Button(split.axis == .sideBySide ? "Convert to Vertical Split View" : "Convert to Horizontal Split View") {
                 browser.select(tab)
                 browser.setSplitAxis(split.axis == .sideBySide ? .stacked : .sideBySide)
             }
         }
-        Button("Open Split in New Window", systemImage: "macwindow.badge.plus") {
-            browser.openSplitInNewWindow(tab, split: split)
-        }
-        .disabled(!browser.canShowSplit(split, in: browser.currentSpace))
+        Divider()
         Menu("Tab Options") {
             ForEach(members) { member in
                 Menu(member.displayTitle) {
@@ -1310,19 +1312,28 @@ struct SplitRowMenuActions: View {
                         browser.select(member)
                         browser.removeSplitPane(member)
                     }
-                    if let url = member.url {
-                        ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
-                        Button("Copy Link", systemImage: "link") { browser.copyLink(url) }
-                        Button("Copy Link as Markdown", systemImage: "doc.text") {
-                            browser.copyLinkAsMarkdown(url, title: member.displayTitle, preserveURL: member.loadError?.url == url)
-                        }
+                    let link = browser.sidebarLink(member)
+                    if let link {
+                        PageShareMenu(urls: [link])
                     }
-                    Button(member.isAudioMuted ? "Unmute Tab" : "Mute Tab", systemImage: member.isAudioMuted ? "speaker.wave.2" : "speaker.slash") {
+                    Button(member.isAudioMuted ? "Unmute" : "Mute") {
                         browser.library.setAudioMuted(!member.isAudioMuted, for: member)
                     }
                     .disabled(!browser.library.canChangeAudioMute(for: member))
-                    if !member.isPrivate && !member.isPinned && member.favoriteID == nil {
-                        Button("Archive Tab", systemImage: "archivebox") { browser.library.archiveTab(member) }
+                    if let link {
+                        Divider()
+                        Button("Copy Link") { browser.copyLinks([link]) }
+                        Button("Copy Link as Markdown") {
+                            browser.copyLinkAsMarkdown(link, title: member.displayTitle, preserveURL: true)
+                        }
+                    }
+                    if member.isPinned {
+                        Divider()
+                        Button("Unload Tab") { browser.close(member) }
+                    }
+                    if !member.isPrivate && member.favoriteID == nil {
+                        Divider()
+                        Button("Archive Item") { browser.library.archiveSplit(split, pane: member, in: browser) }
                             .disabled(member.url == nil)
                     }
                 }
@@ -1353,9 +1364,7 @@ struct TabMenu: View {
         Button("Copy Links", systemImage: "link") { browser.copySidebarLinks(selection) }
             .disabled(!selection.contains { $0.url != nil || $0.loadError?.url != nil })
         if browser.canExportSpaceLinks, let archive = SpaceLinkArchive(selectedTabs: selection) {
-            ShareLink(item: archive, preview: SharePreview(archive.name)) {
-                Label("Share \(selection.count) Items…", systemImage: "square.and.arrow.up")
-            }
+            Button("Share \(selection.count) Items…", systemImage: "square.and.arrow.up") { CollectionFileShare.show(archive) }
         }
         Divider()
         iconAction(selection)
@@ -1475,58 +1484,91 @@ struct TabMenu: View {
     }
 
     @ViewBuilder private var singleRowMenu: some View {
-        if groupRow, let space = browser.space(containing: tab),
-           let split = browser.split(containing: tab.id, in: space),
-           let members = browser.splitMembers(of: split, in: space) {
+        let space = browser.space(containing: tab)
+        let split = groupRow ? space.flatMap { browser.split(containing: tab.id, in: $0) } : nil
+        let members = split.flatMap { browser.splitMembers(of: $0, in: browser.currentSpace) }
+        if let split, let members {
             SplitRowMenuActions(tab: tab, split: split, members: members)
             Divider()
-        }
-        if let url = tab.url {
-            Button("Copy Link", systemImage: "link") { browser.copySidebarLinks([tab]) }
-            ShareLink(item: url) {
-                Label("Share…", systemImage: "square.and.arrow.up")
-            }
+        } else if let link = browser.sidebarLink(tab) {
+            Button("Copy Link") { browser.copyLinks([link]) }
+                .keyboardShortcut(Shortcuts.shared.shortcut(.copyLink))
+            PageShareMenu(urls: [link])
+            Divider()
         }
         iconAction([tab])
-        if let rename {
-            Button("Rename…", systemImage: "pencil", action: rename)
-        }
-        muteAction([tab])
-        if let url = tab.url {
+        if let rename { Button("Rename…", action: rename) }
+        if !groupRow {
+            muteAction([tab])
             if tab.isPinned && !tab.isPrivate {
-                Menu("Edit Pinned Page", systemImage: "pin") {
+                Menu("Edit Pinned Page") {
                     Button("Replace Pinned URL with Current") {
-                        guard tab.isPinned, browser.space(containing: tab) != nil else { return }
+                        guard let url = tab.url, tab.isPinned, browser.space(containing: tab) != nil else { return }
                         tab.pinnedHomeURL = url
                         browser.scheduleSave()
                     }
-                    .disabled(tab.pinnedHomeURL == url)
+                    .disabled(tab.url == nil || tab.pinnedHomeURL == tab.url)
                     Button("Edit…") { browser.editingPinnedPage = tab }
                 }
+            } else if !tab.isPrivate, let url = tab.url, !browser.library.agents.isInAgentSpace(tab),
+                      SiteStyles.host(of: url) != nil {
+                customizePage
             }
         }
-        if tab === browser.currentTab, browser.activeSplit == nil, browser.canOpenInSplit(tab) {
-            SplitPaneButton(tab: tab, axis: .sideBySide)
-            SplitPaneButton(tab: tab, axis: .stacked)
-        } else if let scheme = tab.url?.scheme?.lowercased(), ["http", "https"].contains(scheme) {
-            Button("Open in Split View", systemImage: "rectangle.split.2x1") {
+        Divider()
+        if !groupRow, let url = tab.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            Button(tab === browser.currentTab ? "Add Split View" : "Open in Split View") {
                 browser.openInSplit(tab)
             }
             .disabled(!browser.canOpenInSplit(tab))
         }
-        Button("Duplicate", systemImage: "plus.square.on.square") {
-            let group = groupRow ? browser.split(containing: tab.id, in: browser.currentSpace) : nil
-            let members = group.flatMap { browser.splitMembers(of: $0, in: browser.currentSpace) } ?? [tab]
-            browser.duplicateSidebarTabs(members)
+        Button("Duplicate") { browser.duplicateSidebarTabs(members ?? [tab]) }
+        if !tab.isPrivate, let space {
+            moveMenu(browser.sidebarMoveTargets(tab, groupRow: groupRow), from: space)
         }
-        if !tab.isPrivate, let source = browser.space(containing: tab) {
-            moveMenu(browser.sidebarMoveTargets(tab, groupRow: groupRow), from: source)
+        Menu("More") {
+            if let split {
+                Button("Add Existing Tab…") {
+                    browser.select(tab)
+                    browser.isSplitPickerPresented = true
+                }
+                .disabled(!split.canAddPane(beside: tab.id))
+                Button("Open Split in New Window") { browser.openSplitInNewWindow(tab, split: split) }
+                    .disabled(!browser.canShowSplit(split, in: browser.currentSpace))
+            } else if tab === browser.currentTab, browser.activeSplit == nil, browser.canOpenInSplit(tab) {
+                SplitPaneButton(tab: tab, axis: .sideBySide)
+                SplitPaneButton(tab: tab, axis: .stacked)
+            }
+            if !groupRow, tab.isPinned, !tab.isPrivate, let url = tab.url,
+               !browser.library.agents.isInAgentSpace(tab), SiteStyles.host(of: url) != nil {
+                customizePage
+            }
+            additionalActions
         }
-        if !tab.isPrivate, !tab.isPinned, tab.favoriteID == nil, !groupRow {
+        if let split, let members, !tab.isPrivate, members.allSatisfy({ $0.favoriteID == nil }) {
+            Divider()
+            Button("Archive Item") { browser.library.archiveSplit(split, in: browser) }
+                .disabled(members.contains { $0.url == nil })
+        } else if tab.isPinned && !tab.isPrivate && !browser.isStandaloneWindow {
+            Divider()
+            Button("Remove Pin") {
+                withAnimation(Motion.snappy) { browser.pinTabs(from: tab) }
+            }
+        } else if !groupRow, !tab.isPrivate, tab.favoriteID == nil {
+            Divider()
             archiveActions([tab])
         }
-        Divider()
-        if let space = browser.space(containing: tab) {
+    }
+
+    private var customizePage: some View {
+        Button("Customize Page…") {
+            browser.select(tab)
+            browser.editSiteStyle()
+        }
+    }
+
+    @ViewBuilder private var additionalActions: some View {
+        if !groupRow, let space = browser.space(containing: tab) {
             TodayGroupMenu(tab: tab, tabs: browser.listedToday(in: space), select: { browser.select($0) }, edit: { create in
                 browser.groupEdit = TodayGroupEdit(space: space, tab: tab, createsGroup: create)
             }, save: {
@@ -1534,7 +1576,7 @@ struct TabMenu: View {
                 browser.library.tabMirroringDidChange(in: space, from: browser)
             })
         }
-        if tab.awakeSiteHost != nil {
+        if !groupRow, tab.awakeSiteHost != nil {
             Button(browser.settings.keepsAwake(tab) ? "Allow This Site to Sleep" : "Keep This Site Awake",
                    systemImage: "moon") {
                 browser.settings.toggleKeepAwake(tab)
@@ -1558,21 +1600,19 @@ struct TabMenu: View {
         }
         if !tab.isPrivate && !browser.isStandaloneWindow {
             let pinTargets = browser.pinTargets(for: tab)
-            let rowTargets: [BrowserTab] = {
-                guard groupRow, let space = browser.space(containing: tab) else { return pinTargets }
-                let siblings = tab.isPinned ? space.pinned.filter { $0.pinFolderID == tab.pinFolderID } : browser.listedToday(in: space)
-                let split = browser.sidebarSplitMembers(containing: tab, in: siblings, space: space)
-                return split.contains(where: { $0.id == tab.id }) ? split : pinTargets
-            }()
-            Button(tab.isPinned ? (rowTargets.count > 1 ? "Remove Pins" : "Remove Pin") : rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs" : "Pin Tab",
-                   systemImage: tab.isPinned ? "pin.slash" : "pin") {
-                withAnimation(Motion.snappy) {
-                    if groupRow && rowTargets.count > 1 {
-                        browser.setSidebarPins(rowTargets, pinned: !tab.isPinned, asRows: true)
-                    } else { browser.pinTabs(from: tab) }
+            let rowTargets = groupRow ? browser.sidebarMoveTargets(tab, groupRow: true) : pinTargets
+            if tab.isPinned && groupRow {
+                Button("Remove Pins") {
+                    withAnimation(Motion.snappy) { browser.setSidebarPins(rowTargets, pinned: false) }
                 }
-            }
-            if !tab.isPinned {
+            } else if !tab.isPinned {
+                Button(rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs" : "Pin Tab", systemImage: "pin") {
+                    withAnimation(Motion.snappy) {
+                        if groupRow && rowTargets.count > 1 {
+                            browser.setSidebarPins(rowTargets, pinned: true, asRows: true)
+                        } else { browser.pinTabs(from: tab) }
+                    }
+                }
                 Button(rowTargets.count > 1 ? "Pin \(rowTargets.count) Tabs as Rows" : "Pin Tab as Row", systemImage: "list.bullet") {
                     withAnimation(Motion.snappy) {
                         if pinTargets.count == 1, let space = browser.space(containing: tab),
@@ -1606,17 +1646,18 @@ struct TabMenu: View {
                 }
             }
         }
-        if let url = tab.url {
+        if groupRow, !browser.isStandaloneWindow, !tab.isPrivate, let split = browser.split(containing: tab.id, in: browser.currentSpace) {
+            Button("Add Split to Favourites", systemImage: "star") { browser.favoriteSplit(split) }
+                .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
+        }
+        if !groupRow, let url = tab.url {
             if tab.canReturnToPinnedPage {
                 Button("Back to Pinned Page", systemImage: "arrow.uturn.backward") {
                     browser.returnToPinnedPage(tab)
                 }
             }
             PreviewLinkButton(url: url, tab: tab)
-            if groupRow, !browser.isStandaloneWindow, let split = browser.split(containing: tab.id, in: browser.currentSpace) {
-                Button("Add Split to Favourites", systemImage: "star") { browser.favoriteSplit(split) }
-                    .disabled(browser.savedFavoriteSplit(split) == nil || browser.favorites.contains { $0.id == split.favoriteID })
-            } else if browser.canManageFavorite(for: tab) {
+            if browser.canManageFavorite(for: tab) {
                 Button(browser.isFavorite(url) ? "Already a Favourite" : "Add to Favourites", systemImage: "star") {
                     withAnimation(Motion.snappy) { browser.addFavorite(from: tab) }
                 }
@@ -1624,12 +1665,6 @@ struct TabMenu: View {
             }
             if !tab.isPrivate, browser.space(containing: tab)?.isPrivate == false {
                 Button("Add to New Tab Sites", systemImage: "plus.square") { browser.addPageToNewTabTiles(tab) }
-            }
-            if !tab.isPrivate, !browser.library.agents.isInAgentSpace(tab), SiteStyles.host(of: url) != nil {
-                Button("Customize Page…", systemImage: "paintbrush") {
-                    browser.select(tab)
-                    browser.editSiteStyle()
-                }
             }
             if !tab.isPrivate, let host = url.host() {
                 Menu("Site Information…", systemImage: "info.circle") {
@@ -1659,14 +1694,7 @@ struct TabMenu: View {
             Button("Open in New Window", systemImage: "macwindow.badge.plus") { browser.openInNewWindow(tab) }
         }
         Divider()
-        if groupRow, !tab.isPrivate, !tab.isPinned, let space = browser.space(containing: tab),
-           let split = browser.split(containing: tab.id, in: space), let members = browser.splitMembers(of: split, in: space) {
-            Button("Archive Split Tabs", systemImage: "archivebox") {
-                withAnimation(Motion.spring) { for member in members { browser.library.archiveTab(member) } }
-            }
-            .disabled(members.contains { $0.url == nil || $0.favoriteID != nil })
-        }
-        if !tab.isPinned && !groupRow {
+        if !tab.isPinned && !groupRow && !browser.otherTodayTabs(than: tab).isEmpty {
             Button("Close Other Tabs") { withAnimation(Motion.spring) { browser.closeOtherTabs(than: tab) } }
         }
         Button(groupRow ? (tab.isPinned ? "Unload Split Tabs" : "Close Split Tabs") : (tab.isPinned ? "Unload Tab" : "Close Tab"), systemImage: "xmark", role: .destructive) {
@@ -1674,9 +1702,10 @@ struct TabMenu: View {
         }
     }
 
-    private func archiveAction(_ title: String, tabs: [BrowserTab], scope: Browser.SidebarArchiveScope) -> some View {
-        Button(title) { withAnimation(Motion.spring) { browser.archiveSidebarTabs(tabs, scope: scope) } }
-            .disabled(browser.sidebarArchiveTargets(tabs, scope: scope).isEmpty)
+    @ViewBuilder private func archiveAction(_ title: String, tabs: [BrowserTab], scope: Browser.SidebarArchiveScope) -> some View {
+        if !browser.sidebarArchiveTargets(tabs, scope: scope).isEmpty {
+            Button(title) { withAnimation(Motion.spring) { browser.archiveSidebarTabs(tabs, scope: scope) } }
+        }
     }
 }
 

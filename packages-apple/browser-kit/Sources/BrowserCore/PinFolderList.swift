@@ -831,22 +831,7 @@ public struct PinFolderList<TabRow: View>: View {
                 Button("Turn “\(folder.name)” into Space", systemImage: "rectangle.stack") { turnFolderIntoSpace(folder) }
             }
             #if os(macOS)
-            if !space.isPrivate, folder.feed == nil {
-                Button("Paste URL as New Tab", systemImage: "doc.on.clipboard") {
-                    guard let url = NSPasteboard.general.singleWebURL,
-                          space.addPinnedLink(url, toFolder: folder.id) else {
-                        NSSound.beep()
-                        return
-                    }
-                    save()
-                }
-            }
-            if folder.isCollapsed, !tabs.isEmpty, selectFolderTab != nil {
-                Button("Search Folder…", systemImage: "magnifyingglass") {
-                    hoverPreviewID = nil
-                    searchFolderID = folder.id
-                }
-            }
+            Divider()
             if let archive, !archive.pinned.isEmpty {
                 Button("Copy All Links", systemImage: "link") {
                     copyFolderLinks(archive, asMarkdown: false)
@@ -855,6 +840,7 @@ public struct PinFolderList<TabRow: View>: View {
                     copyFolderLinks(archive, asMarkdown: true)
                 }
             }
+            Divider()
             #endif
             Button("Change Icon…", systemImage: "face.smiling") {
                 iconFolderID = folder.id
@@ -862,21 +848,15 @@ public struct PinFolderList<TabRow: View>: View {
                 editingIcon = true
             }
             Button("Rename…", systemImage: "pencil") { edit(folder) }
+            #if os(macOS)
+            Divider()
+            #endif
             Button("Duplicate", systemImage: "plus.square.on.square") {
                 if space.duplicatePinFolder(folder.id, didCopyPins: didCopyFolderPins) != nil { save() }
             }
-            Menu("Move to Folder", systemImage: "folder") {
-                Button("Top Level") {
-                    if space.movePinFolder(folder.id, into: nil) { save() }
-                }
-                .disabled(folder.parentID == nil || !space.canMovePinFolder(folder.id, into: nil))
-                ForEach(space.pinFolders.filter { $0.id != folder.id && $0.feed == nil }) { destination in
-                    Button(space.pinFolderName(destination)) {
-                        if space.movePinFolder(folder.id, into: destination.id) { save() }
-                    }
-                    .disabled(destination.id == folder.parentID || !space.canMovePinFolder(folder.id, into: destination.id))
-                }
-            }
+            #if !os(macOS)
+            moveFolderMenu(folder)
+            #endif
             if moveFolderToSpace != nil || moveFolderToNewSpace != nil {
                 Menu("Move to", systemImage: "rectangle.stack") {
                     if let moveFolderToSpace {
@@ -897,16 +877,31 @@ public struct PinFolderList<TabRow: View>: View {
                     }
                 }
             }
-            Divider()
-            if let openAllFolderTabs, tabs.contains(where: { ($0.pinnedHomeURL ?? $0.url) != nil }) {
-                Button("Open All Tabs in Folder", systemImage: "square.stack") { openAllFolderTabs(folder) }
-            }
-            if space.canNestPinFolder(in: folder.id) {
-                if openArticle != nil {
-                    Button("New Live Subfolder…", systemImage: "dot.radiowaves.left.and.right") { editFeed(inside: folder.id) }
-                        .disabled(loadingFeed)
+            #if os(macOS)
+            Menu("More") {
+                if !space.isPrivate, folder.feed == nil {
+                    Button("Paste URL as New Tab", systemImage: "doc.on.clipboard") {
+                        guard let url = NSPasteboard.general.singleWebURL,
+                              space.addPinnedLink(url, toFolder: folder.id) else {
+                            NSSound.beep()
+                            return
+                        }
+                        save()
+                    }
                 }
+                if folder.isCollapsed, !tabs.isEmpty, selectFolderTab != nil {
+                    Button("Search Folder…", systemImage: "magnifyingglass") {
+                        hoverPreviewID = nil
+                        searchFolderID = folder.id
+                    }
+                }
+                moveFolderMenu(folder)
+                folderOpeningActions(folder, tabs: tabs)
             }
+            #else
+            Divider()
+            folderOpeningActions(folder, tabs: tabs)
+            #endif
             if folder.feed != nil {
                 if !folder.githubOwners.isEmpty {
                     Menu("Organizations") {
@@ -942,6 +937,9 @@ public struct PinFolderList<TabRow: View>: View {
                 }
                 .disabled(folder.feed?.isGitHubPullRequests == true && refreshGitHub == nil)
             }
+            #if os(macOS)
+            Divider()
+            #endif
             if let deleteFolder {
                 Button("Delete", systemImage: "trash", role: .destructive) {
                     if tabs.isEmpty { deleteFolder(folder.id) }
@@ -952,6 +950,33 @@ public struct PinFolderList<TabRow: View>: View {
                     space.removePinFolder(folder.id)
                     save()
                 }
+            }
+        }
+    }
+
+    private func moveFolderMenu(_ folder: PinFolder) -> some View {
+        Menu("Move to Folder", systemImage: "folder") {
+            Button("Top Level") {
+                if space.movePinFolder(folder.id, into: nil) { save() }
+            }
+            .disabled(folder.parentID == nil || !space.canMovePinFolder(folder.id, into: nil))
+            ForEach(space.pinFolders.filter { $0.id != folder.id && $0.feed == nil }) { destination in
+                Button(space.pinFolderName(destination)) {
+                    if space.movePinFolder(folder.id, into: destination.id) { save() }
+                }
+                .disabled(destination.id == folder.parentID || !space.canMovePinFolder(folder.id, into: destination.id))
+            }
+        }
+    }
+
+    @ViewBuilder private func folderOpeningActions(_ folder: PinFolder, tabs: [BrowserTab]) -> some View {
+        if let openAllFolderTabs, tabs.contains(where: { ($0.pinnedHomeURL ?? $0.url) != nil }) {
+            Button("Open All Tabs in Folder", systemImage: "square.stack") { openAllFolderTabs(folder) }
+        }
+        if space.canNestPinFolder(in: folder.id) {
+            if openArticle != nil {
+                Button("New Live Subfolder…", systemImage: "dot.radiowaves.left.and.right") { editFeed(inside: folder.id) }
+                    .disabled(loadingFeed)
             }
         }
     }

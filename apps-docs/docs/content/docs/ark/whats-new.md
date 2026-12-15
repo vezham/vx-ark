@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.47 · Tab menus and sharing on Mac
+
+Right-click a tab, pin or favourite and choose Share to see your Mac’s sharing options. In Split View, you can share all the links in pane order or choose one page under Tab Options. File → Share opens the macOS share sheet for the focused page or Peek preview.
+
+Find split controls under View and pin, favourite and folder actions under Tabs. Close Other Tabs now keeps the whole split together. You can also rename a Space, change its profile or edit its theme from the Spaces menu.
+
 ## 1.1.46 · Space icons, profiles and sharing on Mac
 
 New Spaces show the default dot until you choose an icon. Space menus now line up emoji and symbols beside the Space names, so you can tell Spaces apart even when they share an icon.
