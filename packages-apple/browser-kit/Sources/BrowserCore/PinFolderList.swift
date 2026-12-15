@@ -319,7 +319,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let didCopyFolderPins: (([UUID: UUID]) -> Void)?
     private let folderSplitGroups: (([BrowserTab]) -> [[BrowserTab]])?
     private let folderSplitMembers: (([BrowserTab]) -> [BrowserTab])?
-    private let moveFolderDestinations: [(id: UUID, name: String)]
+    private let moveFolderDestinations: [Space]
     private let moveFolderToSpace: ((UUID, UUID) -> Void)?
     private let moveFolderToNewSpace: ((UUID) -> Void)?
     private let turnFolderIntoSpace: ((PinFolder) -> Void)?
@@ -372,7 +372,7 @@ public struct PinFolderList<TabRow: View>: View {
         folderSplitMembers: (([BrowserTab]) -> [BrowserTab])? = nil,
         folderSplitGroups: (([BrowserTab]) -> [[BrowserTab]])? = nil,
         didCopyFolderPins: (([UUID: UUID]) -> Void)? = nil,
-        moveFolderDestinations: [(id: UUID, name: String)] = [],
+        moveFolderDestinations: [Space] = [],
         moveFolderToSpace: ((UUID, UUID) -> Void)? = nil,
         moveFolderToNewSpace: ((UUID) -> Void)? = nil,
         turnFolderIntoSpace: ((PinFolder) -> Void)? = nil,
@@ -815,10 +815,13 @@ public struct PinFolderList<TabRow: View>: View {
             let archive = allowsCollectionSharing ? SpaceLinkArchive(space: space, folderID: folder.id) : nil
             if let archive {
                 if let shareHostedFolder {
-                    Button("Share Collection Link…", systemImage: "link") { shareHostedFolder(folder.id, archive) }
-                }
-                ShareLink(item: archive, preview: SharePreview(archive.name)) {
-                    Label("Share Folder…", systemImage: "square.and.arrow.up")
+                    CollectionShareMenu("Share Folder", archive: archive) {
+                        shareHostedFolder(folder.id, archive)
+                    }
+                } else {
+                    ShareLink(item: archive, preview: SharePreview(archive.name)) {
+                        Label("Share Folder…", systemImage: "square.and.arrow.up")
+                    }
                 }
             }
             if space.canNestPinFolder(in: folder.id) {
@@ -881,8 +884,8 @@ public struct PinFolderList<TabRow: View>: View {
                             get: { space.id },
                             set: { if $0 != space.id { moveFolderToSpace(folder.id, $0) } }
                         )) {
-                            ForEach(moveFolderDestinations, id: \.id) { destination in
-                                Text(destination.name).tag(destination.id)
+                            ForEach(moveFolderDestinations) { destination in
+                                SpaceSymbolView(destination.symbol).menuLabel(destination.name).tag(destination.id)
                             }
                         }
                         .pickerStyle(.inline)

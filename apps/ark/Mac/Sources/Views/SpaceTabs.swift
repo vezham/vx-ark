@@ -254,7 +254,7 @@ struct SpaceTabs: View {
                         },
                         folderSplitGroups: { browser.sidebarSplitGroups(in: $0, space: space) },
                         didCopyFolderPins: { browser.duplicateSplitGroups(for: $0, in: space) },
-                        moveFolderDestinations: browser.regularSpaces.map { (id: $0.id, name: $0.name) },
+                        moveFolderDestinations: browser.regularSpaces,
                         moveFolderToSpace: { folderID, destinationID in
                             guard let destination = browser.regularSpaces.first(where: { $0.id == destinationID }) else { return }
                             browser.library.movePinFolder(folderID, from: space, to: destination)
@@ -445,18 +445,24 @@ struct SpaceTabs: View {
             DispatchQueue.main.async { renamingSpace = space }
         }
         Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
-        Menu("Set Profile") {
-            let profiles: [(id: UUID?, name: String)] = [(nil, "Default")] + browser.settings.websiteProfiles.map { ($0.id, $0.name) }
-            Picker("Profile", selection: Binding(
-                get: { space.websiteProfileID },
-                set: { if $0 != space.websiteProfileID { browser.library.assignWebsiteProfile($0, to: space) } }
-            )) {
-                ForEach(profiles.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, id: \.id) { profile in
-                    Text(profile.name).tag(profile.id)
+        if space.id != Preferences.agentSpaceID {
+            Menu("Set Profile") {
+                let profiles: [(id: UUID?, name: String)] = [(nil, "Default")] + browser.settings.websiteProfiles.map { ($0.id, $0.name) }
+                Picker("Profile", selection: Binding(
+                    get: { space.websiteProfileID },
+                    set: { browser.library.assignWebsiteProfile($0, to: space) }
+                )) {
+                    ForEach(profiles.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, id: \.id) { profile in
+                        Text(profile.name).tag(profile.id)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                Divider()
+                Button("New Profile…", systemImage: "person.badge.plus") {
+                    browser.websiteProfileDraft = WebsiteProfileDraft(for: space)
                 }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
         }
         Divider()
         Button("New Folder", systemImage: "folder.badge.plus") { browser.newFolderSpaceID = space.id }
@@ -473,16 +479,18 @@ struct SpaceTabs: View {
         Divider()
         if space.id != Preferences.agentSpaceID,
            let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.library.websiteProfileName(for: space)) {
-            Button("Share Collection Link…", systemImage: "link") { sharingCollection = SharedCollection(id: space.id, archive: archive) }
-            ShareLink(item: archive, preview: SharePreview(space.name)) {
-                Label("Share Space…", systemImage: "square.and.arrow.up")
+            CollectionShareMenu("Share Space", archive: archive) {
+                sharingCollection = SharedCollection(id: space.id, archive: archive)
             }
             if browser.regularSpaces.count > 1 {
                 Menu("Export “\(space.name)” into Folder", systemImage: "folder.badge.plus") {
                     ForEach(browser.regularSpaces) { destination in
                         Button {
                             if archive.copyIntoFolder(in: destination) { browser.library.scheduleSave() }
-                        } label: { Label { Text(destination.name) } icon: { SpaceSymbolView(destination.symbol) } }
+                        } label: {
+                            SpaceSymbolView(destination.symbol).menuLabel(destination.name)
+                        }
+                        .labelStyle(.titleAndIcon)
                         .disabled(destination.id == space.id)
                     }
                 }
@@ -1411,8 +1419,13 @@ struct TabMenu: View {
             }
             if browser.isStandaloneWindow {
                 ForEach(browser.regularSpaces) { destination in
-                    Button(destination.name) { browser.moveSidebarTabs(moving, to: destination) }
-                        .disabled(!browser.canMoveSidebarRow(tab, to: destination))
+                    Button {
+                        browser.moveSidebarTabs(moving, to: destination)
+                    } label: {
+                        SpaceSymbolView(destination.symbol).menuLabel(destination.name)
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .disabled(!browser.canMoveSidebarRow(tab, to: destination))
                 }
             } else { Picker("Space", selection: Binding(
                 get: { source.id },
@@ -1424,7 +1437,7 @@ struct TabMenu: View {
                 }
             )) {
                 ForEach(browser.regularSpaces) { destination in
-                    Text(destination.name).tag(destination.id)
+                    SpaceSymbolView(destination.symbol).menuLabel(destination.name).tag(destination.id)
                         .disabled(destination.id != source.id && groupRow && !browser.canMoveSidebarRow(tab, to: destination))
                 }
             }

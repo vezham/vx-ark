@@ -1141,7 +1141,9 @@ private struct GeneralSettings: View {
             Section("Links from other apps") {
                 Picker("Open links from other apps in", selection: $browser.settings.externalLinksSpaceID) {
                     Text("Current space").tag(UUID?.none)
-                    ForEach(browser.regularSpaces) { s in Text(s.name).tag(UUID?.some(s.id)) }
+                    ForEach(browser.regularSpaces) { space in
+                        SpaceSymbolView(space.symbol).menuLabel(space.name).tag(Optional(space.id))
+                    }
                 }.id("Open links from other apps in")
                 Toggle("Ask which Space opens links from other apps", isOn: $askExternalLinkSpace).id("Ask which Space opens links from other apps")
                 Toggle("Go to a tab that's already open", isOn: $externalLinksFindExistingTab).id("Go to a tab that's already open")
@@ -1663,9 +1665,7 @@ private struct SpacesSettings: View {
 private struct SpaceEditor: View {
     @Environment(Library.self) private var browser
     @Bindable var space: Space
-    @State private var profileName = ""
-    @State private var creatingProfile = false
-    @State private var renamingProfileID: UUID?
+    @State private var websiteProfileDraft: WebsiteProfileDraft?
     @State private var deletingProfileID: UUID?
     @State private var confirmingProfileDeletion = false
     let onDelete: () -> Void
@@ -1707,23 +1707,7 @@ private struct SpaceEditor: View {
                 .help("Delete space and its tabs")
         }
         .onChange(of: space.name) { browser.scheduleSave() }
-        .alert(renamingProfileID == nil ? "New Website Profile" : "Rename Website Profile", isPresented: $creatingProfile) {
-            TextField("Profile Name", text: $profileName)
-            Button("Cancel", role: .cancel) { renamingProfileID = nil }
-            Button(renamingProfileID == nil ? "Create" : "Save") {
-                if let id = renamingProfileID {
-                    browser.renameWebsiteProfile(id, to: profileName)
-                    renamingProfileID = nil
-                } else {
-                    guard let profile = WebsiteProfile(name: profileName) else { return }
-                    browser.settings.websiteProfiles.append(profile)
-                    browser.assignWebsiteProfile(profile.id, to: space)
-                }
-            }
-            .disabled(profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text("A profile keeps website sign-ins and storage separate. Changing profiles reloads the Space’s tabs.")
-        }
+        .editWebsiteProfile($websiteProfileDraft, in: browser)
         .confirmationDialog("Delete Website Profile?", isPresented: $confirmingProfileDeletion, titleVisibility: .visible) {
             Button("Delete Profile", role: .destructive) {
                 guard let id = deletingProfileID else { return }
@@ -1761,9 +1745,7 @@ private struct SpaceEditor: View {
             }
             Divider()
             Button("New Website Profile…") {
-                profileName = ""
-                renamingProfileID = nil
-                creatingProfile = true
+                websiteProfileDraft = WebsiteProfileDraft(for: space)
             }
             if let selected {
                 let profileIndex = browser.settings.websiteProfiles.firstIndex { $0.id == selected.id }
@@ -1776,9 +1758,7 @@ private struct SpaceEditor: View {
                 }
                 .disabled(profileIndex == nil || profileIndex == browser.settings.websiteProfiles.count - 1)
                 Button("Rename \(selected.name)…") {
-                    profileName = selected.name
-                    renamingProfileID = selected.id
-                    creatingProfile = true
+                    websiteProfileDraft = WebsiteProfileDraft(for: space, renaming: selected)
                 }
                 Button("Delete \(selected.name)…", role: .destructive) {
                     deletingProfileID = selected.id

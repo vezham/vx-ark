@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.46 · Space icons, profiles and sharing on Mac
+
+New Spaces show the default dot until you choose an icon. Space menus now line up emoji and symbols beside the Space names, so you can tell Spaces apart even when they share an icon.
+
+Choose Set Profile → New Profile… to create a profile and assign it to the Space. You’ll find Share as File under Share Space and Share Folder. Share as Link is temporarily disabled.
+
 ## 1.1.45 · Confirming Space deletion on Mac
 
 Ark now asks before moving a Space to Trash from Settings or the Space icon’s right-click menu. The confirmation stays open when you move the pointer away from a sidebar revealed on hover. Click Cancel or press Esc to keep the Space.

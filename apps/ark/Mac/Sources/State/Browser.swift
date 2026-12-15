@@ -7,6 +7,19 @@ import WebKitEngine
 import Suggest
 import SwiftUI
 
+@MainActor @Observable
+final class WebsiteProfileDraft {
+    let space: Space
+    let renamingID: UUID?
+    var name: String
+
+    init(for space: Space, renaming profile: WebsiteProfile? = nil) {
+        self.space = space
+        renamingID = profile?.id
+        name = profile?.name ?? ""
+    }
+}
+
 /// One Ark window: which space and tab it shows, and the transient UI around them.
 /// Spaces, tabs, favourites and settings live in the shared `Library`.
 @MainActor @Observable
@@ -41,6 +54,7 @@ final class Browser {
     var revealCurrentTabRequest = 0
     var newFolderSpaceID: UUID?
     var spacePendingDeletion: Space?
+    var websiteProfileDraft: WebsiteProfileDraft?
     var sidebarRevealHoldUntil: Date = .distantPast
     /// Today tabs selected for a bulk action in this window.
     var selectedSidebarTodayIDs: Set<UUID> = []

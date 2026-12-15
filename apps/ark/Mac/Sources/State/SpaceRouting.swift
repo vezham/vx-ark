@@ -516,7 +516,9 @@ private struct SpacePicker: View {
     var body: some View {
         Picker("Opens in", selection: Binding(get: { selection }, set: onPick)) {
             if allowsNone || selection == nil { Text("Choose…").tag(UUID?.none) }
-            ForEach(spaces) { s in Label { Text(s.name) } icon: { SpaceSymbolView(s.symbol) }.tag(Optional(s.id)) }
+            ForEach(spaces) { space in
+                SpaceSymbolView(space.symbol).menuLabel(space.name).tag(Optional(space.id))
+            }
         }
         .labelsHidden()
         .fixedSize()

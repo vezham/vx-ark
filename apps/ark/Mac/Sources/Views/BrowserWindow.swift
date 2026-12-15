@@ -58,8 +58,9 @@ struct BrowserWindow: View {
     var body: some View {
         @Bindable var browser = browser
         windowColumns
-        // A hover sidebar can disappear as the pointer moves to the confirmation.
+        // A hover sidebar can disappear as the pointer moves to a dialog.
         .confirmSpaceDeletion($browser.spacePendingDeletion, in: browser.library)
+        .editWebsiteProfile($browser.websiteProfileDraft, in: browser.library)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
             if let window = note.object as? NSWindow, window === browser.nsWindow {
                 browser.cancelRecentTabCycle()
@@ -336,7 +337,8 @@ private struct SidebarPeekOverlay: View {
                 let holds = SidebarPeek.Holds(pointerInside: pointerInside(width: browser.floatingSidebarWidth + 12),
                     popoverOpen: sidebarPopoverOpen || browser.sidebarMenuPresented,
                     tracking: RunLoop.main.currentMode == .eventTracking || NSEvent.pressedMouseButtons != 0,
-                    heldOpen: editingSpaceName || browser.spacePendingDeletion != nil || browser.draftSpace != nil
+                    heldOpen: editingSpaceName || browser.spacePendingDeletion != nil || browser.websiteProfileDraft != nil
+                        || browser.draftSpace != nil
                         || browser.isIntroHoldingSidebar || Date() < browser.sidebarRevealHoldUntil)
                 away = SidebarPeek.away(after: holds, previous: away, step: SidebarPeek.checkEvery)
                 if SidebarPeek.shouldHide(away: away) {

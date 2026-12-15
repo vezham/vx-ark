@@ -179,6 +179,33 @@ struct LibraryListPeriod: Hashable, Comparable {
 }
 
 extension View {
+    func editWebsiteProfile(_ pending: Binding<WebsiteProfileDraft?>, in library: Library) -> some View {
+        let presented = Binding(get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } })
+        let title = pending.wrappedValue?.renamingID == nil ? "New Website Profile" : "Rename Website Profile"
+        return alert(title, isPresented: presented, presenting: pending.wrappedValue) { draft in
+            @Bindable var draft = draft
+            TextField("Profile Name", text: $draft.name)
+            Button("Cancel", role: .cancel) {}
+            Button(draft.renamingID == nil ? "Create" : "Save") {
+                if let id = draft.renamingID {
+                    library.renameWebsiteProfile(id, to: draft.name)
+                } else {
+                    // A different window or sync can remove the target while the dialog is open.
+                    guard library.regularSpaces.contains(where: { $0 === draft.space }),
+                          draft.space.id != Preferences.agentSpaceID,
+                          let profile = WebsiteProfile(name: draft.name) else { return }
+                    library.settings.websiteProfiles.append(profile)
+                    library.assignWebsiteProfile(profile.id, to: draft.space)
+                }
+            }
+            .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: { draft in
+            if draft.renamingID == nil {
+                Text("A profile keeps sign-ins and website data separate. Creating it will reload the tabs in “\(draft.space.name)”.")
+            }
+        }
+    }
+
     func confirmSpaceDeletion(_ pending: Binding<Space?>, in library: Library) -> some View {
         let presented = Binding(get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } })
         return alert("Delete Space?", isPresented: presented, presenting: pending.wrappedValue) { space in

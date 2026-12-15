@@ -24,13 +24,15 @@ struct SpaceCreationSidebar: View {
                         .padding(.bottom, 20)
                     HStack(spacing: 8) {
                         Button { showIcon.toggle() } label: {
-                            SpaceSymbolView(draft.symbol == "circle.fill" ? "plus.square.dashed" : draft.symbol)
+                            SpaceSymbolView(draft.symbol)
                                 .frame(width: 24, height: 28)
+                                .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .chromeHint("Choose Space icon")
+                        .accessibilityLabel("Choose Space icon")
+                        .chromeIconHint("Choose Space icon")
                         .popover(isPresented: $showIcon) {
-                            SpaceIconGrid(symbol: Binding(get: { draft.symbol }, set: { draft.symbol = $0 })) {
+                            SpaceIconGrid(symbol: $draft.symbol) {
                                 showIcon = false
                             }
                         }
