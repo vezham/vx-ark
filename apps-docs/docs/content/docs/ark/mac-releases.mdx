@@ -138,6 +138,9 @@ The existing npm workflow can change GitHub's Latest release. Sparkle reads
 [the dedicated feed](https://raw.githubusercontent.com/vezham/vx-ark/mac-updates/appcast.xml)
 and downloads from versioned tags such as `v1.1.50`.
 
+For a read-only preflight, run **Ark Mac release** on `timeline` with the version blank and **Publish** unchecked.
+This checks the committed settings and GitHub access and runs isolated tests. Signed packages are checked in the versioned run.
+
 1. Make sure the [shared action](https://github.com/vezham/vx-deployer/tree/timeline/.github/actions/apps-desktop/release-mac)
    is on `vx-deployer/timeline` before running the Ark workflow. Package a commit on
    `vx-ark/timeline` with full Git history. A shallow clone gives the wrong build number.
