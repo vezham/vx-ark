@@ -16,7 +16,7 @@ Membership adds `VxMembershipCard` with a single encrypted data field, `card`. I
 Stop if the preview contains unexpected changes. After the owner deploys the schema, verify the fields in Production and test sync with the signed build before publishing.
 With browser sync off, rename a test card and change its design on separate devices. Confirm both edits and the earliest issued date appear on both devices.
 
-The shared scripts in `vx/tools/release-apple/` read these settings from the Git ref being packaged. Keep signing credentials, the Sparkle private key, and upload tokens in Xcode, the keychain, or CI secrets.
+The shared scripts in `vx/tools/release-apple/` read these settings from the Git ref being packaged. Keep Apple credentials and the Sparkle private key on the release Mac. The GitHub action only needs its repository token.
 
 ## Making a release
 
@@ -25,8 +25,8 @@ Use the Vezham Technologies Private Limited team (`P9W66784XL`). Xcode can sign 
 Configure a company notarytool Keychain profile named `ArkReview` or set `ARK_NOTARY_PROFILE` to its name. Activate a Python environment with `dmgbuild==2.0.0` installed. Run the following commands from `apps/ark`.
 
 ```sh
-tools/release-mac.sh 1.1.32              # from HEAD
-tools/release-mac.sh 1.1.32 <git-ref>    # any branch, tag or commit
+version=$(awk '$1 == "MARKETING_VERSION" { print $3 }' Config/Generated/macos.xcconfig)
+tools/release-mac.sh "$version" HEAD
 ```
 
 The script builds a clean export of the ref and performs the following steps.
@@ -45,8 +45,9 @@ The script builds a clean export of the ref and performs the following steps.
 The script leaves the artifacts on disk. Optional Sparkle release notes go in `release-notes/mac/<version>.md`.
 The in-app What's New page uses `apps-docs/docs/content/docs/ark/whats-new.md` from the same commit.
 
-Keep the old zips in the releases folder. `generate_appcast` reads them all to build the appcast's
-history and the delta updates.
+For the first GitHub release, start with a clean release directory and a commit with the new feed.
+Keep ZIPs and the appcast from this channel together for subsequent releases so Sparkle can generate deltas.
+Earlier internal builds have the old feed URL and require a one-time manual install of the new DMG.
 
 ## Ark's WebKit inside the app (opt-in)
 
@@ -130,14 +131,42 @@ Ark's Sparkle key lives in the release Mac's login Keychain under the account `a
 Check the public half with `generate_keys --account app.vezham.ark -p` against `release.sparkle.publicKey`.
 Keep a secure backup of the private key. Future updates rely on it. Never put the key in a release or in Git.
 
-## Publishing
+## Publishing to GitHub
 
-The configured destination is a separate public releases-only repository, `vezham-oss/ark-releases`.
-Its release tag must be `v<version>`. Keep the source repository private.
+[Ark releases](https://github.com/vezham/vx-ark/releases) share the public source repository.
+The existing npm workflow can change GitHub's Latest release. Sparkle reads
+[the dedicated feed](https://raw.githubusercontent.com/vezham/vx-ark/mac-updates/appcast.xml)
+and downloads from versioned tags such as `v1.1.50`.
 
-1. Prepare a draft GitHub release and attach `Ark-<version>.dmg`, `Ark-<version>.zip`, any referenced deltas, and `appcast.xml` unchanged. Keep signing profiles, logs, and archives private.
-2. Verify the ZIP's signature and length against the appcast. Verify both notarization tickets and check Gatekeeper on the mounted app.
-3. Once approved, publish as the latest release. The [latest asset link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) serves the appcast. A draft or a GitHub prerelease alone will not update that link.
-4. Confirm the feed and versioned download are accessible signed out, then test **Check for Updates…** from the preceding beta.
+1. Make sure the [shared action](https://github.com/vezham/vx-deployer/tree/timeline/.github/actions/apps-desktop/release-mac)
+   is on `vx-deployer/timeline` before running the Ark workflow. Package a commit on
+   `vx-ark/timeline` with full Git history. A shallow clone gives the wrong build number.
+2. From `apps/ark`, check the package using the same version and `ARK_RELEASES_DIR` as above.
+   The wrapper uses the shared Bash scripts in `$HOME/Downloads/repo-vx-26/deployer/vx-deployer`.
+   Set `VX_DEPLOYER_DIR` to the absolute path of your checkout if it lives elsewhere.
+   Install `jq` and OpenSSL 3 for the local checks.
+   The first command checks files locally. The second requires the GitHub CLI signed into
+   a maintainer account and uploads a draft only.
 
-The R2 publisher in `tools/publish-mac.sh` applies only to configurations that specify a bucket.
+   ```sh
+   tools/publish-mac.sh "$version"
+   tools/publish-mac.sh "$version" --draft
+   ```
+
+3. Review the draft, its target commit and release notes. It contains the versioned DMG,
+   ZIP, referenced deltas, `appcast.xml` and `SHA256SUMS.txt`. Keep receipts, logs,
+   keys, profiles and build archives local.
+4. In **Actions → Ark Mac release → Run workflow**, choose `timeline`, enter the same
+   version without the v prefix and leave **Publish** unchecked. The hosted Mac validates
+   the downloaded files, the two signed app copies, notarization, Gatekeeper, Sparkle
+   signatures and update URLs.
+5. When cleared to distribute, run the same workflow with **Publish** checked.
+   It rechecks the draft, publishes it and compares every anonymous download with the
+   verified bytes. Only then does it create or advance the `mac-updates` branch and check
+   the public feed. Allow the workflow token to write releases and this branch.
+   If publication succeeded but the feed failed, retry the same version after resolving
+   the failure. The workflow refuses to replace a newer feed with an older build.
+6. Install the DMG on a clean Mac. For subsequent versions also use **Check for Updates…**
+   from the preceding GitHub build and verify the updated app reopens.
+
+For offline checks, run `bash .github/actions/apps-desktop/release-mac/tests/run.sh` from the `vx-deployer` checkout.

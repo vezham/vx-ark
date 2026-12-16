@@ -1,0 +1,41 @@
+name: Ark Mac release
+run-name: Ark Mac ${{ inputs.version }} · ${{ inputs.publish && 'Publish' || 'Verify draft' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Signed Ark version (for example 1.1.50)'
+        type: string
+        required: true
+      publish:
+        description: Publish the verified draft and update the public Sparkle feed
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ark-mac-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Check out the release tools and full build history
+        uses: vezham/vx-deployer/.github/actions/common/setup-checkout@timeline
+        with:
+          GIT_REPO: ${{ github.repository }}
+          GIT_BRANCH: ${{ github.sha }}
+
+      - name: Verify the signed draft and optionally publish
+        uses: vezham/vx-deployer/.github/actions/apps-desktop/release-mac@timeline
+        with:
+          version: ${{ inputs.version }}
+          publish: ${{ inputs.publish }}
+          app-directory: apps/ark
+          feed-branch: mac-updates

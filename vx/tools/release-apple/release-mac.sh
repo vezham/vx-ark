@@ -204,6 +204,10 @@ jq -n --arg commit "$commit" --arg version "$version" --argjson macos "$macos" \
   '{commit: $commit, version: $version, macos: $macos}' > "$releases/.vx/$version.json"
 echo
 echo "==> $product $version ($build, $commit) is ready in $releases"
-echo "    Upload to $download_prefix: $product-$version.zip, any new *.delta files, and from dmg/"
-echo "    $product-$version.dmg and $product.dmg"
-echo "    Then publish appcast.xml at $feed_url (last, so it never points at a missing file)"
+if [[ "$download_prefix" == https://github.com/*/releases/download/* ]]; then
+  echo "    Verify the package using the app's GitHub draft workflow before publishing."
+else
+  echo "    Upload to $download_prefix: $product-$version.zip, any new *.delta files, and from dmg/"
+  echo "    $product-$version.dmg and $product.dmg"
+  echo "    Then publish appcast.xml at $feed_url (last, so it never points at a missing file)"
+fi
