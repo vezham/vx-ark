@@ -227,6 +227,7 @@ struct SettingsView: View {
 
     private static let searchAliases = [
         "My Ark": "account app info",
+        "Check for Updates…": "check now last checked software update",
         "Membership card": "issued anniversary stamps",
         "Tab layout": "toolbar sidebar above below left right top bottom",
         "Sidebar behavior": "toolbar always show hover",
@@ -250,7 +251,6 @@ struct SettingsView: View {
 
     private static let searchIndex: [String: [String]] = [
         "app": [
-            "Check for Updates…",
             "Version",
             "Build",
             "Browser Profile",
@@ -260,10 +260,8 @@ struct SettingsView: View {
             "About Ark",
             "Show what’s new after updates",
             "What’s New…",
-            "Check for updates automatically",
-            "Download and install updates automatically",
             "Membership card",
-        ],
+        ] + (Updates.isEnabled ? ["Check for Updates…", "Check for updates automatically", "Download and install updates automatically"] : []),
         "interface": [
             "Appearance",
             "Tint with Space theme",
@@ -510,15 +508,15 @@ private struct AppInfoSettings: View {
     private var appDetails: some View {
         Form {
             Section {
-                HStack(spacing: 12) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 40, height: 40)
-                    VStack(alignment: .leading) {
-                        Text(Self.appName).font(.headline)
-                        Text("Installed on this Mac").foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if Updates.isEnabled {
-                        Button("Check for Updates…") { updates.checkForUpdates() }.disabled(!updates.canCheck).id("Check for Updates…")
+                if Updates.isEnabled {
+                    UpdateSettingsRow().id("Check for Updates…")
+                } else {
+                    HStack(spacing: 12) {
+                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 40, height: 40)
+                        VStack(alignment: .leading) {
+                            Text(Self.appName).font(.headline)
+                            Text("Installed on this Mac").foregroundStyle(.secondary)
+                        }
                     }
                 }
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown").id("Version")

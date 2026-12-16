@@ -180,8 +180,10 @@ struct BrowserCommands: Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Ark") { openWindow(id: AboutArk.windowID) }
             if Updates.isEnabled {
-                Button("Check for Updates…") { updates.checkForUpdates() }
-                    .disabled(!updates.canCheck)
+                Button("Check for Updates…") {
+                    updates.checkForUpdates(in: browser?.nsWindow?.isKeyWindow == true ? browser?.windowKey : nil)
+                }
+                .disabled(!updates.canCheck)
             }
         }
 

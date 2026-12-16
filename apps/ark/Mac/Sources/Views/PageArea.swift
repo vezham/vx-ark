@@ -81,6 +81,11 @@ struct PageArea: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .overlay(alignment: .bottom) {
+            if Updates.isEnabled {
+                UpdateNotice(window: browser.windowKey)
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
             VStack(alignment: .trailing, spacing: 8) {
                 if let toast = browser.toast {

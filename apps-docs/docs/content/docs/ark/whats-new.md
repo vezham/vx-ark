@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.52 · Checking for updates on Mac
+
+Choose Check for Updates from the Ark menu to see progress at the bottom of your window. If Ark is up to date, the message disappears on its own.
+
+In Settings → My Ark, you can see when Ark last checked, cancel a check or try again if the connection fails.
+
 ## 1.1.51 · About Ark and Credits
 
 Open About Ark from the Ark menu on Mac or from Settings on iPhone and iPad. You can copy your version information, read release notes and browse third-party licences offline.

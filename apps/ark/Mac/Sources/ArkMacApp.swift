@@ -22,6 +22,7 @@ struct ArkMacApp: App {
     var body: some Scene {
         WindowGroup(id: "browser") {
             WindowRoot(library: appDelegate.library)
+                .environment(appDelegate.updates)
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified(showsTitle: false))
