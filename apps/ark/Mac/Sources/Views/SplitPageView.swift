@@ -79,8 +79,8 @@ struct SplitPageView: View {
                     SiteDetailsPage(tab: tab, site: site).id(site)
                 } else if PageSourceView.matches(tab.url) {
                     PageSourceView(tab: tab)
-                } else if ArkReleaseHistory.matches(tab.url) {
-                    ArkReleaseHistoryPage()
+                } else if let page = ArkInfoPage(tab.url) {
+                    page
                 } else if focused, let reader = browser.reader, browser.isReaderShowing {
                     PageHost(view: reader.page.view, focusesPage: browser.commandBar == nil && browser.find == nil)
                 } else {

@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.51 · About Ark and Credits
+
+Open About Ark from the Ark menu on Mac or from Settings on iPhone and iPad. You can copy your version information, read release notes and browse third-party licences offline.
+
+On Mac, type `ark://credits` in the address bar to open Credits directly.
+
 ## 1.1.50 · Address entry and synced tab order
 
 On iPhone and iPad, you can type a full address quickly without autocomplete replacing characters as you type.

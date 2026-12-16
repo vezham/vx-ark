@@ -24,8 +24,8 @@ struct PageArea: View {
                 SplitPageView(split: pair, tabs: tabs)
             } else if let tab = browser.currentTab, let site = SiteDetailsPage.site(for: tab.url) {
                 SiteDetailsPage(tab: tab, site: site).id(site)
-            } else if ArkReleaseHistory.matches(browser.currentTab?.url) {
-                ArkReleaseHistoryPage()
+            } else if let page = ArkInfoPage(browser.currentTab?.url) {
+                page
             } else if let tab = browser.currentTab, PageSourceView.matches(tab.url) {
                 PageSourceView(tab: tab)
             } else if BrowsingHistoryPage.matches(browser.currentTab?.url) {

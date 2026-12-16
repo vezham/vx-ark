@@ -1,0 +1,14 @@
+{
+  "name": "vx-brand-apple",
+  "projectType": "library",
+  "sourceRoot": "packages-apple/vx-brand/Sources",
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "swift build --scratch-path ../../dist/vx-brand-apple",
+        "cwd": "packages-apple/vx-brand"
+      }
+    }
+  }
+}

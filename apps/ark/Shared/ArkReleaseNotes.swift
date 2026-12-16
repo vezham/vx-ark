@@ -1,12 +1,6 @@
 import SwiftUI
 
 enum ArkReleaseHistory {
-    static let url = URL(string: "ark://whats-new")!
-
-    static func matches(_ address: URL?) -> Bool {
-        address?.scheme?.lowercased() == "ark" && address?.host()?.lowercased() == "whats-new"
-    }
-
     struct Release: Identifiable {
         let title: String
         let body: String
@@ -44,6 +38,7 @@ private struct ReleaseList: View {
     }
 }
 
+#if os(macOS)
 struct ArkReleaseNotes: View {
     @Environment(\.dismiss) private var dismiss
     let viewAll: () -> Void
@@ -66,6 +61,7 @@ struct ArkReleaseNotes: View {
         .frame(minWidth: 550, minHeight: 450)
     }
 }
+#endif
 
 struct ArkReleaseHistoryPage: View {
     var body: some View {

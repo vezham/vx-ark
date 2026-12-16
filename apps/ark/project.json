@@ -2,7 +2,7 @@
   "name": "ark",
   "projectType": "application",
   "sourceRoot": "apps/ark",
-  "implicitDependencies": ["config-apple", "browser-kit", "vx-ui-apple", "vx-membership-apple"],
+  "implicitDependencies": ["config-apple", "browser-kit", "vx-ui-apple", "vx-membership-apple", "vx-about-apple"],
   "targets": {
     "generate": {
       "executor": "nx:run-commands",

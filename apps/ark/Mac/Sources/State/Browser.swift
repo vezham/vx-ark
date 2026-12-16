@@ -328,7 +328,7 @@ final class Browser {
             if let source = library.windows.first(where: { $0.windowKey == sourceKey }) {
                 receiveDetachedTabs(ids, focusing: tab, from: source, at: position)
             }
-        case .releaseNotes: openReleaseNotesTab()
+        case .info(let page): openInfoTab(page)
         case .createSpace: presentSpaceCreation()
         case .externalLink(let url, let spaceID):
             newTab(url: url, in: regularSpaces.first { $0.id == spaceID }, source: .link)
@@ -2324,7 +2324,7 @@ struct FindState: Equatable {
 
 /// What a new window should show first.
 enum WindowRequest {
-    case releaseNotes
+    case info(ArkInfoPage)
     case tab(BrowserTab)
     case split(BrowserTab, source: UUID, panes: Set<UUID>)
     case detached(BrowserTab, source: UUID, tabs: Set<UUID>, at: CGPoint)
@@ -2606,8 +2606,8 @@ extension Browser {
         openNativeTab(url: DownloadsPresentation.tabURL, title: "Downloads")
     }
 
-    func openReleaseNotesTab() {
-        openNativeTab(url: ArkReleaseHistory.url, title: "What’s New")
+    func openInfoTab(_ page: ArkInfoPage) {
+        openNativeTab(url: page.url, title: page.title)
     }
 
     func openSiteSettings(for url: URL) {

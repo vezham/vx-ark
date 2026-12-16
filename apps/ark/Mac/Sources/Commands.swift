@@ -113,6 +113,7 @@ private final class SpaceMenuModel: NSObject, ObservableObject {
 struct BrowserCommands: Commands {
     let library: Library
     let updates: Updates
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @FocusedValue(\.browser) private var focused
     @FocusedValue(\.browserCopyMenuState) private var focusedCopyMenu
@@ -176,7 +177,8 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut(keys.shortcut(.hideOthers))
             Button("Show All") { NSApp.unhideAllApplications(nil) }
         }
-        CommandGroup(after: .appInfo) {
+        CommandGroup(replacing: .appInfo) {
+            Button("About Ark") { openWindow(id: AboutArk.windowID) }
             if Updates.isEnabled {
                 Button("Check for Updates…") { updates.checkForUpdates() }
                     .disabled(!updates.canCheck)

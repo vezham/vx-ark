@@ -2,6 +2,7 @@ import SwiftUI
 import BrowserCore
 import Suggest
 import UniformTypeIdentifiers
+import VxAbout
 
 struct SettingsView: View {
     @AppStorage(BrowserState.dimSleepingTabsPreference) private var dimSleepingTabs = false
@@ -74,13 +75,6 @@ struct SettingsView: View {
     private enum EngineChoice: String, CaseIterable, Identifiable {
         case google = "Google", duckDuckGo = "DuckDuckGo", brave = "Brave", custom = "Custom"
         var id: String { rawValue }
-    }
-
-    private static var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "\(short) (\(build))"
     }
 
     var body: some View {
@@ -357,7 +351,17 @@ struct SettingsView: View {
                     }
                     ArkSignupLink()
                     Link("Ark Website", destination: URL(string: "https://ark.vezham.com")!)
-                    LabeledContent("Version", value: Self.version)
+                    NavigationLink {
+                        AboutArk()
+                            .environment(\.openURL, OpenURLAction { url in
+                                browser.newTab(url: url, in: browser.currentSpace, source: .link)
+                                dismiss()
+                                return .handled
+                            })
+                    } label: {
+                        LabeledContent("About Ark", value: VxAppVersion().display)
+                    }
+                    .accessibilityIdentifier("ark.settings.about")
                 }
             }
             .navigationTitle("Settings")

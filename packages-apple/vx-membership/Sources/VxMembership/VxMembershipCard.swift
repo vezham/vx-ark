@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import VxBrand
 #if os(macOS)
 import AppKit
 #else
@@ -199,15 +200,11 @@ public struct VxMembershipCard: View {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { back.toggle() }
     }
 
-    private var vezhamMark: some View {
-        Image("VezhamMark", bundle: .module).resizable().scaledToFit().accessibilityHidden(true)
-    }
-
     private func face(years: Int, back: Bool, light: UnitPoint? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if back {
                 HStack(spacing: 5) {
-                    vezhamMark
+                    VezhamMark()
                         .frame(width: 18, height: 18)
                         .frame(width: 13, height: 13) // Keep the visible mark within the caption line.
                     Text("\(appName)  /  MEMBERSHIP").font(.caption.monospaced().bold())
@@ -255,7 +252,7 @@ public struct VxMembershipCard: View {
                 stamp(0)
                 if !back {
                     Spacer(minLength: 6)
-                    vezhamMark
+                    VezhamMark()
                         .frame(width: 34, height: 34)
                         .padding(-4) // Align the mark inside the SVG's clear margins with the ticket.
                 }

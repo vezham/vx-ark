@@ -42,6 +42,17 @@ struct ArkMacApp: App {
         .handlesExternalEvents(matching: [])
         .commands { BrowserCommands(library: appDelegate.library, updates: appDelegate.updates) }
 
+        Window("About Ark", id: AboutArk.windowID) {
+            AboutArk()
+                .environment(appDelegate.library)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .windowBackgroundDragBehavior(.enabled)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             SettingsView()
                 .environment(appDelegate.library)
@@ -89,7 +100,7 @@ private struct WindowRoot: View {
             }
         }
         .frame(minWidth: 640, minHeight: 420)
-        .sheet(isPresented: $showingUpdateNotes) { ArkReleaseNotes { browser?.openReleaseNotesTab() } }
+        .sheet(isPresented: $showingUpdateNotes) { ArkReleaseNotes { browser?.openInfoTab(.releaseNotes) } }
         .onAppear {
             if browser == nil, library.startedFresh, !windowKey.isEmpty, !library.windows.isEmpty {
                 dismiss()

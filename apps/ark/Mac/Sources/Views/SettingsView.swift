@@ -535,15 +535,7 @@ private struct AppInfoSettings: View {
                 Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates).id("Show what’s new after updates")
                 Button("What’s New…") { showingReleaseNotes = true }.id("What’s New…")
                     .sheet(isPresented: $showingReleaseNotes) {
-                        ArkReleaseNotes {
-                            if let browser = library.activeWindow {
-                                browser.openReleaseNotesTab()
-                                browser.nsWindow?.makeKeyAndOrderFront(nil)
-                            } else {
-                                library.openWindow(.releaseNotes)
-                                library.requestFirstWindowIfNeeded()
-                            }
-                        }
+                        ArkReleaseNotes { library.showInfoPage(.releaseNotes) }
                     }
             }.id("About Ark")
             if Updates.isEnabled {

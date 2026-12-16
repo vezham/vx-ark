@@ -1,8 +1,9 @@
 # VxMembership
 
 Add the local Swift package `packages-apple/vx-membership` and link the
-`VxMembership` product to a macOS 26 or iOS 26 app target. The package includes
-the Vezham mark, four card designs, anniversary stamps and PNG export.
+`VxMembership` product to a macOS 26 or iOS 26 app target. Keep the sibling
+`vx-brand` package alongside it for the shared Vezham mark. The card includes
+four designs, anniversary stamps and PNG export.
 
 ```swift
 import SwiftUI
