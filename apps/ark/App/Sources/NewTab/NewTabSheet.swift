@@ -204,7 +204,7 @@ struct FavoritesGrid: View {
             }
         }
         .sheet(item: $previewFavorite) { favorite in
-            FavoriteRecentPages(favorite: favorite)
+            FavoriteRecentPages(favorite: favorite).environment(browser)
         }
         .onChange(of: browser.selectedSpaceID) { _, _ in previewFavorite = nil }
         .onChange(of: browser.currentSpace.websiteProfileRevision) { _, _ in previewFavorite = nil }

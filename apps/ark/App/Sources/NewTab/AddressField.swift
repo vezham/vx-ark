@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 import Suggest
 
-/// UITextField wrapper with Safari-style inline autocomplete: the completion tail is inserted
-/// and selected, so typing the next letter replaces it and Backspace removes it.
+/// UIKit owns the typed text and selection. Preview the suggested suffix
+/// separately so an asynchronous result can't replace a queued keystroke.
 struct AddressField: UIViewRepresentable {
     var initialText: String
     var inline: InlineCompletion?
@@ -21,14 +21,11 @@ struct AddressField: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> UITextField {
+    func makeUIView(context: Context) -> KeyCommandField {
         let f = KeyCommandField()
         f.onArrow = { context.coordinator.parent.onMoveHighlight($0) }
         f.onEscape = { context.coordinator.parent.onEscape() }
-        f.onTab = { [weak f] in
-            guard let f else { return }
-            context.coordinator.acceptCompletion(in: f)
-        }
+        f.onCompletionEdit = { context.coordinator.parent.onTextChange($0, false) }
         f.text = initialText
         f.placeholder = placeholder
         f.font = .preferredFont(forTextStyle: .body)
@@ -37,6 +34,7 @@ struct AddressField: UIViewRepresentable {
         f.returnKeyType = .go
         f.autocapitalizationType = .none
         f.autocorrectionType = .no
+        f.inlinePredictionType = .no
         f.spellCheckingType = .no
         f.smartInsertDeleteType = .no
         f.textContentType = .URL
@@ -51,15 +49,16 @@ struct AddressField: UIViewRepresentable {
         return f
     }
 
-    func updateUIView(_ field: UITextField, context: Context) {
+    func updateUIView(_ field: KeyCommandField, context: Context) {
         context.coordinator.parent = self
-        field.clearButtonMode = showsClearButton ? .whileEditing : .never
-        context.coordinator.apply(inline, to: field)
+        let mode: UITextField.ViewMode = showsClearButton ? .whileEditing : .never
+        if field.clearButtonMode != mode { field.clearButtonMode = mode }
+        field.preview(inline)
     }
 
     /// Takes the width it's offered. A text field otherwise asks for the width of its text, and
     /// a long URL would push the whole sheet wider than the screen.
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: KeyCommandField, context: Context) -> CGSize? {
         guard let width = proposal.width else { return nil }
         return CGSize(width: width, height: proposal.height ?? uiView.intrinsicContentSize.height)
     }
@@ -67,60 +66,29 @@ struct AddressField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: AddressField
         private var lastEditWasInsertion = true
-        private var pendingCompletion: Task<Void, Never>?
-        private var requestedCompletion: InlineCompletion?
         private var selectedOnFirstTap = false
 
         init(_ parent: AddressField) { self.parent = parent }
 
-        func apply(_ completion: InlineCompletion?, to field: UITextField) {
-            guard completion != requestedCompletion else { return }
-            cancelCompletion()
-            guard let completion, field.text == completion.typed else { return }
-            requestedCompletion = completion
-            // Replacing text and selection in the middle of a burst can overwrite
-            // queued keystrokes. Suggestions still update on every edit.
-            pendingCompletion = Task { @MainActor [weak field] in
-                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-                guard !Task.isCancelled, let field, field.isFirstResponder,
-                      field.markedTextRange == nil, field.text == completion.typed,
-                      let caret = field.selectedTextRange, caret.isEmpty,
-                      field.offset(from: caret.end, to: field.endOfDocument) == 0 else { return }
-                field.text = completion.fullText
-                if let start = field.position(from: field.beginningOfDocument, offset: completion.typed.utf16.count) {
-                    field.selectedTextRange = field.textRange(from: start, to: field.endOfDocument)
-                }
-            }
-        }
-
-        private func cancelCompletion() {
-            pendingCompletion?.cancel()
-            pendingCompletion = nil
-            requestedCompletion = nil
-        }
-
-        /// Tab (or Right Arrow, which UIKit already handles) accepts the selected completion tail.
-        func acceptCompletion(in field: UITextField) {
-            guard let range = field.selectedTextRange, !range.isEmpty,
-                  field.offset(from: range.end, to: field.endOfDocument) == 0 else { return }
-            field.selectedTextRange = field.textRange(from: field.endOfDocument, to: field.endOfDocument)
-            cancelCompletion()
-            // Not an insertion, so the engine doesn't stack a second completion on top.
-            parent.onTextChange(field.text ?? "", false)
-        }
-
         func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange,
                        replacementString string: String) -> Bool {
-            cancelCompletion()
+            let field = textField as? KeyCommandField
+            // A hardware Backspace can reach the delegate before deleteBackward().
+            if string.isEmpty, range.length == 1, NSMaxRange(range) == textField.text?.utf16.count,
+               field?.dismissCompletion() == true { return false }
+            field?.preview(nil)
             lastEditWasInsertion = !string.isEmpty
             return true
         }
 
         @objc func editingChanged(_ field: UITextField) {
-            cancelCompletion()
             // Ignore intermediate IME composition (e.g. Japanese, Chinese input).
             guard field.markedTextRange == nil else { return }
             parent.onTextChange(field.text ?? "", lastEditWasInsertion)
+        }
+
+        func textFieldDidChangeSelection(_ textField: UITextField) {
+            textField.setNeedsLayout()
         }
 
         func textFieldDidBeginEditing(_ textField: UITextField) {
@@ -132,14 +100,14 @@ struct AddressField: UIViewRepresentable {
         }
 
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-            cancelCompletion()
-            parent.onSubmit(textField.text ?? "")
+            let completion = (textField as? KeyCommandField)?.visibleCompletion
+            parent.onSubmit(completion?.fullText ?? textField.text ?? "")
             return false
         }
 
         func textFieldShouldClear(_ textField: UITextField) -> Bool {
-            cancelCompletion()
-            DispatchQueue.main.async { self.parent.onTextChange("", false) }
+            (textField as? KeyCommandField)?.preview(nil)
+            parent.onTextChange("", false)
             return true
         }
     }
@@ -161,23 +129,91 @@ final class KeyCommandField: UITextField {
 
     var onArrow: (Int) -> Void = { _ in }
     var onEscape: () -> Void = {}
-    var onTab: () -> Void = {}
+    var onCompletionEdit: (String) -> Void = { _ in }
+    private var suggestion: InlineCompletion?
+    private lazy var suffix: UILabel = {
+        let label = UILabel()
+        label.isAccessibilityElement = false
+        label.backgroundColor = tintColor.withAlphaComponent(0.18)
+        label.isHidden = true
+        addSubview(label)
+        return label
+    }()
+
+    func preview(_ completion: InlineCompletion?) {
+        guard suggestion != completion else { return }
+        suggestion = completion
+        setNeedsLayout()
+    }
+
+    private var completionAtCaret: InlineCompletion? {
+        guard let suggestion, text == suggestion.typed, isFirstResponder, markedTextRange == nil,
+              let selection = selectedTextRange, selection.isEmpty,
+              offset(from: selection.end, to: endOfDocument) == 0 else { return nil }
+        return suggestion
+    }
+
+    var visibleCompletion: InlineCompletion? {
+        guard let completion = completionAtCaret, !suffix.isHidden else { return nil }
+        return completion
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let completion = completionAtCaret else {
+            suffix.isHidden = true
+            return
+        }
+        let caret = caretRect(for: endOfDocument)
+        let box = editingRect(forBounds: bounds)
+        let width = box.maxX - caret.maxX
+        suffix.isHidden = width < 12
+        if suffix.font != font { suffix.font = font }
+        if suffix.text != completion.completion { suffix.text = completion.completion }
+        suffix.frame = CGRect(x: caret.maxX, y: caret.minY,
+                              width: min(max(width, 0), suffix.intrinsicContentSize.width), height: caret.height)
+    }
+
+    override func deleteBackward() {
+        if !dismissCompletion() { super.deleteBackward() }
+    }
+
+    func dismissCompletion() -> Bool {
+        guard visibleCompletion != nil else { return false }
+        preview(nil)
+        onCompletionEdit(text ?? "")
+        return true
+    }
+
+    @objc private func acceptCompletion() {
+        guard let completion = visibleCompletion else { return }
+        preview(nil)
+        text = completion.fullText
+        onCompletionEdit(completion.fullText)
+    }
+
+    private lazy var acceptRight: UIKeyCommand = {
+        let command = UIKeyCommand(input: UIKeyCommand.inputRightArrow, modifierFlags: [], action: #selector(acceptCompletion))
+        command.wantsPriorityOverSystemBehavior = true
+        return command
+    }()
 
     private lazy var commands: [UIKeyCommand] = {
         let list = [
             UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(up)),
             UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(down)),
             UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escape)),
-            UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(tab)),
+            UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(acceptCompletion)),
         ]
         list.forEach { $0.wantsPriorityOverSystemBehavior = true }
         return list
     }()
 
-    override var keyCommands: [UIKeyCommand]? { commands + (super.keyCommands ?? []) }
+    override var keyCommands: [UIKeyCommand]? {
+        (visibleCompletion == nil ? commands : commands + [acceptRight]) + (super.keyCommands ?? [])
+    }
 
     @objc private func up() { onArrow(-1) }
     @objc private func down() { onArrow(1) }
     @objc private func escape() { onEscape() }
-    @objc private func tab() { onTab() }
 }

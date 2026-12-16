@@ -68,9 +68,12 @@ final class NewTabModel {
         typed = text
         highlighted = nil
         task?.cancel()
-        guard !text.isEmpty else { results = nil; return }
-        let stream = engine.results(for: text, lastEditWasInsertion: lastEditWasInsertion, includeRemote: !isPrivate)
-        task = Task { [weak self] in
+        results = nil
+        guard !text.isEmpty else { return }
+        // Coalesce bursts before starting providers and updating the suggestion list.
+        task = Task { [weak self, engine, isPrivate] in
+            do { try await Task.sleep(for: .milliseconds(65)) } catch { return }
+            let stream = engine.results(for: text, lastEditWasInsertion: lastEditWasInsertion, includeRemote: !isPrivate)
             for await r in stream {
                 guard !Task.isCancelled, let self, self.typed == r.query else { return }
                 self.results = r

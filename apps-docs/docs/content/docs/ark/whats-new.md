@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.53 · New Tab and address entry
+
+When you run the iPad app on Mac, opening New Tab or editing the current address no longer closes Ark unexpectedly.
+
+On iPhone and iPad, autocomplete previews the rest of an address without changing what you type. Press Tab or the right arrow to accept it, or keep typing.
+
 ## 1.1.52 · Checking for updates on Mac
 
 Choose Check for Updates from the Ark menu to see progress at the bottom of your window. If Ark is up to date, the message disappears on its own.

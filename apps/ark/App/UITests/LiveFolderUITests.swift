@@ -44,18 +44,49 @@ final class AddressEntryUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "1"]
         app.launch()
+        let base = "http://127.0.0.1:\(port.rawValue)/article"
+        for address in [base, base + "#again"] {
+            let field = openNewTab(in: app)
+            // One burst, including the prefix that can trigger an inline completion.
+            field.typeText(address)
+            XCTAssertTrue(waitForValue(address, in: field))
+            field.typeText("\n")
+            XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+            let article = app.webViews.staticTexts["Article opened"].firstMatch
+            XCTAssertTrue(article.waitForExistence(timeout: 15))
+            article.tap()
+            XCTAssertEqual(app.state, .runningForeground)
+        }
+    }
+
+    func testTypingThroughInlineCompletionPreservesThePrefix() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "1"]
+        app.launch()
+        let field = openNewTab(in: app)
+        field.typeText("git")
+        // Allow a matching suggestion to arrive before the next burst.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'github'")).firstMatch
+            .waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "git")
+        field.typeText("lab.example/path#again")
+        XCTAssertTrue(waitForValue("gitlab.example/path#again", in: field))
+    }
+
+    private func waitForValue(_ text: String, in field: XCUIElement) -> Bool {
+        let value = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+        return XCTWaiter.wait(for: [value], timeout: 3) == .completed
+    }
+
+    private func openNewTab(in app: XCUIApplication) -> XCUIElement {
         let newTab = app.buttons["New Tab"].firstMatch
         XCTAssertTrue(newTab.waitForExistence(timeout: 15))
         newTab.tap()
         let field = app.textFields["Search or enter URL"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
-        let address = "http://127.0.0.1:\(port.rawValue)/article"
-        // A single burst exercises inline completion while UIKit still has edits queued.
-        field.typeText(address)
-        XCTAssertEqual(field.value as? String, address)
-        field.typeText("\n")
-        XCTAssertTrue(app.webViews.staticTexts["Article opened"].firstMatch.waitForExistence(timeout: 15))
+        return field
     }
 }
 

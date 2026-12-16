@@ -24,12 +24,15 @@ struct RootView: View {
             }
         }
         // One sheet for both layouts, so an open sheet (and its typed text) survives a fold.
+        // On Mac a presented iPad sheet may get its own SwiftUI host. Give each
+        // presentation that reads BrowserState the same instance as its window.
         .sheet(isPresented: $browser.isNewTabSheetPresented) {
             NewTabSheet(engine: browser.suggest,
                         isPrivate: browser.currentSpace.isPrivate,
                         initialText: browser.newTabSheetEditsCurrentTab ? (browser.currentTab?.url?.absoluteString ?? "") : "",
                         morphFrom: browser.newTabSheetEditsCurrentTab ? browser.currentTab?.url : nil,
                         showsPageActions: verticalBarEdge == nil)
+                .environment(browser)
         }
         .sheet(item: $browser.groupEdit) { request in
             TodayGroupEditor(request: request, save: browser.scheduleSave)
@@ -41,23 +44,23 @@ struct RootView: View {
         }
         .sheet(isPresented: $browser.isSettingsPresented) {
             // Settings keeps the system's control colours.
-            SettingsView().tint(Color?.none)
+            SettingsView().environment(browser).tint(Color?.none)
         }
         .sheet(isPresented: $browser.isArchivePresented) {
-            ArchiveView()
+            ArchiveView().environment(browser)
         }
         // Reader in a sheet, or filling the screen. Its full-screen button swaps one for the other.
-        .sheet(item: readerBinding(fullScreen: false)) { ReaderView(article: $0) }
-        .fullScreenCover(item: readerBinding(fullScreen: true)) { ReaderView(article: $0) }
+        .sheet(item: readerBinding(fullScreen: false)) { ReaderView(article: $0).environment(browser) }
+        .fullScreenCover(item: readerBinding(fullScreen: true)) { ReaderView(article: $0).environment(browser) }
         .onChange(of: readerFullScreen) { swapReaderPresentation() }
         .sheet(isPresented: $browser.isDownloadsPresented) {
-            DownloadsView()
+            DownloadsView().environment(browser)
         }
         .sheet(isPresented: $browser.isSavedPresented) {
-            SavedSitesView()
+            SavedSitesView().environment(browser)
         }
         .sheet(isPresented: $browser.isRecentTabPreviewsPresented) {
-            RecentTabPreviews()
+            RecentTabPreviews().environment(browser)
         }
         .sheet(isPresented: Binding(get: { browser.siteStyleHost != nil },
                                     set: { if !$0 { browser.siteStyleHost = nil } })) {
@@ -65,6 +68,7 @@ struct RootView: View {
                 SiteStyleEditor(host: host, css: browser.siteStyle(for: host),
                                 hiddenElements: browser.hiddenSiteElements(for: host),
                                 font: browser.siteStyleFont(for: host), accent: browser.siteStyleAccent(for: host))
+                    .environment(browser)
             }
         }
         // A light tap when a download lands, like Safari's downloads button bounce.
