@@ -381,7 +381,7 @@ final class SpaceRouter {
 }
 
 
-// MARK: - Settings › Routing
+// MARK: - Settings › Browsing › Links & Routing
 
 /// Its own Settings pane. One switch until it's on; then your routing sets (each a row that opens to
 /// its sites), an Add Set menu, and custom rules (one address, one Space). Everything edits in place.
@@ -395,7 +395,8 @@ struct SpaceRoutingSettings: View {
     var body: some View {
         @Bindable var router = SpaceRouter.shared
         Form {
-            Section {
+            LinkSettingsSections()
+            Section("Space routing") {
                 Toggle(isOn: $router.isEnabled) {
                     Text("Open sites in their Space").id("Open sites in their Space")
                     Text("New tabs for a site go to its Space, wherever you are. Links you follow inside a tab stay put, and private tabs and Favourites never move.")

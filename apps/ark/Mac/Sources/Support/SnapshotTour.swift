@@ -159,10 +159,10 @@ struct SnapshotTour {
         browser.toggleSidebar()
         await pause(1)
 
-        // Settings › Audio, light and dark, in a window of its own (SwiftUI's Settings scene can't be opened from here).
+        // Settings › Browsing › Audio & Video, light and dark, in a window of its own (SwiftUI's Settings scene can't be opened from here).
         UserDefaults.standard.set("audio", forKey: "settingsTab")
         let settings = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 460), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        settings.title = "Audio"
+        settings.title = "Audio & Video"
         settings.contentView = NSHostingView(rootView: SettingsView().environment(delegate.library).environment(delegate.updates))
         settings.center()
         settings.makeKeyAndOrderFront(nil)
@@ -4490,7 +4490,7 @@ struct SnapshotTour {
         } catch {
             note("sync settings fixture failed: \(error.localizedDescription)")
         }
-        for (pane, file) in [("spaces", "shared-collections"), ("routing", "space-routing"), ("shortcuts", "custom-shortcuts"), ("privacy", "ad-blocker"), ("general", "idle-page-unloading"), ("sync", "sync-settings")] {
+        for (pane, file) in [("spaces", "shared-collections"), ("routing", "space-routing"), ("shortcuts", "custom-shortcuts"), ("privacy", "ad-blocker"), ("tabs", "idle-page-unloading"), ("sync", "sync-settings")] {
             // Host the real settings view directly: the Settings scene may not
             // have a registered open action during a standalone Debug launch.
             defaults.set(pane, forKey: "settingsTab")

@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.54 · Settings on Mac
+
+The Settings sidebar now has 13 pages in six groups. Find New Tab under Tabs, Links & Routing and Audio & Video under Browsing, and Agents under Advanced.
+
+Press ⌘F to search Settings. Each result shows where the setting lives. Use Back and Forward to revisit pages and filtered results, or press Esc to return to where you started your search.
+
 ## 1.1.53 · New Tab and address entry
 
 When you run the iPad app on Mac, opening New Tab or editing the current address no longer closes Ark unexpectedly.

@@ -83,7 +83,7 @@ struct AgentConnectPanel: View {
             if let agents {
                 if agent == .claude { claude(agents) } else { config(agents) }
             } else {
-                Text("Agents are turned off. Turn them on in Settings › Agents.")
+                Text("Agents are turned off. Turn them on in Settings › Advanced › Agents.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)

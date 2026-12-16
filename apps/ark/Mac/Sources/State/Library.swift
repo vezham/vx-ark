@@ -149,7 +149,7 @@ final class Library {
     var useSafariExtensions: Bool {
         didSet { Preferences.useSafariExtensions = useSafariExtensions; reloadExtensions() }
     }
-    /// Settings › Audio. Live: pages in a call pick changes up within a second.
+    /// Settings › Browsing › Audio & Video. Live: pages in a call pick changes up within a second.
     var callAudio: CallAudioTuning {
         didSet { Preferences.callAudio = callAudio; (engine as? CallAudioConfigurable)?.callAudio = callAudio }
     }
@@ -807,9 +807,12 @@ final class Library {
     /// Opens (or brings forward) the Settings window. Set by the first browser window.
     @ObservationIgnored var openSettingsAction: (() -> Void)?
 
+    // An explicit request also exits a filtered search when the same pane is already selected.
+    var requestedSettingsPane: String?
+
     /// Opens Settings, on a given pane ("spaces", "agents"…) if asked.
     func openSettings(pane: String? = nil) {
-        if let pane { UserDefaults.standard.set(pane, forKey: "settingsTab") }
+        if let pane { requestedSettingsPane = pane }
         openSettingsAction?()
         NSApp.activate()
     }

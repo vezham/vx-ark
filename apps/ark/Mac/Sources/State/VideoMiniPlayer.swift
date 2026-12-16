@@ -59,7 +59,7 @@ final class ArkVideoFloat {
     private let settling = ArkVideoSettling()
 
     /// Two fingers flick the window to a corner instead of pushing it
-    /// along (Settings › General). Off unless asked for.
+    /// along (Settings › Browsing › Audio & Video). Off unless asked for.
     static let flicksKey = "ark.video-float.flicks"
 
     /// A button that tucks the window into a corner (Settings › Browsing).

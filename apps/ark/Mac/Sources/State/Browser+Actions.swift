@@ -799,11 +799,11 @@ extension Browser {
         guard currentTab?.url != nil, let view = currentController?.page.view else { return }
         if !library.developerTools {
             guard developerModeForCurrentSite, currentTab?.isPrivate == false else {
-                showToast("Turn on Inspect Element in Settings › Engine")
+                showToast("Turn on Inspect Element in Settings › Advanced")
                 return
             }
             library.developerTools = true
-            showToast("Inspect Element enabled in Settings › Engine")
+            showToast("Inspect Element enabled in Settings › Advanced")
         }
         let getter = NSSelectorFromString("_inspector"), show = NSSelectorFromString("show")
         guard view.responds(to: getter),

@@ -70,7 +70,7 @@ struct PromptSheet: View {
         case .permission(.screen, _): "macOS will ask you to select what to share."
         case .permission, .openApp: "You can change this later in Settings."
         case .agent(_, let action, _):
-            "It wants to \(action.lowercased()). It works as you, in the Agent space where you can watch. You can take this back in Settings > Agents, and Stop pauses every agent."
+            "It wants to \(action.lowercased()). It works as you, in the Agent space where you can watch. You can take this back in Settings › Advanced › Agents, and Stop pauses every agent."
         }
     }
 

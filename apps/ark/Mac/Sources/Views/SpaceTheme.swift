@@ -63,7 +63,7 @@ struct SpaceThemeEditor: View {
                 AppearanceTabs(value: Binding(
                     get: { space.appearance ?? "" },
                     set: { space.appearance = $0.isEmpty ? nil : $0; save() }))
-                Text("Auto follows Ark's appearance in Settings › General.")
+                Text("Auto follows Ark's appearance in Settings › Interface.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -174,7 +174,7 @@ struct SpaceThemeButton: View {
     }
 }
 
-/// Auto, Light and Dark, for the appearance switches here and in Settings › General.
+/// Auto, Light and Dark, for the appearance switches here and in Settings › Interface.
 enum AppearanceChoice: String, CaseIterable {
     case auto = "", light, dark
     var title: String { switch self { case .auto: "Auto"; case .light: "Light"; case .dark: "Dark" } }

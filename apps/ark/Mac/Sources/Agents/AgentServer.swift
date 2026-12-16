@@ -92,8 +92,8 @@ final class AgentServer {
         }
         guard request.headers["authorization"] == "Bearer \(token)" else {
             let message = request.headers["authorization"] == nil
-                ? "Copy the connection settings from Ark › Settings › Agents."
-                : "The token does not match. Update your connection from Ark › Settings › Agents."
+                ? "Copy the connection settings from Ark › Settings › Advanced › Agents."
+                : "The token does not match. Update your connection from Ark › Settings › Advanced › Agents."
             return send(.init(status: 401, body: message), on: connection)
         }
         guard request.path == "/mcp" else { return send(.init(status: 404, body: "Not found"), on: connection) }
