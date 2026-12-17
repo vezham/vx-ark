@@ -1,5 +1,5 @@
 name: Ark Mac release
-run-name: Ark Mac ${{ inputs.version }} · ${{ inputs.version == '' && 'Preflight' || inputs.publish && 'Publish' || 'Verify draft' }}
+run-name: Ark Mac ${{ inputs.version }} · ${{ inputs.version == '' && 'Preflight' || inputs.publish && 'Publish' || 'Verify draft' }}${{ inputs.version != '' && inputs.prerelease && ' (pre-release)' || '' }}
 
 on:
   workflow_dispatch:
@@ -8,6 +8,10 @@ on:
         description: 'Signed Ark version (leave blank for a read-only preflight)'
         type: string
         required: false
+      prerelease:
+        description: 'Expect a GitHub pre-release. Publishing updates the shared Sparkle feed and leaves Latest unchanged.'
+        type: boolean
+        default: false
       publish:
         description: Publish the verified draft and update the public Sparkle feed
         type: boolean
@@ -54,6 +58,7 @@ jobs:
         uses: vezham/vx-deployer/.github/actions/apps-desktop/release-mac@timeline
         with:
           version: ${{ inputs.version }}
+          prerelease: ${{ inputs.prerelease }}
           publish: ${{ inputs.publish }}
           app-directory: apps/ark
           feed-branch: mac-updates

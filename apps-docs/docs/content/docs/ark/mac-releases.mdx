@@ -172,4 +172,15 @@ This checks the committed settings and GitHub access and runs isolated tests. Si
 6. Install the DMG on a clean Mac. For subsequent versions also use **Check for Updates…**
    from the preceding GitHub build and verify the updated app reopens.
 
+### Public Mac betas
+
+Use `tools/publish-mac.sh "$version" --draft --prerelease` in step 2 for a beta.
+Select **prerelease** in both workflow runs. Verification fails if the selection
+and the draft disagree. Publication leaves GitHub Latest unchanged.
+
+Both release types use the same Sparkle feed. A published beta is offered to all
+eligible older direct-download builds on that feed. GitHub’s pre-release label
+doesn't restrict updates to testers. The first publication creates the feed
+after checking public downloads. Until then, a missing feed causes a check error.
+
 For offline checks, run `bash .github/actions/apps-desktop/release-mac/tests/run.sh` from the `vx-deployer` checkout.
