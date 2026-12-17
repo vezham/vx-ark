@@ -111,12 +111,22 @@ Nx's release APIs and a custom version action configured in `nx.json`:
 
 That action extends Nx's JavaScript release behavior:
 
-- Nx updates `package.json`.
+- Nx updates each project's `package.json` when present.
 - Vx additionally updates `vx.app.yaml` at `core.version` when the project
   has a Vx config file.
-- After versioning, the release runner invokes the metadata CLI to sync `.env`
-  keys such as `V_APP_VER` and other generated metadata from `vx.app.yaml`.
-  Tracked outputs are included in the changelog's release commit before tagging.
+- After versioning, the runner calls each changed app's Nx `metadata:generate`
+  target and stages tracked outputs for the changelog commit.
+
+The fixed group includes Apple apps. For example, a repo release of `27.0.1`
+sets Docs, Ark and School OS to `27.0.1`, even if their previous versions differed.
+On a first release, a project without a package manifest reads `core.version` from
+its app YAML. A Swift library with neither manifest uses the version in
+`vx/package.json` when `@vx` belongs to the same fixed group.
+
+For Ark, prepare the first `## <version> · <title>` heading in
+[`whats-new.md`](../../apps-docs/docs/content/docs/ark/whats-new.md) for the
+numeric marketing version before releasing. A mismatch stops the release before
+tagging, including scheduled runs. The runner leaves the release notes untouched.
 
 ## Release Commands
 
@@ -275,14 +285,26 @@ The build runs before the version changes; post-version metadata synchronization
 does not rebuild compiled artifacts. Deployments must build from the release
 commit to embed the updated app metadata.
 
-After versioning and before changelog creation commits and tags the release, the
-runner regenerates metadata for changed projects that have `vx.app.yaml`.
-It invokes the metadata CLI with `generate <projectRoot> --json` to collect the
-generated file paths for staging.
-Tracked generated files are staged with the release changes; untracked files,
-including ignored local files, are not added. Dry runs skip this post-version
-metadata step; the pre-version build can still regenerate metadata. A metadata
-generation failure stops the release before the changelog commit and publishing.
+### Metadata generation and shared workspaces
+
+Sync the project targets **before** rolling out the release runner to another repo.
+
+1. Every project with `vx.app.yaml` needs an uncached `metadata:generate` target.
+   Existing web apps can keep the empty target and the `nx.json` default.
+   For Apple apps, copy the Apple metadata CLI and override the target command
+   as in `apps/ark/project.json`. Keep XcodeGen in `generate`, which depends on
+   `metadata:generate`. Update any shared Apple app templates the same way.
+2. Verify `pnpm nx run <app>:metadata:generate --args=--json`. Each generator
+   must print one JSON array of absolute output file paths inside the app.
+   Optional `metadata:check` targets depend on `metadata:generate` with forwarded
+   parameters. Ark uses this hook for the release notes check.
+3. Sync `vx/tools/release/` and the `test:release` target in `vx/project.json`.
+   Run `pnpm nx run @vx:test:release` before using the shared workflow.
+
+Only tracked outputs are staged. Ignored local files such as `.env` stay local.
+A missing target, invalid file list or failed check stops the release before
+changelog creation and publishing. Dry runs skip post-version generation and
+checks. The pre-version build can still regenerate metadata.
 
 For the initial release, manually enable **firstRelease** and provide an explicit
 version, for example `0.0.1`. Preview with **dryRun** first. Subsequent runs use

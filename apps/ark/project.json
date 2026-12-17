@@ -4,10 +4,21 @@
   "sourceRoot": "apps/ark",
   "implicitDependencies": ["config-apple", "browser-kit", "vx-ui-apple", "vx-membership-apple", "vx-about-apple"],
   "targets": {
+    "metadata:generate": {
+      "options": {
+        "command": "node --import tsx packages-apple/config/src/lib/metadata/cli.ts generate {projectRoot}"
+      }
+    },
+    "metadata:check": {
+      "command": "bash apps/ark/tools/check-whats-new.sh",
+      "dependsOn": [{ "target": "metadata:generate", "params": "forward" }],
+      "cache": false
+    },
     "generate": {
       "executor": "nx:run-commands",
+      "dependsOn": ["metadata:generate"],
       "options": {
-        "command": "node --import tsx ../../packages-apple/config/src/lib/project-config/cli.ts generate . && node --import tsx ../../packages-apple/config/src/lib/navigation/cli.ts generate . && xcodegen generate",
+        "command": "xcodegen generate",
         "cwd": "apps/ark"
       },
       "cache": false

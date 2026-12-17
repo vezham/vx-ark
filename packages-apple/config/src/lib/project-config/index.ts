@@ -416,7 +416,8 @@ const getXcconfig = (
       'vx.app.yaml',
       'core.shortName'
     ),
-    MARKETING_VERSION: core.version,
+    // vx-bot/NOTE: Apple packaging needs a numeric version. Keep full SemVer in VX_APP_VERSION.
+    MARKETING_VERSION: core.version.split(/[+-]/, 1)[0],
     VX_APP_ID: core.id,
     VX_APP_BUNDLE_IDENTIFIER: target.bundleIdentifier,
     VX_APP_NAME: validateXcconfigValue(core.name, 'vx.app.yaml', 'core.name'),

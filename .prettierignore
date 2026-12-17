@@ -226,6 +226,8 @@ xcuserdata/
 /apps*/**/*.xcodeproj/
 
 # App-generated metadata and local tooling
+/apps-docs/docs/public/404.html
+/apps-docs/docs/public/offline.html
 /apps*/**/App/Info.plist
 /apps*/**/Mac/Info.plist
 /apps*/**/*.generated.entitlements

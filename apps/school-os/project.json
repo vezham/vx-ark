@@ -5,11 +5,17 @@
   "implicitDependencies": ["config-apple"],
   "tags": ["category:app"],
   "targets": {
+    "metadata:generate": {
+      "options": {
+        "command": "node --import tsx packages-apple/config/src/lib/metadata/cli.ts generate {projectRoot}"
+      }
+    },
     "generate": {
       "executor": "nx:run-commands",
+      "dependsOn": ["metadata:generate"],
       "options": {
         "cwd": "apps/school-os",
-        "command": "node --import tsx ../../packages-apple/config/src/lib/project-config/cli.ts generate . && node --import tsx ../../packages-apple/config/src/lib/navigation/cli.ts generate . && xcodegen generate"
+        "command": "xcodegen generate"
       },
       "cache": false
     },

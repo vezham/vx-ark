@@ -453,11 +453,16 @@ App-local Vite configs should only keep app-specific plugins and dedupe entries.
 
 ## Commands
 
-`metadata:generate` is a single uncached target that writes generated metadata
-and updates metadata-managed sections of app-owned `.env` and `index.html`
-files while preserving their other content. Caching is disabled so those
-app-owned files cannot be overwritten by cached copies. Apps only need to
-declare `"metadata:generate": {}` in their Nx targets.
+`metadata:generate` is the uncached Nx target for web and Apple app metadata.
+Web apps declare `"metadata:generate": {}` to use the workspace default. It
+updates the managed sections of `.env` and `index.html` and preserves local edits.
+
+Apple apps override the command to generate both platform xcconfigs and
+`Shared/GeneratedNavigation.swift`. For `27.0.1-beta.1`, `VX_APP_VERSION` keeps
+the full version and `MARKETING_VERSION` is `27.0.1`. The Xcode build number is
+independent. Run `pnpm nx run ark:generate` to also generate the Xcode project.
+See the [release contract](./release.md#metadata-generation-and-shared-workspaces)
+for output reporting and staging.
 
 Docs and metadata generation use the same language defaults: omitted i18n becomes
 `en` with `languages: ["en"]`, and a configured default is added to `languages`

@@ -24,6 +24,8 @@ Generate SwiftUI apps with `pnpm nx g @vx-cli/apple:app field-notes`. Use the sa
 
 Native Apple apps use `vx.app.apple.json` for the shared app identity fields in `vx.app.yaml` and `vx.deploy.apple.json` for per-platform bundle IDs, minimum OS versions, and distribution methods in `vx.deploy.yaml`. Nx generation validates those files and emits per-platform Xcode configuration files. Keep signing credentials and provisioning profiles in Xcode or CI secret storage; the distribution method is build metadata for archive/export automation, not a signing credential.
 
+Templates with `vx.app.yaml` declare the uncached [`metadata:generate` target](./release.md#metadata-generation-and-shared-workspaces). Web apps inherit the workspace command. Apple apps run the Apple metadata CLI for both xcconfigs and Swift navigation. Keep XcodeGen in the separate `generate` target with a dependency on `metadata:generate`.
+
 ## Agreed boundaries
 
 - Keep static shell navigation and toolbar settings in `vx.nav.yaml`; see the
