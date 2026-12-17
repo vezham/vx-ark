@@ -141,6 +141,10 @@ and downloads from versioned tags such as `v1.1.50`.
 For a read-only preflight, run **Ark Mac release** on `timeline` with the version blank and **Publish** unchecked.
 This checks the committed settings and GitHub access and runs isolated tests. Signed packages are checked in the versioned run.
 
+If GitHub cannot assign an Apple silicon runner, start a new run with **intel** checked.
+Keep the same version and pre-release selection. Leave **Publish** unchecked for verification.
+Both runners use macOS 26 and run the same checks against the signed files.
+
 1. Make sure the [shared action](https://github.com/vezham/vx-deployer/tree/timeline/.github/actions/apps-desktop/release-mac)
    is on `vx-deployer/timeline` before running the Ark workflow. Package a commit on
    `vx-ark/timeline` with full Git history. A shallow clone gives the wrong build number.

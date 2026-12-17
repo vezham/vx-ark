@@ -12,6 +12,10 @@ on:
         description: 'Expect a GitHub pre-release. Publishing updates the shared Sparkle feed and leaves Latest unchanged.'
         type: boolean
         default: false
+      intel:
+        description: 'Use a macOS 26 Intel runner when Apple silicon runners are busy'
+        type: boolean
+        default: false
       publish:
         description: Publish the verified draft and update the public Sparkle feed
         type: boolean
@@ -27,7 +31,7 @@ concurrency:
 jobs:
   preflight:
     if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline' && inputs.version == ''
-    runs-on: macos-26
+    runs-on: ${{ inputs.intel && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 10
     steps:
       - uses: vezham/vx-deployer/.github/actions/common/setup-checkout@timeline
@@ -45,7 +49,7 @@ jobs:
     if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline' && inputs.version != ''
     permissions:
       contents: write
-    runs-on: macos-26
+    runs-on: ${{ inputs.intel && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 20
     steps:
       - name: Check out the release tools and full build history
