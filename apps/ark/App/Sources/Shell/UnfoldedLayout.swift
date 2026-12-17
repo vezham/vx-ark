@@ -17,7 +17,15 @@ struct UnfoldedLayout: View {
         Group {
             if isWide { UnfoldedWideLayout() } else { UnfoldedPortraitLayout() }
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscape = $0 }
+        // A keyboard can leave a portrait iPad wider than the remaining height.
+        // Measure the window behind the keyboard so typing never swaps the web
+        // view's host. Keep keyboard avoidance for the actual controls.
+        .background {
+            Color.clear
+                .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscape = $0 }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .allowsHitTesting(false)
+        }
         // Rotating swaps layouts outright, for the same reason PostureReader does.
         .transaction(value: isWide) { t in
             t.animation = nil

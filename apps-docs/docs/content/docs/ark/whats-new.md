@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.55 · Address entry on iPad
+
+Opening the keyboard in portrait keeps the tab layout steady. You can open another tab and type a full address without losing focus.
+
 ## 1.1.54 · Settings on Mac
 
 The Settings sidebar now has 13 pages in six groups. Find New Tab under Tabs, Links & Routing and Audio & Video under Browsing, and Agents under Advanced.
