@@ -221,22 +221,28 @@ struct UpdateNotice: View {
                 if updates.status == .checking {
                     ProgressView().controlSize(.small)
                     Text("Checking for updates")
-                    Button { updates.cancel() } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel("Cancel update check")
+                    ToastDismissButton(label: "Cancel update check") { updates.cancel() }
                 } else {
                     Image(systemName: updates.status == .current ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                        .accessibilityHidden(true)
                     Text(updates.status.title)
                     if updates.status == .failed {
                         Button("Try Again") { updates.checkForUpdates(in: window) }
+                            .foregroundStyle(Color.accentColor)
+                            .fixedSize()
+                    } else if updates.status == .current {
+                        ToastDismissButton { updates.dismissNotice(in: window) }
                     }
                 }
             }
             .font(.body.weight(.medium))
+            .foregroundStyle(.primary)
             .buttonStyle(.plain)
-            .padding(.horizontal, 16)
-            .frame(minWidth: 190, minHeight: 40)
-            .glassEffect(.regular, in: .capsule)
-            .padding(.bottom, 18)
+            .padding(.leading, 16)
+            .padding(.trailing, updates.status == .failed ? 16 : 8)
+            .padding(.vertical, 8)
+            .frame(minHeight: 40, alignment: .leading)
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
             .task(id: updates.status) {
                 guard updates.status != .checking else { return }
                 do { try await Task.sleep(for: .seconds(updates.status == .failed ? 6 : 3)) }

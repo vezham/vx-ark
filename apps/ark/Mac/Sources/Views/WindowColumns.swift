@@ -276,7 +276,11 @@ private struct PageColumn: View {
                 if browser.activeSplit == nil, browser.showsPageToolbar, let tab = browser.currentTab {
                     SitePaneHeader(tab: tab, split: nil, focused: true)
                 }
-                PageArea(sidebarOnRight: sidebarPosition == "right")
+                PageArea(
+                    sidebarOnRight: sidebarPosition == "right",
+                    bottomBarOverlap: sidebarPosition == "bottom" && showsFloatingBar
+                        ? HorizontalBrowserTabs.height - PageCard.inset : 0
+                )
                     .overlay {
                         if hidePage, let mode = browser.commandBar, mode != .commands {
                             Color(nsColor: .windowBackgroundColor)
@@ -484,6 +488,7 @@ private struct HorizontalAddressControls: View {
 }
 
 private struct HorizontalBrowserTabs: View {
+    static let height: CGFloat = 42
     @Environment(\.sidebarDropColor) private var dropColor
     let above: Bool
     var onPreviewVisibility: ((UUID, Bool) -> Void)?
@@ -622,7 +627,7 @@ private struct HorizontalBrowserTabs: View {
         .padding(.trailing, 8)
         .padding(.vertical, 4)
         .padding(.horizontal, PageCard.inset)
-        .frame(height: 42)
+        .frame(height: Self.height)
     }
 }
 

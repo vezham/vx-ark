@@ -12,10 +12,7 @@ struct PageArea: View {
     @Environment(Browser.self) private var browser
     @AppStorage("ark.home.theme") private var homeTheme = "off"
     let sidebarOnRight: Bool
-
-    private var avoidsFloatingSidebar: Bool {
-        sidebarOnRight && !browser.isSidebarDocked && browser.isSidebarPeeking
-    }
+    let bottomBarOverlap: CGFloat
 
     var body: some View {
         ZStack {
@@ -81,11 +78,6 @@ struct PageArea: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .overlay(alignment: .bottom) {
-            if Updates.isEnabled {
-                UpdateNotice(window: browser.windowKey)
-            }
-        }
         .overlay(alignment: .bottomTrailing) {
             VStack(alignment: .trailing, spacing: 8) {
                 if let toast = browser.toast {
@@ -99,14 +91,7 @@ struct PageArea: View {
                                 .buttonStyle(.plain)
                                 .foregroundStyle(Color.accentColor)
                         }
-                        Button(action: browser.dismissToast) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .semibold))
-                                .frame(width: 24, height: 24)
-                                .background(.primary.opacity(0.08), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Dismiss notification").chromeIconHint("Dismiss notification")
+                        ToastDismissButton(action: browser.dismissToast)
                     }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
@@ -124,12 +109,18 @@ struct PageArea: View {
                     .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .id(toast)
-                    .padding(.trailing, avoidsFloatingSidebar ? browser.floatingSidebarWidth : 0)
-                    .animation(Motion.peek, value: avoidsFloatingSidebar)
                 }
                 CallCapsule()
+                if Updates.isEnabled {
+                    UpdateNotice(window: browser.windowKey)
+                }
             }
-            .padding(12)
+            .padding(10)
+            .padding(.bottom, bottomBarOverlap)
+            // Even a leading sidebar can cover the stack in a narrow window.
+            .padding(sidebarOnRight ? .trailing : .leading,
+                     browser.isSidebarPeeking ? browser.floatingSidebarWidth : 0)
+            .animation(Motion.peek, value: browser.isSidebarPeeking)
         }
         .overlay {
             if let glance = browser.glance {
@@ -141,6 +132,24 @@ struct PageArea: View {
         .animation(Motion.snappy, value: browser.toast)
         .animation(Motion.snappy, value: browser.find != nil)
         .animation(Motion.snappy, value: browser.isReaderShowing)
+    }
+}
+
+struct ToastDismissButton: View {
+    var label = "Dismiss notification"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .semibold))
+                .frame(width: 24, height: 24)
+                .background(.primary.opacity(0.08), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .chromeIconHint(label)
     }
 }
 

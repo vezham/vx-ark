@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.56 · Notifications on Mac
+
+Update messages, call controls and other notifications now stack in the bottom-right corner and move clear of the sidebar or tab bar when you reveal it. Click × to cancel an update check or dismiss “Ark is up to date”.
+
 ## 1.1.55 · Address entry on iPad
 
 Opening the keyboard in portrait keeps the tab layout steady. You can open another tab and type a full address without losing focus.
