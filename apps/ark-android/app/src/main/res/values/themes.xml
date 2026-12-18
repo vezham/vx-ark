@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ark_window_background">#FFFFFF</color>
+    <style name="BaseArkTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/ark_window_background</item>
+    </style>
+    <style name="Theme.Ark" parent="BaseArkTheme" />
+</resources>

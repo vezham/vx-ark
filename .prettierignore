@@ -245,3 +245,6 @@ xcuserdata/
 
 # Browsa source and standalone development tools retained with Ark
 /apps/ark/tools/
+
+# vx-bot/NOTE: Keep Search-Android's bundled page scripts byte-for-byte comparable.
+/apps/ark-android/app/src/main/assets/js/
