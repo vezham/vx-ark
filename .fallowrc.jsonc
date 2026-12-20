@@ -21,6 +21,8 @@
     "**/content/**/(generated)/**",
     "**/routeTree.gen.ts",
     "apps*/**/*-mock/**",
+    // vx-bot/NOTE: Generated DuckDuckGo bundles and vendored Mozilla reader.
+    "packages-apple/browser-kit/Sources/BrowserCore/Resources/{autoconsent,autoconsent-frames,Readability}.js",
     // vx-bot/NOTE: Legacy implementations are outside this npm-consumer workspace.
     "packages/vx/react/**",
     // vx-bot/NOTE: Shared styles are consumed by future generated apps.
@@ -35,12 +37,21 @@
     "**/src/router.tsx",
     // vx-bot/NOTE: For TanStack Docs app
     "**/content/**/*.mdx",
+    // vx-bot/NOTE: Apple CLIs, Swift-loaded resources, and standalone Ark tools.
+    "packages-apple/config/src/lib/*/cli.ts",
+    "packages-apple/browser-kit/Sources/BrowserCore/Resources/css-overview.js",
+    "packages-apple/browser-kit/Sources/WebKitEngine/Resources/*.js",
+    "apps/ark/Mac/Resources/Demo/supper.{css,js}",
+    "apps/ark/tools/audio-bench/{aftercall,bench,drift,guardcheck,guest,listen,livescore,replay,sweep,tunecheck}.mjs",
+    "apps/ark/tools/autoconsent/{entry.ts,frame-gate.mjs}",
+    "apps/ark/tools/collections/{server,neon/index}.mjs",
+    "apps/ark/tools/echo-test/meet-bot/bot.mjs",
     // vx-bot/NOTE: Workspace CLI, release, and test files load outside the app import graph.
     "vx/tools/audit/index.mjs",
     "vx/tools/audit/*.test.mjs",
     "vx/tools/eslint/tests/*.test.mjs",
     "vx/tools/release/index.ts",
-    "vx/tools/release/*.test.ts",
+    "vx/tools/release*/*.test.ts",
     "vx/tools/release/version-actions.cjs"
   ],
   "framework": [

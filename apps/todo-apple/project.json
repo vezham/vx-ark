@@ -27,7 +27,7 @@
     "test": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "mkdir -p ../../dist && swiftc -parse-as-library Shared/TodoStore.swift Tests/Smoke.swift -o ../../dist/todo-smoke && ../../dist/todo-smoke",
+        "command": "mkdir -p ../../dist && swiftc -parse-as-library Shared/TodoStore.swift Tests/Smoke.swift -o ../../dist/todo-smoke && node Tests/run-smoke.mjs",
         "cwd": "apps/todo-apple",
         "args": []
       },

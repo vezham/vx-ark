@@ -308,7 +308,14 @@ export const readDeployConfig = (root: string): AppleDeploymentConfig => {
     file,
     'top level',
     ['targets'],
-    ['targets', 'signupUrl', 'filterRulesUrl', 'developerToolsFeedUrl', 'developerToolsPublicKey', 'cloudKitContainer']
+    [
+      'targets',
+      'signupUrl',
+      'filterRulesUrl',
+      'developerToolsFeedUrl',
+      'developerToolsPublicKey',
+      'cloudKitContainer'
+    ]
   )
   const targets = object(config.targets, file, 'targets')
   const platforms: ApplePlatform[] = ['ios', 'macos']
@@ -372,24 +379,40 @@ export const readDeployConfig = (root: string): AppleDeploymentConfig => {
     'filterRulesUrl' in config
       ? readHttpsUrl(config.filterRulesUrl, file, 'filterRulesUrl')
       : undefined
-  const cloudKitContainer = 'cloudKitContainer' in config
-    ? string(config.cloudKitContainer, file, 'cloudKitContainer')
-    : undefined
-  if (cloudKitContainer && !/^iCloud\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(cloudKitContainer))
+  const cloudKitContainer =
+    'cloudKitContainer' in config
+      ? string(config.cloudKitContainer, file, 'cloudKitContainer')
+      : undefined
+  if (
+    cloudKitContainer &&
+    !/^iCloud\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(cloudKitContainer)
+  )
     throw new Error(`${file}: invalid cloudKitContainer`)
-  const developerToolsPublicKey = 'developerToolsPublicKey' in config
-    ? string(config.developerToolsPublicKey, file, 'developerToolsPublicKey')
-    : undefined
-  if (developerToolsPublicKey && !/^[A-Za-z0-9+/]{43}=$/.test(developerToolsPublicKey))
-    throw new Error(`${file}: developerToolsPublicKey must be a base64 Ed25519 public key`)
+  const developerToolsPublicKey =
+    'developerToolsPublicKey' in config
+      ? string(config.developerToolsPublicKey, file, 'developerToolsPublicKey')
+      : undefined
+  if (
+    developerToolsPublicKey &&
+    !/^[A-Za-z0-9+/]{43}=$/.test(developerToolsPublicKey)
+  )
+    throw new Error(
+      `${file}: developerToolsPublicKey must be a base64 Ed25519 public key`
+    )
   return {
     targets: validatedTargets,
-    ...('signupUrl' in config && { signupUrl: readHttpsUrl(config.signupUrl, file, 'signupUrl') }),
+    ...('signupUrl' in config && {
+      signupUrl: readHttpsUrl(config.signupUrl, file, 'signupUrl')
+    }),
     ...(cloudKitContainer && { cloudKitContainer }),
     ...(developerToolsPublicKey && { developerToolsPublicKey }),
     ...(filterRulesUrl && { filterRulesUrl }),
     ...('developerToolsFeedUrl' in config && {
-      developerToolsFeedUrl: readHttpsUrl(config.developerToolsFeedUrl, file, 'developerToolsFeedUrl')
+      developerToolsFeedUrl: readHttpsUrl(
+        config.developerToolsFeedUrl,
+        file,
+        'developerToolsFeedUrl'
+      )
     })
   }
 }
@@ -428,7 +451,13 @@ const getXcconfig = (
   // vx-bot/NOTE: A literal // starts a comment in xcconfig files.
   const escapedUrl = (url: string): string =>
     url.replaceAll('//', '$(VX_URL_SLASH)$(VX_URL_SLASH)')
-  if (signupUrl || filterRulesUrl || developerToolsFeedUrl || target.release?.sparkle) settings.VX_URL_SLASH = '/'
+  if (
+    signupUrl ||
+    filterRulesUrl ||
+    developerToolsFeedUrl ||
+    target.release?.sparkle
+  )
+    settings.VX_URL_SLASH = '/'
 
   if (signupUrl) settings.VX_SIGNUP_URL = escapedUrl(signupUrl)
   if (target.release) {

@@ -226,6 +226,8 @@ xcuserdata/
 /apps*/**/*.xcodeproj/
 
 # App-generated metadata and local tooling
+# The docs OpenAPI generator serializes the root page list with JSON.stringify.
+/apps-docs/docs/content/docs/meta.json
 /apps-docs/docs/public/404.html
 /apps-docs/docs/public/offline.html
 /apps*/**/App/Info.plist

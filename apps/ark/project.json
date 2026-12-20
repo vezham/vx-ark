@@ -2,7 +2,13 @@
   "name": "ark",
   "projectType": "application",
   "sourceRoot": "apps/ark",
-  "implicitDependencies": ["config-apple", "browser-kit", "vx-ui-apple", "vx-membership-apple", "vx-about-apple"],
+  "implicitDependencies": [
+    "config-apple",
+    "browser-kit",
+    "vx-ui-apple",
+    "vx-membership-apple",
+    "vx-about-apple"
+  ],
   "targets": {
     "metadata:generate": {
       "options": {

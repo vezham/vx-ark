@@ -19,6 +19,10 @@
       "**/public/{sw.js,404.html,offline.html}",
       "**/src/generated/**",
       "**/routeTree.gen.ts",
+      "apps/ark/tools/audio-bench/*.mjs",
+      "apps/ark/tools/audio-bench/page/bench.html",
+      "apps/ark/tools/echo-test/index.html",
+      "apps/ark/tools/echo-test/meet-bot/bot.mjs",
       "apps*/**/*-mock/**"
     ],
     "overrides": [

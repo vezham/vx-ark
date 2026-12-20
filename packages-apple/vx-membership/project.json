@@ -1,6 +1,7 @@
 {
   "name": "vx-membership-apple",
   "projectType": "library",
+  "tags": ["platform:macos"],
   "sourceRoot": "packages-apple/vx-membership/Sources",
   "implicitDependencies": ["vx-brand-apple"],
   "targets": {

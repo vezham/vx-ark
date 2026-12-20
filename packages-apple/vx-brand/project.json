@@ -1,6 +1,7 @@
 {
   "name": "vx-brand-apple",
   "projectType": "library",
+  "tags": ["platform:macos"],
   "sourceRoot": "packages-apple/vx-brand/Sources",
   "targets": {
     "build": {

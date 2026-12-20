@@ -215,7 +215,7 @@ targets:
   ArkResourceTiming:
     type: bundle
     platform: macOS
-    deploymentTarget: "26.0"
+    deploymentTarget: '26.0'
     sources:
       - Mac/DeveloperTools/ResourceTiming
       - Shared/ResourceTimingReport.swift

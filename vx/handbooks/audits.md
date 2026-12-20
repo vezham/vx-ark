@@ -32,6 +32,16 @@ is excluded only from duplication checks. Framework entry points and targeted
 false positives are configured separately so authored code remains covered.
 React Doctor supply-chain API calls remain disabled.
 
+Fallow registers the Apple configuration CLIs, scripts loaded by Swift, Ark's
+demo assets and standalone tool entry points because the app import graph
+cannot reach them. It skips BrowserCore's two generated autoconsent scripts
+and vendored Readability.js. Keep the autoconsent build sources in the audit.
+
+Ark's Audio Bench and echo tests run in Node, Playwright and standalone browser
+pages. React Doctor applies React unmount and server rendering checks to these
+scripts even though neither tool uses React. Exclude only those scripts and
+pages from React Doctor and retain Fallow analysis of both tools.
+
 This workspace consumes published `@vezham/*` packages from npm. Fallow analyzes
 workspace-owned code and configuration; it does not require local public-package
 source exports or builds. Fallow ignores `packages/vx/styles/**` because these

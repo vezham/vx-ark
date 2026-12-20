@@ -19,6 +19,9 @@
     "dev": {
       "dependsOn": ["metadata:watch", "og:generate"]
     },
+    "test": {
+      "dependsOn": ["metadata:generate", "^build"]
+    },
     "hosts:setup": {},
     "deploy:generate": {},
     "openapi:generate": {},

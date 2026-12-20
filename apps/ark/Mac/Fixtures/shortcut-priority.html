@@ -1,22 +1,30 @@
 <!doctype html>
-<meta charset="utf-8">
+<meta charset="utf-8" />
 <title>Shortcut priority fixture</title>
 <p id="status">Key presses: 0</p>
-<input aria-label="Test input">
+<input aria-label="Test input" />
 <script>
-  let count = 0;
+  let count = 0
   document.addEventListener('keydown', event => {
-    if (event.metaKey && !event.shiftKey &&
-        ((!event.ctrlKey && !event.altKey && ['KeyF', 'KeyS'].includes(event.code)) ||
-         (event.ctrlKey && event.altKey && event.code === 'KeyB'))) {
-      const mixed = new URLSearchParams(location.search).has('mixed');
+    if (
+      event.metaKey &&
+      !event.shiftKey &&
+      ((!event.ctrlKey &&
+        !event.altKey &&
+        ['KeyF', 'KeyS'].includes(event.code)) ||
+        (event.ctrlKey && event.altKey && event.code === 'KeyB'))
+    ) {
+      const mixed = new URLSearchParams(location.search).has('mixed')
       // Keep the WebKit event pending long enough to exercise tab/focus races.
       if (new URLSearchParams(location.search).has('delay')) {
-        const deadline = performance.now() + 350;
-        while (performance.now() < deadline) { /* isolated QA fixture only */ }
+        const deadline = performance.now() + 350
+        while (performance.now() < deadline) {
+          /* isolated QA fixture only */
+        }
       }
-      if (!location.search.includes('unclaimed') && (!mixed || count % 2 === 0)) event.preventDefault();
-      document.querySelector('#status').textContent = `Key presses: ${++count}`;
+      if (!location.search.includes('unclaimed') && (!mixed || count % 2 === 0))
+        event.preventDefault()
+      document.querySelector('#status').textContent = `Key presses: ${++count}`
     }
-  });
+  })
 </script>

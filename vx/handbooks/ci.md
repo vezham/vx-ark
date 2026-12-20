@@ -16,6 +16,19 @@ workflow-level `NODE_VERSION` overrides are reserved for explicit exceptions.
 The shared QA setup uses Node 24 for older repositories without a manifest Node
 declaration. This compatibility fallback does not override a declared version.
 
+## Apple libraries
+
+GitHub QA runs the build matrix on Linux and macOS. Tag a library
+`platform:macos` when its build requires Apple SDKs. The macOS job runs its
+`build` and any `test-swift` targets. The Linux job builds the remaining
+projects, including the Apple configuration CLI. Both jobs count towards QA.
+The Todo Swift smoke test runs with the Linux test suite using a disposable
+loopback API unless `TODO_TEST_API` is set.
+
+QA also runs `pnpm nx run @vx:test:release`. Keep Apple-specific tests with
+their helpers in `vx/tools/release-apple/` so web-only workspaces can continue
+to sync `vx/tools/release/` independently.
+
 ## Release summary
 
 The release results include **Packages published** as `published / total publishable`,

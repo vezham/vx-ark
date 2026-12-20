@@ -170,7 +170,7 @@ function renderMenu() {
       renderMenu()
     }
   const sub = chosen.reduce((t, r) => t + r.price * state.guests, 0)
-  const del = state.slot ? slots.find(s => s[0] === state.slot)[3] : 0
+  const del = slots.find(([id]) => id === state.slot)?.[3] ?? 0
   $('#subtotal').textContent = money(sub)
   $('#delivery').textContent = money(del)
   $('#total').textContent = money(sub + del)

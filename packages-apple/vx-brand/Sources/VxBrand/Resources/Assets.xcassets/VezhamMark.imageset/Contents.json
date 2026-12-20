@@ -1,7 +1,5 @@
 {
-  "images": [
-    { "filename": "VezhamMark.svg", "idiom": "universal" }
-  ],
+  "images": [{ "filename": "VezhamMark.svg", "idiom": "universal" }],
   "info": { "author": "xcode", "version": 1 },
   "properties": {
     "preserves-vector-representation": true,

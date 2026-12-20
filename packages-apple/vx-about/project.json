@@ -1,6 +1,7 @@
 {
   "name": "vx-about-apple",
   "projectType": "library",
+  "tags": ["platform:macos"],
   "sourceRoot": "packages-apple/vx-about/Sources",
   "implicitDependencies": ["vx-brand-apple"],
   "targets": {

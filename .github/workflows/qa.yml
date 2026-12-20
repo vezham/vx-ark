@@ -44,7 +44,11 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
 
     steps:
       - name: 🔵 · 🔎 Set short SHA
@@ -62,12 +66,15 @@ jobs:
         with:
           HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
-      - name: 🔵 · 🏗️ Build
-        # id: build
-        # continue-on-error: false
-        shell: bash
+      - name: 🔵 · 🏗️ Build web and tooling
+        if: runner.os == 'Linux'
+        run: pnpm nx run-many -t build --exclude=tag:platform:macos
+
+      - name: 🔵 · 🏗️ Build and test Apple libraries
+        if: runner.os == 'macOS'
         run: |
-          pnpm nx run-many -t build || { echo "❌ Build failed"; exit 1; }
+          xcodebuild -version
+          pnpm nx run-many -t build test-swift --projects=tag:platform:macos --parallel=2
 
       - name: 🟠 · ⛭ NX • Post Ops
         if: always()
@@ -180,6 +187,7 @@ jobs:
         shell: bash
         run: |
           pnpm nx run-many -t test --passWithNoTests --exclude=${{ env.VX_SKIP }}
+          pnpm nx run @vx:test:release
 
       - name: 🟠 · ⛭ NX • Post Ops
         if: always()
@@ -214,7 +222,10 @@ jobs:
             exit 0
           fi
 
-          npx playwright install --with-deps
+          pnpm exec playwright install --with-deps
+          # The shared Playwright preset also exercises both branded channels.
+          test -x /opt/google/chrome/chrome || pnpm exec playwright install chrome
+          test -x /opt/microsoft/msedge/msedge || pnpm exec playwright install msedge
           pnpm nx run-many -t e2e
 
       - name: 🟠 · ⛭ NX • Post Ops

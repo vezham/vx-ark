@@ -2,7 +2,7 @@
 
 From this repo run `pnpm vx`, then `pnpm nx run todo-apple:build-ios` or `pnpm nx run todo-apple:build-mac`. XcodeGen and Xcode with the iOS 27.1+ SDK are required. Open apps/todo-apple/Todos.xcodeproj and run TodoMobile on an iPhone/iPad simulator or TodoMac on My Mac. Both target OS 26+. The demo API runs on the same Mac at 127.0.0.1:47831. Physical devices require a reachable authenticated deployment or tunnel.
 
-Edits, queued writes, conflicts and the feed cursor are saved together in Application Support. To run the integration test, start the backend with TODO_PORT=47832 and a disposable TODO_DB, then run `pnpm nx run todo-apple:test`. TODO_TEST_API may override the test API base URL including /api/.
+Edits, queued writes, conflicts and the feed cursor are saved together in Application Support. Run `pnpm nx run todo-apple:test` for a self-contained test against a temporary loopback server. To exercise the Go API, start it with a disposable `TODO_DB` and set `TODO_TEST_API` to its base URL including `/api/`.
 
 ## Cross-platform reference
 

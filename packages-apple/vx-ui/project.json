@@ -1,6 +1,7 @@
 {
   "name": "vx-ui-apple",
   "projectType": "library",
+  "tags": ["platform:macos"],
   "sourceRoot": "packages-apple/vx-ui/Sources",
   "targets": {
     "build": {
