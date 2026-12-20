@@ -39,8 +39,10 @@ The script builds a clean export of the ref and performs the following steps.
 4. Zips it into `~/Developer/Ark/releases/mac` (or `ARK_RELEASES_DIR`) for Sparkle.
 5. Uses `dmgbuild` on the release Mac to create a Finder window containing Ark and an Applications shortcut.
    The layout comes from `Mac/Distribution/dmg.py`. The script checks the mounted app, signs the disk image with Vezham's local Developer ID, submits it separately for notarization, staples the ticket and checks Gatekeeper.
-6. Runs Sparkle's `generate_appcast`, which signs the zip with the EdDSA key, makes delta updates
-   from the previous zips, and rewrites `appcast.xml`.
+6. Runs Sparkle's `generate_appcast` on a staged copy of the feed to sign the ZIP and make delta updates
+   from previous ZIPs. The release script checks each ZIP and delta against its target version and
+   uses that version's GitHub tag before replacing `appcast.xml`. Keep the referenced assets on their
+   original releases so older updates remain available.
 
 The script leaves the artifacts on disk. Optional Sparkle release notes go in `release-notes/mac/<version>.md`.
 The in-app What's New page uses `apps-docs/docs/content/docs/ark/whats-new.md` from the same commit.

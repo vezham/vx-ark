@@ -33,9 +33,6 @@ team=$(require_mac_setting '.release.teamId')
 feed_url=$(require_mac_setting '.release.sparkle.feedUrl')
 sparkle_key=$(require_mac_setting '.release.sparkle.publicKey')
 download_prefix=$(require_mac_setting '.release.sparkle.downloadBaseUrl')
-if [[ "$download_prefix" == https://github.com/*/releases/download/ ]]; then
-  download_prefix+="v$version/"
-fi
 sparkle_account=${APPLE_SPARKLE_ACCOUNT:-ed25519}
 if (( ! local_only )); then
   if [[ -f "$src/Mac/Distribution/dmg.py" ]]; then
@@ -196,10 +193,10 @@ fi
 cp "$dmg" "$releases/dmg/$product.dmg"
 
 echo "==> Updating the appcast"
-"$sparkle_bin/generate_appcast" --account "$sparkle_account" --download-url-prefix "$download_prefix" --embed-release-notes \
-  --maximum-deltas 3 "$releases"
-
 mkdir -p "$releases/.vx"
+python3 "$workspace/vx/tools/release-apple/generate-appcast.py" \
+  "$sparkle_bin" "$sparkle_account" "$download_prefix" "$product" "$version" "$releases"
+
 jq -n --arg commit "$commit" --arg version "$version" --argjson macos "$macos" \
   '{commit: $commit, version: $version, macos: $macos}' > "$releases/.vx/$version.json"
 echo
