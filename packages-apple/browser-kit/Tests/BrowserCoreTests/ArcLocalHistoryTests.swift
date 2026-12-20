@@ -3,6 +3,30 @@ import Testing
 @testable import BrowserCore
 
 @Suite struct ArcLocalHistoryTests {
+    @Test func saturatedSnapshotStillAcceptsVisitsAndImports() async throws {
+        let store = HistoryStore(fileURL: nil)
+        let url = try #require(URL(string: "https://example.org/page"))
+        let fragment = try #require(URL(string: "https://example.org/page#section"))
+        let date = Date(timeIntervalSinceReferenceDate: 100)
+        let page = HistoryStore.ImportedVisit(url: url, title: "Page", visitCount: Int.max - 1,
+                                              lastVisit: date, isBookmark: false)
+        let section = HistoryStore.ImportedVisit(url: fragment, title: "Section", visitCount: 2,
+                                                 lastVisit: date.addingTimeInterval(1), isBookmark: false)
+        let first = await store.mergeHistorySnapshot([page, section])
+        #expect(first.added == 1)
+        #expect(await store.extensionHistoryEntry(for: url)?.visitCount == Int.max)
+
+        let next = date.addingTimeInterval(2)
+        await store.recordVisit(url: url, title: "Revisited", source: .typed, at: next)
+        await store.importVisits([section])
+        let replay = await store.mergeHistorySnapshot([page, section])
+        #expect(replay.existing == 1)
+        let current = await store.extensionHistoryEntry(for: fragment)
+        #expect(current?.visitCount == Int.max)
+        #expect(current?.lastVisit == next)
+        #expect(current?.title == "Revisited")
+    }
+
     @Test func localFilesAreOptionalAndRemainOnThisMac() async throws {
         let manager = FileManager.default
         let directory = manager.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)

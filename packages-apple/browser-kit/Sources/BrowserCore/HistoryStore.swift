@@ -53,6 +53,13 @@ public actor HistoryStore: HistoryIndex {
         return parts.string ?? url.absoluteString
     }
 
+    // Imported counters can already be at Int.max. Keep updating recency and
+    // titles even when no more visits can be counted.
+    private static func combinedVisitCount(_ first: Int, _ second: Int) -> Int {
+        let count = max(0, first)
+        return count + min(Int.max - count, max(0, second))
+    }
+
     public func recordVisit(url: URL, title: String, source: Frecency.VisitSource, at now: Date = .now) {
         guard let scheme = url.scheme, scheme == "http" || scheme == "https" else { return }
         let key = Self.historyKey(for: url)
@@ -60,7 +67,7 @@ public actor HistoryStore: HistoryIndex {
                                        visitCount: 0, isBookmark: false)
         r.frecency = frecency.adding(source, to: r.frecency, lastUpdate: r.lastUpdate, now: now)
         r.lastUpdate = now
-        r.visitCount += 1
+        r.visitCount = Self.combinedVisitCount(r.visitCount, 1)
         r.url = url
         if !title.isEmpty { r.title = title }
         records[key] = r
@@ -109,16 +116,17 @@ public actor HistoryStore: HistoryIndex {
         for item in items {
             guard let scheme = item.url.scheme, scheme == "http" || scheme == "https" else { continue }
             let key = Self.historyKey(for: item.url)
-            let score = (item.isBookmark ? 1.6 : 0) + min(Double(item.visitCount), 30) * 0.6
+            let count = max(0, item.visitCount)
+            let score = (item.isBookmark ? 1.6 : 0) + min(Double(count), 30) * 0.6
             if var r = records[key] {
                 r.frecency += frecency.decayed(score, from: item.lastVisit, to: r.lastUpdate)
-                r.visitCount += item.visitCount
+                r.visitCount = Self.combinedVisitCount(r.visitCount, count)
                 r.isBookmark = r.isBookmark || item.isBookmark
                 if r.title.isEmpty { r.title = item.title }
                 records[key] = r
             } else {
                 records[key] = Record(url: item.url, title: item.title, frecency: score, lastUpdate: item.lastVisit,
-                                      visitCount: item.visitCount, isBookmark: item.isBookmark)
+                                      visitCount: count, isBookmark: item.isBookmark)
                 added += 1
             }
         }
@@ -156,7 +164,7 @@ public actor HistoryStore: HistoryIndex {
             let key = Self.historyKey(for: item.url)
             if let other = pages[key] {
                 var latest = item.lastVisit > other.lastVisit ? item : other
-                latest.visitCount = other.visitCount + min(Int.max - other.visitCount, item.visitCount)
+                latest.visitCount = Self.combinedVisitCount(other.visitCount, item.visitCount)
                 pages[key] = latest
             } else { pages[key] = item }
         }

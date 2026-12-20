@@ -41,6 +41,7 @@ final class ArcMigrationMerge {
     private var claimedSpaces = Set<UUID>()
     private var tabsByID: [UUID: BrowserTab] = [:]
     private var liveTabConflicts = 0
+    private var localMoves = 0
     private let legacy = Set(UserDefaults.standard.stringArray(forKey: "importedSpaces") ?? [])
     private var window: Browser? { library.windows.first { !$0.isPrivateWindow } }
 
@@ -75,6 +76,7 @@ final class ArcMigrationMerge {
         if liveTabConflicts > 0 {
             summary.notes.append("Kept \(liveTabConflicts) open pages at their current addresses. Unload them and re-import to use the updated Arc addresses.")
         }
+        if localMoves > 0 { summary.notes.append("Kept locally moved tabs and Spaces in their current locations and profiles.") }
         if summary[.folders].skipped > 0 { summary.notes.append("Ark supports three folder levels. Deeper pins were kept with their nearest parent.") }
         if summary[.splits].skipped > 0 { summary.notes.append("Unsupported split layouts were kept as individual tabs.") }
         // Bind identities before the first actor hop, so another import cannot
@@ -142,12 +144,19 @@ final class ArcMigrationMerge {
         let space = existing ?? library.addSpace()
         let fresh = existing == nil
         claimedSpaces.insert(space.id)
+        let reassign = receipt.changed("owner:" + key, source.profileKey ?? "") && space.websiteProfileID != profile
+        // A local profile change breaks the original import boundary. Leave
+        // this Space and its live sessions alone, even if Arc added new tabs.
+        if !fresh && !reassign && space.websiteProfileID != profile {
+            summary[.spaces].skipped += 1
+            localMoves += 1
+            return
+        }
         destinations[source.id] = space
         receipt[key] = space.id
         let base = archived == nil ? source.name : source.name + " (Shared)"
         let name = candidates.contains { $0 !== space && $0.name == base } ? base + " (Arc)" : base
         let rename = receipt.changed(key, source.name) && space.name != name
-        let reassign = receipt.changed("owner:" + key, source.profileKey ?? "") && space.websiteProfileID != profile
         if fresh || rename { space.name = name }
         if fresh || reassign { library.assignWebsiteProfile(profile, to: space) }
         summary.record(.spaces, new: fresh, changed: rename || reassign)
@@ -236,6 +245,16 @@ final class ArcMigrationMerge {
                 !claimed.contains($0.id) && !reserved.contains($0.id) && $0.pinFolderID == folder && ($0.pinnedHomeURL ?? $0.url) == link.url
             }
             let tab = old ?? BrowserTab(url: link.url, title: link.title, isPinned: pinned)
+            let moved = receipt.changed("location:" + key, space.id.uuidString, folder?.uuidString ?? "", String(pinned))
+            if let known, !existingIDs.contains(known.id),
+               !moved || library.space(containing: known)?.websiteProfileID != space.websiteProfileID {
+                // Keep the source offset for later splits, but never place a
+                // locally moved tab in this Space's order or split groups.
+                ordered.append(known)
+                summary[kind].existing += 1
+                localMoves += 1
+                continue
+            }
             guard claimed.insert(tab.id).inserted else { summary[kind].skipped += 1; continue }
             receipt[key] = tab.id
             var updated = false
@@ -246,7 +265,6 @@ final class ArcMigrationMerge {
                 library.moveSingle(tab, before: nil, pinned: pinned, fallback: space, folderID: folder)
                 updated = true
             }
-            let moved = receipt.changed("location:" + key, space.id.uuidString, folder?.uuidString ?? "", String(pinned))
             if pinned && (moved || old == nil) && tab.pinFolderID != folder {
                 space.setPinFolder(folder, for: tab)
                 updated = true
@@ -278,7 +296,7 @@ final class ArcMigrationMerge {
         // changes in Arc. Split offsets refer to the source array, never URLs.
         let order = ordered.map { $0.id.uuidString }.joined()
         if receipt.changed("order:\(space.id):\(pinned)", order) {
-            var iterator = ordered.makeIterator()
+            var iterator = ordered.filter { claimed.contains($0.id) }.makeIterator()
             let current = pinned ? space.pinned : space.today
             let sorted = current.map { claimed.contains($0.id) ? iterator.next() ?? $0 : $0 }
             if pinned { space.pinned = sorted } else { space.today = sorted }
@@ -289,6 +307,7 @@ final class ArcMigrationMerge {
         for item in splits {
             guard var split = TabSplit(importing: item, from: ordered) else { summary[.splits].skipped += 1; continue }
             let members = Set(split.tabs)
+            guard members.isSubset(of: claimed) else { summary[.splits].skipped += 1; continue }
             let previous = groups.first { !members.isDisjoint(with: $0.tabs) }
             split.isOpen = previous?.isOpen ?? false
             let fingerprint = "split:" + members.map(\.uuidString).sorted().joined()
@@ -342,9 +361,13 @@ final class ArcMigrationMerge {
     private func bookmarks(_ data: ImportedData, profile: UUID?, in preferred: Space?, key: String) {
         let token = "bookmarks:" + key
         let choices = library.bookmarkSpaces(for: profile)
-        let space = choices.first { $0.id == receipt[token] } ?? preferred ?? choices.first ?? library.addSpace()
-        if !choices.contains(where: { $0 === space }) {
-            space.websiteProfileID = profile
+        let space: Space
+        if let target = choices.first(where: { $0.id == receipt[token] })
+            ?? choices.first(where: { $0 === preferred }) ?? choices.first {
+            space = target
+        } else {
+            space = library.addSpace()
+            library.assignWebsiteProfile(profile, to: space)
             space.name = "Arc Bookmarks"
             summary[.spaces].added += 1
         }

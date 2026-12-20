@@ -20,7 +20,7 @@ struct MigrationCheck {
         guard let browser = delegate.browser else { note("no window"); exit(1) }
         let library = delegate.library
         note("sandboxed=\(AppFolders.isSandboxed) support=\(AppFolders.support.path)")
-        if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
+        if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-local-moves", "arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
             do { try await arcSession(browser) }
             catch { note("FAIL: " + String(describing: error)); exit(1) }
             NSApp.terminate(nil)
@@ -251,6 +251,66 @@ struct MigrationCheck {
         note("PASS \(mode) verified profiles, Spaces, appearance, sidebar structure, history and archive selection")
     }
 
+    private func checkArcLocalMoves(_ browser: Browser, base: URL) async throws {
+        let library = browser.library
+        guard !library.syncCoordinator.isConfigured else { throw CheckFailure("Use a fresh local profile") }
+        func snapshot(extended: Bool) throws -> ArcMigration {
+            let items = extended ? #""pin","move","pair","new""# : #""pin","move","pair""#
+            let fixture = """
+            {"sidebar":{"containers":[{"spaces":[{"id":"origin","title":"Local moves QA",
+              "profile":{"custom":{"directoryBasename":"QA"}},"containerIDs":["unpinned","today"]}],
+              "items":[{"id":"today","childrenIds":[\(items)]},
+              {"id":"pin","data":{"tab":{"savedURL":"\(base.appending(path: "pin").absoluteString)"}}},
+              {"id":"move","data":{"tab":{"savedURL":"\(base.appending(path: "move").absoluteString)"}}},
+              {"id":"pair","childrenIds":["a","b"],"data":{"splitView":{"focusItemID":"b"}}},
+              {"id":"a","data":{"tab":{"savedURL":"\(base.appending(path: "a").absoluteString)"}}},
+              {"id":"b","data":{"tab":{"savedURL":"\(base.appending(path: "b").absoluteString)"}}},
+              {"id":"new","data":{"tab":{"savedURL":"\(base.appending(path: "new").absoluteString)"}}}
+            ]}]}}
+            """
+            var input = ArcMigration(sidebar: try ArcSidebarImport(data: Data(fixture.utf8)))
+            let url = base.appending(path: extended ? "second-bookmark" : "first-bookmark")
+            var data = ImportedData()
+            data.bookmarks = [("Bookmark", url)]
+            data.bookmarkTree = [ArkBookmark(title: "Bookmark", url: url)]
+            input.stores["QA"] = data
+            return input
+        }
+        func apply(_ input: ArcMigration) async -> ArcSummary {
+            await ArcMigrationMerge(into: library, options: ArcSelection()).apply(input)
+        }
+        let initial = try snapshot(extended: false)
+        let report = await apply(initial)
+        guard report[.bookmarks].added == 1,
+              let space = library.regularSpaces.first(where: { $0.name == "Local moves QA" }),
+              let profile = space.websiteProfileID, space.today.count == 4,
+              let pair = browser.splits(in: space).first else { throw CheckFailure("Initial local moves fixture") }
+        let pin = space.today[0], moved = space.today[1]
+        let other = library.addSpace()
+        library.moveSingle(pin, before: nil, pinned: true, fallback: space, folderID: nil)
+        library.moveSingle(moved, before: nil, pinned: false, fallback: other, folderID: nil)
+        moved.url = base.appending(path: "local-only")
+        let replay = await apply(initial)
+        guard replay.changes == 0, space.pinned.contains(where: { $0 === pin }),
+              other.today.first === moved, moved.url == base.appending(path: "local-only"),
+              space.today.map(\.id) == pair.tabs, browser.splits(in: space) == [pair] else {
+            throw CheckFailure("Re-import undid a local pin, profile move or unrelated split")
+        }
+        library.assignWebsiteProfile(nil, to: space)
+        space.name = "Local name"
+        let before = space.allTabs.map(\.id)
+        let changed = try snapshot(extended: true)
+        let imported = await apply(changed)
+        let repeated = await apply(changed)
+        let targets = library.bookmarkSpaces(for: profile)
+        guard space.websiteProfileID == nil, space.name == "Local name", space.allTabs.map(\.id) == before,
+              imported[.spaces].skipped == 1, imported[.bookmarks].added == 1, repeated.changes == 0,
+              targets.count == 1, targets.first?.pinned.compactMap(\.url) == [base.appending(path: "second-bookmark")] else {
+            throw CheckFailure("Arc imported into a reassigned Space or crossed bookmark profiles")
+        }
+        note("PASS \(mode) local pin, cross-profile move, split, reassigned Space and bookmark isolation")
+    }
+
     private func arcSession(_ browser: Browser) async throws {
         let env = ProcessInfo.processInfo.environment
         guard Bundle.main.bundleIdentifier?.hasPrefix("app.vezham.ark.qa.migration.") == true,
@@ -261,6 +321,10 @@ struct MigrationCheck {
         }
         let library = browser.library
         let home = URL(fileURLWithPath: root, isDirectory: true)
+        if mode == "arc-local-moves" {
+            try await checkArcLocalMoves(browser, base: base)
+            return
+        }
         if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared"].contains(mode) {
             try await checkArcMigration(browser, home: home)
             return
