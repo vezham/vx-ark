@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import SwiftUI
 import BrowserCore
 import WebKit
 
@@ -19,7 +20,7 @@ struct MigrationCheck {
         guard let browser = delegate.browser else { note("no window"); exit(1) }
         let library = delegate.library
         note("sandboxed=\(AppFolders.isSandboxed) support=\(AppFolders.support.path)")
-        if ["arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
+        if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
             do { try await arcSession(browser) }
             catch { note("FAIL: " + String(describing: error)); exit(1) }
             NSApp.terminate(nil)
@@ -63,6 +64,193 @@ struct MigrationCheck {
         init(_ message: String) { description = message }
     }
 
+    /// Drive the same import sheet and model against a disposable Arc installation.
+    /// Logs only aggregate counts, even when testing a copy of a real sidebar.
+    private func checkArcMigration(_ browser: Browser, home: URL) async throws {
+        let library = browser.library
+        let support = home.appending(path: "Library/Application Support")
+        let model = WelcomeImport.shared
+        guard !library.syncCoordinator.isConfigured,
+              let source = BrowserImport.detect(supportRoot: support).first(where: { $0.isArc }),
+              let window = browser.nsWindow else { throw CheckFailure("Isolated Arc source or window missing") }
+        let sheet = NSWindow(contentViewController: NSHostingController(rootView: ImportSheet().environment(library)))
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.beginSheet(sheet, completionHandler: nil)
+        defer { window.endSheet(sheet) }
+        await pause(0.6)
+        model.pick(source)
+        for _ in 0..<100 where model.previewing { await pause(0.1) }
+        guard let preview = model.arcPreview, !preview.spaces.isEmpty else { throw CheckFailure("Arc preview") }
+        if mode == "arc-custom" {
+            guard let first = preview.spaces.first(where: { !$0.pinSplits.isEmpty && $0.folders.contains { $0.parentID != nil } }) ?? preview.spaces.first else { throw CheckFailure("No Space to choose") }
+            let key = first.profileKey ?? ""
+            model.arcOptions = ArcSelection(mode: .custom,
+                excludedProfiles: Set(preview.profiles.map { ArcMigration.key($0.folder) }.filter { $0 != key }),
+                excludedSpaces: Set(preview.spaces.filter { $0.id != first.id }.map(\.id)), tabs: false, favourites: false,
+                bookmarks: false, history: false, archive: false)
+        }
+        let options = model.arcOptions.resolved
+        let input = try await ArcMigration.read(source, selection: options)
+        let selected = input.spaces.filter(options.includes)
+        let initial = library.regularSpaces.count
+        await pause(0.4)
+        func capture(_ name: String) async {
+            guard let shot = ProcessInfo.processInfo.environment["ARK_MIGRATION_SHOT"] else { return }
+            try? "\(sheet.windowNumber) \(name)".write(toFile: shot, atomically: true, encoding: .utf8)
+            await pause(1.5)
+        }
+        await capture(mode)
+        guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: sheet.windowNumber, context: nil,
+                                         characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36),
+              sheet.performKeyEquivalent(with: key) else { throw CheckFailure("Import button unavailable") }
+        for _ in 0..<300 where model.arcSummary == nil {
+            if case .failed = model.phase { throw CheckFailure("Arc import failed") }
+            await pause(0.1)
+        }
+        await pause(0.6)
+        await capture(mode + "-summary")
+        guard let report = model.arcSummary else { throw CheckFailure("Missing Arc summary") }
+        for kind in ArcSummary.Kind.allCases {
+            let row = report[kind]
+            if row.total > 0 { note("\(kind.rawValue) new=\(row.added) updated=\(row.updated) existing=\(row.existing) skipped=\(row.skipped)") }
+        }
+        let repeated = mode == "arc-repeat"
+        if repeated && (report.changes != 0 || library.regularSpaces.count != initial) {
+            throw CheckFailure("Unchanged re-import created or modified items")
+        }
+        let profiles = UserDefaults.standard.dictionary(forKey: "ark.importedProfileIDs") as? [String: String] ?? [:]
+        func owner(_ key: String) -> UUID? { profiles["arc:" + key].flatMap(UUID.init(uuidString:)) }
+        let chosen = input.profiles.filter { options.includes(ArcMigration.key($0.folder)) }
+        guard report[.profiles].total == chosen.count, report[.spaces].total == selected.count,
+              input.warnings.isEmpty else { throw CheckFailure("Profile or Space count or read warning") }
+        for profile in chosen {
+            let key = ArcMigration.key(profile.folder)
+            let id = owner(key)
+            guard key.isEmpty || library.settings.websiteProfiles.contains(where: { $0.id == id }) else {
+                throw CheckFailure("Missing profile")
+            }
+            if options.favourites {
+                for link in input.sidebar?.favoritesByProfile[key] ?? [] where !library.isFavorite(link.url, profileID: id) {
+                    throw CheckFailure("Favourite ownership")
+                }
+            }
+            if let history = input.stores[key]?.history, options.history {
+                let store = library.profileHistory.store(for: id)
+                let stored = await store.archiveHistory(matching: "", limit: Int.max)
+                guard !stored.isEmpty || history.isEmpty else { throw CheckFailure("Empty history") }
+                let replay = await store.mergeHistorySnapshot(history, allowLocalFiles: true)
+                guard replay.added == 0, replay.updated == 0 else { throw CheckFailure("History replay") }
+            }
+        }
+        var matched = [String: Space]()
+        for sourceSpace in selected {
+            guard let space = library.regularSpaces.first(where: {
+                ($0.name == sourceSpace.name || $0.name == sourceSpace.name + " (Arc)") &&
+                $0.websiteProfileID == owner(sourceSpace.profileKey ?? "") && !matched.values.map(\.id).contains($0.id)
+            }) else { throw CheckFailure("Space profile or name") }
+            matched[sourceSpace.id] = space
+            guard space.symbol == sourceSpace.symbol, space.gradient == sourceSpace.theme?.gradient,
+                  space.themeHue == sourceSpace.theme?.hue, space.themeShade == sourceSpace.theme?.shade,
+                  space.appearance == sourceSpace.theme?.appearance else { throw CheckFailure("Space appearance") }
+            var folders = [String: UUID]()
+            for folder in sourceSpace.folders {
+                let parent = folder.parentID.flatMap { folders[$0] }
+                guard let dest = space.pinFolders.first(where: { $0.name == folder.name && $0.parentID == parent &&
+                    !folders.values.contains($0.id) && $0.icon == folder.icon && $0.isCollapsed == (folder.isExpanded == false) })
+                else { throw CheckFailure("Nested folder, icon or expansion state") }
+                folders[folder.id] = dest.id
+            }
+            guard space.pinned.count == sourceSpace.pins.count, space.listedToday.count == (options.tabs ? sourceSpace.tabs.count : 0) else {
+                throw CheckFailure("Pin or Today count")
+            }
+            for (pin, link) in zip(space.pinned, sourceSpace.pins) {
+                guard pin.pinnedHomeURL == link.url, pin.pinFolderID == link.folderID.flatMap({ folders[$0] }),
+                      pin.customTitle == link.customTitle else { throw CheckFailure("Pin address, rename or folder") }
+            }
+            if options.tabs && space.listedToday.compactMap(\.url) != sourceSpace.tabs.map(\.url) { throw CheckFailure("Today order") }
+            let expected = sourceSpace.pinSplits.compactMap { TabSplit(importing: $0, from: space.pinned) } +
+                sourceSpace.tabSplits.compactMap { TabSplit(importing: $0, from: space.listedToday) }
+            let actual = browser.splits(in: space)
+            guard actual.count == expected.count, expected.allSatisfy({ split in
+                actual.contains { $0.layout == split.layout && $0.focused == split.focused }
+            }) else { throw CheckFailure("Split membership, weights or focus") }
+        }
+        if let archive = input.archive {
+            let keys = Dictionary(uniqueKeysWithValues: selected.map { ($0.id, $0.profileKey ?? "") })
+            var verified = Set<UUID>()
+            for entry in archive.entries.prefix(TabArchiveInfo.limit) {
+                let profile = entry.owner.profile(in: keys)
+                let space = entry.spaceID.flatMap { matched[$0] }
+                guard let tab = library.archive.first(where: {
+                    !verified.contains($0.id) && $0.url == entry.url && $0.archiveInfo?.date == entry.date &&
+                    $0.archiveInfo?.spaceID == space?.id && $0.websiteSessionProfileID == profile.flatMap(owner) &&
+                    $0.archiveInfo?.automatic == entry.automatic && $0.archiveInfo?.origin == entry.origin &&
+                    $0.archiveInfo?.needsProfile == (profile == nil)
+                }) else { throw CheckFailure("Archive attribution, origin or timestamp") }
+                verified.insert(tab.id)
+            }
+            guard verified.count == library.archive.count else { throw CheckFailure("Duplicate archive records") }
+            let initialSpace = browser.currentSpace
+            var little = 0, normal = 0
+            for profile in chosen {
+                let id = owner(ArcMigration.key(profile.folder))
+                guard let target = library.regularSpaces.first(where: { $0.websiteProfileID == id }) else { continue }
+                browser.selectSpace(target)
+                let visible = ArchiveEvent.timeline(in: browser, visits: [], filter: .all)
+                let filtered = ArchiveEvent.timeline(in: browser, visits: [], filter: .all, littleArk: true)
+                let expected = library.archive.filter { $0.websiteSessionProfileID == id && $0.archiveInfo?.needsProfile != true }
+                guard Set(visible.map(\.id)) == Set(expected.map { ArchiveEvent.ID.tab($0.id) }),
+                      Set(filtered.map(\.id)) == Set(expected.filter { $0.archiveInfo?.origin == .littleArk }.map { ArchiveEvent.ID.tab($0.id) })
+                else { throw CheckFailure("Profile or Little Ark filter") }
+                little += filtered.count
+                normal += visible.count
+            }
+            browser.selectSpace(initialSpace)
+            let unknown = ArchiveEvent.timeline(in: browser, visits: [], filter: .all, unassigned: true)
+            guard unknown.count == library.archive.filter({ $0.archiveInfo?.needsProfile == true }).count,
+                  library.archivedSpaces.count == archive.sharedSpaces.count else { throw CheckFailure("Unassigned or shared count") }
+            note("PASS archive \(verified.count) unique, visible \(normal), Little Ark \(little), unassigned \(unknown.count)")
+            for shared in archive.sharedSpaces {
+                let source = shared.contents
+                guard let item = library.archivedSpaces.first(where: { $0.id == source.id }),
+                      let parent = matched[shared.spaceID], item.profileID == parent.websiteProfileID,
+                      item.contents.pins.map(\.url) == source.pins.map(\.url), item.contents.tabs.map(\.url) == source.tabs.map(\.url),
+                      item.contents.folders.map(\.id) == source.folders.map(\.id), item.date == shared.date
+                else { throw CheckFailure("Archived shared Space content") }
+                let splits = source.pinSplits.count + source.tabSplits.count
+                note("PASS shared Space pins=\(source.pins.count) today=\(source.tabs.count) folders=\(source.folders.count) splits=\(splits)")
+                if mode == "arc-shared" {
+                    browser.selectSpace(parent)
+                    let before = Set(library.regularSpaces.flatMap { $0.allTabs.map(\.id) })
+                    let importer = ArcMigrationMerge(into: library, options: ArcSelection())
+                    guard let restored = importer.restoreSharedSpace(item, in: browser),
+                          restored.websiteProfileID == parent.websiteProfileID,
+                          restored.pinned.compactMap(\.pinnedHomeURL) == source.pins.map(\.url),
+                          restored.listedToday.compactMap(\.url) == source.tabs.map(\.url),
+                          restored.pinFolders.count == source.folders.count, browser.splits(in: restored).count == splits,
+                          before.isDisjoint(with: restored.allTabs.map(\.id)),
+                          !library.archivedSpaces.contains(where: { $0.id == item.id })
+                    else { throw CheckFailure("Shared Space restore") }
+                    let repeatResult = await ArcMigrationMerge(into: library, options: options).apply(input)
+                    guard repeatResult.changes == 0, !library.archivedSpaces.contains(where: { $0.id == item.id })
+                    else { throw CheckFailure("Restored Space reimported") }
+                    note("PASS shared Space restored separately without moving tabs or re-importing it")
+                }
+            }
+        }
+        if mode == "arc-custom" {
+            guard chosen.count == 1, selected.count == 1, library.regularSpaces.count == initial + 1,
+                  library.archive.isEmpty, report[.favourites].total + report[.history].total + report[.tabs].total == 0
+            else { throw CheckFailure("Custom selection leaked other data") }
+        }
+        guard library.saveNow(sync: false) else { throw CheckFailure("Save failed") }
+        await library.profileHistory.saveNow()
+        note("PASS \(mode) verified profiles, Spaces, appearance, sidebar structure, history and archive selection")
+    }
+
     private func arcSession(_ browser: Browser) async throws {
         let env = ProcessInfo.processInfo.environment
         guard Bundle.main.bundleIdentifier?.hasPrefix("app.vezham.ark.qa.migration.") == true,
@@ -73,6 +261,10 @@ struct MigrationCheck {
         }
         let library = browser.library
         let home = URL(fileURLWithPath: root, isDirectory: true)
+        if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared"].contains(mode) {
+            try await checkArcMigration(browser, home: home)
+            return
+        }
         if mode.hasPrefix("mirror-") {
             try await mirroredSession(browser, base: base, home: home)
             return
@@ -124,15 +316,9 @@ struct MigrationCheck {
             ]}]}}
             """
             try Data(fixture.utf8).write(to: file, options: .withoutOverwriting)
-            let collection = try BrowserImport.arcSidebar(file: file)
-            var data = ImportedData()
-            data.spaces = collection.spaces
-            data.arcFavoritesByProfile = collection.favoritesByProfile
-            var options = ImportOptions()
-            options.importBookmarks = false
-            options.history = false
-            let source = ImportSource(id: "arc", name: "Arc", kind: .chromium(dataDir: home), profiles: [])
-            let result = await library.land(data, from: source, options: options)
+            let sidebar = try ArcSidebarImport(data: Data(contentsOf: file))
+            let result = await ArcMigrationMerge(into: library, options: .sidebarOnly)
+                .apply(ArcMigration(sidebar: sidebar)).result
             guard result.spaces == 1, result.favourites == 1, result.tabs == 6,
                   let space = library.regularSpaces.first(where: { $0.name == "Migration QA" }),
                   space.pinFolders.map({ space.pinFolderName($0) }) == ["Research", "Research / References"],

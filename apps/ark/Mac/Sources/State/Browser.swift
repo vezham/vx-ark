@@ -388,7 +388,7 @@ final class Browser {
     var hasClosedTabsInProfile: Bool {
         guard !showingPrivateContent else { return false }
         let profile = currentSpace.websiteProfileID
-        return archive.contains { !$0.isPrivate && $0.websiteSessionProfileID == profile }
+        return archive.contains { !$0.isPrivate && $0.archiveInfo?.needsProfile != true && $0.websiteSessionProfileID == profile }
             || recentlyClosed.contains { !$0.isPrivate && $0.websiteSessionProfileID == profile }
     }
     var downloads: [EngineDownload] {

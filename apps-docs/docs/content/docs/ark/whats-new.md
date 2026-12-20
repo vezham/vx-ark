@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.57 · Import from Arc on Mac
+
+Choose Full to bring over your Arc profiles, Spaces, themes, icons, favourites, pins, folders, split views, history and archived tabs. Choose Custom to pick the profiles, Spaces and data you want. The summary shows what Ark imported, updated or skipped. Repeat the import to pick up changes without duplicating items.
+
+In Storage → Archive, filter by Little Ark or Unassigned to review tabs without a Space. Restore a shared Space separately to keep your current tabs intact. Ark now keeps up to 1,000 archived tabs.
+
 ## 1.1.56 · Notifications on Mac
 
 Update messages, call controls and other notifications now stack in the bottom-right corner and move clear of the sidebar or tab bar when you reveal it. Click × to cancel an update check or dismiss “Ark is up to date”.

@@ -75,9 +75,9 @@ struct ImportOptions: Hashable, Sendable {
     var favouriteCount = 8
     var history = true
     var historyRange: HistoryRange = .threeMonths
-    /// Arc only: its spaces become Ark spaces, with their pinned and open tabs.
+    /// Include Spaces from browsers with session data.
     var arcSpaces = true
-    /// Arc only: the spaces left out, by Arc's id. Empty brings them all.
+    /// Space IDs left out of a session import.
     var skippedSpaces: Set<String> = []
 
     func includes(_ spaceID: String) -> Bool { !skippedSpaces.contains(spaceID) }
@@ -123,14 +123,12 @@ struct ImportedData: Sendable {
         var open: [(title: String, url: URL)]
         var favorites: [(title: String, url: URL)] = []
         /// Group membership by open-tab position; absent for ungrouped imports.
-        var pinSplits: [ArcSidebarImport.Split] = []
-        var tabSplits: [ArcSidebarImport.Split] = []
         var openGroups: [Int: TodayTabGroup] = [:]
         var foldedOpenGroupIDs: Set<UUID> = []
         var gradient: SpaceGradient?
         var themeHue: Double?
         var symbol: String?
-        /// Arc custom-profile identity; nil means the default profile.
+        /// Browser profile identity. Nil means the default profile.
         var profileKey: String?
 
         /// Imported open tabs belong to the importing window when there is one.  Without that
@@ -141,7 +139,7 @@ struct ImportedData: Sendable {
             if let themeHue { space.themeHue = themeHue }
             if let symbol { space.symbol = symbol }
             var destinations: [String: UUID] = [:]
-            // Ark allows three levels. Deeper Arc pins stay in the nearest created ancestor.
+            // Ark allows three levels. Deeper pins stay in the nearest created ancestor.
             for folder in folders {
                 let parent = folder.parentID.flatMap { destinations[$0] }
                 if let created = space.addPinFolder(named: folder.name, inside: parent) {
@@ -171,11 +169,10 @@ struct ImportedData: Sendable {
 
     var bookmarks: [(title: String, url: URL)] = []
     var bookmarkTree: [ArkBookmark] = []
-    /// The bookmarks bar, or Arc's top apps: the best candidates for Favourites.
+    /// Bookmarks bar links eligible for Favourites.
     var bar: [(title: String, url: URL)] = []
     var history: [HistoryStore.ImportedVisit] = []
     var spaces: [Space] = []
-    var arcFavoritesByProfile: [String: [(title: String, url: URL)]] = [:]
     var sourceProfileKey: String?
 }
 
@@ -235,17 +232,17 @@ enum BrowserImport {
         ]
         var found: [ImportSource] = chromium.compactMap { b in
             let dir = (supportRoot ?? support).appending(path: b.path, directoryHint: .isDirectory)
-            // Ardia and Yab may keep their sidebar session even when their Chromium profile
-            // has neither a bookmarks nor a history database yet.  Keep that profile visible
-            // so a Spaces-only import is possible.
-            let sessionRoot = dir.deletingLastPathComponent()
-            let hasSeparateSession = b.id == "ardia"
-                ? fm.fileExists(atPath: sessionRoot.appending(path: "session.json").path)
-                : b.id == "yab" && (fm.fileExists(atPath: sessionRoot.appending(path: "spaces.json").path)
-                    || fm.fileExists(atPath: sessionRoot.appending(path: "session.json").path))
-            let profiles = chromiumProfiles(in: dir, includeSessionOnlyProfiles: hasSeparateSession,
-                                            includeDiaSidebar: b.id == "dia")
-            guard !profiles.isEmpty else { return nil }
+            // Session-only profiles may not have a Chromium history database.
+            let root = dir.deletingLastPathComponent()
+            let hasSidebar = b.id == "arc" && fm.fileExists(atPath: root.appending(path: "StorableSidebar.json").path)
+            let hasSession: Bool = switch b.id {
+            case "arc": fm.fileExists(atPath: dir.path)
+            case "ardia": fm.fileExists(atPath: root.appending(path: "session.json").path)
+            case "yab": ["spaces.json", "session.json"].contains { fm.fileExists(atPath: root.appending(path: $0).path) }
+            default: false
+            }
+            let profiles = chromiumProfiles(in: dir, includeSessionOnlyProfiles: hasSession, includeDiaSidebar: b.id == "dia")
+            guard hasSidebar || !profiles.isEmpty else { return nil }
             return ImportSource(id: b.id, name: b.name, kind: .chromium(dataDir: dir), profiles: profiles)
         }
         let gecko = [
@@ -333,59 +330,57 @@ enum BrowserImport {
 
     // MARK: Reading
 
-    /// Reads everything the options ask for. Off the main thread: history can be large.
+    private static func chromiumProfile(_ folder: String, of source: ImportSource) throws -> URL {
+        guard case .chromium(let dir) = source.kind,
+              folder == "." || validProfileFolder(folder, in: dir),
+              source.profiles.contains(where: { $0.folder == folder }) else {
+            throw ImportError.unreadable("browser profile")
+        }
+        return folder == "." ? dir : dir.appending(path: folder, directoryHint: .isDirectory)
+    }
+
+    private static func chromiumFile(_ name: String, in profile: URL) throws -> URL {
+        let file = profile.appending(path: name)
+        if FileManager.default.fileExists(atPath: file.path) {
+            let resolved = file.resolvingSymlinksInPath().standardizedFileURL
+            let root = profile.resolvingSymlinksInPath().standardizedFileURL
+            let flags = try file.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+            guard resolved.deletingLastPathComponent() == root, flags.isSymbolicLink != true,
+                  flags.isRegularFile == true else { throw ImportError.unreadable(name) }
+        }
+        return file
+    }
+
+    private static func chromiumHistoryFile(in profile: URL) throws -> URL? {
+        let file = try chromiumFile("History", in: profile)
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        _ = try chromiumFile("History-wal", in: profile)
+        _ = try chromiumFile("History-shm", in: profile)
+        return file
+    }
+
+    /// Reads a single browser profile off the main thread. ArcMigration adds
+    /// Arc's shared sidebar and archive once across all chosen profiles.
     static func read(_ source: ImportSource, options: ImportOptions) async throws -> ImportedData {
         try await Task.detached(priority: .userInitiated) {
             var out = ImportedData()
             switch source.kind {
             case .chromium(let dir):
                 let folder = options.profile ?? source.profiles.first?.folder ?? "Default"
-                guard (folder == "." || validProfileFolder(folder, in: dir)), source.profiles.contains(where: { $0.folder == folder }) else {
-                    throw ImportError.unreadable("browser profile")
-                }
+                let profile = try chromiumProfile(folder, of: source)
                 if ["arc", "ardia", "dia"].contains(source.id) {
                     out.sourceProfileKey = folder == "Default" || folder == "." ? nil : folder
                 } else if source.id == "yab" {
                     let shared = yabSharedFolder(in: dir.deletingLastPathComponent())
                     out.sourceProfileKey = folder == "Default" || folder == "." || folder.caseInsensitiveCompare(shared) == .orderedSame ? nil : folder
                 }
-                let profile = folder == "." ? dir : dir.appending(path: folder, directoryHint: .isDirectory)
-                func checkedFile(_ name: String) throws -> URL {
-                    let file = profile.appending(path: name)
-                    if FileManager.default.fileExists(atPath: file.path) {
-                        let resolved = file.resolvingSymlinksInPath().standardizedFileURL
-                        let root = profile.resolvingSymlinksInPath().standardizedFileURL
-                        guard resolved.deletingLastPathComponent() == root,
-                              (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
-                            throw ImportError.unreadable(name)
-                        }
-                    }
-                    return file
-                }
                 if options.bookmarks != .skip {
-                    (out.bookmarks, out.bar, out.bookmarkTree) = chromiumBookmarks(try checkedFile("Bookmarks"))
+                    (out.bookmarks, out.bar, out.bookmarkTree) = chromiumBookmarks(try chromiumFile("Bookmarks", in: profile))
                 }
-                if options.history {
-                    let historyFile = try checkedFile("History")
-                    if FileManager.default.fileExists(atPath: historyFile.path) {
-                        _ = try checkedFile("History-wal")
-                        _ = try checkedFile("History-shm")
-                        out.history = try chromiumHistory(historyFile, since: options.historyRange.since)
-                    }
+                if options.history, let historyFile = try chromiumHistoryFile(in: profile) {
+                    out.history = try chromiumHistory(historyFile, since: options.historyRange.since, unlimited: source.isArc)
                 }
-                if source.isArc, options.arcSpaces || options.bookmarks != .skip {
-                    let arc = try arcSidebar(profile: folder)
-                    if options.arcSpaces {
-                        out.spaces = arc.spaces
-                        out.arcFavoritesByProfile = arc.favoritesByProfile
-                    } else if options.bookmarks != .skip {
-                        // Only synthesize saved links for a bookmarks-only import.
-                        // Importing Spaces already restores those pins and favourites.
-                        let pinned = arc.spaces.flatMap(\.pinned).map { (title: $0.title, url: $0.url) }
-                        out.bookmarks += arc.topApps + pinned
-                        if out.bar.isEmpty { out.bar = arc.topApps }
-                    }
-                } else if source.id == "ardia", options.arcSpaces {
+                if source.id == "ardia", options.arcSpaces {
                     let file = dir.deletingLastPathComponent().appending(path: "session.json")
                     if let handle = try? FileHandle(forReadingFrom: file) {
                         defer { try? handle.close() }
@@ -753,56 +748,54 @@ enum BrowserImport {
         Date(timeIntervalSince1970: Double(micros) / 1_000_000 - 11_644_473_600)
     }
 
-    private static func chromiumHistory(_ file: URL, since: Date?) throws -> [HistoryStore.ImportedVisit] {
+    private static func chromiumHistory(_ file: URL, since: Date?, unlimited: Bool = false) throws -> [HistoryStore.ImportedVisit] {
         let sinceMicros = since.map { Int64(($0.timeIntervalSince1970 + 11_644_473_600) * 1_000_000) } ?? 0
         return try query(file, sql: """
             SELECT url, title, visit_count, last_visit_time FROM urls
             WHERE hidden = 0 AND last_visit_time > \(sinceMicros)
-            ORDER BY visit_count DESC LIMIT 25000
+            ORDER BY visit_count DESC \(unlimited ? "" : "LIMIT 25000")
             """) { row in
             guard let url = URL(string: row.text(0)) else { return nil }
             return .init(url: url, title: row.text(1), visitCount: Int(row.int(2)), lastVisit: chromiumDate(row.int(3)), isBookmark: false)
         }
     }
 
-    // MARK: Arc
-
-    /// Arc's spaces with their pinned and unpinned tabs, and its top apps, from StorableSidebar.json.
-    static func arcSidebar(profile: String? = nil) throws -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
-        try arcSidebar(file: support.appending(path: "Arc/StorableSidebar.json"), profile: profile)
-    }
-
-    static func arcSidebar(file: URL, profile: String? = nil) throws -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
-        guard FileManager.default.fileExists(atPath: file.path) else { return ([], [], [:]) }
-        guard let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw ImportError.unreadable("Arc sidebar") }
-        guard bytes <= ArcSidebarImport.maximumBytes else { throw ArcSidebarImport.ImportError.tooLarge }
-        let data = try Data(contentsOf: file)
-        return arcSidebar(try ArcSidebarImport(data: data, allowEmpty: true), profile: profile)
-    }
-
-    static func arcSidebar(_ data: Data, profile: String? = nil) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
-        guard let sidebar = try? ArcSidebarImport(data: data) else { return ([], [], [:]) }
-        return arcSidebar(sidebar, profile: profile)
-    }
-
-    static func arcSidebar(_ sidebar: ArcSidebarImport, profile: String?) -> (spaces: [ImportedData.Space], topApps: [(title: String, url: URL)], favoritesByProfile: [String: [(title: String, url: URL)]]) {
-        let selectedKey = profile.map { $0 == "Default" || $0 == "." ? "" : $0 }
-        let spaces = sidebar.spaces.filter { selectedKey == nil || ($0.profileKey ?? "") == selectedKey }.map { source in
-            var space = ImportedData.Space(sourceID: source.id, name: source.name,
-                               pinned: source.pins.map { .init(title: $0.title, url: $0.url, folderID: $0.folderID) },
-                               folders: source.folders.map { .init(sourceID: $0.id, name: $0.name, parentID: $0.parentID, isExpanded: $0.isExpanded, icon: $0.icon) },
-                               open: source.tabs.map { (title: $0.title, url: $0.url) })
-            space.pinSplits = source.pinSplits
-            space.tabSplits = source.tabSplits
-            space.profileKey = source.profileKey
-            space.symbol = source.symbol
-            space.favorites = (sidebar.favoritesByProfile[source.profileKey ?? ""] ?? []).map { (title: $0.title, url: $0.url) }
-            return space
+    /// Arc omits the owning profile on Little Arc and some older archive events.
+    /// Look up only those exact addresses. Hidden visits are evidence for ownership
+    /// but never become imported history pages.
+    static func arcArchiveVisits(_ source: ImportSource, profile: String, addresses: Set<String>) throws -> [String: [Date]] {
+        guard source.isArc else { throw ImportError.unreadable("Arc") }
+        guard !addresses.isEmpty, let file = try chromiumHistoryFile(in: chromiumProfile(profile, of: source)) else { return [:] }
+        return try withDatabaseCopy(file) { db in
+            let sql = """
+                SELECT v.visit_time FROM urls u JOIN visits v ON v.url = u.id
+                WHERE u.url = ?1 COLLATE BINARY AND v.visit_time > 0 ORDER BY v.visit_time
+                """
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {
+                throw ImportError.unreadable("Arc history")
+            }
+            defer { sqlite3_finalize(stmt) }
+            var visits: [String: [Date]] = [:]
+            for address in addresses {
+                try address.withCString { text in
+                    guard sqlite3_bind_text(stmt, 1, text, Int32(address.utf8.count), nil) == SQLITE_OK else {
+                        throw ImportError.unreadable("Arc history")
+                    }
+                    defer {
+                        sqlite3_reset(stmt)
+                        sqlite3_clear_bindings(stmt)
+                    }
+                    var status = sqlite3_step(stmt)
+                    while status == SQLITE_ROW {
+                        visits[address, default: []].append(chromiumDate(sqlite3_column_int64(stmt, 0)))
+                        status = sqlite3_step(stmt)
+                    }
+                    guard status == SQLITE_DONE else { throw ImportError.unreadable("Arc history") }
+                }
+            }
+            return visits
         }
-        let favorites = sidebar.favoritesByProfile.filter { selectedKey == nil || $0.key == selectedKey }
-            .mapValues { $0.map { (title: $0.title, url: $0.url) } }
-        let topApps = selectedKey.map { favorites[$0] ?? [] } ?? sidebar.favorites.map { (title: $0.title, url: $0.url) }
-        return (spaces, topApps, favorites)
     }
 
     // MARK: Safari
@@ -1007,10 +1000,13 @@ enum BrowserImport {
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { throw ImportError.unreadable("browser database") }
         defer { sqlite3_finalize(stmt) }
         var out: [T] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            if let v = map(Row(stmt: stmt)) { out.append(v) }
+        while true {
+            switch sqlite3_step(stmt) {
+            case SQLITE_ROW: if let v = map(Row(stmt: stmt)) { out.append(v) }
+            case SQLITE_DONE: return out
+            default: throw ImportError.unreadable("browser database")
+            }
         }
-        return out
     }
 }
 
@@ -1049,11 +1045,6 @@ extension Library {
             space.websiteProfileID = destinationProfile(imported.profileKey)
             let window = activeWindow
             imported.populate(space, windowKey: window?.windowKey)
-            if let window {
-                let splits = imported.pinSplits.compactMap { TabSplit(importing: $0, from: space.pinned) }
-                    + imported.tabSplits.compactMap { TabSplit(importing: $0, from: space.today) }
-                window.setSplits(splits, in: space)
-            }
             window?.foldedTodayGroupIDs.formUnion(imported.foldedOpenGroupIDs)
             for favorite in imported.favorites where !isFavorite(favorite.url, profileID: space.websiteProfileID) {
                 addFavorite(url: favorite.url, title: favorite.title, profileID: space.websiteProfileID)
@@ -1061,15 +1052,6 @@ extension Library {
             }
             result.spaces += 1
             result.tabs += imported.pinned.count + imported.open.count
-        }
-        if options.arcSpaces {
-            for (key, favorites) in data.arcFavoritesByProfile where !favorites.isEmpty {
-                let profile = destinationProfile(key.isEmpty ? nil : key)
-                for favorite in favorites where !isFavorite(favorite.url, profileID: profile) {
-                    addFavorite(url: favorite.url, title: favorite.title, profileID: profile)
-                    result.favourites += 1
-                }
-            }
         }
         // Import Spaces first so a browser profile can use its own newly imported Space.
         if options.bookmarks != .skip {

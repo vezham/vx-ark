@@ -141,7 +141,8 @@ struct ArchiveEvent: Identifiable {
     let source: Source
 
     @MainActor static func timeline(in browser: Browser, visits: [HistoryStore.ImportedVisit], filter: ArchiveFilter,
-                                    search: String = "", space: UUID? = nil, littleArk: Bool = false) -> [Self] {
+                                    search: String = "", space: UUID? = nil, littleArk: Bool = false, unassigned: Bool = false) -> [Self] {
+        guard !browser.showingPrivateContent else { return [] }
         let profile = browser.currentSpace.websiteProfileID
         let library = browser.library
         var rows: [Self] = []
@@ -149,14 +150,16 @@ struct ArchiveEvent: Identifiable {
         var closed: [URL: Date] = [:]
         if filter != .visits {
             for tab in browser.recentlyClosed.reversed() + browser.archive {
-                guard !tab.isPrivate, tab.websiteSessionProfileID == profile, seen.insert(tab.id).inserted else { continue }
+                guard !tab.isPrivate, seen.insert(tab.id).inserted else { continue }
                 let info = tab.archiveInfo
+                guard (info?.needsProfile == true) == unassigned,
+                      unassigned || tab.websiteSessionProfileID == profile else { continue }
                 let recent = library.recentlyClosedAt[tab.id]
                 if filter == .recent && recent == nil { continue }
                 if filter == .automatic && info?.automatic != true { continue }
                 if filter == .manual && info?.automatic == true { continue }
                 if let space, (info?.spaceID ?? library.recentlyClosedPositions[tab.id]?.spaceID) != space { continue }
-                if littleArk && (info == nil || info?.spaceID != nil) { continue }
+                if littleArk && info?.isLittleArk != true { continue }
                 if !search.isEmpty && !tab.displayTitle.localizedCaseInsensitiveContains(search)
                     && tab.url?.absoluteString.localizedCaseInsensitiveContains(search) != true { continue }
                 let date = info?.date ?? recent ?? tab.lastActive
@@ -166,7 +169,7 @@ struct ArchiveEvent: Identifiable {
         }
         // Keep the restorable row when the visit and closure refer to the same page.
         // A subsequent visit still belongs in the timeline.
-        if filter == .visits || (filter == .all && space == nil && !littleArk) {
+        if !unassigned && (filter == .visits || (filter == .all && space == nil && !littleArk)) {
             for visit in visits where (closed[visit.url] ?? .distantPast) < visit.lastVisit {
                 rows.append(Self(id: .visit(visit.url), date: visit.lastVisit, source: .visit(visit)))
             }
@@ -187,7 +190,9 @@ private struct ArchiveTimeline: View {
     @State private var revision = 0
     @State private var visits: [HistoryStore.ImportedVisit] = []
 
-    private enum Location: Hashable { case all, littleArk, space(UUID) }
+    private enum Location: Hashable { case all, littleArk, unassigned, space(UUID) }
+    @State private var pendingShared: ArchivedArcSpace?
+    @State private var pendingUnassigned: BrowserTab?
     private struct Query: Equatable {
         let search: String
         let limit: Int
@@ -210,17 +215,49 @@ private struct ArchiveTimeline: View {
         let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let space: UUID? = if case .space(let id) = location { id } else { nil }
         let rows = ArchiveEvent.timeline(in: browser, visits: Array(visits.prefix(limit)), filter: filter,
-                                         search: term, space: space, littleArk: location == .littleArk)
+                                         search: term, space: space, littleArk: location == .littleArk,
+                                         unassigned: location == .unassigned)
+        let shared = browser.library.archivedSpaces.filter {
+            filter == .all && location == .all && $0.profileID == profile &&
+                (term.isEmpty || $0.contents.name.localizedCaseInsensitiveContains(term))
+        }
         VStack(spacing: 0) {
             controls
             Divider()
-            if rows.isEmpty && !(showsVisits && visits.count > limit) {
+            if rows.isEmpty && shared.isEmpty && !(showsVisits && visits.count > limit) {
                 ContentUnavailableView(term.isEmpty && filter == .all && location == .all ? "Archive Is Empty" : "No Matches",
                                        systemImage: "archivebox")
             } else {
                 let today = Date.now
                 let days = Dictionary(grouping: rows) { LibraryListPeriod($0.date, today: today) }
                 List {
+                    if !shared.isEmpty {
+                        Section("Shared Spaces") {
+                            ForEach(shared) { item in
+                                Button { pendingShared = item } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "square.stack")
+                                        VStack(alignment: .leading) {
+                                            Text(item.contents.name).lineLimit(1)
+                                            Text("\(item.contents.pins.count) pins · \(item.contents.tabs.count) tabs · \(item.date.formatted(date: .abbreviated, time: .omitted))")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "arrow.uturn.backward")
+                                    }.contentShape(.rect)
+                                }
+                                .buttonStyle(.plain).libraryPanelRow()
+                                .accessibilityLabel("Restore shared Space \(item.contents.name)")
+                                .contextMenu {
+                                    Button("Remove from Archive", role: .destructive) {
+                                        if !browser.library.setArchivedSpaces(browser.library.archivedSpaces.filter { $0.id != item.id }) {
+                                            browser.showToast("Couldn’t remove shared Space")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     ForEach(days.keys.sorted(), id: \.self) { day in
                         Section(day.title) {
                             ForEach(days[day] ?? []) { row in
@@ -236,6 +273,21 @@ private struct ArchiveTimeline: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .confirmationDialog("Restore this shared Space as a separate Space?", isPresented: Binding(
+            get: { pendingShared != nil }, set: { if !$0 { pendingShared = nil } }
+        ), presenting: pendingShared) { item in
+            Button("Restore Shared Space") {
+                let importer = ArcMigrationMerge(into: browser.library, options: ArcSelection())
+                if let space = importer.restoreSharedSpace(item, in: browser) {
+                    browser.selectSpace(space)
+                } else { browser.showToast("Couldn’t restore shared Space") }
+            }
+        }
+        .confirmationDialog("Open this unassigned tab in the current profile?", isPresented: Binding(
+            get: { pendingUnassigned != nil }, set: { if !$0 { pendingUnassigned = nil } }
+        ), presenting: pendingUnassigned) { tab in
+            Button("Open in This Profile") { browser.restoreFromArchive(tab) }
+        }
         .confirmationDialog("Delete selected pages from history?", isPresented: Binding(
             get: { !pendingRemoval.isEmpty }, set: { if !$0 { pendingRemoval.removeAll() } }
         ), titleVisibility: .visible, presenting: pendingRemoval) { urls in
@@ -257,7 +309,7 @@ private struct ArchiveTimeline: View {
             if notification.object as? HistoryStore === store { revision += 1 }
         }
         .task(id: Query(search: term, limit: limit, revision: revision, host: host)) {
-            let result = await store.extensionHistory(matching: term, start: .distantPast, end: .distantFuture, limit: limit + 1, host: host)
+            let result = await store.archiveHistory(matching: term, limit: limit + 1, host: host)
             if !Task.isCancelled {
                 visits = result
                 selection.formIntersection(result.prefix(limit).map(\.url))
@@ -277,6 +329,9 @@ private struct ArchiveTimeline: View {
                         Picker("Closed in", selection: $location) {
                             Text("All Spaces").tag(Location.all)
                             Text("Little Ark").tag(Location.littleArk)
+                            if location == .unassigned || browser.archive.contains(where: { $0.archiveInfo?.needsProfile == true }) {
+                                Text("Unassigned").tag(Location.unassigned)
+                            }
                             ForEach(browser.regularSpaces.filter { $0.websiteProfileID == profile }) { space in
                                 Text(space.name).tag(Location.space(space.id))
                             }
@@ -311,12 +366,17 @@ private struct ArchiveTimeline: View {
         switch location {
         case .all: host ?? filter.rawValue
         case .littleArk: "\(filter.rawValue) · Little Ark"
+        case .unassigned: "\(filter.rawValue) · Unassigned"
         case .space(let id): "\(filter.rawValue) · " + (browser.regularSpaces.first { $0.id == id }?.name ?? "Space")
         }
     }
 
     private func tabRow(_ tab: BrowserTab, date: Date) -> some View {
-        Button {
+        let status = tab.archiveInfo?.needsProfile == true
+            ? (tab.archiveInfo?.isLittleArk == true ? "Little Ark · Unassigned" : "Unassigned")
+            : (tab.archiveInfo?.automatic == true ? "Auto-closed" : "Closed")
+        return Button {
+            if tab.archiveInfo?.needsProfile == true { pendingUnassigned = tab; return }
             if let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type),
                event.clickCount > 1 { return }
             if browser.library.recentlyClosedPositions[tab.id]?.split != nil || tab.archiveInfo == nil {
@@ -327,7 +387,7 @@ private struct ArchiveTimeline: View {
         } label: {
             HStack(spacing: 10) {
                 TabIcon(tab: tab, size: 16)
-                description(tab.displayTitle, url: tab.url, status: tab.archiveInfo?.automatic == true ? "Auto-closed" : "Closed", date: date)
+                description(tab.displayTitle, url: tab.url, status: status, date: date)
             }.contentShape(.rect)
         }
         .buttonStyle(.plain).libraryPanelRow()
@@ -338,7 +398,8 @@ private struct ArchiveTimeline: View {
     }
 
     private func visitRow(_ visit: HistoryStore.ImportedVisit) -> some View {
-        let title = visit.title.isEmpty ? visit.url.absoluteString : visit.title
+        let local = visit.url.isFileURL
+        let title = local ? visit.url.lastPathComponent : (visit.title.isEmpty ? visit.url.absoluteString : visit.title)
         return HStack(spacing: 10) {
             if filter == .visits {
                 Toggle("Select " + title, isOn: Binding(
@@ -346,11 +407,21 @@ private struct ArchiveTimeline: View {
                     set: { if $0 { selection.insert(visit.url) } else { selection.remove(visit.url) } }
                 )).toggleStyle(.checkbox).labelsHidden()
             } else { Image(systemName: "clock").frame(width: 16).foregroundStyle(.secondary) }
-            Button { browser.newTab(url: visit.url, in: browser.currentSpace, source: .link) } label: {
-                description(title, url: visit.url, status: "Visited", date: visit.lastVisit)
+            Button {
+                if local {
+                    guard let file = HistoryStore.localHistoryFile(visit.url) else {
+                        browser.showToast("This file is no longer available")
+                        return
+                    }
+                    NSWorkspace.shared.activateFileViewerSelecting([file])
+                } else {
+                    browser.newTab(url: visit.url, in: browser.currentSpace, source: .link)
+                }
+            } label: {
+                description(title, url: local ? nil : visit.url, status: local ? "Show in Finder" : "Visited", date: visit.lastVisit)
             }.buttonStyle(.plain)
             Menu {
-                if let site = visit.url.host()?.lowercased() {
+                if !local, let site = visit.url.host()?.lowercased() {
                     Button("More from this site") { search = ""; filter = .visits; host = site }
                 }
                 Button("Delete from History", role: .destructive) { pendingRemoval = [visit.url] }

@@ -126,6 +126,66 @@ public actor HistoryStore: HistoryIndex {
         return added
     }
 
+    /// A file history entry is a local Finder reference. Recheck on reveal
+    /// because the file may have moved or become a symlink since import.
+    public nonisolated static func localHistoryFile(_ url: URL) -> URL? {
+        guard url.isFileURL, url.baseURL == nil, (url.host() ?? "").isEmpty,
+              url.user == nil, url.password == nil, url.port == nil, url.query() == nil else { return nil }
+        let path = url.path(percentEncoded: false)
+        guard path.hasPrefix("/"), !path.hasPrefix("//"), !path.utf8.contains(0) else { return nil }
+        let file = URL(fileURLWithPath: path, isDirectory: false)
+        guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isReadableKey, .volumeIsLocalKey]),
+              info.isRegularFile == true, info.isSymbolicLink != true,
+              info.isReadable == true, info.volumeIsLocal == true else { return nil }
+        return file
+    }
+
+    /// Chromium's urls table contains cumulative counts. Replaying the same
+    /// snapshot must not increase visit counts, recency or suggestion scores.
+    public func mergeHistorySnapshot(_ items: [ImportedVisit], allowLocalFiles: Bool = false)
+        -> (added: Int, updated: Int, existing: Int, skipped: Int) {
+        var pages: [String: ImportedVisit] = [:]
+        var added = 0, updated = 0, existing = 0, skipped = 0
+        for var item in items {
+            guard item.visitCount > 0 else { skipped += 1; continue }
+            if !SpaceLinkArchive.Link.isSafeWebURL(item.url) {
+                guard allowLocalFiles, let file = Self.localHistoryFile(item.url) else { skipped += 1; continue }
+                item.url = file
+                item.title = file.lastPathComponent
+            }
+            let key = Self.historyKey(for: item.url)
+            if let other = pages[key] {
+                var latest = item.lastVisit > other.lastVisit ? item : other
+                latest.visitCount = other.visitCount + min(Int.max - other.visitCount, item.visitCount)
+                pages[key] = latest
+            } else { pages[key] = item }
+        }
+        for (key, item) in pages {
+            let score = min(Double(item.visitCount), 30) * 0.6
+            guard var record = records[key] else {
+                records[key] = Record(url: item.url, title: item.title, frecency: score, lastUpdate: item.lastVisit,
+                                      visitCount: item.visitCount, isBookmark: false)
+                added += 1
+                continue
+            }
+            let firstVisit = record.visitCount == 0
+            let newer = firstVisit || item.lastVisit > record.lastUpdate
+            let fillTitle = record.title.isEmpty && !item.title.isEmpty
+            guard newer || item.visitCount > record.visitCount || fillTitle else { existing += 1; continue }
+            if newer {
+                record.lastUpdate = item.lastVisit
+                record.url = item.url
+            }
+            if (newer || fillTitle) && !item.title.isEmpty { record.title = item.title }
+            record.visitCount = max(record.visitCount, item.visitCount)
+            record.frecency = max(record.frecency, score)
+            records[key] = record
+            if firstVisit { added += 1 } else { updated += 1 }
+        }
+        if added + updated > 0 { scheduleSave() }
+        return (added, updated, existing, skipped)
+    }
+
     public func clearAll() {
         records.removeAll()
         scheduleSave()
@@ -133,10 +193,21 @@ public actor HistoryStore: HistoryIndex {
 
     /// Aggregated, visited URLs for extension history queries; bookmark-only records are excluded.
     public func extensionHistory(matching text: String, start: Date, end: Date, limit: Int, host: String? = nil) -> [ImportedVisit] {
+        visits(matching: text, start: start, end: end, limit: limit, host: host, includeLocalFiles: false)
+    }
+
+    /// The local Archive view is the only surface that includes file references.
+    public func archiveHistory(matching text: String, limit: Int, host: String? = nil) -> [ImportedVisit] {
+        visits(matching: text, start: .distantPast, end: .distantFuture, limit: limit, host: host, includeLocalFiles: true)
+    }
+
+    private func visits(matching text: String, start: Date, end: Date, limit: Int, host: String?,
+                        includeLocalFiles: Bool) -> [ImportedVisit] {
         guard limit > 0 else { return [] }
         let needle = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return records.values.filter { record in
-            (host == nil || record.url.host()?.lowercased() == host) && record.visitCount > 0 && record.lastUpdate >= start && record.lastUpdate <= end
+            (includeLocalFiles || !record.url.isFileURL) && (host == nil || record.url.host()?.lowercased() == host)
+                && record.visitCount > 0 && record.lastUpdate >= start && record.lastUpdate <= end
                 && (needle.isEmpty || record.url.absoluteString.localizedCaseInsensitiveContains(needle)
                     || record.title.localizedCaseInsensitiveContains(needle))
         }
@@ -146,23 +217,23 @@ public actor HistoryStore: HistoryIndex {
     }
 
     public func extensionHistoryEntry(for url: URL) -> ImportedVisit? {
-        guard let record = records[Self.historyKey(for: url)], record.visitCount > 0 else { return nil }
+        guard let record = records[Self.historyKey(for: url)], !record.url.isFileURL, record.visitCount > 0 else { return nil }
         return ImportedVisit(url: record.url, title: record.title, visitCount: record.visitCount,
                              lastVisit: record.lastUpdate, isBookmark: record.isBookmark)
     }
 
     /// This store has one aggregate per URL, so a range matches the aggregate's last visit.
     @discardableResult public func removeExtensionVisits(url: URL? = nil, start: Date = .distantPast, end: Date = .distantFuture) -> [URL] {
-        removeVisits(matching: url.map { [Self.historyKey(for: $0)] }, start: start, end: end)
+        removeVisits(matching: url.map { [Self.historyKey(for: $0)] }, start: start, end: end, includeLocalFiles: false)
     }
 
     public func removeVisits(at urls: Set<URL>) -> [URL] {
-        removeVisits(matching: Set(urls.map(Self.historyKey)), start: .distantPast, end: .distantFuture)
+        removeVisits(matching: Set(urls.map(Self.historyKey)), start: .distantPast, end: .distantFuture, includeLocalFiles: true)
     }
 
-    private func removeVisits(matching keysToRemove: Set<String>?, start: Date, end: Date) -> [URL] {
+    private func removeVisits(matching keysToRemove: Set<String>?, start: Date, end: Date, includeLocalFiles: Bool) -> [URL] {
         let keys = records.compactMap { key, record -> String? in
-            guard record.visitCount > 0, keysToRemove?.contains(key) != false,
+            guard includeLocalFiles || !record.url.isFileURL, record.visitCount > 0, keysToRemove?.contains(key) != false,
                   record.lastUpdate >= start, record.lastUpdate <= end else { return nil }
             return key
         }
@@ -188,7 +259,7 @@ public actor HistoryStore: HistoryIndex {
         let now = Date.now
         let f = frecency
         return records.values
-            .filter { Matcher.quality(query: query, url: $0.url, title: $0.title) != .none }
+            .filter { !$0.url.isFileURL && Matcher.quality(query: query, url: $0.url, title: $0.title) != .none }
             .map { HistoryEntry(url: $0.url, title: $0.title,
                                 frecency: f.decayed($0.frecency, from: $0.lastUpdate, to: now),
                                 isBookmark: $0.isBookmark) }
@@ -201,7 +272,7 @@ public actor HistoryStore: HistoryIndex {
         // Top sites are per host: collapse github.com/a and github.com/b into github.com.
         var byHost: [String: HistoryEntry] = [:]
         for r in records.values {
-            guard let host = r.url.host() else { continue }
+            guard !r.url.isFileURL, let host = r.url.host() else { continue }
             let score = frecency.decayed(r.frecency, from: r.lastUpdate, to: now)
             let hostKey = URLNormalizer.displayHost(r.url)
             let existing = byHost[hostKey]?.frecency ?? 0
@@ -230,7 +301,7 @@ public actor HistoryStore: HistoryIndex {
         }
         let open = Set(openURLs.map(identity))
         var newest: [Record] = []
-        for record in records.values where record.visitCount > 0 && !open.contains(identity(record.url)) {
+        for record in records.values where !record.url.isFileURL && record.visitCount > 0 && !open.contains(identity(record.url)) {
             let index = newest.firstIndex {
                 record.lastUpdate > $0.lastUpdate ||
                     (record.lastUpdate == $0.lastUpdate && record.url.absoluteString < $0.url.absoluteString)
@@ -251,7 +322,7 @@ public actor HistoryStore: HistoryIndex {
         guard !normalizedHost.isEmpty, limit > 0 else { return [] }
         let descendantPrefix = pathPrefix.map { $0.hasSuffix("/") ? $0 : $0 + "/" }
         func matches(_ record: Record) -> Bool {
-            guard record.visitCount > 0, let recordHost = record.url.host()?.lowercased(),
+            guard !record.url.isFileURL, record.visitCount > 0, let recordHost = record.url.host()?.lowercased(),
                   recordHost == normalizedHost || (includingSubdomains && recordHost.hasSuffix(".\(normalizedHost)")) else { return false }
             guard let pathPrefix, let descendantPrefix else { return true }
             let path = record.url.path(percentEncoded: true)

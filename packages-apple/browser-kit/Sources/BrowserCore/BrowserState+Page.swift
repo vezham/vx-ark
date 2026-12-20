@@ -197,7 +197,7 @@ extension BrowserState {
             }
             archive.insert(contentsOf: stale.filter { !$0.isPrivate }, at: 0)
         }
-        archive = Array(archive.prefix(500))
+        archive = Array(archive.prefix(TabArchiveInfo.limit))
         scheduleSave()
     }
 }

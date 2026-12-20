@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import BrowserCore
 import UniformTypeIdentifiers
 
@@ -121,23 +122,16 @@ extension Browser {
                         return try url.pathExtension.lowercased() == "md"
                             ? ArcSidebarImport(markdown: bytes) : ArcSidebarImport(data: bytes)
                     }.value
-                    let collection = BrowserImport.arcSidebar(sidebar, profile: nil)
-                    var data = ImportedData()
-                    data.spaces = collection.spaces
-                    data.arcFavoritesByProfile = collection.favoritesByProfile
-                    var options = ImportOptions()
-                    options.importBookmarks = false
-                    options.history = false
-                    let source = ImportSource(id: "arc", name: "Arc", kind: .chromium(dataDir: url.deletingLastPathComponent()), profiles: [])
-                    let result = await library.land(data, from: source, options: options)
-                    var imported: [String] = []
-                    if result.spaces > 0 {
-                        imported.append(result.spaces == 1 ? "1 Space" : "\(result.spaces) Spaces")
-                    }
-                    if result.favourites > 0 {
-                        imported.append(result.favourites == 1 ? "1 Favorite" : "\(result.favourites) Favorites")
-                    }
-                    showToast(imported.isEmpty ? "No new Spaces or Favorites to import" : "Imported " + imported.joined(separator: " and "))
+                    let summary = await ArcMigrationMerge(into: library, options: .sidebarOnly)
+                        .apply(ArcMigration(sidebar: sidebar))
+                    let alert = NSAlert()
+                    alert.messageText = "Arc sidebar import"
+                    alert.informativeText = "For history and archived tabs, import from the installed Arc browser in Settings."
+                    alert.accessoryView = NSHostingView(rootView: Form {
+                        ArcMigrationSummaryView(summary: summary)
+                    }.formStyle(.grouped).frame(width: 540, height: 380))
+                    alert.addButton(withTitle: "Done")
+                    alert.beginSheetModal(for: window, completionHandler: nil)
                 } catch { showToast("Couldn’t import the Arc sidebar file") }
             }
         }

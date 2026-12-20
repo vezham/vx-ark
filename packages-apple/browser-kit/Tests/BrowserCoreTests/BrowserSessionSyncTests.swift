@@ -396,3 +396,26 @@ private func sample(_ id: UUID, tabs: [TabRecord] = []) -> BrowserSnapshot {
     let result = BrowserSyncItems.projection(reloaded, options: .init())
     #expect(result.filter { $0.key.hasPrefix("layout:") } == values.filter { $0.key.hasPrefix("layout:") })
 }
+
+@Test @MainActor func largeArchivePreservesOriginAndKeepsUnassignedLocal() async throws {
+    let pair = try Pair()
+    defer { pair.cleanup() }
+    var options = BrowserSyncOptions()
+    options.history = true
+    pair.a.setOptions(options)
+    pair.b.setOptions(options)
+    var a = sample(pair.space)
+    let b = a
+    let count = 691
+    for index in 0..<count {
+        var tab = page("archived-\(index)")
+        tab.archiveInfo = TabArchiveInfo(date: .now, automatic: false, spaceID: nil,
+                                         origin: .littleArk, needsProfile: index < 3)
+        a.archive.append(tab)
+    }
+    let first = try #require(await pair.a.synchronize(a))
+    let second = try #require(await pair.b.synchronize(b))
+    #expect(first.archive.count == count)
+    #expect(second.archive.count == count - 3)
+    #expect(second.archive.allSatisfy { $0.archiveInfo?.origin == .littleArk && $0.archiveInfo?.needsProfile == false })
+}

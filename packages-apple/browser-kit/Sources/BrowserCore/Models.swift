@@ -806,11 +806,22 @@ public struct TodayTabGroup: Codable, Equatable, Identifiable, Sendable {
 
 /// Archive metadata is absent on older records. A nil Space identifies a Little Ark window.
 public struct TabArchiveInfo: Codable, Sendable {
+    public static let limit = 1_000
+    public enum Origin: String, Codable, Sendable { case space, littleArk, unknown }
+    /// Older native Little Ark events have no Space. Imported tabs can also be
+    /// missing a Space, so keep their actual source separate from ownership.
+    public let origin: Origin?
+    private let unassigned: Bool?
+    public var needsProfile: Bool { unassigned == true }
+    public var isLittleArk: Bool { origin.map { $0 == .littleArk } ?? (spaceID == nil) }
+
     public let date: Date
     public let automatic: Bool
     public let spaceID: UUID?
 
-    public init(date: Date, automatic: Bool, spaceID: UUID?) {
+    public init(date: Date, automatic: Bool, spaceID: UUID?, origin: Origin? = nil, needsProfile: Bool = false) {
+        self.origin = origin
+        unassigned = needsProfile ? true : nil
         self.date = date
         self.automatic = automatic
         self.spaceID = spaceID

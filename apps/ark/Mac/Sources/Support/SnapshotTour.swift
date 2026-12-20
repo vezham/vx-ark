@@ -3158,21 +3158,23 @@ struct SnapshotTour {
             {"id":"local","data":{"tab":{"savedTitle":"Local","savedURL":"file:///tmp/page"}}}
         ]}]}}
         """.utf8)
-        let imported = BrowserImport.arcSidebar(data)
-        guard let source = imported.spaces.first else {
+        let former = browser.currentSpace
+        let formerTab = browser.currentTab
+        guard let sidebar = try? ArcSidebarImport(data: data), let source = sidebar.spaces.first else {
             note("Arc folder import fixture found no Space")
             return
         }
-        let former = browser.currentSpace
-        let formerTab = browser.currentTab
-        let space = browser.library.addSpace()
-        space.name = source.name
+        let before = Set(browser.library.regularSpaces.map(\.id))
+        _ = await ArcMigrationMerge(into: browser.library, options: .sidebarOnly).apply(ArcMigration(sidebar: sidebar))
+        guard let space = browser.library.regularSpaces.first(where: { !before.contains($0.id) && $0.name.hasPrefix(source.name) }) else {
+            note("Arc folder fixture did not create a Space")
+            return
+        }
         defer {
             browser.selectSpace(former)
             if let formerTab { browser.select(formerTab) }
             browser.library.deleteSpace(space)
         }
-        source.populate(space, windowKey: browser.windowKey)
         let names = space.pinFolders.map { space.pinFolderName($0) }
         let expected = names == ["Research", "Research / References"]
             && !space.pinFolders[0].isCollapsed && space.pinFolders[1].isCollapsed

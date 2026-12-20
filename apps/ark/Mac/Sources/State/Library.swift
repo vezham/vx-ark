@@ -125,6 +125,22 @@ final class Library {
     }
     let trash: LocalTrash
     var archive: [BrowserTab] = []
+    // A shared Space is a restorable snapshot, separate from active Spaces,
+    // individual closed tabs and the browser sync payload.
+    private(set) var archivedSpaces: [ArchivedArcSpace] = []
+
+    @discardableResult
+    func setArchivedSpaces(_ items: [ArchivedArcSpace]) -> Bool {
+        if let directory = snapshotURL?.deletingLastPathComponent() {
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try JSONEncoder().encode(items).write(to: directory.appending(path: "archived-spaces.json"), options: .atomic)
+            } catch { return false }
+        }
+        archivedSpaces = items
+        return true
+    }
+
     var settings = BrowserSettings() {
         didSet {
             guard settings != oldValue else { return }
@@ -302,6 +318,10 @@ final class Library {
             spaces = [personal, Space(name: "Work", symbol: "briefcase.fill", colorIndex: 1)]
             launchSpaceID = personal.id
             favoritesByProfile = [FavoriteProfileKey.default: Self.starterFavorites]
+        }
+        if let support, let data = try? Data(contentsOf: support.appending(path: "archived-spaces.json")),
+           let saved = try? JSONDecoder().decode([ArchivedArcSpace].self, from: data) {
+            archivedSpaces = saved
         }
         if let support, let data = try? Data(contentsOf: support.appending(path: "downloads.json")),
            let saved = try? JSONDecoder().decode([DownloadHistoryEntry].self, from: data) {
@@ -1078,6 +1098,9 @@ final class Library {
         }
         trash.remove(Set(trash.items(for: id).map(\.id)), profile: id)
         archive.removeAll { $0.websiteSessionProfileID == id }
+        if archivedSpaces.contains(where: { $0.profileID == id }) {
+            setArchivedSpaces(archivedSpaces.filter { $0.profileID != id })
+        }
         recentlyClosed.removeAll { $0.websiteSessionProfileID == id }
         let remainingClosed = Set(recentlyClosed.map(\.id))
         recentlyClosedPositions = recentlyClosedPositions.filter { remainingClosed.contains($0.key) }
@@ -2028,7 +2051,7 @@ final class Library {
             tab.windowKey = nil
         }
         archive.insert(contentsOf: entries, at: 0)
-        if archive.count > 500 { archive.removeLast(archive.count - 500) }
+        if archive.count > TabArchiveInfo.limit { archive.removeLast(archive.count - TabArchiveInfo.limit) }
     }
 
     func archiveLittleArk(_ tab: BrowserTab, profile: BrowsingProfile) {
@@ -2106,6 +2129,7 @@ final class Library {
         guard !space.isPrivate, archive.contains(where: { $0 === tab }) else { return }
         _ = popRecentlyClosed(tab.id)
         archive.removeAll { $0.id == tab.id }
+        if tab.archiveInfo?.needsProfile == true { tab.websiteSessionProfileID = space.websiteProfileID }
         tab.archiveInfo = nil
         tab.lastActive = .now
         tab.windowKey = (window ?? activeWindow)?.windowKey
@@ -2120,7 +2144,7 @@ final class Library {
     }
 
     func clearArchive(profileID: UUID?) {
-        let ids = Set((archive + recentlyClosed).filter { $0.websiteSessionProfileID == profileID }.map(\.id))
+        let ids = Set((archive + recentlyClosed).filter { $0.archiveInfo?.needsProfile != true && $0.websiteSessionProfileID == profileID }.map(\.id))
         for id in ids { _ = popRecentlyClosed(id) }
         archive.removeAll { ids.contains($0.id) }
         scheduleSave()
@@ -2185,6 +2209,7 @@ final class Library {
         await profileHistory.clearAll(profileIDs: Set(settings.websiteProfiles.map(\.id) + regularSpaces.compactMap(\.websiteProfileID)))
         externalLinkChooser.clearRememberedChoices()
         archive.removeAll()
+        if !archivedSpaces.isEmpty { setArchivedSpaces([]) }
         recentlyClosed.removeAll()
         recentlyClosedPositions.removeAll()
         recentlyClosedAt.removeAll()
@@ -2414,7 +2439,7 @@ final class Library {
                 }),
                 ArchivedTabsProvider(tabs: { [weak self] in
                     await MainActor.run {
-                        (inPrivate ? [] : self?.archive ?? []).filter { $0.websiteSessionProfileID == profileID }
+                        (inPrivate ? [] : self?.archive ?? []).filter { $0.archiveInfo?.needsProfile != true && $0.websiteSessionProfileID == profileID }
                             .compactMap { t in t.url.map { OpenTabSnapshot(id: t.id, url: $0, title: t.title) } }
                     }
                 }),

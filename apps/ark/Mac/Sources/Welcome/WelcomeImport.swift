@@ -14,6 +14,10 @@ import Suggest
     private(set) var sources: [ImportSource] = []
     var choice: ImportSource?
     var options = ImportOptions()
+    var arcOptions = ArcSelection()
+    private(set) var arcPreview: ArcMigration?
+    var arcSummary: ArcSummary?
+    private var previewID = UUID()
     private(set) var phase: Phase = .idle
     var showingSheet = false
     /// Skipped from the welcome card.
@@ -28,6 +32,11 @@ import Suggest
     }
 
     func pick(_ source: ImportSource) {
+        guard phase != .importing else { return }
+        if choice != source { arcOptions = ArcSelection(); options = ImportOptions() }
+        phase = .idle
+        arcSummary = nil
+        arcPreview = nil
         choice = source
         options.profile = source.profiles.first?.folder
         options.arcSpaces = source.supportsSpaces
@@ -47,6 +56,23 @@ import Suggest
     /// importing and stay put as things are toggled. Only the profile and history range re-read.
     func refreshPreview() {
         guard let source = choice, !needsAccess else { return }
+        let token = UUID()
+        previewID = token
+        if source.isArc {
+            previewing = true
+            Task {
+                do {
+                    let snapshot = try await ArcMigration.read(source)
+                    guard previewID == token else { return }
+                    arcPreview = snapshot
+                } catch {
+                    guard previewID == token else { return }
+                    phase = .failed(error.localizedDescription)
+                }
+                previewing = false
+            }
+            return
+        }
         var full = options
         full.importBookmarks = true
         full.history = true
@@ -56,7 +82,7 @@ import Suggest
         previewing = true
         Task {
             let data = try? await BrowserImport.read(source, options: full)
-            guard choice == source, options.profile == profile, options.historyRange == range else { return }
+            guard previewID == token, choice == source, options.profile == profile, options.historyRange == range else { return }
             preview = data
             previewing = false
         }
@@ -76,11 +102,25 @@ import Suggest
 
     /// Reads and lands the import, then reports what came over.
     func run(into library: Library) async {
-        guard let source = choice else { return }
+        guard phase != .importing, let source = choice else { return }
         if needsAccess { showingSheet = true; return }
+        previewID = UUID()
+        previewing = false
         phase = .importing
         let started = Date.now
         do {
+            if source.isArc {
+                let selected = arcOptions.resolved
+                let snapshot = try await ArcMigration.read(source, selection: selected)
+                guard snapshot.canImport(selected) else {
+                    phase = .failed("Select at least one profile and a type of data.")
+                    return
+                }
+                let report = await ArcMigrationMerge(into: library, options: selected).apply(snapshot)
+                arcSummary = report
+                phase = .done(report.result)
+                return
+            }
             let data = try await BrowserImport.read(source, options: options)
             let result = await library.land(data, from: source, options: options)
             // Let the hero's progress play out even when the read is instant.
@@ -99,6 +139,9 @@ import Suggest
         phase = .idle
         skipped = false
         choice = nil
+        arcSummary = nil
+        arcPreview = nil
+        previewID = UUID()
         preview = nil
     }
 
@@ -176,6 +219,12 @@ struct ImportPanel: View {
             sourcePicker
             if model.needsAccess {
                 access
+            } else if model.choice?.isArc == true {
+                if let preview = model.arcPreview {
+                    Text("\(preview.profiles.count) profiles · \(preview.spaces.count) Spaces").font(.headline)
+                    Text("Bring over your sidebar, favourites, history and archive. Review everything or choose what to include.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if model.previewing { ProgressView().controlSize(.small) }
             } else {
                 rows
             }
@@ -253,16 +302,19 @@ struct ImportPanel: View {
                 Text(message).font(.system(size: 11)).foregroundStyle(.red).lineLimit(2)
             }
             Spacer(minLength: 4)
-            Button("Configure", systemImage: "slider.horizontal.3") {
-                if model.choice == nil, let first = model.sources.first { model.pick(first) }
-                model.showingSheet = true
+            if model.choice?.isArc != true {
+                Button("Configure", systemImage: "slider.horizontal.3") {
+                    if model.choice == nil, let first = model.sources.first { model.pick(first) }
+                    model.showingSheet = true
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .disabled(model.sources.isEmpty)
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .disabled(model.sources.isEmpty)
             Button(primaryTitle) {
-                if model.needsAccess { model.showingSheet = true } else { Task { await model.run(into: browser.library) } }
+                if model.needsAccess || model.choice?.isArc == true { model.showingSheet = true }
+                else { Task { await model.run(into: browser.library) } }
             }
             .buttonStyle(.glassProminent)
             .buttonBorderShape(.capsule)
@@ -273,6 +325,7 @@ struct ImportPanel: View {
 
     private var primaryTitle: String {
         if model.needsAccess { return "Set Up" }
+        if model.choice?.isArc == true { return "Review Import…" }
         return model.result == nil ? "Import" : "Import Again"
     }
 }
@@ -348,81 +401,99 @@ struct ImportSheet: View {
         VStack(spacing: 0) {
             header
             Form {
-                Section {
-                    HStack(spacing: 6) {
-                        ForEach(model.sources) { s in
-                            SourceButton(source: s, selected: model.choice == s) { model.pick(s) }
-                        }
-                    }
-                    if let source = model.choice, source.profiles.count > 1 {
-                        Picker("Profile", selection: Binding(get: { model.options.profile ?? "" }, set: { model.options.profile = $0 })) {
-                            ForEach(source.profiles) { Text($0.name).tag($0.folder) }
-                        }
-                    }
-                } header: { Text("Import from") }
-
-                if model.needsAccess {
-                    Section { access }
+                if let summary = model.arcSummary {
+                    ArcMigrationSummaryView(summary: summary)
                 } else {
-                    let c = model.counts
                     Section {
-                        Toggle(isOn: $model.options.importBookmarks) {
-                            row("Bookmarks", "bookmark", count: c.map { "\($0.bookmarks.formatted())" })
+                        Picker("Browser", selection: Binding(
+                            get: { model.choice?.id ?? "" },
+                            set: { id in if let source = model.sources.first(where: { $0.id == id }) { model.pick(source) } }
+                        )) {
+                            ForEach(model.sources) { Text($0.name).tag($0.id) }
                         }
-                        if model.options.importBookmarks {
-                            ChoiceList(selection: $model.options.bookmarkMode,
-                                       options: [.pinsAndFavourites, .pinsOnly], label: \.label)
-                        }
-                    }
-                    Section {
-                        Toggle(isOn: $model.options.history) {
-                            row("History", "clock", count: c.map { "\($0.history.formatted()) pages" })
-                        }
-                        if model.options.history {
-                            LabeledContent("How far back") {
-                                GlassSegmented(selection: $model.options.historyRange,
-                                               options: ImportOptions.HistoryRange.allCases, label: \.label)
+                        if let source = model.choice, !source.isArc, source.profiles.count > 1 {
+                            Picker("Profile", selection: Binding(get: { model.options.profile ?? "" }, set: { model.options.profile = $0 })) {
+                                ForEach(source.profiles) { Text($0.name).tag($0.folder) }
                             }
                         }
-                    } footer: {
-                        Text("History helps ⌘T suggest the sites you visit most.").font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
-                    if model.choice?.supportsSpaces == true {
+                    } header: { Text("Import from") }
+
+                    if model.needsAccess {
+                        Section { access }
+                    } else if model.choice?.isArc == true {
+                        if let snapshot = model.arcPreview {
+                            ArcMigrationOptionsView(preview: snapshot, options: $model.arcOptions)
+                        } else if model.previewing {
+                            ProgressView("Reading Arc sidebar…")
+                        } else {
+                            Button("Try Again") { if let choice = model.choice { model.pick(choice) } }
+                        }
+                    } else {
+                        let c = model.counts
                         Section {
-                            Toggle(isOn: $model.options.arcSpaces) {
-                                row("Spaces", "sidebar.squares.left", count: model.choice?.id == "dia" ? nil : c.map { "\($0.spaces) spaces · \($0.tabs) tabs" })
+                            Toggle(isOn: $model.options.importBookmarks) {
+                                row("Bookmarks", "bookmark", count: c.map { "\($0.bookmarks.formatted())" })
                             }
-                            if model.options.arcSpaces, let spaces = model.preview?.spaces, !spaces.isEmpty {
-                                ForEach(spaces, id: \.sourceID) { sp in
-                                    Toggle(isOn: Binding(get: { model.options.includes(sp.sourceID) },
-                                                         set: { model.options.set(sp.sourceID, included: $0, all: spaces.map(\.sourceID)) })) {
-                                        HStack {
-                                            Text(sp.name)
-                                            Spacer()
-                                            Text("\(sp.pinned.count) pinned · \(sp.open.count) open")
-                                                .foregroundStyle(.secondary).monospacedDigit()
-                                        }
-                                        .font(.system(size: 12.5))
-                                    }
-                                    .toggleStyle(.checkbox)
+                            if model.options.importBookmarks {
+                                ChoiceList(selection: $model.options.bookmarkMode,
+                                           options: [.pinsAndFavourites, .pinsOnly], label: \.label)
+                            }
+                        }
+                        Section {
+                            Toggle(isOn: $model.options.history) {
+                                row("History", "clock", count: c.map { "\($0.history.formatted()) pages" })
+                            }
+                            if model.options.history {
+                                LabeledContent("How far back") {
+                                    GlassSegmented(selection: $model.options.historyRange,
+                                                   options: ImportOptions.HistoryRange.allCases, label: \.label)
                                 }
                             }
                         } footer: {
-                            Text(model.choice?.id == "dia" ? "Dia Spaces, favorites and pinned tabs are read after you start importing. macOS may ask for Keychain access." : "Each space comes over with its pinned tabs pinned and its open tabs as Today. Tabs load when you open them.")
-                                .font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text("History helps ⌘T suggest the sites you visit most.").font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
+                        if model.choice?.supportsSpaces == true {
+                            Section {
+                                Toggle(isOn: $model.options.arcSpaces) {
+                                    row("Spaces", "sidebar.squares.left", count: model.choice?.id == "dia" ? nil : c.map { "\($0.spaces) spaces · \($0.tabs) tabs" })
+                                }
+                                if model.options.arcSpaces, let spaces = model.preview?.spaces, !spaces.isEmpty {
+                                    ForEach(spaces, id: \.sourceID) { sp in
+                                        Toggle(isOn: Binding(get: { model.options.includes(sp.sourceID) },
+                                                             set: { model.options.set(sp.sourceID, included: $0, all: spaces.map(\.sourceID)) })) {
+                                            HStack {
+                                                Text(sp.name)
+                                                Spacer()
+                                                Text("\(sp.pinned.count) pinned · \(sp.open.count) open")
+                                                    .foregroundStyle(.secondary).monospacedDigit()
+                                            }
+                                            .font(.system(size: 12.5))
+                                        }
+                                        .toggleStyle(.checkbox)
+                                    }
+                                }
+                            } footer: {
+                                Text(model.choice?.id == "dia" ? "Dia Spaces, favorites and pinned tabs are read after you start importing. macOS may ask for Keychain access." : "Each space comes over with its pinned tabs pinned and its open tabs as Today. Tabs load when you open them.")
+                                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
             }
+            .disabled(model.phase == .importing)
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             footer
         }
-        .frame(width: 540, height: 600)
+        .frame(width: 560, height: 610)
+        .interactiveDismissDisabled(model.phase == .importing)
+        .onDisappear { model.arcSummary = nil }
         .onAppear {
             // Opened from Settings or the Library, it starts here.
-            if model.sources.isEmpty { model.scan() }
-            if model.choice == nil, let first = model.sources.first { model.pick(first) }
+            model.scan()
+            if let selected = model.sources.first(where: { $0.id == model.choice?.id }) ?? model.sources.first {
+                model.pick(selected)
+            }
         }
         .onReceive(accessTimer) { _ in if model.needsAccess { model.recheckAccess() } }
         .onChange(of: model.options.profile) { model.refreshPreview() }
@@ -438,8 +509,8 @@ struct ImportSheet: View {
                 .background(LinearGradient(colors: [Color(hue: 0.07, saturation: 0.62, brightness: 0.95), Color(hue: 0.07, saturation: 0.8, brightness: 0.66)],
                                            startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Bring your stuff").font(.system(size: 16, weight: .semibold))
-                Text("Your other browser stays just as it is. Passwords are never imported.")
+                Text(model.arcSummary == nil ? "Import browser data" : "Arc migration summary").font(.system(size: 16, weight: .semibold))
+                Text(model.arcSummary == nil ? "Your other browser stays unchanged." : "Review what Ark imported and what it skipped.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
@@ -448,6 +519,7 @@ struct ImportSheet: View {
                 .buttonBorderShape(.circle)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel("Close")
+                .disabled(model.phase == .importing)
         }
         .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 4)
     }
@@ -499,21 +571,24 @@ struct ImportSheet: View {
 
     private var footer: some View {
         HStack {
-            if let r = model.result {
-                Label("Brought over \(r.bookmarks.formatted()) bookmarks and \(r.history.formatted()) pages", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 12)).foregroundStyle(.green)
+            if case .failed(let error) = model.phase {
+                Text(error).foregroundStyle(.red).font(.callout)
+            } else if model.phase == .importing {
+                ProgressView().controlSize(.small)
             }
             Spacer()
-            Button(model.phase == .importing ? "Importing…" : "Import") {
+            Button(model.arcSummary != nil ? "Done" : model.phase == .importing ? "Importing…" : "Import") {
+                if model.arcSummary != nil { dismiss(); return }
                 Task {
                     await model.run(into: library)
-                    if model.result != nil { dismiss() }
+                    if model.result != nil && model.arcSummary == nil { dismiss() }
                 }
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
-            .disabled(model.choice == nil || model.needsAccess || model.phase == .importing)
+            .disabled(model.choice == nil || model.needsAccess || model.phase == .importing ||
+                      (model.choice?.isArc == true && model.arcSummary == nil && model.arcPreview?.canImport(model.arcOptions) != true))
         }
         .padding(.horizontal, 24).padding(.vertical, 16)
     }

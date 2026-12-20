@@ -2,28 +2,31 @@ import Foundation
 
 /// Reads a transferred Arc StorableSidebar.json without importing browser state or credentials.
 public struct ArcSidebarImport: Sendable {
-    public struct Link: Sendable {
+    public struct Link: Codable, Sendable {
         public let title: String
         public let url: URL
         public let folderID: String?
+        public var sourceID: String?
+        public var customTitle: String?
+        public var icon: String?
     }
-    public struct Folder: Sendable {
+    public struct Folder: Codable, Sendable {
         public let id: String
         public let name: String
         public let parentID: String?
         public let isExpanded: Bool?
         public var icon: String? = nil
     }
-    public struct Split: Sendable {
+    public struct Split: Codable, Sendable {
         public let members: Range<Int>
         public let focusedOffset: Int
         public let stacked: Bool
         public let weights: [Double]
     }
-    public struct ImportedSpace: Sendable {
+    public struct ImportedSpace: Codable, Sendable {
         public let id: String
         public let name: String
-        /// Closest supported SF Symbol for Arc's icon, emoji or Space name.
+        /// Ark emoji identifier or the closest SF Symbol.
         public let symbol: String
         /// Arc's custom profile directory identifier; nil denotes its default profile.
         public let profileKey: String?
@@ -32,6 +35,9 @@ public struct ArcSidebarImport: Sendable {
         public let tabs: [Link]
         public var pinSplits: [Split] = []
         public var tabSplits: [Split] = []
+        public var theme: Theme?
+        public var skippedPins = 0
+        public var skippedTabs = 0
     }
     public enum ImportError: LocalizedError {
         case tooLarge, invalidFile
@@ -48,6 +54,7 @@ public struct ArcSidebarImport: Sendable {
     public let favorites: [Link]
     /// Top apps grouped by Arc profile. The empty key denotes the default profile.
     public let favoritesByProfile: [String: [Link]]
+    public private(set) var skippedFavorites: [String: Int] = [:]
 
     public init(data: Data, allowEmpty: Bool = false) throws {
         guard data.count <= Self.maximumBytes else { throw ImportError.tooLarge }
@@ -57,7 +64,31 @@ public struct ArcSidebarImport: Sendable {
               let rawSpaces = main["spaces"] as? [Any] else {
             throw ImportError.invalidFile
         }
-        let items = (main["items"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+        try self.init(rawSpaces: rawSpaces, rawItems: main["items"] as? [Any] ?? [],
+                      topIDs: main["topAppsContainerIDs"] as? [Any] ?? [], allowEmpty: allowEmpty)
+    }
+
+    /// A shared snapshot has its own item graph. Its author's profile and tab
+    /// identities must never select a local profile or move a live sidebar tab.
+    public static func archivedSpace(_ payload: [String: Any], id: String) throws -> ImportedSpace {
+        guard !id.isEmpty, var space = payload["space"] as? [String: Any],
+              let items = payload["items"] as? [Any] else { throw ImportError.invalidFile }
+        guard id.utf8.count <= 1_024, items.count <= 10_000 else { throw ImportError.tooLarge }
+        space["id"] = id
+        space.removeValue(forKey: "profile")
+        let parsed = try Self(rawSpaces: [space], rawItems: items, topIDs: [],
+                              allowEmpty: false, sourcePrefix: id + ":")
+        guard let result = parsed.spaces.first,
+              Set(result.pins.compactMap(\.sourceID)).isDisjoint(with: result.tabs.compactMap(\.sourceID)),
+              !result.pins.isEmpty || !result.tabs.isEmpty || !result.folders.isEmpty else {
+            throw ImportError.invalidFile
+        }
+        return result
+    }
+
+    private init(rawSpaces: [Any], rawItems: [Any], topIDs: [Any],
+                 allowEmpty: Bool, sourcePrefix: String = "") throws {
+        let items = rawItems.compactMap { $0 as? [String: Any] }
         func profileKey(_ value: Any?) -> String? {
             guard let custom = (value as? [String: Any])?["custom"] as? [String: Any] else { return nil }
             let inner = custom["_0"] as? [String: Any] ?? custom
@@ -67,9 +98,10 @@ public struct ArcSidebarImport: Sendable {
         let byID = Dictionary(items.compactMap { item in (item["id"] as? String).map { ($0, item) } },
                               uniquingKeysWith: { first, _ in first })
         var budget = 5_000
-        func contents(_ rootID: String, keepFolders: Bool) throws -> (pins: [Link], folders: [Folder], splits: [Split]) {
+        func contents(_ rootID: String, keepFolders: Bool) throws -> (pins: [Link], folders: [Folder], splits: [Split], skipped: Int) {
             var pins: [Link] = [], folders: [Folder] = []
             var splits: [Split] = []
+            var skipped = 0
             var visited = Set<String>()
             func read(_ id: String, parent: String?, depth: Int) throws {
                 guard visited.insert(id).inserted, let item = byID[id] else { return }
@@ -78,10 +110,13 @@ public struct ArcSidebarImport: Sendable {
                 let payload = item["data"] as? [String: Any]
                 if let tab = payload?["tab"] as? [String: Any] {
                     guard let address = tab["savedURL"] as? String, let url = URL(string: address),
-                          let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-                          let host = url.host(), !host.isEmpty, url.user == nil, url.password == nil else { return }
-                    pins.append(Link(title: item["title"] as? String ?? tab["savedTitle"] as? String ?? "",
-                                     url: url, folderID: parent))
+                          SpaceLinkArchive.Link.isSafeWebURL(url) else { skipped += 1; return }
+                    let custom = (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    let info = (tab["customInfo"] ?? item["customInfo"]) as? [String: Any]
+                    let icon = Self.folderIcon(info?["iconType"] as? [String: Any])
+                    pins.append(Link(title: custom ?? tab["savedTitle"] as? String ?? "",
+                                     url: url, folderID: parent, sourceID: sourcePrefix + id, customTitle: custom,
+                                     icon: icon.map { $0.hasPrefix("symbol:") ? $0 : "emoji:" + $0 }))
                     return
                 }
                 var destination = parent
@@ -124,7 +159,7 @@ public struct ArcSidebarImport: Sendable {
                 }
             }
             try read(rootID, parent: nil, depth: 0)
-            return (pins, folders, splits)
+            return (pins, folders, splits, skipped)
         }
         func container(_ kind: String, in space: [String: Any]) -> String? {
             for key in ["newContainerIDs", "containerIDs"] {
@@ -143,22 +178,25 @@ public struct ArcSidebarImport: Sendable {
             let pinned = try container("pinned", in: item).map { try contents($0, keepFolders: true) }
             let tabs = try container("unpinned", in: item).map { try contents($0, keepFolders: false) }
             let name = (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Space"
-            let icon = (item["customInfo"] as? [String: Any])?["iconType"] as? [String: Any]
+            let info = item["customInfo"] as? [String: Any]
+            let icon = info?["iconType"] as? [String: Any]
             result.append(ImportedSpace(id: item["id"] as? String ?? name, name: name,
-                                        symbol: Self.spaceSymbol(icon: icon?["icon"] as? String, emoji: icon?["emoji_v2"] as? String, name: name),
+                                        symbol: Self.spaceSymbol(icon: icon?["icon"] as? String, emoji: Self.emoji(icon), name: name),
                                         profileKey: profileKey(item["profile"]),
                                         pins: pinned?.pins ?? [], folders: pinned?.folders ?? [], tabs: tabs?.pins ?? [],
-                                        pinSplits: pinned?.splits ?? [], tabSplits: tabs?.splits ?? []))
+                                        pinSplits: pinned?.splits ?? [], tabSplits: tabs?.splits ?? [],
+                                        theme: Theme(info?["windowTheme"] as? [String: Any]),
+                                        skippedPins: pinned?.skipped ?? 0, skippedTabs: tabs?.skipped ?? 0))
         }
         var top: [Link] = []
         var grouped: [String: [Link]] = [:]
-        let topIDs = main["topAppsContainerIDs"] as? [Any] ?? []
         for (index, entry) in topIDs.enumerated() {
             guard let id = entry as? String else { continue }
-            let links = try contents(id, keepFolders: false).pins
-            top += links
+            let links = try contents(id, keepFolders: false)
+            top += links.pins
             let key = index > 0 ? (profileKey(topIDs[index - 1]) ?? "") : ""
-            grouped[key, default: []] += links
+            grouped[key, default: []] += links.pins
+            skippedFavorites[key, default: 0] += links.skipped
         }
         guard !result.isEmpty || !top.isEmpty || (allowEmpty && rawSpaces.isEmpty && topIDs.isEmpty) else {
             throw ImportError.invalidFile
@@ -225,15 +263,19 @@ public struct ArcSidebarImport: Sendable {
         favoritesByProfile = [:]
     }
 
+    private static func emoji(_ type: [String: Any]?) -> String? {
+        if let text = type?["emoji_v2"] as? String, let first = text.first { return String(first) }
+        if let code = type?["emoji"] as? UInt32, let scalar = Unicode.Scalar(code) { return String(scalar) }
+        return nil
+    }
+
     private static func folderIcon(_ type: [String: Any]?) -> String? {
-        if let emoji = type?["emoji_v2"] as? String, let character = emoji.first {
-            return String(character)
-        }
+        if let emoji = emoji(type) { return emoji }
         guard let icon = type?["icon"] as? String else { return nil }
         let symbol: String
         switch icon.lowercased() {
         case "construction": symbol = "hammer"
-        case "code": symbol = "chevron.left.forwardslash.chevron.right"
+        case "code", "github": symbol = "chevron.left.forwardslash.chevron.right"
         default:
             guard let known = namedSymbols[icon.lowercased()] else { return nil }
             symbol = known
@@ -241,31 +283,14 @@ public struct ArcSidebarImport: Sendable {
         return "symbol:" + symbol
     }
 
-    private static let namedSymbols = ["construction": "chevron.left.forwardslash.chevron.right", "people": "heart",
+    private static let namedSymbols = ["flag": "flag.fill", "planet": "globe", "code": "chevron.left.forwardslash.chevron.right",
+                                       "construction": "hammer.fill", "people": "person.2.fill",
                                        "star": "sparkles", "bulb": "lightbulb", "leaf": "leaf", "pizza": "cup.and.saucer"]
 
     /// Search's Arc icon families, adapted to the symbols Ark uses for Spaces.
     private static func spaceSymbol(icon: String?, emoji: String?, name: String) -> String {
         if let icon, let result = namedSymbols[icon.lowercased()] { return result }
-        let groups: [(String, [String])] = [
-            ("briefcase", ["💼", "👔", "📊", "📈", "🗂"]), ("building.2", ["🏢", "🏛", "🏙"]),
-            ("house", ["🏠", "🏡", "🛋"]), ("desktopcomputer", ["🖥"]), ("laptopcomputer", ["💻"]),
-            ("terminal", ["⌨", "🧑‍💻", "👨‍💻", "👩‍💻"]),
-            ("chevron.left.forwardslash.chevron.right", ["🧑‍🔧", "🛠", "🔧", "⚙"]),
-            ("sparkles", ["✨", "🤖", "🪄", "⭐", "🌟"]), ("brain.head.profile", ["🧠"]),
-            ("lightbulb", ["💡"]), ("gamecontroller", ["🎮", "🕹", "👾"]),
-            ("beach.umbrella", ["🏖", "🌴", "⛱", "🏝"]), ("cup.and.saucer", ["☕", "🍵", "🫖"]),
-            ("music.note", ["🎵", "🎶", "🎧", "🎸", "🎹"]), ("film", ["🎬", "🍿", "📺", "🎥"]),
-            ("paintpalette", ["🎨", "🖌", "🖍", "✏"]), ("camera", ["📷", "📸"]),
-            ("book", ["📚", "📖", "📕", "📘", "📰"]), ("graduationcap", ["🎓", "🏫", "✍"]),
-            ("cart", ["🛒", "🛍", "💸", "💰", "💳"]), ("airplane", ["✈", "🧳", "🌍", "🌎", "🌏", "🗺"]),
-            ("dumbbell", ["🏋", "💪", "🏃", "⚽", "🏀"]), ("leaf", ["🌿", "🌱", "🍃", "🦋", "🌸", "🌳"]),
-            ("heart", ["❤", "💖", "💕", "🥰", "😍"]),
-        ]
-        if let emoji {
-            let bare = String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0.value != 0xFE0F }))
-            if let result = groups.first(where: { $0.1.contains(bare) }) { return result.0 }
-        }
+        if let emoji { return "emoji:" + emoji }
         let words = name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         let names: [(String, [String])] = [
             ("briefcase", ["work", "job", "office", "boulot", "travail", "client"]),
@@ -279,5 +304,50 @@ public struct ArcSidebarImport: Sendable {
             ("dumbbell", ["sport", "gym", "fitness"]), ("film", ["film", "movie", "video", "watch"]),
         ]
         return names.first { _, keys in keys.contains { key in words.contains { $0 == key || (key.count >= 4 && $0.hasPrefix(key)) } } }?.0 ?? "briefcase"
+    }
+}
+
+extension ArcSidebarImport {
+    /// Arc stores RGB stops in a tagged style. Ark uses a hue/shade for a solid
+    /// theme and up to three sRGB stops for a gradient.
+    public struct Theme: Codable, Sendable, Equatable {
+        public let gradient: SpaceGradient?
+        public let hue: Double
+        public let shade: Double
+        public let appearance: String?
+
+        fileprivate init?(_ value: [String: Any]?) {
+            typealias Object = [String: Any]
+            func object(_ root: Object?, _ path: String...) -> Object? {
+                path.reduce(root) { $0?[$1] as? Object }
+            }
+            let background = object(value, "background", "single", "_0")
+            let color = object(background, "style", "color", "_0")
+            let blend = object(color, "blendedGradient", "_0")
+            let solid = object(color, "blendedSingleColor", "_0", "color")
+            let palette = object(value, "primaryColorPalette", "midTone")
+            func rgb(_ raw: Object?) -> [Double]? {
+                guard let raw, (raw["alpha"] as? Double ?? 1) > 0 else { return nil }
+                let channels = ["red", "green", "blue"].compactMap { raw[$0] as? Double }
+                guard channels.count == 3, channels.allSatisfy(\.isFinite) else { return nil }
+                return channels.map { min(1, max(0, $0)) }
+            }
+            let stops = (blend?["baseColors"] as? [Object] ?? []).compactMap(rgb)
+            guard let base = stops.first ?? rgb(solid) ?? rgb(palette),
+                  let high = base.max(), let low = base.min() else { return nil }
+            let delta = high - low
+            let h: Double
+            if delta == 0 { h = 0 }
+            else if high == base[0] { h = (base[1] - base[2]) / delta }
+            else if high == base[1] { h = 2 + (base[2] - base[0]) / delta }
+            else { h = 4 + (base[0] - base[1]) / delta }
+            hue = (h * 60 + 360).truncatingRemainder(dividingBy: 360)
+            shade = 1 - (high + low) / 2
+            let hex = stops.map { "#" + $0.map { String(format: "%02X", Int(($0 * 255).rounded())) }.joined() }
+            let noise = object(blend, "modifiers")?["noiseFactor"] as? Double ?? 0
+            gradient = SpaceGradient(colours: hex, angle: blend?["angle"] as? Double ?? 135, grain: noise > 0)
+            let mode = background?["contentOverBackgroundAppearance"] as? String
+            appearance = mode == "light" || mode == "dark" ? mode : nil
+        }
     }
 }

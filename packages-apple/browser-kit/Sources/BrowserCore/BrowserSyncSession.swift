@@ -270,7 +270,7 @@ extension BrowserSyncItems {
             var archive: [TabRecord] = []
             for (key, value) in input where key.hasPrefix("archived:") {
                 guard let page = BrowserSyncMerge.value(Page.self, from: value), key == "archived:\(page.id)",
-                      let info = page.archive, profiles.contains(page.profile), !open.contains(page.id),
+                      let info = page.archive, !info.needsProfile, profiles.contains(page.profile), !open.contains(page.id),
                       !excludedIDs.contains(page.id), info.spaceID.map(excludedSpaces.contains) != true,
                       info.date > (cleared ?? .distantPast), page.valid else { continue }
                 archive.append(page.record(previous: original[page.id]))
@@ -279,7 +279,7 @@ extension BrowserSyncItems {
                 let a = lhs.archiveInfo?.date ?? lhs.lastActive, b = rhs.archiveInfo?.date ?? rhs.lastActive
                 return a == b ? lhs.id.uuidString < rhs.id.uuidString : a > b
             }
-            result.archive = (retained + archive.sorted(by: newer).prefix(max(0, 500 - retained.count))).sorted(by: newer)
+            result.archive = (retained + archive.sorted(by: newer).prefix(max(0, TabArchiveInfo.limit - retained.count))).sorted(by: newer)
         }
         result.archive.removeAll { open.contains($0.id) }
         return result
@@ -289,7 +289,7 @@ extension BrowserSyncItems {
         let profiles = allowedProfiles(local)
         let excluded = Set(local.spaces.filter(\.isSyncLocalOnly).map(\.id))
         return local.archive.compactMap { tab in
-            guard let info = tab.archiveInfo, profiles.contains(tab.websiteSessionProfileID),
+            guard let info = tab.archiveInfo, !info.needsProfile, profiles.contains(tab.websiteSessionProfileID),
                   info.spaceID.map(excluded.contains) != true else { return nil }
             return Page(tab, space: info.spaceID, profile: tab.websiteSessionProfileID, archived: true)
         }
