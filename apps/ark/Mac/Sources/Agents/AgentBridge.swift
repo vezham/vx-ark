@@ -16,6 +16,44 @@ struct AgentRequest: Identifiable, Equatable {
     let at = Date()
 }
 
+/// The same setup instructions and credentials appear in Welcome, Settings and the Agents panel.
+enum AgentClient: String, CaseIterable, Identifiable {
+    case claude = "Claude Code", codex = "Codex", cursor = "Cursor"
+    var id: String { rawValue }
+    /// The name the agent connects as, for its app icon and for spotting it among connected agents.
+    var caller: String { self == .claude ? "claude-code" : rawValue.lowercased() }
+    var configHint: String {
+        switch self {
+        case .claude: "Run the copied command in Terminal."
+        case .codex: "Add or update the Ark entry in ~/.codex/config.toml, then restart Codex."
+        case .cursor: "Merge the Ark entry into ~/.cursor/mcp.json, then restart Cursor."
+        }
+    }
+}
+
+extension AgentBridge {
+    /// The exact setup text for an agent, token included.
+    func setupText(for agent: AgentClient) -> String {
+        switch agent {
+        case .claude: claudeCodeCommand
+        case .codex: """
+            [mcp_servers.\(AgentBridge.mcpName)]
+            url = "\(endpoint)"
+            http_headers = { Authorization = "Bearer \(token)" }
+            """
+        case .cursor: """
+            { "mcpServers": { "\(AgentBridge.mcpName)": {
+                "url": "\(endpoint)",
+                "headers": { "Authorization": "Bearer \(token)" } } } }
+            """
+        }
+    }
+
+    func isConnected(_ agent: AgentClient) -> Bool {
+        connectedAgents.contains { $0.lowercased().contains(agent.rawValue.lowercased().components(separatedBy: " ")[0]) }
+    }
+}
+
 /// Lets coding agents (Claude Code, Codex, Cursor…) use Ark over MCP.
 ///
 /// What an agent gets that a separate automation browser can't give it:
@@ -56,14 +94,13 @@ final class AgentBridge {
 
     private(set) var token: String
     @ObservationIgnored let toolbox: AgentToolbox
-    @ObservationIgnored private var server: AgentServer?
+    private var server: AgentServer?
     @ObservationIgnored private unowned let library: Library
     /// Calls waiting on each request.
     @ObservationIgnored private var waiting: [UUID: [CheckedContinuation<Bool, Never>]] = [:]
     @ObservationIgnored private var lastCall: Date?
     @ObservationIgnored private var idleTimer: Timer?
 
-    /// For Settings: paste into a terminal once.
     /// The name agents know Ark by. SpikeArk uses its own, so it never replaces Ark's.
     static let mcpName = Bundle.main.object(forInfoDictionaryKey: "ArkMCPName") as? String ?? "ark"
     var endpoint: String { "http://127.0.0.1:\(Self.port)/mcp" }
@@ -108,6 +145,12 @@ final class AgentBridge {
         self.server = server
     }
 
+    func retryConnection() {
+        guard isEnabled, !isRunning else { return }
+        stop()
+        start()
+    }
+
     /// A new token: the old one stops working at once. If Claude Code has Ark, it's updated too.
     func resetToken() async {
         UserDefaults.standard.removeObject(forKey: "agentToken")
@@ -117,15 +160,6 @@ final class AgentBridge {
         if await ClaudeCodeSetup.isAdded(Self.mcpName) {
             await claudeCodeSetup.add(name: Self.mcpName, url: endpoint, token: token)
         }
-    }
-
-    /// Why the endpoint isn't up, in words a person can act on.
-    var problemDescription: String? {
-        guard let problem else { return nil }
-        if problem.localizedCaseInsensitiveContains("address already in use") || problem.contains("48") {
-            return "Another app is using port \(Self.port), so agents can't reach Ark. Quit that app, then turn agents off and on again."
-        }
-        return problem
     }
 
     func stop() {
@@ -344,7 +378,7 @@ final class AgentBridge {
     }
 
     /// Asks once for each thing, however many calls are waiting on it. The ask waits in the
-    /// Agents panel, which opens in the window you're using, so it never takes the keyboard.
+    /// Agents panel and on the current page, without taking the keyboard or switching panels.
     func ask(_ grant: AgentAccess.Grant, caller: String, action: String) async -> Bool {
         if grants.contains(grant) { return true }
         if isPaused { return false }

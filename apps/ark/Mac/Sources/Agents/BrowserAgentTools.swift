@@ -19,8 +19,9 @@ enum BrowserAgentTools {
         toolbox.register(AgentTool(
             name: "tabs_list", title: "List tabs",
             description: """
-            Tabs in the Agent space, which are yours to use. The user's own tabs (never private ones) are \
-            listed too if they allow it; using one of those asks them first.
+            List Ark tabs and their Space names (the space field). The Agent space is yours to use. \
+            For other Spaces, ask the user to approve “See your open tabs” in Ark's Agents panel. \
+            Private tabs are excluded. Using a personal tab requires separate approval.
             """,
             readOnly: true
         ) { _, caller in

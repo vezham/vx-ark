@@ -110,6 +110,8 @@ public final class AgentToolbox {
     private var callers: [String: AgentCaller] = [:]
     /// Calls that are running now, so Stop can end them.
     private var running: [UUID: RunningCall] = [:]
+    // A call can still be awaiting permission or a page preview when Stop is pressed.
+    private var stopGeneration: UInt64 = 0
     public var hasRunningCalls: Bool { !running.isEmpty }
 
     nonisolated public static let stoppedMessage = "The user pressed Stop in Ark. Don't retry; wait until they tell you to carry on."
@@ -201,13 +203,19 @@ public final class AgentToolbox {
 
     func call(_ tool: AgentTool, args: JSONValue, caller: AgentCaller) async -> AgentTool.Result {
         var activity = AgentActivity(caller: caller.name, tool: tool.name, summary: Self.summary(args), outcome: .running)
-        if case .deny(let why) = await authorize(tool, args, caller) {
+        let generation = stopGeneration
+        let verdict = await authorize(tool, args, caller)
+        guard generation == stopGeneration else {
+            activity.outcome = .stopped
+            onActivity(activity)
+            return .error(Self.stoppedMessage)
+        }
+        if case .deny(let why) = verdict {
             activity.outcome = why == Self.stoppedMessage ? .stopped : .denied
             onActivity(activity)
             return .error(why)
         }
-        onActivity(activity)
-        let outcome = await run(tool, args: args, caller: caller)
+        let outcome = await run(tool, args: args, caller: caller, activity: activity)
         switch outcome {
         case .finished(let result):
             activity.outcome = result.isError ? .failed(Self.firstText(result)) : .done
@@ -227,6 +235,7 @@ public final class AgentToolbox {
     /// Ends every running call now: each answers its agent at once, and its work is cancelled.
     /// Work that can't be interrupted (a script already running in a page) finishes unseen.
     public func stopAll() {
+        stopGeneration &+= 1
         let calls = running
         running.removeAll()
         for call in calls.values { call.stop() }
@@ -236,7 +245,7 @@ public final class AgentToolbox {
 
     /// Runs the handler in its own task, and answers when it finishes or when Stop ends it,
     /// whichever comes first.
-    private func run(_ tool: AgentTool, args: JSONValue, caller: AgentCaller) async -> Outcome {
+    private func run(_ tool: AgentTool, args: JSONValue, caller: AgentCaller, activity: AgentActivity) async -> Outcome {
         let id = UUID()
         return await withCheckedContinuation { (cont: CheckedContinuation<Outcome, Never>) in
             let call = RunningCall(cont)
@@ -244,6 +253,7 @@ public final class AgentToolbox {
             call.task = Task { @MainActor [weak self] in
                 let outcome: Outcome
                 do {
+                    try Task.checkCancellation()
                     let result = try await tool.handler(args, caller)
                     outcome = Task.isCancelled ? .stopped : .finished(result)
                 } catch {
@@ -252,6 +262,8 @@ public final class AgentToolbox {
                 self?.running[id] = nil
                 call.finish(outcome)
             }
+            // Stop must be able to cancel the queued task as soon as it appears in Activity.
+            onActivity(activity)
         }
     }
 

@@ -6,44 +6,6 @@ import AppKit
 // Demo runs Ark's own scripted agent. The card ticks when an agent is added or connects, or
 // once the demo has played.
 
-/// The agents the card sets up, with where each one keeps its MCP settings.
-enum WelcomeAgent: String, CaseIterable, Identifiable {
-    case claude = "Claude Code", codex = "Codex", cursor = "Cursor"
-    var id: String { rawValue }
-    /// The name the agent connects as, for its app icon and for spotting it among connected agents.
-    var caller: String { self == .claude ? "claude-code" : rawValue.lowercased() }
-    var configHint: String {
-        switch self {
-        case .claude: ""
-        case .codex: "Add this to ~/.codex/config.toml, then restart Codex"
-        case .cursor: "Add this to ~/.cursor/mcp.json, then restart Cursor"
-        }
-    }
-}
-
-extension AgentBridge {
-    /// The exact setup text for an agent, token included.
-    func setupText(for agent: WelcomeAgent) -> String {
-        switch agent {
-        case .claude: claudeCodeCommand
-        case .codex: """
-            [mcp_servers.\(AgentBridge.mcpName)]
-            url = "\(endpoint)"
-            http_headers = { Authorization = "Bearer \(token)" }
-            """
-        case .cursor: """
-            { "mcpServers": { "\(AgentBridge.mcpName)": {
-                "url": "\(endpoint)",
-                "headers": { "Authorization": "Bearer \(token)" } } } }
-            """
-        }
-    }
-
-    func isConnected(_ agent: WelcomeAgent) -> Bool {
-        connectedAgents.contains { $0.lowercased().contains(agent.rawValue.lowercased().components(separatedBy: " ")[0]) }
-    }
-}
-
 /// The left of the agents card: the Choose badge and a line.
 struct AgentsLead: View {
     let done: Bool
@@ -63,7 +25,7 @@ struct AgentConnectPanel: View {
     let done: Bool
     let complete: () -> Void
     @Environment(Browser.self) private var browser
-    @State private var agent = WelcomeAgent.claude
+    @State private var agent = AgentClient.claude
     @State private var copied = false
     @State private var revealed = false
     @State private var demoStarted = false
@@ -74,9 +36,9 @@ struct AgentConnectPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
-                ForEach(WelcomeAgent.allCases) { a in
+                ForEach(AgentClient.allCases) { a in
                     AgentButton(agent: a, selected: agent == a, connected: agents?.isConnected(a) == true) {
-                        withAnimation(.smooth(duration: 0.25)) { agent = a; copied = false }
+                        withAnimation(.smooth(duration: 0.25)) { agent = a; copied = false; revealed = false }
                     }
                 }
             }
@@ -225,7 +187,7 @@ struct AgentConnectPanel: View {
 
 /// An agent to set up: its app icon (when installed) and name in a glass capsule.
 private struct AgentButton: View {
-    let agent: WelcomeAgent
+    let agent: AgentClient
     let selected: Bool
     let connected: Bool
     let action: () -> Void

@@ -176,17 +176,57 @@ import Testing
         #expect(out["result"]?["isError"]?.bool == true)
     }
 
+    @Test func stopWhileAuthorizingPreventsALateClick() async throws {
+        let box = AgentToolbox(serverVersion: "1.0")
+        var ran = false
+        box.register(AgentTool(name: "click", title: "Click", description: "", readOnly: false) { _, _ in
+            ran = true
+            return .text("clicked")
+        })
+        box.authorize = { [weak box] _, _, _ in
+            box?.stopAll()
+            return .allow
+        }
+        let request = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"click"}}"#
+        let out = try await call(box, request)
+        #expect(!ran)
+        #expect(out["result"]?["content"]?.array?.first?["text"]?.string == AgentToolbox.stoppedMessage)
+
+        box.authorize = { _, _, _ in .allow }
+        _ = try await call(box, request)
+        #expect(ran)
+    }
+
+    @Test func stopBeforeHandlerStartsSkipsQueuedAction() async throws {
+        let box = AgentToolbox(serverVersion: "1.0")
+        var ran = false
+        box.register(AgentTool(name: "click", title: "Click", description: "", readOnly: false) { _, _ in
+            ran = true
+            return .text("clicked")
+        })
+        box.onActivity = { [weak box] event in
+            if event.outcome == .running { box?.stopAll() }
+        }
+        let out = try await call(box, #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"click"}}"#)
+        await Task.yield()
+        #expect(!ran)
+        #expect(out["result"]?["content"]?.array?.first?["text"]?.string == AgentToolbox.stoppedMessage)
+        #expect(!box.hasRunningCalls)
+    }
+
     @Test func stopEndsARunningCallAtOnce() async throws {
         let box = AgentToolbox(serverVersion: "1.0")
+        var began = false
         var cancelled = false
         box.register(AgentTool(name: "slow", title: "Slow", description: "", readOnly: true) { _, _ in
+            began = true
             do { try await Task.sleep(for: .seconds(30)) } catch { cancelled = true; throw error }
             return .text("done")
         })
         var outcomes: [AgentActivity.Outcome] = []
         box.onActivity = { outcomes.append($0.outcome) }
         let pending = Task { try await call(box, #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"slow"}}"#) }
-        while !box.hasRunningCalls { await Task.yield() }
+        while !began { await Task.yield() }
         let started = ContinuousClock.now
         box.stopAll()
         let out = try await pending.value

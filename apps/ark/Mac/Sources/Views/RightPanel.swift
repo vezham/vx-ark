@@ -264,13 +264,14 @@ struct AgentsPanel: View {
             Circle().fill(agents.isPaused ? .orange : !agents.isRunning ? .red : agents.isActing ? AgentLive.color : .green)
                 .frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
-                if let problem = agents.problemDescription, !agents.isRunning {
+                if let problem = agents.problem, !agents.isRunning {
                     Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(agents.isPaused ? "Stopped" : !agents.isRunning ? "Not running"
-                     : agents.isActing ? "Driving" : agents.connectedAgents.isEmpty ? "Ready to connect" : "Connected · idle")
+                Text(agents.isPaused ? "Stopped" : !agents.isRunning ? (agents.problem == nil ? "Starting…" : "Not running")
+                     : agents.isActing ? "Driving" : agents.connectedAgents.isEmpty ? "Ready to connect" : "Ready · idle")
                     .font(.callout.weight(.semibold))
                     .contentTransition(.opacity)
+                if agents.problem != nil { Button("Retry") { agents.retryConnection() } }
                 if !agents.connectedAgents.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(agents.connectedAgents, id: \.self) { name in
@@ -315,20 +316,15 @@ struct AgentsPanel: View {
 
 /// Set up where you'll use it: pick the agent, copy its line, and the card waits until it connects.
 private struct ConnectAgentCard: View {
-    enum Kind: String, CaseIterable { case claude = "Claude Code", codex = "Codex", cursor = "Cursor" }
-
     @Environment(Browser.self) private var browser
     let done: () -> Void
-    @State private var kind = Kind.claude
+    @State private var kind = AgentClient.claude
     @State private var revealed = false
     @State private var copied = false
     @Namespace private var ns
     private var agents: AgentBridge { browser.library.agents }
 
-    private var connected: Bool {
-        agents.connectedAgents.contains { $0.lowercased().contains(kind.rawValue.lowercased().components(separatedBy: " ")[0]) }
-    }
-    private var url: String { agents.endpoint }
+    private var connected: Bool { agents.isConnected(kind) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -340,7 +336,7 @@ private struct ConnectAgentCard: View {
             }
             // The same glass switch as Notes' This Page / This Site.
             HStack(spacing: 0) {
-                ForEach(Kind.allCases, id: \.self) { k in
+                ForEach(AgentClient.allCases) { k in
                     Button { withAnimation(Motion.snappy) { kind = k } } label: {
                         Text(k.rawValue)
                             .font(.system(size: 11, weight: kind == k ? .semibold : .medium))
@@ -364,7 +360,7 @@ private struct ConnectAgentCard: View {
                 DisclosureGroup("Or run it yourself") { commandBlock.padding(.top, 6) }
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                Text(kind == .codex ? "Add this to ~/.codex/config.toml, then restart Codex:" : "Add this to ~/.cursor/mcp.json, then restart Cursor:")
+                Text(kind.configHint)
                     .font(.caption).foregroundStyle(.secondary)
                 commandBlock
                 HStack {
@@ -386,7 +382,8 @@ private struct ConnectAgentCard: View {
         .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.08)))
         .shadow(color: .black.opacity(0.05), radius: 3, y: 1)
-        .onChange(of: kind) { copied = false }
+        .onChange(of: kind) { copied = false; revealed = false }
+        .onChange(of: agents.token) { copied = false; revealed = false }
     }
 
     private var commandBlock: some View {
@@ -423,27 +420,7 @@ private struct ConnectAgentCard: View {
         }
     }
 
-    private var header: String { "Authorization: Bearer \(agents.token)" }
-    private var fullText: String {
-        switch kind {
-        case .claude: agents.claudeCodeCommand
-        case .codex: """
-            [mcp_servers.\(AgentBridge.mcpName)]
-            url = "\(url)"
-            http_headers = { Authorization = "Bearer \(agents.token)" }
-            """
-        case .cursor: """
-            {
-              "mcpServers": {
-                "\(AgentBridge.mcpName)": {
-                  "url": "\(url)",
-                  "headers": { "Authorization": "Bearer \(agents.token)" }
-                }
-              }
-            }
-            """
-        }
-    }
+    private var fullText: String { agents.setupText(for: kind) }
     private var maskedText: String {
         fullText.replacingOccurrences(of: agents.token, with: String(repeating: "•", count: 12))
     }

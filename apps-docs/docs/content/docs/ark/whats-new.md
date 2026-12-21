@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.59 · Coding agents on Mac
+
+In Settings → Advanced → Agents, copy setup details for Claude Code, Codex or Cursor and see which agents have contacted Ark this session. Ark keeps your token hidden and lets you retry if another app is using the port.
+
+Approving the tab list lets an agent see which Space each tab belongs to. Reading a personal tab still requires separate approval. Stop now also cancels actions that are still preparing to run.
+
 ## 1.1.58 · Large Arc imports on Mac
 
 Ark can import larger Arc sidebars and restore nested split views with up to six panes. If an earlier import kept only part of a split, import again to bring the panes together without duplicating tabs.

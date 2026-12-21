@@ -1,18 +1,19 @@
 import Foundation
 import Network
+import Observation
 
 /// Ark's MCP endpoint: `POST http://127.0.0.1:<port>/mcp`, JSON in and JSON out (MCP's
 /// Streamable HTTP transport, without the optional event stream). Only this Mac can reach it, and
 /// every request needs the bearer token from Settings, so a web page can't talk to it either.
-@MainActor
+@MainActor @Observable
 final class AgentServer {
     typealias Handler = @MainActor (_ body: Data, _ session: String) async -> Data?
 
     let port: UInt16
     /// Changes take effect on the next request (Reset Token).
-    var token: String
+    @ObservationIgnored var token: String
     private let handler: Handler
-    private var listener: NWListener?
+    @ObservationIgnored private var listener: NWListener?
     private(set) var isRunning = false
     /// Why it isn't running, for Settings.
     private(set) var problem: String?
@@ -37,7 +38,8 @@ final class AgentServer {
                 MainActor.assumeIsolated {
                     switch state {
                     case .ready: self?.isRunning = true; self?.problem = nil
-                    case .failed(let error): self?.isRunning = false; self?.problem = error.localizedDescription; self?.stop()
+                    case .waiting(let error): self?.report(error)
+                    case .failed(let error): self?.report(error); self?.stop()
                     case .cancelled: self?.isRunning = false
                     default: break
                     }
@@ -46,6 +48,15 @@ final class AgentServer {
             listener.start(queue: .main)
             self.listener = listener
         } catch {
+            report(error)
+        }
+    }
+
+    private func report(_ error: Error) {
+        isRunning = false
+        if let networkError = error as? NWError, case .posix(.EADDRINUSE) = networkError {
+            problem = "Port \(port) is busy. If another copy of Ark is running, turn off Agents there, then retry here."
+        } else {
             problem = error.localizedDescription
         }
     }

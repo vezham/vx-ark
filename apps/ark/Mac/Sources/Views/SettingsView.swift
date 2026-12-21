@@ -232,6 +232,7 @@ struct SettingsView: View {
     }
 
     private static let searchAliases = [
+        "Other agents": "MCP URL bearer token",
         "My Ark": "account app info",
         "Spaces": "profiles",
         "Start with a fresh window": "startup launch session restore",
@@ -509,10 +510,14 @@ struct SettingsView: View {
                 Pane(id: "agents", title: "Agents", symbol: AgentIdentity.symbol, color: .blue, items: [
                     "Let coding agents use Ark",
                     "Status",
+                    "Seen this session",
                     "Connect Claude Code",
+                    "Connect Codex",
+                    "Connect Cursor",
                     "Other agents",
                     "URL",
                     "Header",
+                    "Allowed until you quit",
                 ]),
             ]),
         ],
@@ -1726,29 +1731,65 @@ private struct AgentSettings: View {
     @Environment(Library.self) private var library
     private var agents: AgentBridge { library.agents }
 
+    @State private var copied: String?
+
+    // MCP clients can disconnect without notifying Ark. Only report clients we've seen.
+    private var seen: String {
+        let names = agents.connectedAgents.filter { $0 != AgentDemo.agentName }.map(AgentIdentity.displayName)
+        return names.isEmpty ? "No agents yet" : Set(names).sorted().joined(separator: ", ")
+    }
+
     var body: some View {
         Form {
             Section {
                 Toggle("Let coding agents use Ark", isOn: Bindable(agents).isEnabled).id("Let coding agents use Ark")
                 if agents.isEnabled {
-                    LabeledContent("Status", value: agents.problem ?? (agents.isRunning ? "Ready on port \(AgentBridge.port)" : "Starting…")).id("Status")
+                    LabeledContent("Status") {
+                        if let problem = agents.problem {
+                            Text(problem).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                            Button("Retry") { agents.retryConnection() }
+                        } else if agents.isPaused {
+                            Text("Stopped")
+                            Button("Resume") { agents.resume() }
+                        } else {
+                            Text(agents.isRunning ? "Ready on port \(String(AgentBridge.port))" : "Starting…")
+                        }
+                    }.id("Status")
+                    LabeledContent("Seen this session", value: seen).id("Seen this session")
                 }
             } footer: {
-                Text("Agents such as Claude Code, Codex and Cursor connect over MCP from this Mac only. They open pages in an Agent space you can watch, read and resolve your notes, and ask in the Agents panel before they touch one of your own tabs.")
+                Text("Agents connect over MCP on this Mac. New pages open in the Agent Space. To see the Space for each open tab, ask your agent to use Ark’s tabs_list and approve the request on the page or in Tools → Agents.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if agents.isEnabled {
-                Section("Connect Claude Code") {
-                    Text(agents.claudeCodeCommand).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                    Button("Copy Command") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(agents.claudeCodeCommand, forType: .string)
+                Section {
+                    ForEach(AgentClient.allCases) { client in
+                        HStack(spacing: 10) {
+                            AgentIcon(caller: client.caller, size: 24)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(client.rawValue)
+                                Text(client.configHint).font(.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer()
+                            copyButton(client == .claude ? "Copy Command" : "Copy Config",
+                                       id: client.id, value: agents.setupText(for: client))
+                        }.id("Connect \(client.rawValue)")
                     }
-                }.id("Connect Claude Code")
+                } header: {
+                    Text("Connect an Agent")
+                } footer: {
+                    Text("Copied commands and configurations include your private token. Keep it on this Mac.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Section("Other agents") {
-                    LabeledContent("URL", value: "http://127.0.0.1:\(AgentBridge.port)/mcp").id("URL")
+                    LabeledContent("URL") {
+                        Text(agents.endpoint).textSelection(.enabled)
+                        copyButton("Copy URL", id: "URL", value: agents.endpoint)
+                    }.id("URL")
                     LabeledContent("Header") {
-                        Text("Authorization: Bearer \(agents.token)").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                        Text("Authorization: Bearer ••••••••").font(.system(.caption, design: .monospaced))
+                        copyButton("Copy Header", id: "Header", value: "Authorization: Bearer \(agents.token)")
                     }.id("Header")
                 }.id("Other agents")
                 Section {
@@ -1758,12 +1799,25 @@ private struct AgentSettings: View {
                 } header: {
                     Text("Allowed until you quit")
                 } footer: {
-                    Text("The Agent space is the agent's own and never asks. Your own tabs ask first, in the Agents panel.")
+                    Text("Your personal tabs require permission. Private tabs are never shared.")
                         .font(.caption).foregroundStyle(.secondary)
-                }
+                }.id("Allowed until you quit")
             }
         }
         .formStyle(.grouped)
+        .onChange(of: agents.token) { copied = nil }
+        .task(id: copied) {
+            guard copied != nil else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { copied = nil }
+        }
+    }
+
+    private func copyButton(_ title: String, id: String, value: String) -> some View {
+        Button(copied == id ? "Copied" : title) {
+            NSPasteboard.general.clearContents()
+            if NSPasteboard.general.setString(value, forType: .string) { copied = id }
+        }.fixedSize()
     }
 }
 

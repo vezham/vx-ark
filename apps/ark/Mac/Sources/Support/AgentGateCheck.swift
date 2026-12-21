@@ -43,8 +43,16 @@ struct AgentGateCheck {
         // 3. The tab list asks; declining still lists the Agent space.
         r = await answering(browser, "ask-your-tabs", allow: false) { await call(box, "tabs_list", [:]) }
         check(!r.text.contains("example.com") && r.text.contains("didn't share"), "declined tab list hides your tabs")
+        r = await answering(browser, nil, allow: true) { await call(box, "tabs_list", [:]) }
+        let listed = try? JSONValue(data: Data(r.text.utf8))
+        let personal = listed?.array?.first { $0["id"]?.string == yours.id.uuidString }
+        let spaceName = agents.space(of: yours)?.name
+        check(spaceName != nil && personal?["space"]?.string == spaceName, "approved tab list includes the Space name")
+        check(agents.allowedTabCount == 0, "listing a Space does not grant access to its pages")
 
-        // 4. Reading one of your tabs asks, even though it's only a read, and asks inline.
+        // 4. The same requests also appear when the user chooses to open the Agents panel.
+        browser.showAgentsPanel()
+        check(browser.panel == "agents", "the Agents panel can be opened to review requests")
         r = await answering(browser, "ask-your-tab", allow: false) { await call(box, "page_read", ["tab": .string(yours.id.uuidString)]) }
         check(r.isError && r.text.contains("declined"), "declined read of your tab is refused")
         r = await answering(browser, nil, allow: true) { await call(box, "page_read", ["tab": .string(yours.id.uuidString)]) }
@@ -120,11 +128,13 @@ struct AgentGateCheck {
     private func answering(_ browser: Browser, _ shot: String?, allow: Bool,
                            _ work: @escaping @MainActor () async -> Reply) async -> Reply {
         let agents: AgentBridge = browser.library.agents
+        let originalPanel = browser.panel
         let task = Task { await work() }
         var waited = 0.0
         while agents.requests.isEmpty, waited < 10 { await pause(0.1); waited += 0.1 }
         guard let request = agents.requests.first else { note("expected an ask, got none"); Self.failures += 1; return await task.value }
-        check(browser.activePrompt == nil && browser.panel == "agents", "the ask is inline in the Agents panel, no popup")
+        check(browser.activePrompt == nil && browser.panel == originalPanel,
+              "the request stays inline without a popup or switching tools")
         await pause(0.8)
         if let shot, let window = browser.nsWindow { save(window, nil, shot) }
         agents.answer(request.id, allow: allow)
