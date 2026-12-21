@@ -104,7 +104,11 @@ struct PinFolderTests {
         #expect(space.movePinFolder(second.id, into: first.id, before: child.id))
         #expect(space.pinFolders.filter { $0.parentID == first.id }.map(\.name) == ["Second", "Child"])
         #expect(!space.movePinFolder(first.id, into: child.id))
-        #expect(!space.movePinFolder(third.id, into: grandchild.id))
+        #expect(space.movePinFolder(third.id, into: grandchild.id))
+        #expect(!space.movePinFolder(second.id, into: third.id))
+        #expect(space.addPinFolder(named: "Too deep", inside: third.id) == nil)
+        let restored = Space(space.record)
+        #expect(restored.pinFolders.first { $0.id == third.id }?.parentID == grandchild.id)
         #expect(!space.movePinFolder(child.id, into: second.id, before: third.id))
     }
 
@@ -129,6 +133,7 @@ struct PinFolderTests {
         let group = try #require(space.addPinFolder(named: "Group"))
         let leaf = try #require(space.addPinFolder(named: "Leaf", inside: group.id))
         let last = try #require(space.addPinFolder(named: "Last"))
+        _ = try #require(space.addPinFolder(named: "Last child", inside: last.id))
         space.setPinFolder(leaf.id, for: pin)
         if !parent.isCollapsed { space.togglePinFolder(parent.id) }
 
@@ -136,6 +141,7 @@ struct PinFolderTests {
         #expect(space.pinFolders.first { $0.id == parent.id }?.isCollapsed == true)
         let nested = space.pinFolders
         #expect(!space.movePinFolder(parent.id, relativeTo: leaf.id, verticalFraction: 0.5))
+        // The two-level subtree would place Last child at level five.
         #expect(!space.movePinFolder(last.id, relativeTo: leaf.id, verticalFraction: 0.5))
         #expect(space.pinFolders == nested)
         // Drop into the outer gutter beside the ancestor, keeping the leaf with its group.

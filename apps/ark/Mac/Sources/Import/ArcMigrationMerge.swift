@@ -20,9 +20,17 @@ private struct ArcReceipt {
 
     mutating func changed(_ key: String, _ parts: String...) -> Bool {
         let field = digest("value:" + key)
-        let stamp = digest(parts.map { "\($0.utf8.count):" + $0 }.joined())
+        let stamp = fingerprint(parts)
         defer { values[field] = stamp }
         return values[field] != stamp
+    }
+
+    private func fingerprint(_ parts: [String]) -> String {
+        digest(parts.map { "\($0.utf8.count):" + $0 }.joined())
+    }
+
+    func matchesSplit(_ key: String, _ split: TabSplit) -> Bool {
+        values[digest("value:" + key)] == fingerprint([String(describing: split.layout), split.focused.uuidString])
     }
 
     mutating func forget(_ key: String) { values.removeValue(forKey: digest("value:" + key)) }
@@ -40,7 +48,6 @@ final class ArcMigrationMerge {
     private var destinations: [String: Space] = [:]
     private var claimedSpaces = Set<UUID>()
     private var tabsByID: [UUID: BrowserTab] = [:]
-    private var liveTabConflicts = 0
     private var localMoves = 0
     private let legacy = Set(UserDefaults.standard.stringArray(forKey: "importedSpaces") ?? [])
     private var window: Browser? { library.windows.first { !$0.isPrivateWindow } }
@@ -64,7 +71,9 @@ final class ArcMigrationMerge {
             let key = ArcMigration.key(profile.folder)
             let id = profileIDs[key]
             if options.favourites, let sidebar = input.sidebar {
-                summary[.favourites].skipped += sidebar.skippedFavorites[key] ?? 0
+                for omissions in sidebar.favoriteOmissions[key] ?? [] {
+                    summary.sidebar(omissions, kind: .favourites, splits: false)
+                }
                 for link in sidebar.favoritesByProfile[key] ?? [] { favorite(link, profile: id) }
             }
             if options.bookmarks, let data = input.stores[key], !data.bookmarks.isEmpty {
@@ -73,12 +82,7 @@ final class ArcMigrationMerge {
             }
         }
         if options.archive, let archive = input.archive { importArchive(archive, spaces: spaces) }
-        if liveTabConflicts > 0 {
-            summary.notes.append("Kept \(liveTabConflicts) open pages at their current addresses. Unload them and re-import to use the updated Arc addresses.")
-        }
         if localMoves > 0 { summary.notes.append("Kept locally moved tabs and Spaces in their current locations and profiles.") }
-        if summary[.folders].skipped > 0 { summary.notes.append("Ark supports three folder levels. Deeper pins were kept with their nearest parent.") }
-        if summary[.splits].skipped > 0 { summary.notes.append("Unsupported split layouts were kept as individual tabs.") }
         // Bind identities before the first actor hop, so another import cannot
         // see new Spaces without the corresponding receipt.
         receipt.save()
@@ -86,17 +90,16 @@ final class ArcMigrationMerge {
         if options.history {
             for profile in profiles {
                 let key = ArcMigration.key(profile.folder)
-                guard let pages = input.stores[key]?.history, !pages.isEmpty else { continue }
+                guard let data = input.stores[key] else { continue }
+                summary.hiddenHistory += data.hiddenHistory
+                summary.skip(.history, "Arc saved an invalid address.", count: data.invalidHistory)
+                guard !data.history.isEmpty else { continue }
                 let store = library.profileHistory.store(for: profileIDs[key])
-                let stats = await store.mergeHistorySnapshot(pages, allowLocalFiles: true)
-                summary[.history].added += stats.added
-                summary[.history].updated += stats.updated
-                summary[.history].existing += stats.existing
-                summary[.history].skipped += stats.skipped
+                let stats = await store.mergeHistorySnapshotWithReasons(data.history, allowLocalFiles: true)
+                summary.history(stats, sourceCount: data.history.count)
                 await store.saveNow()
             }
         }
-        if summary[.history].skipped > 0 { summary.notes.append("History excludes unavailable files, unsupported addresses and pages without visits.") }
         return summary
     }
 
@@ -148,7 +151,7 @@ final class ArcMigrationMerge {
         // A local profile change breaks the original import boundary. Leave
         // this Space and its live sessions alone, even if Arc added new tabs.
         if !fresh && !reassign && space.websiteProfileID != profile {
-            summary[.spaces].skipped += 1
+            summary.skip(.spaces, "This Space moved to another profile in Ark.")
             localMoves += 1
             return
         }
@@ -188,12 +191,12 @@ final class ArcMigrationMerge {
             }
         }
         if options.pins {
-            summary[.pins].skipped += source.skippedPins
+            summary.sidebar(source.pinOmissions, kind: .pins, splits: options.splits)
             let folders = importFolders(source.folders, in: space)
             mergeTabs(source.pins, pinned: true, folders: folders, splits: source.pinSplits, in: space)
         }
         if options.tabs {
-            summary[.tabs].skipped += source.skippedTabs
+            summary.sidebar(source.tabOmissions, kind: .tabs, splits: options.splits)
             mergeTabs(source.tabs, pinned: false, folders: [:], splits: source.tabSplits, in: space)
         }
     }
@@ -208,7 +211,7 @@ final class ArcMigrationMerge {
                 ?? space.pinFolders.first { $0.parentID == parent && $0.name == name && $0.feed == nil && !mapped.values.contains($0.id) }
             guard let target = existing ?? space.addPinFolder(named: name, inside: parent) else {
                 mapped[folder.id] = parent
-                summary[.folders].skipped += 1
+                summary.skip(.folders, "Ark supports \(PinFolder.maxDepth) folder levels. Deeper pins stayed with their nearest parent.")
                 continue
             }
             mapped[folder.id] = target.id
@@ -255,7 +258,7 @@ final class ArcMigrationMerge {
                 localMoves += 1
                 continue
             }
-            guard claimed.insert(tab.id).inserted else { summary[kind].skipped += 1; continue }
+            guard claimed.insert(tab.id).inserted else { summary.skip(kind, "Arc listed this tab more than once."); continue }
             receipt[key] = tab.id
             var updated = false
             if old == nil {
@@ -274,8 +277,7 @@ final class ArcMigrationMerge {
             if old == nil || changed {
                 if (tab.pinnedHomeURL ?? tab.url) != link.url {
                     if tab.hasLiveMacPage && !pinned {
-                        liveTabConflicts += 1
-                        summary[kind].skipped += 1
+                        summary.skip(kind, "The open tab kept its current address. Unload it and re-import to update it.")
                         receipt.forget(key)
                         continue
                     }
@@ -302,21 +304,33 @@ final class ArcMigrationMerge {
             if pinned { space.pinned = sorted } else { space.today = sorted }
         }
         guard options.splits, ordered.count == links.count else { return }
-        guard let window else { summary[.splits].skipped += splits.count; return }
+        guard let window else { summary.skip(.splits, "Open a regular window to restore split views.", count: splits.count); return }
         var groups = window.splits(in: space)
+        func splitKey(_ split: TabSplit) -> String {
+            "split:" + split.tabs.map(\.uuidString).sorted().joined()
+        }
         for item in splits {
-            guard var split = TabSplit(importing: item, from: ordered) else { summary[.splits].skipped += 1; continue }
-            let members = Set(split.tabs)
-            guard members.isSubset(of: claimed) else { summary[.splits].skipped += 1; continue }
-            let previous = groups.first { !members.isDisjoint(with: $0.tabs) }
-            split.isOpen = previous?.isOpen ?? false
-            let fingerprint = "split:" + members.map(\.uuidString).sorted().joined()
-            let changed = receipt.changed(fingerprint, String(describing: split.layout), split.focused.uuidString)
-            if groups.contains(where: { !members.isDisjoint(with: $0.tabs) && ($0.favoriteID != nil || !Set($0.tabs).isSubset(of: claimed)) }) {
-                receipt.forget(fingerprint)
-                summary[.splits].skipped += 1
+            guard var split = TabSplit(importing: item, from: ordered) else {
+                summary.skip(.splits, "The layout didn’t fit Ark’s grid. Supported tabs were kept.")
                 continue
             }
+            let members = Set(split.tabs)
+            guard members.isSubset(of: claimed) else { summary.skip(.splits, "Some panes moved to another Space or profile."); continue }
+            let overlaps = groups.filter { !members.isDisjoint(with: $0.tabs) }
+            let previous = overlaps.first
+            split.isOpen = overlaps.contains(where: \.isOpen)
+            let fingerprint = splitKey(split)
+            // A previous import may have restored only the inner group. Expand it
+            // in place, but don't absorb a group the user built or edited in Ark.
+            if overlaps.contains(where: { group in
+                if group.favoriteID != nil || !Set(group.tabs).isSubset(of: claimed) { return true }
+                guard item.nestedDividers != nil, Set(group.tabs) != members else { return false }
+                return !Set(group.tabs).isSubset(of: members) || !receipt.matchesSplit(splitKey(group), group)
+            }) {
+                summary.skip(.splits, "An existing local split or favourite uses these panes.")
+                continue
+            }
+            let changed = receipt.changed(fingerprint, String(describing: split.layout), split.focused.uuidString)
             if previous == nil || (changed && previous != split) {
                 groups.removeAll { !members.isDisjoint(with: $0.tabs) }
                 groups.append(split)
@@ -339,13 +353,13 @@ final class ArcMigrationMerge {
             return
         }
         if old == nil { library.addFavorite(url: link.url, title: link.title, profileID: profile) }
-        guard let id = old?.id ?? library.favorites(for: profile).last?.id else { summary[.favourites].skipped += 1; return }
+        guard let id = old?.id ?? library.favorites(for: profile).last?.id else { summary.skip(.favourites, "Ark couldn’t save this favourite."); return }
         receipt[key] = id
         let changed = receipt.changed(key, link.url.absoluteString, link.title, link.icon ?? "")
         if changed || old == nil {
             if let old, old.url != link.url, !library.updateFavoriteAddress(id, address: link.url.absoluteString, profileID: profile) {
                 receipt.forget(key)
-                summary[.favourites].skipped += 1
+                summary.skip(.favourites, "Ark couldn’t update the favourite’s address.")
                 return
             }
             if let index = library.favorites(for: profile).firstIndex(where: { $0.id == id }) {
@@ -376,7 +390,7 @@ final class ArcMigrationMerge {
         let supported = data.bookmarks.filter { ArkBookmark.supports($0.url) }.count
         summary[.bookmarks].added += added
         summary[.bookmarks].existing += max(0, supported - added)
-        summary[.bookmarks].skipped += data.bookmarks.count - supported
+        summary.skip(.bookmarks, "This address can’t be pinned.", count: data.bookmarks.count - supported)
     }
 
     private func importArchive(_ archive: ArcArchiveImport, spaces: [ArcSidebarImport.ImportedSpace]) {
@@ -412,14 +426,13 @@ final class ArcMigrationMerge {
         if summary[.archive].added > 0 {
             library.archive.sort { ($0.archiveInfo?.date ?? $0.lastActive) > ($1.archiveInfo?.date ?? $1.lastActive) }
         }
-        summary[.archive].skipped += archive.unsupported + overflow
+        summary.archive(archive.skipReasons(spaceIDs: Set(owners.keys), includeUnscoped: options.includesUnscopedArchive))
+        summary.skip(.archive, "Ark’s archive limit of \(TabArchiveInfo.limit.formatted()) tabs was reached.", count: overflow)
         if timed + address > 0 {
             summary.notes.append("Ark inferred profiles for \(timed) closures by visit time and \(address) by a unique address match.")
         }
         if unmatched > 0 { summary.notes.append("\(unmatched) archived pages without a profile are local to this Mac under Unassigned.") }
         if omitted > 0 { summary.notes.append("Select all profiles and Spaces to include \(omitted) archived tabs without a Space.") }
-        if archive.unsupported > 0 { summary.notes.append("\(archive.unsupported) archive entries had no supported web link.") }
-        if overflow > 0 { summary.notes.append("Ark keeps \(TabArchiveInfo.limit) archived tabs. \(overflow) older entries were left in Arc to keep your existing archive.") }
 
         var saved = library.archivedSpaces
         var added: [ArchivedArcSpace] = []
@@ -430,7 +443,7 @@ final class ArcMigrationMerge {
                 summary[.shared].existing += 1
                 continue
             }
-            guard profile.isEmpty || profileIDs[profile] != nil else { summary[.shared].skipped += 1; continue }
+            guard profile.isEmpty || profileIDs[profile] != nil else { summary.skip(.shared, "Ark couldn’t match the original profile."); continue }
             added.append(ArchivedArcSpace(profileID: profileIDs[profile], date: item.date, contents: item.contents))
         }
         guard !added.isEmpty else { return }
@@ -440,8 +453,7 @@ final class ArcMigrationMerge {
             summary[.shared].added = added.count
             summary.notes.append("Find shared Spaces in Storage → Archive under their original profile. Restore one to create a separate Space.")
         } else {
-            summary[.shared].skipped += added.count
-            summary.notes.append("Ark couldn’t save shared Spaces. Check available storage and retry.")
+            summary.skip(.shared, "Ark couldn’t save shared Spaces. Check available storage and retry.", count: added.count)
         }
     }
 

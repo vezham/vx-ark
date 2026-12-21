@@ -393,6 +393,11 @@ private struct CountRow: View {
 struct ImportSheet: View {
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
+    /// A sheet presented by an AppKit window has no SwiftUI dismissal action.
+    var closeWindow: (() -> Void)? = nil
+    private func close() {
+        if let closeWindow { closeWindow() } else { dismiss() }
+    }
     @State private var model = WelcomeImport.shared
     @State private var accessTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -514,7 +519,7 @@ struct ImportSheet: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
-            Button { dismiss() } label: { Image(systemName: "xmark") }
+            Button { close() } label: { Image(systemName: "xmark") }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .keyboardShortcut(.cancelAction)
@@ -578,10 +583,10 @@ struct ImportSheet: View {
             }
             Spacer()
             Button(model.arcSummary != nil ? "Done" : model.phase == .importing ? "Importing…" : "Import") {
-                if model.arcSummary != nil { dismiss(); return }
+                if model.arcSummary != nil { close(); return }
                 Task {
                     await model.run(into: library)
-                    if model.result != nil && model.arcSummary == nil { dismiss() }
+                    if model.result != nil && model.arcSummary == nil { close() }
                 }
             }
             .buttonStyle(.glassProminent)

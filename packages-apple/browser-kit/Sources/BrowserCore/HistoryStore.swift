@@ -148,16 +148,50 @@ public actor HistoryStore: HistoryIndex {
         return file
     }
 
-    /// Chromium's urls table contains cumulative counts. Replaying the same
-    /// snapshot must not increase visit counts, recency or suggestion scores.
+    public enum SkipReason: CaseIterable, Hashable, Sendable {
+        case extensionBlock, extensionPage, inlineImage, temporaryLink, localFile, noVisits, unsupportedURL
+
+        fileprivate init(rejectedURL url: URL) {
+            switch url.scheme?.lowercased() {
+            case "chrome-extension":
+                self = url.path() == "/strictblock.html" ? .extensionBlock : .extensionPage
+            case "data" where url.absoluteString.range(of: "data:image/", options: [.anchored, .caseInsensitive]) != nil:
+                self = .inlineImage
+            case "blob": self = .temporaryLink
+            case "file": self = .localFile
+            default: self = .unsupportedURL
+            }
+        }
+    }
+
+    public struct SnapshotMerge: Sendable {
+        public let added: Int
+        public let updated: Int
+        public let existing: Int
+        public let skipReasons: [SkipReason: Int]
+        public var skipped: Int { skipReasons.values.reduce(0, +) }
+    }
+
     public func mergeHistorySnapshot(_ items: [ImportedVisit], allowLocalFiles: Bool = false)
         -> (added: Int, updated: Int, existing: Int, skipped: Int) {
+        let result = mergeHistorySnapshotWithReasons(items, allowLocalFiles: allowLocalFiles)
+        return (result.added, result.updated, result.existing, result.skipped)
+    }
+
+    /// Chromium's urls table contains cumulative counts. Replaying the same
+    /// snapshot must not increase visit counts, recency or suggestion scores.
+    /// Only counts leave the store for rejected entries, never their addresses.
+    public func mergeHistorySnapshotWithReasons(_ items: [ImportedVisit], allowLocalFiles: Bool = false) -> SnapshotMerge {
         var pages: [String: ImportedVisit] = [:]
-        var added = 0, updated = 0, existing = 0, skipped = 0
+        var added = 0, updated = 0, existing = 0
+        var reasons: [SkipReason: Int] = [:]
         for var item in items {
-            guard item.visitCount > 0 else { skipped += 1; continue }
+            guard item.visitCount > 0 else { reasons[.noVisits, default: 0] += 1; continue }
             if !SpaceLinkArchive.Link.isSafeWebURL(item.url) {
-                guard allowLocalFiles, let file = Self.localHistoryFile(item.url) else { skipped += 1; continue }
+                guard allowLocalFiles, let file = Self.localHistoryFile(item.url) else {
+                    reasons[SkipReason(rejectedURL: item.url), default: 0] += 1
+                    continue
+                }
                 item.url = file
                 item.title = file.lastPathComponent
             }
@@ -191,7 +225,7 @@ public actor HistoryStore: HistoryIndex {
             if firstVisit { added += 1 } else { updated += 1 }
         }
         if added + updated > 0 { scheduleSave() }
-        return (added, updated, existing, skipped)
+        return SnapshotMerge(added: added, updated: updated, existing: existing, skipReasons: reasons)
     }
 
     public func clearAll() {

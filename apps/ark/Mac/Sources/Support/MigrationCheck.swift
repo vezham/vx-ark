@@ -13,6 +13,9 @@ import WebKit
 struct MigrationCheck {
     let mode: String
     let delegate: AppDelegate
+    private var reviewSummary: Bool {
+        mode == "arc-repeat" && ProcessInfo.processInfo.environment["ARK_MIGRATION_REVIEW"] == "1"
+    }
 
     func run() async {
         var waited = 0.0
@@ -23,6 +26,7 @@ struct MigrationCheck {
         if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-local-moves", "arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
             do { try await arcSession(browser) }
             catch { note("FAIL: " + String(describing: error)); exit(1) }
+            if reviewSummary { return }
             NSApp.terminate(nil)
             return
         }
@@ -73,11 +77,14 @@ struct MigrationCheck {
         guard !library.syncCoordinator.isConfigured,
               let source = BrowserImport.detect(supportRoot: support).first(where: { $0.isArc }),
               let window = browser.nsWindow else { throw CheckFailure("Isolated Arc source or window missing") }
-        let sheet = NSWindow(contentViewController: NSHostingController(rootView: ImportSheet().environment(library)))
+        let content = ImportSheet(closeWindow: { [weak window] in
+            if let window, let sheet = window.attachedSheet { window.endSheet(sheet) }
+        })
+        let sheet = NSWindow(contentViewController: NSHostingController(rootView: content.environment(library)))
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.beginSheet(sheet, completionHandler: nil)
-        defer { window.endSheet(sheet) }
+        defer { if !reviewSummary { window.endSheet(sheet) } }
         await pause(0.6)
         model.pick(source)
         for _ in 0..<100 where model.previewing { await pause(0.1) }
@@ -94,6 +101,33 @@ struct MigrationCheck {
         let input = try await ArcMigration.read(source, selection: options)
         let selected = input.spaces.filter(options.includes)
         let initial = library.regularSpaces.count
+        func tabIDs() -> [UUID] {
+            library.regularSpaces.flatMap { ($0.pinned + $0.listedToday).map(\.id) }
+        }
+        func inspectSplits(_ phase: String) throws {
+            var groups = 0, panes = 0, full = 0
+            for space in library.regularSpaces {
+                var grouped = Set<UUID>()
+                for pair in browser.splits(in: space) {
+                    guard grouped.isDisjoint(with: pair.tabs), browser.splitMembers(of: pair, in: space) != nil else {
+                        throw CheckFailure("Duplicate or missing split pane")
+                    }
+                    grouped.formUnion(pair.tabs)
+                    groups += 1
+                    panes += pair.tabs.count
+                    if pair.tabs.count == TabSplit.maxPanes {
+                        let size = pair.layout.dimensions
+                        guard size.columns == TabSplit.maxColumns, size.rows == TabSplit.maxRows,
+                              let focus = pair.tabs.firstIndex(of: pair.focused) else { throw CheckFailure("Full grid layout") }
+                        full += 1
+                        note("\(phase) grid=\(size.columns)x\(size.rows) focused pane=\(focus + 1)")
+                    }
+                }
+            }
+            note("\(phase) groups=\(groups) panes=\(panes) full grids=\(full)")
+        }
+        let originalIDs = tabIDs()
+        try inspectSplits("Before")
         await pause(0.4)
         func capture(_ name: String) async {
             guard let shot = ProcessInfo.processInfo.environment["ARK_MIGRATION_SHOT"] else { return }
@@ -113,11 +147,20 @@ struct MigrationCheck {
         await pause(0.6)
         await capture(mode + "-summary")
         guard let report = model.arcSummary else { throw CheckFailure("Missing Arc summary") }
+        try inspectSplits("After")
+        note("Skipped=\(report.skipped) Arc-only=\(report.arcOnly.values.reduce(0, +)) layouts=\(report.layouts.values.reduce(0, +)) merged=\(report.mergedHistory) hidden=\(report.hiddenHistory)")
+        for kind in ArcSummary.Kind.allCases {
+            for (reason, count) in report[kind].skipReasons { note("\(kind.rawValue) \(count) · \(reason)") }
+        }
         for kind in ArcSummary.Kind.allCases {
             let row = report[kind]
             if row.total > 0 { note("\(kind.rawValue) new=\(row.added) updated=\(row.updated) existing=\(row.existing) skipped=\(row.skipped)") }
         }
         let repeated = mode == "arc-repeat"
+        let currentIDs = tabIDs()
+        guard Set(currentIDs).count == currentIDs.count,
+              !repeated || originalIDs == currentIDs else { throw CheckFailure("Duplicate or changed tab identities") }
+        note("Unique tabs=\(currentIDs.count) IDs and order unchanged=\(originalIDs == currentIDs)")
         if repeated && (report.changes != 0 || library.regularSpaces.count != initial) {
             throw CheckFailure("Unchanged re-import created or modified items")
         }

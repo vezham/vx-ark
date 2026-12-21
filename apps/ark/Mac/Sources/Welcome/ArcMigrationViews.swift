@@ -112,6 +112,18 @@ struct ArcMigrationOptionsView: View {
 
 struct ArcMigrationSummaryView: View {
     let summary: ArcSummary
+    private func reasons(_ counts: [String: Int]) -> some View {
+        ForEach(counts.keys.sorted(), id: \.self) { reason in
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(reason).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Text(counts[reason, default: 0].formatted())
+                    .monospacedDigit().foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     var body: some View {
         Section {
             Grid(alignment: .trailing, horizontalSpacing: 15, verticalSpacing: 9) {
@@ -139,7 +151,28 @@ struct ArcMigrationSummaryView: View {
             .monospacedDigit()
             .frame(maxWidth: .infinity)
         } footer: {
-            Text("History counts distinct pages. Ark skips unsupported links.")
+            if summary[.history].total > 0 || summary.hiddenHistory > 0 {
+                Text("History counts distinct pages per profile. Repeated entries merged: \(summary.mergedHistory.formatted()). Hidden by Arc: \(summary.hiddenHistory.formatted()).")
+            }
+        }
+        if summary.skipped > 0 {
+            Section("Skipped · \(summary.skipped.formatted())") {
+                ForEach(ArcSummary.Kind.allCases, id: \.self) { kind in
+                    let row = summary[kind]
+                    if row.skipped > 0 {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(kind.rawValue).fontWeight(.medium)
+                            reasons(row.skipReasons)
+                        }
+                    }
+                }
+            }
+        }
+        if !summary.arcOnly.isEmpty {
+            Section("Arc-only items") { reasons(summary.arcOnly) }
+        }
+        if !summary.layouts.isEmpty {
+            Section("Split layout changes") { reasons(summary.layouts) }
         }
         if !summary.notes.isEmpty {
             Section("Details") {

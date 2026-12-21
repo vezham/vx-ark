@@ -38,11 +38,18 @@ struct ArcSummary: Equatable, Sendable {
         case splits = "Split views", bookmarks = "Bookmarks", history = "History pages", archive = "Archive", shared = "Shared Spaces"
     }
     struct Counts: Equatable {
-        var added = 0, updated = 0, existing = 0, skipped = 0
+        var added = 0, updated = 0, existing = 0
+        var skipReasons: [String: Int] = [:]
+        var skipped: Int { skipReasons.values.reduce(0, +) }
         var total: Int { added + updated + existing + skipped }
     }
     var rows: [Kind: Counts] = [:]
     var notes: [String] = []
+    var arcOnly: [String: Int] = [:]
+    var layouts: [String: Int] = [:]
+    var mergedHistory = 0
+    var hiddenHistory = 0
+    var skipped: Int { rows.values.reduce(0) { $0 + $1.skipped } }
     var changes: Int { rows.values.reduce(0) { $0 + $1.added + $1.updated } }
     var result: ImportResult {
         .init(bookmarks: self[.bookmarks].added, favourites: self[.favourites].added, history: self[.history].added,
@@ -56,6 +63,64 @@ struct ArcSummary: Equatable, Sendable {
         if new { self[kind].added += 1 }
         else if changed { self[kind].updated += 1 }
         else { self[kind].existing += 1 }
+    }
+
+    mutating func skip(_ kind: Kind, _ reason: String, count: Int = 1) {
+        guard count > 0 else { return }
+        rows[kind, default: Counts()].skipReasons[reason, default: 0] += count
+    }
+
+    /// A missing pane already counts as a skipped link or an Arc-only object.
+    /// Describe changes to the layout separately so totals don't count it twice.
+    mutating func sidebar(_ omissions: ArcSidebarImport.Omissions?, kind: Kind, splits: Bool) {
+        guard let omissions else { return }
+        for (reason, count) in omissions.links {
+            let message = switch reason {
+            case .arcPage: "Internal pages only open in Arc."
+            case .extensionPage: "These pages require the original browser extension."
+            case .blank: "The tab was blank or had no address."
+            case .unsupported: "The address wasn’t a supported web link."
+            }
+            skip(kind, message, count: count)
+        }
+        if omissions.documents > 0 { arcOnly["Arc document references don’t include the document content.", default: 0] += omissions.documents }
+        if omissions.easels > 0 { arcOnly["Easel references don’t include the board content.", default: 0] += omissions.easels }
+        if omissions.welcomeItems > 0 { arcOnly["Welcome pages belong to Arc’s setup.", default: 0] += omissions.welcomeItems }
+        guard splits else { return }
+        if omissions.adaptedSplits > 0 { layouts["Nested panes were rearranged to fit Ark’s grid.", default: 0] += omissions.adaptedSplits }
+        if omissions.partialSplits > 0 { layouts["Only the supported panes were kept together.", default: 0] += omissions.partialSplits }
+        if omissions.incompleteSplits > 0 { layouts["The original group couldn’t be restored. Supported tabs were kept.", default: 0] += omissions.incompleteSplits }
+    }
+
+    mutating func history(_ stats: HistoryStore.SnapshotMerge, sourceCount: Int) {
+        self[.history].added += stats.added
+        self[.history].updated += stats.updated
+        self[.history].existing += stats.existing
+        mergedHistory += sourceCount - stats.added - stats.updated - stats.existing - stats.skipped
+        for (reason, count) in stats.skipReasons {
+            let message = switch reason {
+            case .extensionBlock: "An extension blocked the page before it opened."
+            case .extensionPage: "These pages require the original browser extension."
+            case .inlineImage: "Embedded images have no reusable page address."
+            case .temporaryLink: "Temporary links expire with the original session."
+            case .localFile: "The local file is missing or unavailable on this Mac."
+            case .noVisits: "Arc recorded no visits to this page."
+            case .unsupportedURL: "The address wasn’t a supported web link."
+            }
+            skip(.history, message, count: count)
+        }
+    }
+
+    mutating func archive(_ reasons: [ArcArchiveImport.SkipReason: Int]) {
+        for (reason, count) in reasons {
+            let message = switch reason {
+            case .blankPage: "The archived tab was a blank page."
+            case .missingURL: "Arc didn’t save a page address."
+            case .unsupportedURL: "The address wasn’t a supported web link."
+            case .unsupportedObject: "The archived item couldn’t be read as a tab or shared Space."
+            }
+            skip(.archive, message, count: count)
+        }
     }
 }
 

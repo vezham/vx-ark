@@ -41,10 +41,28 @@ public struct ArcArchiveImport: Sendable {
         public let contents: ArcSidebarImport.ImportedSpace
     }
 
+    public enum SkipReason: CaseIterable, Hashable, Sendable {
+        case blankPage, missingURL, unsupportedURL, unsupportedObject
+    }
+
     public private(set) var entries: [Entry] = []
     public private(set) var sharedSpaces: [SharedSpace] = []
-    public private(set) var unsupported = 0
+    private var skipsBySpace: [String?: [SkipReason: Int]] = [:]
+    public var unsupported: Int { skipReasons.values.reduce(0, +) }
+    public var skipReasons: [SkipReason: Int] {
+        skipsBySpace.values.reduce(into: [:]) { $0.merge($1, uniquingKeysWith: +) }
+    }
     public static let maximumBytes = 64 * 1_024 * 1_024
+
+    /// Excluded Spaces must not contribute skipped records to a custom import.
+    /// Little Arc and missing Spaces follow the same rule as unassigned entries.
+    public func skipReasons(spaceIDs: Set<String>, includeUnscoped: Bool) -> [SkipReason: Int] {
+        var result: [SkipReason: Int] = [:]
+        for (space, counts) in skipsBySpace where space.map(spaceIDs.contains) ?? includeUnscoped {
+            result.merge(counts, uniquingKeysWith: +)
+        }
+        return result
+    }
 
     public var addressesNeedingProfiles: Set<String> {
         Set(entries.lazy.filter { $0.owner == .unassigned }.map(\.address))
@@ -76,22 +94,23 @@ public struct ArcArchiveImport: Sendable {
         var seen = Set<String>()
         for (index, raw) in items.enumerated() {
             if raw is String { continue } // Alternating event IDs and records.
-            guard let item = raw as? Object, let node = item["sidebarItem"] as? Object,
+            let item = raw as? Object
+            let source = item?["source"] as? Object
+            let spaceID = ((source?["space"] as? Object)?["_0"] as? String).flatMap { spaceIDs.contains($0) ? $0 : nil }
+            guard let item, let node = item["sidebarItem"] as? Object,
                   let payload = node["data"] as? Object,
                   let seconds = item["archivedAt"] as? Double, seconds.isFinite else {
-                unsupported += 1
+                skipsBySpace[spaceID, default: [:]][.unsupportedObject, default: 0] += 1
                 continue
             }
             let date = Date(timeIntervalSinceReferenceDate: seconds)
-            let source = item["source"] as? Object
-            let spaceID = ((source?["space"] as? Object)?["_0"] as? String).flatMap { spaceIDs.contains($0) ? $0 : nil }
             let key = index > 0 ? items[index - 1] as? String : nil
             if let shared = payload["sharedObject"] as? Object {
                 guard let spaceID, let sharedID = (shared["id"] as? Object)?["value"] as? String ?? key,
                       let sidebar = shared["sidebarData"] as? Object,
                       let contents = (sidebar["space"] as? Object)?["_0"] as? Object,
                       let parsed = try? ArcSidebarImport.archivedSpace(contents, id: "arc-shared:" + sharedID) else {
-                    unsupported += 1
+                    skipsBySpace[spaceID, default: [:]][.unsupportedObject, default: 0] += 1
                     continue
                 }
                 if seen.insert(parsed.id).inserted {
@@ -99,9 +118,18 @@ public struct ArcArchiveImport: Sendable {
                 }
                 continue
             }
-            guard let tab = payload["tab"] as? Object, let address = tab["savedURL"] as? String,
-                  let url = URL(string: address), SpaceLinkArchive.Link.isSafeWebURL(url) else {
-                unsupported += 1
+            guard let tab = payload["tab"] as? Object else {
+                skipsBySpace[spaceID, default: [:]][.unsupportedObject, default: 0] += 1
+                continue
+            }
+            guard let address = tab["savedURL"] as? String,
+                  !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                skipsBySpace[spaceID, default: [:]][.missingURL, default: 0] += 1
+                continue
+            }
+            guard let url = URL(string: address), SpaceLinkArchive.Link.isSafeWebURL(url) else {
+                let reason: SkipReason = address.caseInsensitiveCompare("about:blank") == .orderedSame ? .blankPage : .unsupportedURL
+                skipsBySpace[spaceID, default: [:]][reason, default: 0] += 1
                 continue
             }
             let id = key ?? "\(node["id"] as? String ?? address)-\(seconds)"

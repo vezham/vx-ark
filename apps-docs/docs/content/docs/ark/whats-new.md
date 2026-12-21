@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.58 · Large Arc imports on Mac
+
+Ark can import larger Arc sidebars and restore nested split views with up to six panes. If an earlier import kept only part of a split, import again to bring the panes together without duplicating tabs.
+
+The migration summary now groups skipped items by reason and explains which Arc-only items and split layouts Ark couldn’t reproduce exactly.
+
 ## 1.1.57 · Import from Arc on Mac
 
 Choose Full to bring over your Arc profiles, Spaces, themes, icons, favourites, pins, folders, split views, history and archived tabs. Choose Custom to pick the profiles, Spaces and data you want. The summary shows what Ark imported, updated or skipped. Repeat the import to pick up changes without duplicating items.

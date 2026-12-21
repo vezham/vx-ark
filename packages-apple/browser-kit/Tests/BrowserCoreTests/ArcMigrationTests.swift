@@ -38,6 +38,156 @@ import Testing
         #expect(space.pinSplits.first?.stacked == true)
     }
 
+    @Test func nestedSplitsPreserveOrderFocusAndBothDividerWeights() throws {
+        let data = Data(#"""
+        {"sidebar":{"containers":[{"spaces":[{"id":"A","containerIDs":["pinned","p"]}],"items":[
+          {"id":"p","childrenIds":["f"]},{"id":"f","data":{"list":{}},"childrenIds":["before","outer","after"]},
+          {"id":"before","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"outer","childrenIds":["a","inner"],"data":{"splitView":{"focusItemID":"inner","itemWidthFactors":["a",1,"inner",3]}}},
+          {"id":"inner","childrenIds":["b","c"],"data":{"splitView":{"layoutOrientation":"vertical","focusItemID":"c","itemWidthFactors":["b",2,"c",3]}}},
+          {"id":"a","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"b","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"c","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"after","data":{"tab":{"savedURL":"https://example.org/"}}}
+        ]}]}}
+        """#.utf8)
+        let parsed = try ArcSidebarImport(data: data)
+        let space = try #require(parsed.spaces.first)
+        #expect(space.pins.compactMap(\.sourceID) == ["before", "a", "b", "c", "after"])
+        #expect(space.pins.allSatisfy { $0.folderID == "f" })
+        #expect(space.pinSplits.count == 1)
+        let split = try #require(space.pinSplits.first)
+        #expect(split.members == 1..<4)
+        #expect(split.focusedOffset == 2)
+        let saved = try JSONEncoder().encode(split)
+        let decoded = try JSONDecoder().decode(ArcSidebarImport.Split.self, from: saved)
+        let dividers = try #require(decoded.nestedDividers)
+        #expect(dividers == [.init(leftCount: 1, stacked: false, fraction: 0.25),
+                             .init(leftCount: 1, stacked: true, fraction: 0.4)])
+    }
+
+    @Test func sixNestedPanesWrapIntoOneGroupAndMixedSplitsKeepTheirWebLinks() throws {
+        let data = Data(#"""
+        {"sidebar":{"containers":[{"spaces":[{"id":"A","containerIDs":["unpinned","root"]}],"items":[
+          {"id":"root","childrenIds":["outer","mixed","single"]},
+          {"id":"outer","childrenIds":["a","b","c","d","inner"],"data":{"splitView":{"focusItemID":"c","itemWidthFactors":["a",0.25,"b",0.25,"d",0.25]}}},
+          {"id":"inner","childrenIds":["e","f"],"data":{"splitView":{"itemWidthFactors":["e",0.5]}}},
+          {"id":"a","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"b","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"c","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"d","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"e","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"f","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"mixed","childrenIds":["g","arc","h"],"data":{"splitView":{"focusItemID":"h"}}},
+          {"id":"arc","data":{"tab":{"savedURL":"arc://net-internals"}}},
+          {"id":"g","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"h","data":{"tab":{"savedURL":"https://example.org/"}}},
+          {"id":"single","childrenIds":["board","i"],"data":{"splitView":{}}},
+          {"id":"board","data":{"easel":{}}},
+          {"id":"i","data":{"tab":{"savedURL":"https://example.org/"}}}
+        ]}]}}
+        """#.utf8)
+        let parsed = try ArcSidebarImport(data: data)
+        let space = try #require(parsed.spaces.first)
+        #expect(space.tabs.compactMap(\.sourceID) == ["a", "b", "c", "d", "e", "f", "g", "h", "i"])
+        #expect(space.tabSplits.map(\.members) == [0..<6, 6..<8])
+        #expect(space.tabSplits.map(\.focusedOffset) == [2, 1])
+        let tree = try #require(space.tabSplits.first?.nestedDividers)
+        #expect(tree.first?.stacked == true)
+        #expect(tree.first?.leftCount == 3)
+        #expect(tree.last?.fraction == 0.5)
+        #expect(BrowserSyncSplit(tabs: (0..<6).map { _ in UUID() }, dividers: tree).valid)
+        #expect(space.tabOmissions?.adaptedSplits == 1)
+        #expect(space.tabOmissions?.partialSplits == 1)
+        #expect(space.tabOmissions?.incompleteSplits == 1)
+        #expect(space.tabOmissions?.easels == 1)
+        #expect(space.tabOmissions?.links[.arcPage] == 1)
+    }
+
+    @Test func largeSidebarPreservesAllSpacesAndSplitRows() throws {
+        // Reproduce the mix of 5,225 reachable items that exhausted the old shared traversal budget.
+        var items = [[String: Any]]()
+        var spaces = [[String: Any]]()
+        var pinned = Array(repeating: [String](), count: 30)
+        let tabs = (0..<3_971).map { "tab\($0)" }
+        for id in tabs {
+            items.append(["id": id, "data": ["tab": ["savedURL": "https://example.org/\(id)"]]])
+        }
+        for i in 0..<769 {
+            let pair = [tabs[i * 2], tabs[i * 2 + 1]]
+            let split = "split\(i)"
+            items.append(["id": split, "childrenIds": pair, "data": ["splitView": ["focusItemID": pair[1]]]])
+            if i < 396 {
+                let folder = "folder\(i)"
+                items.append(["id": folder, "data": ["list": [String: Any]()], "childrenIds": [split]])
+                pinned[i % pinned.count].append(folder)
+            } else {
+                pinned[i % pinned.count].append(split)
+            }
+        }
+        for i in 0..<11 {
+            items.append(["id": "doc\(i)", "data": ["arcDocument": [String: Any]()]])
+            pinned[i].append("doc\(i)")
+        }
+        let favourites = (0..<18).map { "favourites\($0)" }
+        for (id, tab) in zip(favourites, tabs.suffix(favourites.count)) {
+            items.append(["id": id, "childrenIds": [tab]])
+        }
+        for i in pinned.indices {
+            let open = stride(from: 769 * 2 + i, to: tabs.count - favourites.count, by: pinned.count).map { tabs[$0] }
+            items.append(["id": "pins\(i)", "childrenIds": pinned[i]])
+            items.append(["id": "open\(i)", "childrenIds": open])
+            spaces.append(["id": "space\(i)", "containerIDs": ["pinned", "pins\(i)", "unpinned", "open\(i)"]])
+        }
+        #expect(items.count == 5_225)
+        let container: [String: Any] = ["spaces": spaces, "items": items, "topAppsContainerIDs": favourites]
+        let data = try JSONSerialization.data(withJSONObject: ["sidebar": ["containers": [container]]])
+        let result = try ArcSidebarImport(data: data, allowEmpty: true)
+        #expect(result.spaces.count == 30)
+        #expect(result.spaces.flatMap(\.folders).count == 396)
+        #expect(result.spaces.flatMap(\.pinSplits).count == 769)
+        #expect(result.spaces.last?.pinSplits.last?.focusedOffset == 1)
+        #expect(result.spaces.first?.pins.first?.folderID == "folder0")
+        #expect(result.favorites.count == 18)
+        let links = result.spaces.flatMap { $0.pins + $0.tabs } + result.favorites
+        #expect(links.count == tabs.count)
+        #expect(Set(links.compactMap(\.sourceID)) == Set(tabs))
+    }
+
+    @Test func sidebarDistinguishesItemAndDepthLimits() throws {
+        func sidebar(children: [String], items: [[String: Any]]) throws -> Data {
+            let space: [String: Any] = ["id": "A", "containerIDs": ["pinned", "root"]]
+            let root: [String: Any] = ["id": "root", "childrenIds": children]
+            let container: [String: Any] = ["spaces": [space], "items": [root] + items]
+            return try JSONSerialization.data(withJSONObject: ["sidebar": ["containers": [container]]])
+        }
+        let ids = (0..<20_000).map { "node\($0)" }
+        let wide = try sidebar(children: ids, items: ids.map { ["id": $0] })
+        #expect(throws: ArcSidebarImport.ImportError.tooManyItems) { try ArcSidebarImport(data: wide) }
+
+        let chain: [[String: Any]] = (0..<64).map { ["id": ids[$0], "childrenIds": [ids[$0 + 1]]] }
+        let deep = try sidebar(children: [ids[0]], items: chain)
+        #expect(throws: ArcSidebarImport.ImportError.tooDeep) { try ArcSidebarImport(data: deep) }
+
+        // Include both legal post-order assembly at depth 63 and an over-limit
+        // split-only chain on the test runner's small worker thread stack.
+        func nestedSplits(_ count: Int) throws -> Data {
+            var items: [[String: Any]] = (0..<count).map { index in
+                let children = index == count - 1 ? ["left", "right"] : [ids[index + 1]]
+                return ["id": ids[index], "data": ["splitView": [String: Any]()], "childrenIds": children]
+            }
+            for id in ["left", "right"] {
+                items.append(["id": id, "data": ["tab": ["savedURL": "https://example.org/\(id)"]]])
+            }
+            return try sidebar(children: [ids[0]], items: items)
+        }
+        let boundary = try ArcSidebarImport(data: nestedSplits(62))
+        #expect(boundary.spaces.first?.pins.compactMap(\.sourceID) == ["left", "right"])
+        #expect(boundary.spaces.first?.pinSplits.count == 1)
+        let overLimit = try nestedSplits(64)
+        #expect(throws: ArcSidebarImport.ImportError.tooDeep) { try ArcSidebarImport(data: overLimit) }
+    }
+
     @Test func archiveOwnershipAndDates() throws {
         let data = Data(#"""
         {"items":["id1",{"archivedAt":123,"reason":"auto","source":{"space":{"_0":"A"}},"sidebarItem":{"data":{"tab":{"savedURL":"https://example.org"}}}},

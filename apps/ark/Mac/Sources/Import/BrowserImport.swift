@@ -139,7 +139,7 @@ struct ImportedData: Sendable {
             if let themeHue { space.themeHue = themeHue }
             if let symbol { space.symbol = symbol }
             var destinations: [String: UUID] = [:]
-            // Ark allows three levels. Deeper pins stay in the nearest created ancestor.
+            // Pins beyond the nesting limit stay in the nearest created ancestor.
             for folder in folders {
                 let parent = folder.parentID.flatMap { destinations[$0] }
                 if let created = space.addPinFolder(named: folder.name, inside: parent) {
@@ -172,6 +172,8 @@ struct ImportedData: Sendable {
     /// Bookmarks bar links eligible for Favourites.
     var bar: [(title: String, url: URL)] = []
     var history: [HistoryStore.ImportedVisit] = []
+    var hiddenHistory = 0
+    var invalidHistory = 0
     var spaces: [Space] = []
     var sourceProfileKey: String?
 }
@@ -378,7 +380,8 @@ enum BrowserImport {
                     (out.bookmarks, out.bar, out.bookmarkTree) = chromiumBookmarks(try chromiumFile("Bookmarks", in: profile))
                 }
                 if options.history, let historyFile = try chromiumHistoryFile(in: profile) {
-                    out.history = try chromiumHistory(historyFile, since: options.historyRange.since, unlimited: source.isArc)
+                    (out.history, out.hiddenHistory, out.invalidHistory) = try chromiumHistory(
+                        historyFile, since: options.historyRange.since, unlimited: source.isArc)
                 }
                 if source.id == "ardia", options.arcSpaces {
                     let file = dir.deletingLastPathComponent().appending(path: "session.json")
@@ -748,15 +751,24 @@ enum BrowserImport {
         Date(timeIntervalSince1970: Double(micros) / 1_000_000 - 11_644_473_600)
     }
 
-    private static func chromiumHistory(_ file: URL, since: Date?, unlimited: Bool = false) throws -> [HistoryStore.ImportedVisit] {
+    private static func chromiumHistory(_ file: URL, since: Date?, unlimited: Bool = false) throws
+        -> (pages: [HistoryStore.ImportedVisit], hidden: Int, invalid: Int) {
         let sinceMicros = since.map { Int64(($0.timeIntervalSince1970 + 11_644_473_600) * 1_000_000) } ?? 0
-        return try query(file, sql: """
-            SELECT url, title, visit_count, last_visit_time FROM urls
-            WHERE hidden = 0 AND last_visit_time > \(sinceMicros)
-            ORDER BY visit_count DESC \(unlimited ? "" : "LIMIT 25000")
-            """) { row in
-            guard let url = URL(string: row.text(0)) else { return nil }
-            return .init(url: url, title: row.text(1), visitCount: Int(row.int(2)), lastVisit: chromiumDate(row.int(3)), isBookmark: false)
+        return try withDatabaseCopy(file) { db in
+            // Count hidden rows on the same snapshot without reading their URLs or titles.
+            let hidden = unlimited ? try query(db, sql: """
+                SELECT count(*) FROM urls WHERE hidden != 0 AND last_visit_time > \(sinceMicros)
+                """) { Int($0.int(0)) }.first ?? 0 : 0
+            var invalid = 0
+            let pages: [HistoryStore.ImportedVisit] = try query(db, sql: """
+                SELECT url, title, visit_count, last_visit_time FROM urls
+                WHERE hidden = 0 AND last_visit_time > \(sinceMicros)
+                ORDER BY visit_count DESC \(unlimited ? "" : "LIMIT 25000")
+                """) { row in
+                guard let url = URL(string: row.text(0)) else { invalid += 1; return nil }
+                return .init(url: url, title: row.text(1), visitCount: Int(row.int(2)), lastVisit: chromiumDate(row.int(3)), isBookmark: false)
+            }
+            return (pages, hidden, invalid)
         }
     }
 

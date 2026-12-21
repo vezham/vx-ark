@@ -3,6 +3,53 @@ import Testing
 @testable import BrowserCore
 
 @Suite struct ArcLocalHistoryTests {
+    @Test func skippedHistoryReasonsCountRejectedRowsOnly() async throws {
+        let store = HistoryStore(fileURL: nil)
+        let rows = [
+            "https://example.org/", "https://example.org/#section",
+            "chrome-extension://test/strictblock.html#blocked", "chrome-extension://test/dashboard.html",
+            "data:image/png;base64,AAAA", "data:IMAGE/svg+xml,test", "data:text/plain,test",
+            "blob:https://example.org/object", "file://remote.example.org/photo.png",
+            "https://user@example.org/", "https://example.org/no-visits"
+        ]
+        let visits = try rows.map { address in
+            HistoryStore.ImportedVisit(url: try #require(URL(string: address)), title: "",
+                                       visitCount: address.hasSuffix("/no-visits") ? 0 : 1,
+                                       lastVisit: Date(timeIntervalSinceReferenceDate: 100), isBookmark: false)
+        }
+        let first = await store.mergeHistorySnapshotWithReasons(visits, allowLocalFiles: true)
+        #expect(first.added == 1)
+        #expect(first.skipped == 9)
+        #expect(first.skipReasons == [.extensionBlock: 1, .extensionPage: 1, .inlineImage: 2,
+                                      .temporaryLink: 1, .localFile: 1, .noVisits: 1, .unsupportedURL: 2])
+        let replay = await store.mergeHistorySnapshotWithReasons(visits, allowLocalFiles: true)
+        #expect(replay.existing == 1)
+        #expect(replay.added + replay.updated == 0)
+        #expect(replay.skipReasons == first.skipReasons)
+    }
+
+    @Test func archiveSkipsRespectSpaceAndUnscopedSelection() throws {
+        let data = Data(#"""
+        {"items":[
+          "a",{"archivedAt":1,"source":{"space":{"_0":"A"}},"sidebarItem":{"data":{"tab":{"savedURL":"about:blank"}}}},
+          "b",{"archivedAt":2,"source":{"space":{"_0":"A"}},"sidebarItem":{"data":{"tab":{"savedURL":""}}}},
+          "c",{"archivedAt":3,"source":{"space":{"_0":"B"}},"sidebarItem":{"data":{"tab":{"savedURL":"arc://library"}}}},
+          "d",{"source":{"space":{"_0":"B"}}},
+          "e",{"archivedAt":4,"source":{"littleArc":{}},"sidebarItem":{"data":{"tab":{}}}},
+          "f",{"archivedAt":5,"source":{"space":{"_0":"gone"}},"sidebarItem":{"data":{"sharedObject":{}}}},
+          "g",{"archivedAt":6,"source":{"space":{"_0":"A"}},"sidebarItem":{"data":{"tab":{"savedURL":"https://example.org/"}}}}
+        ]}
+        """#.utf8)
+        let archive = try ArcArchiveImport(data: data, spaceIDs: ["A", "B"])
+        #expect(archive.entries.map(\.id) == ["g"])
+        #expect(archive.unsupported == 6)
+        #expect(archive.skipReasons == [.blankPage: 1, .missingURL: 2, .unsupportedURL: 1, .unsupportedObject: 2])
+        #expect(archive.skipReasons(spaceIDs: ["A"], includeUnscoped: false) == [.blankPage: 1, .missingURL: 1])
+        #expect(archive.skipReasons(spaceIDs: ["B"], includeUnscoped: false) == [.unsupportedURL: 1, .unsupportedObject: 1])
+        #expect(archive.skipReasons(spaceIDs: [], includeUnscoped: true) == [.missingURL: 1, .unsupportedObject: 1])
+        #expect(archive.skipReasons(spaceIDs: ["A", "B"], includeUnscoped: true) == archive.skipReasons)
+    }
+
     @Test func saturatedSnapshotStillAcceptsVisitsAndImports() async throws {
         let store = HistoryStore(fileURL: nil)
         let url = try #require(URL(string: "https://example.org/page"))

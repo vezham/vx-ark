@@ -138,8 +138,17 @@ struct TabSplit: Codable, Equatable {
     }
 
     @MainActor init?(importing split: ArcSidebarImport.Split, from tabs: [BrowserTab]) {
-        guard split.members.upperBound <= tabs.count, (2...Self.maxPanes).contains(split.members.count) else { return nil }
+        guard split.members.lowerBound >= 0, split.members.upperBound <= tabs.count,
+              (2...Self.maxPanes).contains(split.members.count),
+              split.weights.count == split.members.count, split.weights.indices.contains(split.focusedOffset) else { return nil }
         let ids = tabs[split.members].map(\.id)
+        if let dividers = split.nestedDividers {
+            let saved = BrowserSyncSplit(tabs: ids, dividers: dividers)
+            guard let nested = Self(synced: saved, existing: nil, selected: ids[split.focusedOffset]) else { return nil }
+            self = nested
+            isOpen = false
+            return
+        }
         let axis: Axis = split.stacked ? .stacked : .sideBySide
         let limit = split.stacked ? Self.maxRows : Self.maxColumns
         func strip(_ indices: Range<Int>) -> SiteSplitLayout {

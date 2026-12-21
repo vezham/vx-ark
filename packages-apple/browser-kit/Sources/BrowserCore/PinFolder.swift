@@ -1,7 +1,8 @@
 import Foundation
 
 public struct PinFolder: Codable, Equatable, Identifiable, Sendable {
-    static let maxDepth = 3
+    // Keep nested Arc folders intact through creation, moves and restoration.
+    public static let maxDepth = 4
     public let id: UUID
     public internal(set) var name: String
     public internal(set) var parentID: UUID?

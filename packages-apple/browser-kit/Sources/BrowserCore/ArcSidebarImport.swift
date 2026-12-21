@@ -17,11 +17,65 @@ public struct ArcSidebarImport: Sendable {
         public let isExpanded: Bool?
         public var icon: String? = nil
     }
+    /// Keep only counts, scoped to the same container as the imported items.
+    /// A missing pane is counted once as a link, never again as a skipped tab.
+    public struct Omissions: Codable, Sendable {
+        public enum Reason: String, Codable, Sendable {
+            case arcPage, extensionPage, blank, unsupported
+        }
+        public internal(set) var links: [Reason: Int] = [:]
+        public internal(set) var documents = 0
+        public internal(set) var easels = 0
+        public internal(set) var welcomeItems = 0
+        public internal(set) var incompleteSplits = 0
+        public internal(set) var partialSplits = 0
+        public internal(set) var adaptedSplits = 0
+        var linkCount: Int { links.values.reduce(0, +) }
+
+        mutating func reject(_ address: String?) {
+            let reason: Reason
+            switch address?.lowercased() {
+            case nil, "", "about:blank": reason = .blank
+            case let value? where value.hasPrefix("arc:"): reason = .arcPage
+            case let value? where value.hasPrefix("chrome-extension:"): reason = .extensionPage
+            default: reason = .unsupported
+            }
+            links[reason, default: 0] += 1
+        }
+    }
     public struct Split: Codable, Sendable {
         public let members: Range<Int>
         public let focusedOffset: Int
         public let stacked: Bool
         public let weights: [Double]
+        /// Same pre-order divider tree as sync, with leaf IDs bound only after import.
+        public var nestedDividers: [BrowserSyncSplit.Divider]?
+    }
+
+    private struct Region {
+        var columns = 1
+        var rows = 1
+        var dividers: [BrowserSyncSplit.Divider] = []
+        var shares: [Double] = [1]
+        var focus = 0
+
+        /// A child can occupy a single slot in this strip while containing several panes.
+        static func strip(_ parts: [Region], weights: [Double], stacked: Bool) -> Region {
+            var result = Region(columns: 0, rows: 0, shares: [])
+            for (i, part) in parts.enumerated() {
+                result.columns = stacked ? max(result.columns, part.columns) : result.columns + part.columns
+                result.rows = stacked ? result.rows + part.rows : max(result.rows, part.rows)
+                if i < parts.count - 1 {
+                    let fraction = weights[i] / weights[i...].reduce(0, +)
+                    result.dividers.append(.init(leftCount: part.shares.count, stacked: stacked,
+                                                 fraction: min(0.85, max(0.15, fraction))))
+                }
+                result.dividers += part.dividers
+                let total = part.shares.reduce(0, +)
+                result.shares += part.shares.map { $0 / total * weights[i] }
+            }
+            return result
+        }
     }
     public struct ImportedSpace: Codable, Sendable {
         public let id: String
@@ -38,23 +92,31 @@ public struct ArcSidebarImport: Sendable {
         public var theme: Theme?
         public var skippedPins = 0
         public var skippedTabs = 0
+        public var pinOmissions: Omissions?
+        public var tabOmissions: Omissions?
     }
     public enum ImportError: LocalizedError {
-        case tooLarge, invalidFile
+        case tooLarge, tooManyItems, tooDeep, invalidFile
         public var errorDescription: String? {
             switch self {
-            case .tooLarge: "The Arc sidebar file is too large or deeply nested to import."
+            case .tooLarge: "This Arc file exceeds the import size limit."
+            case .tooManyItems: "This Arc sidebar contains too many items to import."
+            case .tooDeep: "The Arc sidebar is nested too deeply. Move some folders closer to the top level and try again."
             case .invalidFile: "Choose an Arc StorableSidebar.json file containing Spaces or favourites."
             }
         }
     }
 
     public static let maximumBytes = 20 * 1_024 * 1_024
+    // Arc stores split groups, folders and profile containers as items too.
+    // Bound total traversal across Spaces, including repeated references from different roots.
+    private static let sidebarItemBudget = 20_000
     public let spaces: [ImportedSpace]
     public let favorites: [Link]
     /// Top apps grouped by Arc profile. The empty key denotes the default profile.
     public let favoritesByProfile: [String: [Link]]
     public private(set) var skippedFavorites: [String: Int] = [:]
+    public private(set) var favoriteOmissions: [String: [Omissions]] = [:]
 
     public init(data: Data, allowEmpty: Bool = false) throws {
         guard data.count <= Self.maximumBytes else { throw ImportError.tooLarge }
@@ -65,7 +127,8 @@ public struct ArcSidebarImport: Sendable {
             throw ImportError.invalidFile
         }
         try self.init(rawSpaces: rawSpaces, rawItems: main["items"] as? [Any] ?? [],
-                      topIDs: main["topAppsContainerIDs"] as? [Any] ?? [], allowEmpty: allowEmpty)
+                      topIDs: main["topAppsContainerIDs"] as? [Any] ?? [], allowEmpty: allowEmpty,
+                      itemBudget: Self.sidebarItemBudget)
     }
 
     /// A shared snapshot has its own item graph. Its author's profile and tab
@@ -77,7 +140,7 @@ public struct ArcSidebarImport: Sendable {
         space["id"] = id
         space.removeValue(forKey: "profile")
         let parsed = try Self(rawSpaces: [space], rawItems: items, topIDs: [],
-                              allowEmpty: false, sourcePrefix: id + ":")
+                              allowEmpty: false, itemBudget: 5_000, sourcePrefix: id + ":")
         guard let result = parsed.spaces.first,
               Set(result.pins.compactMap(\.sourceID)).isDisjoint(with: result.tabs.compactMap(\.sourceID)),
               !result.pins.isEmpty || !result.tabs.isEmpty || !result.folders.isEmpty else {
@@ -87,7 +150,7 @@ public struct ArcSidebarImport: Sendable {
     }
 
     private init(rawSpaces: [Any], rawItems: [Any], topIDs: [Any],
-                 allowEmpty: Bool, sourcePrefix: String = "") throws {
+                 allowEmpty: Bool, itemBudget: Int, sourcePrefix: String = "") throws {
         let items = rawItems.compactMap { $0 as? [String: Any] }
         func profileKey(_ value: Any?) -> String? {
             guard let custom = (value as? [String: Any])?["custom"] as? [String: Any] else { return nil }
@@ -97,28 +160,115 @@ public struct ArcSidebarImport: Sendable {
         }
         let byID = Dictionary(items.compactMap { item in (item["id"] as? String).map { ($0, item) } },
                               uniquingKeysWith: { first, _ in first })
-        var budget = 5_000
-        func contents(_ rootID: String, keepFolders: Bool) throws -> (pins: [Link], folders: [Folder], splits: [Split], skipped: Int) {
+        var budget = itemBudget
+        func contents(_ rootID: String, keepFolders: Bool) throws -> (pins: [Link], folders: [Folder], splits: [Split], skipped: Omissions) {
             var pins: [Link] = [], folders: [Folder] = []
             var splits: [Split] = []
-            var skipped = 0
+            var skipped = Omissions()
             var visited = Set<String>()
-            func read(_ id: String, parent: String?, depth: Int) throws {
-                guard visited.insert(id).inserted, let item = byID[id] else { return }
-                guard depth < 64, budget > 0 else { throw ImportError.tooLarge }
+            // Arc can nest lists and split views to the depth limit. Keep one frame per
+            // open container on the heap instead of using the Swift worker thread's stack.
+            struct Frame {
+                let id: String
+                let destination: String?
+                let children: [String]
+                let split: [String: Any]?
+                let start: Int
+                let firstGroup: Int
+                var index = 0
+                var parts: [(id: String, region: Region)] = []
+            }
+            func finish(_ frame: Frame, split: [String: Any], inSplit: Bool) -> Region? {
+                let factors = split["itemWidthFactors"] as? [Any] ?? []
+                var weightsByID: [String: Double] = [:]
+                for index in stride(from: 0, to: max(0, factors.count - 1), by: 2) {
+                    if let key = factors[index] as? String, let weight = factors[index + 1] as? Double,
+                       weight.isFinite, weight > 0 { weightsByID[key] = weight }
+                }
+                // Leave any valid inner groups intact when their parent cannot be represented.
+                let members = frame.start..<pins.count
+                let parts = frame.parts.map { $0.region }
+                guard (2...6).contains(members.count), parts.count >= 2,
+                      parts.reduce(0, { $0 + $1.shares.count }) == members.count,
+                      pins[members].allSatisfy({ $0.folderID == frame.destination }) else {
+                    skipped.incompleteSplits += 1
+                    return parts.count == 1 && parts.first?.shares.count == members.count ? parts.first : nil
+                }
+                if parts.count < frame.children.count { skipped.partialSplits += 1 }
+                let stacked = split["layoutOrientation"] as? String == "vertical"
+                let nested = parts.count != members.count
+                // Partial percentage factors are common inside nested groups. Give missing
+                // slots a typical sibling's share, while preserving existing flat imports.
+                let factorsBySlot = frame.parts.map { weightsByID[$0.id] }
+                let known = factorsBySlot.compactMap { $0 }
+                let fallback = (inSplit || nested) && !known.isEmpty ? known.reduce(0, +) / Double(known.count) : 1
+                let weights = factorsBySlot.map { $0 ?? fallback }
+                var region = Region.strip(parts, weights: weights, stacked: stacked)
+                if nested && (region.columns > 3 || region.rows > 2) {
+                    // Wrap the leaves without splitting up the last nested pair when possible.
+                    let vertical = parts.last?.dividers.first?.stacked ?? stacked
+                    let width = vertical ? 2 : 3
+                    let bands = stride(from: 0, to: members.count, by: width).map { i in
+                        let band = Array(region.shares[i..<min(i + width, members.count)])
+                        return Region.strip(Array(repeating: Region(), count: band.count), weights: band, stacked: vertical)
+                    }
+                    region = Region.strip(bands, weights: bands.map { $0.shares.reduce(0, +) }, stacked: !vertical)
+                    skipped.adaptedSplits += 1
+                }
+                region.focus = parts[0].focus
+                if let focus = split["focusItemID"] as? String {
+                    let target = sourcePrefix + focus
+                    if let leaf = pins[members].firstIndex(where: { $0.sourceID == target }) {
+                        region.focus = leaf - frame.start
+                    } else if let i = frame.parts.firstIndex(where: { $0.id == focus }) {
+                        region.focus = parts.prefix(i).reduce(parts[i].focus) { $0 + $1.shares.count }
+                    }
+                }
+                splits.removeSubrange(frame.firstGroup...)
+                splits.append(.init(members: members, focusedOffset: region.focus,
+                                    stacked: stacked, weights: region.shares,
+                                    nestedDividers: nested ? region.dividers : nil))
+                return region
+            }
+            var stack = [Frame(id: "", destination: nil, children: [rootID], split: nil, start: 0, firstGroup: 0)]
+            while !stack.isEmpty {
+                let parentIndex = stack.count - 1
+                let index = stack[parentIndex].index
+                if index == stack[parentIndex].children.count {
+                    let frame = stack.removeLast()
+                    let inSplit = stack.last?.split != nil
+                    if let split = frame.split, let region = finish(frame, split: split, inSplit: inSplit), inSplit {
+                        stack[stack.count - 1].parts.append((frame.id, region))
+                    }
+                    continue
+                }
+                let id = stack[parentIndex].children[index]
+                let parent = stack[parentIndex].destination
+                let depth = parentIndex
+                stack[parentIndex].index += 1
+                guard visited.insert(id).inserted, let item = byID[id] else { continue }
+                guard depth < 64 else { throw ImportError.tooDeep }
+                guard budget > 0 else { throw ImportError.tooManyItems }
                 budget -= 1
                 let payload = item["data"] as? [String: Any]
                 if let tab = payload?["tab"] as? [String: Any] {
                     guard let address = tab["savedURL"] as? String, let url = URL(string: address),
-                          SpaceLinkArchive.Link.isSafeWebURL(url) else { skipped += 1; return }
+                          SpaceLinkArchive.Link.isSafeWebURL(url) else {
+                        skipped.reject(tab["savedURL"] as? String)
+                        continue
+                    }
                     let custom = (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                     let info = (tab["customInfo"] ?? item["customInfo"]) as? [String: Any]
                     let icon = Self.folderIcon(info?["iconType"] as? [String: Any])
                     pins.append(Link(title: custom ?? tab["savedTitle"] as? String ?? "",
                                      url: url, folderID: parent, sourceID: sourcePrefix + id, customTitle: custom,
                                      icon: icon.map { $0.hasPrefix("symbol:") ? $0 : "emoji:" + $0 }))
-                    return
+                    if stack[parentIndex].split != nil { stack[parentIndex].parts.append((id, Region())) }
+                    continue
                 }
+                if payload?["arcDocument"] != nil { skipped.documents += 1 }
+                if payload?["easel"] != nil { skipped.easels += 1 }
+                if payload?["welcomeToArc"] != nil { skipped.welcomeItems += 1 }
                 var destination = parent
                 if keepFolders, depth > 0, payload?["list"] != nil {
                     let title = (item["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -131,34 +281,10 @@ public struct ArcSidebarImport: Sendable {
                     destination = id
                 }
                 let children = (item["childrenIds"] as? [Any] ?? []).compactMap { $0 as? String }
-                if let split = payload?["splitView"] as? [String: Any],
-                   children.allSatisfy({ (byID[$0]?["data"] as? [String: Any])?["tab"] != nil }) {
-                    let start = pins.count
-                    let factors = split["itemWidthFactors"] as? [Any] ?? []
-                    var weightsByID: [String: Double] = [:]
-                    for index in stride(from: 0, to: max(0, factors.count - 1), by: 2) {
-                        if let key = factors[index] as? String, let weight = factors[index + 1] as? Double,
-                           weight.isFinite, weight > 0 { weightsByID[key] = weight }
-                    }
-                    var weights: [Double] = []
-                    var focused = 0
-                    for child in children {
-                        let offset = pins.count - start
-                        try read(child, parent: destination, depth: depth + 1)
-                        if pins.count > start + offset {
-                            if split["focusItemID"] as? String == child { focused = offset }
-                            weights.append(weightsByID[child] ?? 1)
-                        }
-                    }
-                    if weights.count >= 2 {
-                        splits.append(.init(members: start..<pins.count, focusedOffset: focused,
-                                            stacked: split["layoutOrientation"] as? String == "vertical", weights: weights))
-                    }
-                } else {
-                    for child in children { try read(child, parent: destination, depth: depth + 1) }
-                }
+                stack.append(Frame(id: id, destination: destination, children: children,
+                                   split: payload?["splitView"] as? [String: Any],
+                                   start: pins.count, firstGroup: splits.count))
             }
-            try read(rootID, parent: nil, depth: 0)
             return (pins, folders, splits, skipped)
         }
         func container(_ kind: String, in space: [String: Any]) -> String? {
@@ -186,7 +312,8 @@ public struct ArcSidebarImport: Sendable {
                                         pins: pinned?.pins ?? [], folders: pinned?.folders ?? [], tabs: tabs?.pins ?? [],
                                         pinSplits: pinned?.splits ?? [], tabSplits: tabs?.splits ?? [],
                                         theme: Theme(info?["windowTheme"] as? [String: Any]),
-                                        skippedPins: pinned?.skipped ?? 0, skippedTabs: tabs?.skipped ?? 0))
+                                        skippedPins: pinned?.skipped.linkCount ?? 0, skippedTabs: tabs?.skipped.linkCount ?? 0,
+                                        pinOmissions: pinned?.skipped, tabOmissions: tabs?.skipped))
         }
         var top: [Link] = []
         var grouped: [String: [Link]] = [:]
@@ -196,7 +323,8 @@ public struct ArcSidebarImport: Sendable {
             top += links.pins
             let key = index > 0 ? (profileKey(topIDs[index - 1]) ?? "") : ""
             grouped[key, default: []] += links.pins
-            skippedFavorites[key, default: 0] += links.skipped
+            skippedFavorites[key, default: 0] += links.skipped.linkCount
+            favoriteOmissions[key, default: []].append(links.skipped)
         }
         guard !result.isEmpty || !top.isEmpty || (allowEmpty && rawSpaces.isEmpty && topIDs.isEmpty) else {
             throw ImportError.invalidFile
