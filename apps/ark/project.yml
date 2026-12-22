@@ -81,8 +81,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        # vx-bot/NOTE: Lets the app appear in Settings > Default Browser App once Apple grants the
-        # vx-bot/NOTE: com.apple.developer.web-browser entitlement (request it when you're ready to ship).
+        # vx-bot/NOTE: Register web links here. Enable com.apple.developer.web-browser in the
+        # signed app only after approval. See general.default in vx/TODO/ark-search-parity.md.
         CFBundleURLTypes:
           - CFBundleURLName: Web
             CFBundleURLSchemes: [http, https]
