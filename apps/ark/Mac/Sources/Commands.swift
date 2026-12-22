@@ -1,4 +1,5 @@
 import SwiftUI
+import VxUpdates
 import Observation
 import WebKit
 import BrowserCore
@@ -112,7 +113,7 @@ private final class SpaceMenuModel: NSObject, ObservableObject {
 /// open, the ones that need one are off.
 struct BrowserCommands: Commands {
     let library: Library
-    let updates: Updates
+    let updates: VxUpdater
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @FocusedValue(\.browser) private var focused
@@ -122,7 +123,7 @@ struct BrowserCommands: Commands {
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
     @StateObject private var spaceMenu: SpaceMenuModel
 
-    init(library: Library, updates: Updates) {
+    init(library: Library, updates: VxUpdater) {
         self.library = library
         self.updates = updates
         _spaceMenu = StateObject(wrappedValue: SpaceMenuModel(library: library))
@@ -179,22 +180,8 @@ struct BrowserCommands: Commands {
         }
         CommandGroup(replacing: .appInfo) {
             Button("About Ark") { openWindow(id: AboutArk.windowID) }
-            if Updates.isEnabled {
-                if updates.canRelaunch {
-                    Button(updates.status == .retryRelaunch ? "Retry Relaunch" : "Relaunch Now") { updates.relaunchNow() }
-                    RelaunchOptions(updates: updates)
-                } else if updates.status == .available {
-                    Button("Download Ark \(updates.version)") { updates.download() }
-                } else if updates.busy {
-                    Button(updates.title) { library.openSettings(pane: "app") }
-                } else {
-                    Button("Check for Updates…") {
-                        let window = browser?.nsWindow?.isKeyWindow == true ? browser?.windowKey : nil
-                        if window == nil { library.openSettings(pane: "app") }
-                        updates.checkForUpdates(in: window)
-                    }
-                    .disabled(!updates.canCheck)
-                }
+            VxUpdateMenuItems(updates: updates) {
+                browser?.nsWindow?.isKeyWindow == true ? browser?.windowKey : nil
             }
         }
 

@@ -11,7 +11,7 @@ if git -C "$workspace" cat-file -e "$commit:$notes" 2>/dev/null; then
   paths+=("$notes")
 fi
 # Only include packages that existed in the requested release.
-for package in packages-apple/{browser-kit,vx-ui,vx-membership,vx-about,vx-brand}; do
+for package in packages-apple/{browser-kit,vx-ui,vx-membership,vx-about,vx-brand,vx-updates}; do
   if git -C "$workspace" cat-file -e "$commit:$package/Package.swift" 2>/dev/null; then
     paths+=("$package")
   fi

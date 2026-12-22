@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.62 · Software Update on Mac
+
+Open Settings → General → Software Update, or click the update status in My Ark. Under Automatic Updates, choose how often Ark checks for updates and whether it downloads them in the background. On the same page, you can read What’s New, follow a download or cancel it during the transfer.
+
+Ark’s icon now follows your Mac’s icon style in About, Settings and Welcome. The installer uses the same background in light and dark mode.
+
 ## 1.1.61 · Background updates on Mac
 
 In Settings → My Ark, choose how often Ark checks for updates and whether it downloads them in the background. You can see the download progress and cancel at any time during the transfer.

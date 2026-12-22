@@ -1,21 +1,40 @@
 import SwiftUI
+import VxAbout
 
-extension Updates {
+extension VxUpdater {
+    var compactStatus: String {
+        switch status {
+        case .idle: "Check for Updates"
+        case .checking: "Checking…"
+        case .current: "Up to Date"
+        case .available: "Update Available"
+        case .downloading: "Downloading…"
+        case .preparing: "Preparing…"
+        case .ready: "Ready to Install"
+        case .waitingForIdle: "Waiting for Idle"
+        case .onQuit: "Installs on Quit"
+        case .restarting: "Relaunching…"
+        case .retryRelaunch: "Relaunch Paused"
+        case .unavailable: "No Compatible Update"
+        case .failed: "Update Failed"
+        }
+    }
+
     var title: String {
         switch status {
-        case .idle: "Ark"
+        case .idle: appName
         case .checking: "Checking for updates…"
-        case .current: "Ark is up to date"
-        case .available: "Ark \(version) is available"
-        case .downloading: "Downloading Ark \(version)"
-        case .preparing: "Preparing Ark \(version)"
-        case .ready: "Ark \(version) is ready"
+        case .current: "\(appName) is up to date"
+        case .available: "\(appName) \(version) is available"
+        case .downloading: "Downloading \(appName) \(version)"
+        case .preparing: "Preparing \(appName) \(version)"
+        case .ready: "\(appName) \(version) is ready"
         case .waitingForIdle: "Relaunch when idle"
-        case .onQuit: "Ark \(version) will install on quit"
-        case .restarting: "Relaunching Ark…"
+        case .onQuit: "\(appName) \(version) will install on quit"
+        case .restarting: "Relaunching \(appName)…"
         case .retryRelaunch: "Relaunch paused"
         case .unavailable: "No compatible update"
-        case .failed: "Couldn’t update Ark"
+        case .failed: "Couldn’t update \(appName)"
         }
     }
 
@@ -26,17 +45,48 @@ extension Updates {
         if blockedBy.contains(.unsavedInput) { return "Waiting for you to finish editing." }
         if blockedBy.contains(.prompt) { return "Waiting for a prompt to close." }
         if blockedBy.contains(.displayUnavailable) { return "Waiting for your Mac to wake and unlock." }
-        return "Ark will relaunch once all its windows are out of sight."
+        for blocker in blockedBy {
+            if case let .other(reason) = blocker { return reason }
+        }
+        return "\(appName) will relaunch once all its windows are out of sight."
     }
 }
 
-struct UpdateSettingsRow: View {
-    @Environment(Updates.self) private var updates
+/// A shortcut to the host's update page. Opening it never starts a check or an install.
+public struct VxUpdateStatusLink: View {
+    @Environment(VxUpdater.self) private var updates
+    private let action: () -> Void
 
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable().frame(width: 38, height: 38)
+    public init(action: @escaping () -> Void) {
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Text("Software Update")
+                Spacer()
+                Text(updates.compactStatus)
+                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Software Update")
+        .accessibilityValue(updates.compactStatus)
+    }
+}
+
+public struct VxUpdateSettingsRow: View {
+    @Environment(VxUpdater.self) private var updates
+
+    public init() {}
+
+    public var body: some View {
+        HStack(spacing: 8) {
+            VxAppIcon().frame(width: 38, height: 38)
                 .overlay(alignment: .bottomTrailing) {
                     if updates.status == .current {
                         Image(systemName: "checkmark.circle.fill")
@@ -64,8 +114,8 @@ struct UpdateSettingsRow: View {
         switch updates.status {
         case .waitingForIdle: Text(updates.waitingReason)
         case .ready: Text("Installs when you quit.")
-        case .onQuit: Text("You can keep browsing.")
-        case .retryRelaunch: Text("Finish your work before retrying. Ark will reopen when you quit.")
+        case .onQuit: Text("You can keep working.")
+        case .retryRelaunch: Text("Finish your work before retrying. \(updates.appName) will reopen when you quit.")
         case .failed: Text("Please try again later.")
         default:
             if let date = updates.lastChecked {
@@ -79,8 +129,43 @@ struct UpdateSettingsRow: View {
     }
 }
 
+/// Inline controls for a grouped Software Update form. Search destinations use the row titles.
+public struct VxAutomaticUpdatesSection: View {
+    public static let searchItems = [
+        "Automatic Updates", "Check for updates automatically", "Check frequency", "Download updates automatically",
+    ]
+
+    @Environment(VxUpdater.self) private var updates
+
+    public init() {}
+
+    public var body: some View {
+        @Bindable var updates = updates
+        Section {
+            Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
+                .id("Check for updates automatically")
+            Picker("Check frequency", selection: $updates.checkInterval) {
+                Text("Hourly").tag(3_600.0)
+                Text("Daily").tag(86_400.0)
+                Text("Weekly").tag(604_800.0)
+            }
+            .pickerStyle(.menu)
+            .disabled(!updates.checksAutomatically)
+            .id("Check frequency")
+            Toggle("Download updates automatically", isOn: $updates.downloadsAutomatically)
+                .disabled(!updates.checksAutomatically)
+                .id("Download updates automatically")
+        } header: {
+            Text("Automatic Updates").id("Automatic Updates")
+        } footer: {
+            Text("Downloaded updates install when you quit \(updates.appName). You can also relaunch now or when idle.")
+        }
+        .toggleStyle(.switch)
+    }
+}
+
 private struct UpdateProgress: View {
-    @Environment(Updates.self) private var updates
+    @Environment(VxUpdater.self) private var updates
 
     var body: some View {
         HStack(spacing: 8) {
@@ -101,8 +186,8 @@ private struct UpdateProgress: View {
 }
 
 /// The same choices are available after the floating notice has been dismissed.
-struct RelaunchOptions: View {
-    let updates: Updates
+private struct RelaunchOptions: View {
+    let updates: VxUpdater
 
     var body: some View {
         if updates.status == .ready {
@@ -115,7 +200,7 @@ struct RelaunchOptions: View {
 }
 
 private struct UpdateActions: View {
-    @Environment(Updates.self) private var updates
+    @Environment(VxUpdater.self) private var updates
 
     var body: some View {
         HStack(spacing: 6) {
@@ -154,13 +239,23 @@ private struct UpdateActions: View {
     }
 }
 
-struct UpdateNotice: View {
-    let window: UUID
-    @Environment(Updates.self) private var updates
-    @Environment(Browser.self) private var browser
+public struct VxUpdateNotice<Dismiss: View>: View {
+    private let window: UUID?
+    private let dismissButton: ((@escaping () -> Void) -> Dismiss)?
+    @Environment(VxUpdater.self) private var updates
 
-    var body: some View {
-        if updates.showsNotice(in: browser) {
+    public init(window: UUID? = nil) where Dismiss == EmptyView {
+        self.window = window
+        self.dismissButton = nil
+    }
+
+    public init(window: UUID? = nil, @ViewBuilder dismissButton: @escaping (@escaping () -> Void) -> Dismiss) {
+        self.window = window
+        self.dismissButton = dismissButton
+    }
+
+    public var body: some View {
+        if updates.showsNotice(in: window) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { summary; controls }.fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: 8) { summary; controls }
@@ -208,7 +303,44 @@ struct UpdateNotice: View {
                 UpdateActions()
             }
             if updates.status != .checking && updates.status != .available {
-                ToastDismissButton { updates.dismissNotice() }
+                if let dismissButton {
+                    dismissButton(updates.dismissNotice)
+                } else {
+                    Button("Dismiss notification", systemImage: "xmark", action: updates.dismissNotice)
+                        .labelStyle(.iconOnly)
+                        .help("Dismiss notification")
+                }
+            }
+        }
+    }
+}
+
+/// Insert in the app menu next to About. If no window can host a notice, open Settings.
+public struct VxUpdateMenuItems: View {
+    private let updates: VxUpdater
+    private let keyWindow: @MainActor () -> UUID?
+
+    public init(updates: VxUpdater, keyWindow: @escaping @MainActor () -> UUID? = { nil }) {
+        self.updates = updates
+        self.keyWindow = keyWindow
+    }
+
+    public var body: some View {
+        if updates.isEnabled {
+            if updates.canRelaunch {
+                Button(updates.status == .retryRelaunch ? "Retry Relaunch" : "Relaunch Now") { updates.relaunchNow() }
+                RelaunchOptions(updates: updates)
+            } else if updates.status == .available {
+                Button("Download \(updates.appName) \(updates.version)") { updates.download() }
+            } else if updates.busy {
+                Button(updates.title) { updates.openSettings() }
+            } else {
+                Button("Check for Updates…") {
+                    let window = keyWindow()
+                    if window == nil { updates.openSettings() }
+                    updates.checkForUpdates(in: window)
+                }
+                .disabled(!updates.canCheck)
             }
         }
     }

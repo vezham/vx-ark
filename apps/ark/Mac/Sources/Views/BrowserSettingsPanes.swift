@@ -1,4 +1,5 @@
 import SwiftUI
+import VxAbout
 import AppKit
 import BrowserCore
 import BrowserEngine
@@ -8,6 +9,7 @@ import Extensibility
 import UniformTypeIdentifiers
 
 struct GeneralSettings: View {
+    let links: SettingsLinks
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage("ark.confirmQuit") private var confirmQuit = false
     @Environment(Library.self) private var browser
@@ -18,8 +20,7 @@ struct GeneralSettings: View {
         Form {
             Section {
                 HStack(spacing: 12) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable().frame(width: 42, height: 42)
+                    VxAppIcon().frame(width: 42, height: 42)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Default browser").font(.headline)
@@ -35,6 +36,7 @@ struct GeneralSettings: View {
                     }
                 }.id("Default browser")
             }
+            if !links.pages.isEmpty { links }
             Section("Startup and quitting") {
                 Toggle(isOn: $startsFresh) {
                     Text("Start with a fresh window")

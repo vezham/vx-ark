@@ -1,4 +1,5 @@
 import SwiftUI
+import VxAbout
 import AppKit
 import BrowserCore
 import Suggest
@@ -337,10 +338,7 @@ struct TabIcon: View {
                 .foregroundStyle(.secondary)
                 .frame(width: size, height: size)
         } else if Welcome.isWelcome(tab.url) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: size, height: size)
+            VxAppIcon().frame(width: size, height: size)
         } else if let url = tab.url {
             FaviconView(url: url, size: size, isPrivate: tab.isPrivate, cacheOnly: cacheOnly)
         } else {

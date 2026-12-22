@@ -180,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// WebKit is the only engine for now. Another one plugs in here (see Apple Docs under /docs/ark/engines).
     lazy var library = AppDelegate.makeLibrary()
     /// Sparkle, in release builds only. Made with the delegate so it starts as the app launches.
-    lazy var updates = Updates(library: library)
+    lazy var updates = ArkUpdates.makeUpdater(for: library)
     /// The window in use, for the debug tour.
     var browser: Browser? { library.activeWindow }
     private var isClearingForQuit = false

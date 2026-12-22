@@ -24,6 +24,29 @@ import Testing
 
 #if os(macOS)
 @MainActor
+@Test func appIconFitsTabAndWelcomeSizes() throws {
+    // Exercise the AppKit view in a host. ImageRenderer skips native controls.
+    func imageView(in view: NSView) -> NSImageView? {
+        if let image = view as? NSImageView { return image }
+        for subview in view.subviews {
+            if let image = imageView(in: subview) { return image }
+        }
+        return nil
+    }
+
+    for side in [15, 32, 64, 96] as [CGFloat] {
+        let host = NSHostingView(rootView: VxAppIcon().frame(width: side, height: side))
+        let size = CGSize(width: side, height: side)
+        host.setFrameSize(size)
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize == size)
+        let icon = try #require(imageView(in: host))
+        #expect(icon.bounds.size == size)
+        #expect(icon.image != nil)
+    }
+}
+
+@MainActor
 @Test func layoutsFitWithOptionalActions() throws {
     let icon = Image(systemName: "note.text")
     let basic = VxAboutView(appName: "Notes", icon: icon)

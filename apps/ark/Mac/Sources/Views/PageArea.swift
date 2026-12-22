@@ -1,4 +1,5 @@
 import SwiftUI
+import VxUpdates
 import AppKit
 import WebKit
 import UniformTypeIdentifiers
@@ -111,8 +112,10 @@ struct PageArea: View {
                     .id(toast)
                 }
                 CallCapsule()
-                if Updates.isEnabled {
-                    UpdateNotice(window: browser.windowKey)
+                if ArkUpdates.isEnabled {
+                    VxUpdateNotice(window: browser.windowKey) { dismiss in
+                        ToastDismissButton(action: dismiss)
+                    }
                 }
             }
             .padding(10)

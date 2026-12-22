@@ -1,4 +1,5 @@
 import SwiftUI
+import VxAbout
 import AppKit
 
 // MARK: - Intro
@@ -299,10 +300,7 @@ struct WelcomePage: View {
             let heroHeight = max(300, viewport.size.height * 0.44)
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 96, height: 96)
+                    VxAppIcon().frame(width: 96, height: 96)
                         .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
                         .padding(.bottom, 4)
                         .frame(height: heroHeight - 90, alignment: .bottom)
@@ -854,9 +852,7 @@ private struct DefaultCard: View {
     var body: some View {
         VStack(spacing: 14) {
             ZStack {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable().interpolation(.high)
-                    .frame(width: 72, height: 72)
+                VxAppIcon().frame(width: 72, height: 72)
                     .shadow(color: .black.opacity(0.25), radius: 10, y: 6)
                     .overlay(alignment: .bottomTrailing) {
                         if done {

@@ -37,8 +37,9 @@ The script builds a clean export of the ref and performs the following steps.
 2. Signs it with Developer ID and submits the app for notarization through Xcode using the team set in `vx.deploy.yaml`.
 3. Waits for notarisation, staples the ticket and checks Gatekeeper accepts the app.
 4. Zips it into `~/Developer/Ark/releases/mac` (or `ARK_RELEASES_DIR`) for Sparkle.
-5. Uses `dmgbuild` on the release Mac to create a Finder window containing Ark and an Applications shortcut.
-   The layout comes from `Mac/Distribution/dmg.py`. The script checks the mounted app, signs the disk image with Vezham's local Developer ID, submits it separately for notarization, staples the ticket and checks Gatekeeper.
+5. Uses `dmgbuild` on the release Mac to create the **Vezham Ark** disk image. Its Finder window shows **Ark**, an arrow and the Applications shortcut.
+   The shared template in `vx/tools/release-apple/dmg/` uses the full name from `vx.app.yaml`, the app's own icon and one background for both appearances.
+   The script checks the mounted app, signs the disk image with Vezham's local Developer ID, submits it separately for notarization, staples the ticket and checks Gatekeeper.
 6. Runs Sparkle's `generate_appcast` on a staged copy of the feed to sign the ZIP and make delta updates
    from previous ZIPs. The release script checks each ZIP and delta against its target version and
    uses that version's GitHub tag before replacing `appcast.xml`. Keep the referenced assets on their
@@ -103,29 +104,81 @@ macOS 27. Each major adds about 57 MB to the download.
 
 ## Which builds update themselves
 
-Only builds from `release-mac.sh`. The `ArkUpdates` Info.plist key is `NO` everywhere else,
-so Xcode runs ("Ark Dev") and `tools/install-mac.sh` builds never start Sparkle and never swap
-themselves for a release. With updates on, the app menu has **Check for Updates…** and
-Settings > My Ark has the two automatic-update switches. Everything else is Sparkle's own
-standard windows.
+`release-mac.sh` enables Sparkle by setting `VX_SPARKLE_UPDATES=YES`. Ark reads this value
+from the `ArkUpdates` key in Info.plist. Standard Xcode runs, Ark Spike and
+`tools/install-mac.sh` builds leave updates off. They hide the update controls and keep
+**What’s New** in **My Ark**.
+
+## Software Update
+
+Open **Settings → General → Software Update**. The compact **Software Update** row in
+**My Ark** shows the current status. Click it to open the same page without starting a check
+or interrupting a download.
+
+- Choose **Check Now** to check manually, or use **Ark → Check for Updates…**.
+  If the check fails, choose **Try Again**.
+- Under **Automatic Updates**, turn automatic checks on or off, choose **Hourly**, **Daily**
+  or **Weekly**, and control background downloads. With automatic downloads off,
+  choose **Download** or **Later** when Ark offers an update.
+- Follow the progress bar or choose **Cancel** during the transfer. Once preparation finishes,
+  choose **Relaunch Now** or open the adjacent menu for the other two options.
+- Open **What’s New** to read recent release notes or choose **View all releases** for the full
+  history. **Show what’s new after updates** controls whether Ark opens the notes after updating.
+
+| Choice                 | What happens                                                                                                                                 |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Relaunch Now**       | Ark asks to quit, installs the update and reopens. Normal quit confirmations still apply.                                                    |
+| **Relaunch When Idle** | Ark waits until all its windows are out of sight and activity has stopped for at least ten seconds. It then installs the update and reopens. |
+| **Install on Quit**    | Ark keeps running. It installs the update when you quit and stays closed.                                                                    |
+
+Press **⌘F** in Settings and search for **Software Update** or a specific setting.
+Selecting **Check frequency** opens the page at that control. Use **Back** (`⌘[`) to
+return to results and **Forward** (`⌘]`) to reopen the page.
+
+The shared `VxUpdates` package runs Sparkle and tracks window visibility, sleep, screen lock
+and modal dialogs. Ark’s `Mac/Sources/Support/UpdateActivity.swift` also checks calls,
+playback, downloads, unsaved input and prompts across windows and Spaces before an idle relaunch.
 
 ## Testing an update
 
-The feed URL is the `VX_SPARKLE_FEED_URL` build setting, so a test can point Sparkle somewhere else.
-Build two versions under a throwaway bundle ID (so they never touch the real app's data), serve a
-feed locally and update one to the other:
+Use a disposable bundle ID, a separate Sparkle test key and a local feed. Build two versions
+with matching identifiers, public keys and feed URLs. For example, apply these build settings
+to the first test archive.
 
-```sh
-xcodebuild … archive MARKETING_VERSION=0.0.1 CURRENT_PROJECT_VERSION=1000 VX_SPARKLE_UPDATES=YES \
-  PRODUCT_BUNDLE_IDENTIFIER=app.vezham.ark.updatetest ARK_APP_NAME="Ark Update Test" \
-  INFOPLIST_FILE=Mac/Info.dev.generated.plist \
-  VX_SPARKLE_FEED_URL=http://127.0.0.1:8798/appcast.xml
+```text
+MARKETING_VERSION=0.0.1
+CURRENT_PROJECT_VERSION=1000
+PRODUCT_BUNDLE_IDENTIFIER=app.vezham.ark.updatetest
+ARK_APP_NAME=Ark Update Test
+ARK_CLOUD_CONTAINER=
+INFOPLIST_FILE=Mac/Info.dev.generated.plist
+VX_SPARKLE_UPDATES=YES
+VX_SPARKLE_PUBLIC_KEY=<public key for the test account>
+VX_SPARKLE_FEED_URL=http://127.0.0.1:8798/appcast.xml
 ```
 
-(and 0.0.2 / 1001 the same way), export both with Developer ID, zip 0.0.2 into a folder, run
-`generate_appcast --download-url-prefix http://127.0.0.1:8798/` on it and serve it with
-`python3 -m http.server 8798 --bind 127.0.0.1`. Last run 2026-11-09: 0.0.1 offered 0.0.2,
-downloaded it on Install Update, and relaunched as 0.0.2 with its signature intact.
+Build the second as 0.0.2 (1001). Put only the signed second app’s ZIP in an empty feed
+directory. From that directory, sign the feed with the test key’s Keychain account and serve it locally.
+
+```sh
+generate_appcast --account "$TEST_KEY_ACCOUNT" --download-url-prefix http://127.0.0.1:8798/ .
+python3 -m http.server 8798 --bind 127.0.0.1
+```
+
+Repeat these checks in Light and Dark with a fresh copy of the older app for each install choice.
+
+1. Open Software Update from **General** and **My Ark**. Check that **Back** returns to the
+   starting page and **Forward** restores Software Update. Repeat from a Settings search.
+2. Check that **Automatic Updates** appears directly on the page. Search for **Check frequency**,
+   change it, leave the page and confirm the selection persists when you return.
+   Open **What’s New** and dismiss it. Check automatic and manual downloads, including
+   progress, cancellation and retry.
+3. Confirm each install choice behaves as described above. For the idle case, first keep a
+   window visible, then hide Ark with a download running. Confirm relaunch waits for both
+   conditions to clear.
+4. Check the new build number and signature. Reopen manually after **Install on Quit**.
+   Run **Check Now** against the same feed and confirm Ark reports it is up to date.
+   Stop the local server when finished.
 
 ## The signing key
 

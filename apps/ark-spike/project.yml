@@ -14,10 +14,12 @@ packages:
     path: ../../packages-apple/vx-ui
   BrowserKit:
     path: ../../packages-apple/browser-kit
-  # vx-bot/NOTE: In-app updates for the Developer ID build (Mac only). See Apple Docs under /docs/ark/mac-releases.
-  Sparkle:
-    url: https://github.com/sparkle-project/Sparkle
-    from: '2.10.0'
+  VxAbout:
+    path: ../../packages-apple/vx-about
+  VxMembership:
+    path: ../../packages-apple/vx-membership
+  VxUpdates:
+    path: ../../packages-apple/vx-updates
 targets:
   SpikeArk:
     type: application
@@ -46,7 +48,9 @@ targets:
       - package: BrowserKit
         product: Extensibility
       - package: VxUI
-      - package: Sparkle
+      - package: VxAbout
+      - package: VxMembership
+      - package: VxUpdates
     entitlements:
       path: Mac/SpikeArk.generated.entitlements
       properties:

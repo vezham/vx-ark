@@ -25,6 +25,10 @@ destination. The host provides its short product name. The view reads the
 app icon, version and build from the host. Pass an `icon` to override the
 default. Use `VxAppVersion().display` to show the same version in Settings.
 
+On macOS, use `VxAppIcon().frame(width: 32, height: 32)` wherever the host
+app icon appears. It follows the Mac’s icon style even when the window
+uses a different color scheme. A custom `icon` passed to About stays fixed.
+
 Optional inputs include a `badge` such as Dev or Beta, a `detail` such as an
 engine version, a GitHub `repository` URL and actions for `whatsNew` and
 `credits`. Omitted actions take no space. Links use SwiftUI’s `openURL`

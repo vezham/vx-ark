@@ -35,8 +35,20 @@ sparkle_key=$(require_mac_setting '.release.sparkle.publicKey')
 download_prefix=$(require_mac_setting '.release.sparkle.downloadBaseUrl')
 sparkle_account=${APPLE_SPARKLE_ACCOUNT:-ed25519}
 if (( ! local_only )); then
-  if [[ -f "$src/Mac/Distribution/dmg.py" ]]; then
+  # vx-bot/NOTE: Package the committed Finder layout and artwork with the same ref as the app.
+  tools=vx/tools/release-apple
+  if git -C "$workspace" cat-file -e "$commit:$tools/build-dmg.sh" 2>/dev/null; then
+    git -C "$workspace" archive "$commit" -- "$tools/build-dmg.sh" "$tools/dmg" | tar -x -C "$export_root"
+    dmg_builder="$export_root/$tools/build-dmg.sh"
+  elif [[ -f "$src/Mac/Distribution/dmg.py" ]]; then
+    dmg_builder="$workspace/$tools/build-dmg.sh"
+  else
+    dmg_builder=''
+  fi
+  if [[ -n "$dmg_builder" ]]; then
     command -v dmgbuild >/dev/null || { echo "Install dmgbuild in the release environment" >&2; exit 1; }
+  else
+    command -v create-dmg >/dev/null || { echo "create-dmg is missing: brew install create-dmg" >&2; exit 1; }
   fi
   if [[ -f "$src/tools/mac-sign-dmg.sh" ]]; then
     zsh "$src/tools/mac-sign-dmg.sh" --check
@@ -159,10 +171,13 @@ echo "==> Making the DMG for first downloads"
 mkdir -p "$releases/dmg"
 dmg="$releases/dmg/$product-$version.dmg"
 required_files=(.DS_Store Applications "$product.app")
-if [[ -f "$src/Mac/Distribution/dmg.py" ]]; then
-  dmgbuild -s "$src/Mac/Distribution/dmg.py" -D "app=$app" "$product" "$dmg"
+if [[ -n "$dmg_builder" ]]; then
+  bash "$dmg_builder" "$src" "$app" "$dmg"
+  if [[ ! -f "$src/Mac/Distribution/dmg.py" ]]; then
+    required_files+=(.background.tiff .VolumeIcon.icns)
+  fi
 else
-  command -v create-dmg >/dev/null || { echo "create-dmg is missing: brew install create-dmg" >&2; exit 1; }
+  # vx-bot/NOTE: Reproduce releases from before the first dmgbuild layout.
   dmg_stage="$work/dmg" && rm -rf "$dmg_stage" && mkdir -p "$dmg_stage" && ditto "$app" "$dmg_stage/$product.app"
   dmg_background=()
   if [[ -f "$src/Mac/Distribution/dmg-background.tiff" ]]; then
@@ -180,7 +195,7 @@ layout_ok=1
 for f in "${required_files[@]}"; do
   [[ -e "$mount/$f" ]] || { echo "DMG is missing $f" >&2; layout_ok=0; }
 done
-if [[ -f "$src/Mac/Distribution/dmg.py" ]]; then
+if [[ -n "$dmg_builder" ]]; then
   codesign --verify --deep --strict "$mount/$product.app" || layout_ok=0
 fi
 spctl --assess --type execute "$mount/$product.app" || layout_ok=0

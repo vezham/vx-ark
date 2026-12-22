@@ -1,4 +1,6 @@
 import SwiftUI
+import VxUpdates
+import VxAbout
 import CoreAudio
 import WebKit
 import AppKit
@@ -22,7 +24,8 @@ struct SettingsView: View {
     }
 
     init() {
-        let pane = Preferences.settingsTab
+        let saved = Preferences.settingsTab
+        let pane = Self.panes.contains { $0.id == saved } ? saved : "general"
         _navigation = State(initialValue: SettingsNavigation(pane: pane, parent: Self.parent(of: pane)?.id))
     }
 
@@ -159,8 +162,7 @@ struct SettingsView: View {
         } label: {
             HStack(spacing: 9) {
                 if pane.id == "app" {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable().frame(width: 32, height: 32)
+                    VxAppIcon().frame(width: 32, height: 32)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(pane.title).fontWeight(.semibold)
                         Text(AppInfoSettings.appName).font(.caption).foregroundStyle(.secondary)
@@ -255,7 +257,9 @@ struct SettingsView: View {
         "Ark Audio Engine": "microphone calls noise echo cancellation",
         "Show divider handles": "customize panes split",
         "Show developer controls on local sites": "developer mode localhost",
-        "Check for Updates…": "check now last checked software update",
+        "Software Update": "updates sparkle install on quit relaunch now when idle",
+        "Check for Updates…": "check now last checked",
+        "Check frequency": "hourly daily weekly schedule",
         "Membership card": "issued anniversary stamps",
         "Tab layout": "toolbar sidebar above below left right top bottom",
         "Sidebar behavior": "toolbar always show hover",
@@ -294,6 +298,8 @@ struct SettingsView: View {
         }
     }
 
+    private static let releaseNoteItems = ["Show what’s new after updates", "What’s New…"]
+
     // Sidebar order, group breaks and search destinations share the same catalog.
     private static let groups: [[Pane]] = [
         [
@@ -305,10 +311,8 @@ struct SettingsView: View {
                 "Manage Profiles…",
                 "Sync Settings…",
                 "About Ark",
-                "Show what’s new after updates",
-                "What’s New…",
                 "Membership card",
-            ] + (Updates.isEnabled ? ["Check for Updates…", "Check for updates automatically", "Check frequency", "Download updates automatically"] : [])),
+            ] + (ArkUpdates.isEnabled ? [] : releaseNoteItems)),
         ],
         [
             Pane(id: "general", title: "General", symbol: "gearshape.fill", color: .gray, items: [
@@ -317,7 +321,10 @@ struct SettingsView: View {
                 "Start with a fresh window",
                 "Confirm before quitting Ark",
                 "Import from Another Browser…",
-            ]),
+            ], children: ArkUpdates.isEnabled ? [
+                Pane(id: ArkUpdates.settingsPane, title: "Software Update", symbol: "arrow.triangle.2.circlepath",
+                     color: .gray, items: ["Check for Updates…"] + VxAutomaticUpdatesSection.searchItems + releaseNoteItems),
+            ] : []),
             Pane(id: "spaces", title: "Spaces", symbol: "square.stack.fill", color: .purple, items: [
                 "Use Command-1–9 for Spaces and Control-1–9 for tabs",
                 "Add Space",
@@ -539,6 +546,7 @@ struct SettingsView: View {
         let links = SettingsLinks(pages: Self.categories.first { $0.id == id }?.children ?? [], open: open)
         switch id {
         case "app": AppInfoSettings(navigate: open)
+        case ArkUpdates.settingsPane where ArkUpdates.isEnabled: SoftwareUpdateSettings()
         case "interface": InterfaceSettings { navigation.open("tabs", target: "Sidebar tabs") }
         case "tabs": TabSettings(links: links)
         case "newTab": NewTabSettings()
@@ -554,7 +562,7 @@ struct SettingsView: View {
         case "sync": SyncSettings()
         case "agents": AgentSettings(searchTarget: page.target)
         case "engine": EngineSettings(links: links)
-        default: GeneralSettings()
+        default: GeneralSettings(links: links)
         }
     }
 }
@@ -583,12 +591,38 @@ struct SettingsLinks: View {
     }
 }
 
+private struct SoftwareUpdateSettings: View {
+    var body: some View {
+        Form {
+            Section {
+                VxUpdateSettingsRow().id("Check for Updates…")
+            }
+            VxAutomaticUpdatesSection()
+            Section("Release Notes") {
+                ReleaseNoteSettings()
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ReleaseNoteSettings: View {
+    @Environment(Library.self) private var library
+    @State private var showingReleaseNotes = false
+    @AppStorage("ark.releaseNotes.showAfterUpdates") private var showNotesAfterUpdates = true
+
+    var body: some View {
+        Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates).id("Show what’s new after updates")
+        Button("What’s New…") { showingReleaseNotes = true }.id("What’s New…")
+            .sheet(isPresented: $showingReleaseNotes) {
+                ArkReleaseNotes { library.showInfoPage(.releaseNotes) }
+            }
+    }
+}
+
 private struct AppInfoSettings: View {
     @Environment(Library.self) private var library
     let navigate: (String) -> Void
-    @State private var showingReleaseNotes = false
-    @AppStorage("ark.releaseNotes.showAfterUpdates") private var showNotesAfterUpdates = true
-    @Environment(Updates.self) private var updates
 
     static var appName: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Ark"
@@ -611,11 +645,9 @@ private struct AppInfoSettings: View {
     private var appDetails: some View {
         Form {
             Section {
-                if Updates.isEnabled {
-                    UpdateSettingsRow().id("Check for Updates…")
-                } else {
+                if !ArkUpdates.isEnabled {
                     HStack(spacing: 12) {
-                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 40, height: 40)
+                        VxAppIcon().frame(width: 40, height: 40)
                         VStack(alignment: .leading) {
                             Text(Self.appName).font(.headline)
                             Text("Installed on this Mac").foregroundStyle(.secondary)
@@ -624,6 +656,9 @@ private struct AppInfoSettings: View {
                 }
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown").id("Version")
                 LabeledContent("Build", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown").id("Build")
+                if ArkUpdates.isEnabled {
+                    VxUpdateStatusLink { navigate(ArkUpdates.settingsPane) }
+                }
             }
             Section("Browser Profile") {
                 if let space = library.activeWindow?.currentSpace {
@@ -633,30 +668,9 @@ private struct AppInfoSettings: View {
                 Button("Sync Settings…") { navigate("sync") }.id("Sync Settings…")
             }.id("Browser Profile")
             Section("About Ark") {
-                Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates).id("Show what’s new after updates")
-                Button("What’s New…") { showingReleaseNotes = true }.id("What’s New…")
-                    .sheet(isPresented: $showingReleaseNotes) {
-                        ArkReleaseNotes { library.showInfoPage(.releaseNotes) }
-                    }
+                if !ArkUpdates.isEnabled { ReleaseNoteSettings() }
                 ArkSignupLink()
             }.id("About Ark")
-            if Updates.isEnabled {
-                @Bindable var updates = updates
-                Section("Automatic Updates") {
-                    Toggle("Check for updates automatically", isOn: $updates.checksAutomatically).id("Check for updates automatically")
-                    Picker("Check frequency", selection: $updates.checkInterval) {
-                        Text("Hourly").tag(3_600.0)
-                        Text("Daily").tag(86_400.0)
-                        Text("Weekly").tag(604_800.0)
-                    }
-                    .disabled(!updates.checksAutomatically)
-                    .id("Check frequency")
-                    Toggle("Download updates automatically", isOn: $updates.downloadsAutomatically).id("Download updates automatically")
-                        .disabled(!updates.checksAutomatically)
-                    Text("Downloaded updates install when you quit. Choose Relaunch When Idle to restart once Ark is out of sight and calls, media and downloads have finished.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
         }
         .formStyle(.grouped)
     }

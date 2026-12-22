@@ -1,11 +1,16 @@
-import SwiftUI
+import AppKit
+import Observation
 @preconcurrency import Sparkle
 
-/// One Sparkle session shared by Settings, the application menu and all browser windows.
+/// One Sparkle session shared by Settings, the application menu and all app windows.
 @MainActor
 @Observable
-final class Updates: NSObject, SPUUpdaterDelegate {
-    static let isEnabled = Bundle.main.object(forInfoDictionaryKey: "ArkUpdates") as? String == "YES"
+public final class VxUpdater: NSObject, SPUUpdaterDelegate {
+    public let isEnabled: Bool
+    let appName: String
+    private let activity: @MainActor () -> Set<UpdateBlocker>
+    private let noticeTarget: @MainActor (UUID?) -> UUID?
+    let openSettings: @MainActor () -> Void
 
     enum Status: Equatable {
         case idle, checking, current, available, downloading, preparing, ready, waitingForIdle
@@ -18,13 +23,12 @@ final class Updates: NSObject, SPUUpdaterDelegate {
     private(set) var progress: Double?
     private(set) var noticeWindow: UUID?
     private(set) var noticeVisible = false
-    private(set) var blockedBy: Set<UpdateActivity.Blocker> = []
+    private(set) var blockedBy: Set<UpdateBlocker> = []
     private var sparkleCanCheck = false
     // Sparkle allows "Check for Updates" to refocus an existing offer. After
     // cancellation we need a fresh check, so wait for that session to finish.
     private var endingSession = false
     private var previousStatus = Status.idle
-    @ObservationIgnored private weak var library: Library?
     @ObservationIgnored private var updater: SPUUpdater?
     @ObservationIgnored private var observation: NSKeyValueObservation?
     @ObservationIgnored private var idleTask: Task<Void, Never>?
@@ -35,7 +39,7 @@ final class Updates: NSObject, SPUUpdaterDelegate {
     @ObservationIgnored private var receivedBytes: UInt64 = 0
     fileprivate var cancellation: (() -> Void)?
 
-    var canCheck: Bool { sparkleCanCheck && !endingSession && !busy && !canRelaunch && status != .available }
+    public var canCheck: Bool { isEnabled && sparkleCanCheck && !endingSession && !busy && !canRelaunch && status != .available }
     var busy: Bool { status == .checking || status == .downloading || status == .preparing || status == .restarting }
     var canRelaunch: Bool { status == .ready || status == .waitingForIdle || status == .retryRelaunch }
     var canCancel: Bool { cancellation != nil && (status == .checking || status == .downloading) }
@@ -45,7 +49,7 @@ final class Updates: NSObject, SPUUpdaterDelegate {
     private static let downloadKey = "SUAutomaticallyUpdate"
     var downloadsAutomatically: Bool = {
         let defaults = UserDefaults.standard
-        return defaults.object(forKey: Updates.downloadKey) == nil || defaults.bool(forKey: Updates.downloadKey)
+        return defaults.object(forKey: VxUpdater.downloadKey) == nil || defaults.bool(forKey: VxUpdater.downloadKey)
     }() {
         didSet { UserDefaults.standard.set(downloadsAutomatically, forKey: Self.downloadKey) }
     }
@@ -64,11 +68,23 @@ final class Updates: NSObject, SPUUpdaterDelegate {
         }
     }
 
-    init(library: Library) {
+    /// Use one updater per app. The host opts in only for direct distribution builds.
+    public init(
+        enabled: Bool,
+        appName: String? = nil,
+        activity: @escaping @MainActor () -> Set<UpdateBlocker> = { [] },
+        noticeTarget: @escaping @MainActor (UUID?) -> UUID? = { $0 },
+        openSettings: @escaping @MainActor () -> Void
+    ) {
+        self.isEnabled = enabled
+        self.appName = appName ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
+            ?? ProcessInfo.processInfo.processName
+        self.activity = activity
+        self.noticeTarget = noticeTarget
+        self.openSettings = openSettings
         super.init()
-        self.library = library
-        // Development builds must never replace themselves with a release.
-        guard Self.isEnabled else { return }
+        guard enabled else { return }
         UpdateActivity.startMonitoringSession()
         let driver = UpdateDriver(hostBundle: .main, delegate: nil)
         driver.updates = self
@@ -87,7 +103,7 @@ final class Updates: NSObject, SPUUpdaterDelegate {
         }
     }
 
-    func checkForUpdates(in window: UUID? = nil) {
+    public func checkForUpdates(in window: UUID? = nil) {
         guard canCheck, let updater else { return }
         previousStatus = status
         noticeWindow = window
@@ -96,19 +112,17 @@ final class Updates: NSObject, SPUUpdaterDelegate {
         updater.checkForUpdates()
     }
 
-    func showsNotice(in browser: Browser) -> Bool {
-        guard noticeVisible, let library else { return false }
-        let target = library.windows.first { $0.windowKey == noticeWindow } ?? library.activeWindow
-        return target === browser
+    func showsNotice(in window: UUID?) -> Bool {
+        noticeVisible && noticeTarget(noticeWindow) == window
     }
 
-    func dismissNotice() {
+    private func blockers() -> Set<UpdateBlocker> {
+        UpdateActivity.blockers().union(activity())
+    }
+
+    public func dismissNotice() {
         noticeVisible = false
         noticeWindow = nil
-    }
-
-    fileprivate func focus() {
-        library?.openSettings(pane: "app")
     }
 
     func cancel() {
@@ -192,7 +206,7 @@ final class Updates: NSObject, SPUUpdaterDelegate {
         progress = fraction.map { min(max($0, 0), 1) }
     }
 
-    fileprivate func ready(_ reply: @escaping (SPUUserUpdateChoice) -> Void) {
+    func ready(_ reply: @escaping (SPUUserUpdateChoice) -> Void) {
         self.reply = reply
         cancellation = nil
         progress = nil
@@ -213,22 +227,20 @@ final class Updates: NSObject, SPUUpdaterDelegate {
     }
 
     func relaunchWhenIdle() {
-        guard status == .ready, let library else { return }
+        guard status == .ready else { return }
         status = .waitingForIdle
-        blockedBy = UpdateActivity.blockers(in: library)
+        blockedBy = blockers()
         dismissNotice()
         // Require a continuous quiet interval, not a transient Space switch or
         // a window disappearing briefly during a full-screen transition.
         idleTask = Task { [weak self] in
-            var quietSince: ContinuousClock.Instant?
+            var interval = IdleInterval()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                guard let self, self.status == .waitingForIdle, let library = self.library else { return }
-                let blockers = UpdateActivity.blockers(in: library)
+                guard let self, self.status == .waitingForIdle else { return }
+                let blockers = self.blockers()
                 if self.blockedBy != blockers { self.blockedBy = blockers }
-                guard blockers.isEmpty else { quietSince = nil; continue }
-                guard let since = quietSince else { quietSince = .now; continue }
-                if since.duration(to: .now) >= .seconds(10) {
+                if interval.isReady(blocked: !blockers.isEmpty) {
                     self.relaunch(automatic: true)
                     return
                 }
@@ -257,10 +269,10 @@ final class Updates: NSObject, SPUUpdaterDelegate {
     }
 
     // Sparkle invokes this on the main thread just before it asks its installer
-    // to terminate Ark. An explicit Relaunch Now still uses Ark's quit guards.
-    func updaterShouldRelaunchApplication(_ updater: SPUUpdater) -> Bool {
+    // to terminate the app. Explicit relaunches still use the host’s quit guards.
+    public func updaterShouldRelaunchApplication(_ updater: SPUUpdater) -> Bool {
         guard automaticRelaunch else { return true }
-        guard let library, UpdateActivity.blockers(in: library).isEmpty else {
+        guard blockers().isEmpty else {
             automaticRelaunch = false
             status = .onQuit
             return false
@@ -268,10 +280,10 @@ final class Updates: NSObject, SPUUpdaterDelegate {
         return true
     }
 
-    func allowTermination() -> Bool {
+    public func allowTermination() -> Bool {
         guard automaticRelaunch else { return true }
         automaticRelaunch = false
-        guard let library, UpdateActivity.blockers(in: library).isEmpty else {
+        guard blockers().isEmpty else {
             terminationCancelled()
             return false
         }
@@ -282,7 +294,7 @@ final class Updates: NSObject, SPUUpdaterDelegate {
         retryTermination = retry
     }
 
-    func terminationCancelled() {
+    public func terminationCancelled() {
         guard status == .restarting else { return }
         automaticRelaunch = false
         // Sparkle has already sent a quit event. Only its retry callback remains.
@@ -290,7 +302,7 @@ final class Updates: NSObject, SPUUpdaterDelegate {
         noticeVisible = true
     }
 
-    func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: Error) {
+    public func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: Error) {
         let reason = (error as NSError).userInfo[SPUNoUpdateFoundReasonKey] as? NSNumber
         switch reason.flatMap({ SPUNoUpdateFoundReason(rawValue: $0.int32Value) }) {
         case .onLatestVersion, .onNewerThanLatestVersion:
@@ -302,7 +314,7 @@ final class Updates: NSObject, SPUUpdaterDelegate {
         lastChecked = .now
     }
 
-    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
+    public func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
         endingSession = false
         cancellation = nil
         reply = nil
@@ -321,10 +333,10 @@ final class Updates: NSObject, SPUUpdaterDelegate {
 }
 
 /// Use Sparkle's standard presentations for special upgrades, permissions,
-/// compatibility and installation errors. Regular updates stay in Ark.
+/// compatibility and installation errors. Regular updates use the shared controls.
 @MainActor
 private final class UpdateDriver: SPUStandardUserDriver {
-    weak var updates: Updates?
+    weak var updates: VxUpdater?
     private var useStandardUI = false
 
     override func showUserInitiatedUpdateCheck(cancellation: @escaping () -> Void) {
@@ -343,7 +355,7 @@ private final class UpdateDriver: SPUStandardUserDriver {
     }
 
     override func showUpdateInFocus() {
-        if useStandardUI { super.showUpdateInFocus() } else { updates?.focus() }
+        if useStandardUI { super.showUpdateInFocus() } else { updates?.openSettings() }
     }
 
     override func showDownloadInitiated(cancellation: @escaping () -> Void) {

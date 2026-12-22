@@ -1,4 +1,5 @@
 import SwiftUI
+import VxAbout
 import AppKit
 
 // The welcome gallery's cards: each stop's surface (paper, mesh gradient, grain, brushed
@@ -982,7 +983,7 @@ private struct DefaultHero: View {
                 Spacer()
                 HStack(spacing: 5) {
                     if picked {
-                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 15, height: 15)
+                        VxAppIcon().frame(width: 15, height: 15)
                         Text("Ark").font(.system(size: 11.5, weight: .medium))
                     } else {
                         Image(systemName: "safari").font(.system(size: 12)).foregroundStyle(.blue)

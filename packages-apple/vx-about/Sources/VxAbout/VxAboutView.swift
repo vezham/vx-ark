@@ -15,7 +15,7 @@ public struct VxAboutView: View {
     private let repository: URL?
     private let whatsNew: (() -> Void)?
     private let credits: (() -> Void)?
-    private let icon: Image
+    private let icon: Image?
     private let version = VxAppVersion()
     @State private var copied = false
     @Environment(\.colorScheme) private var scheme
@@ -24,7 +24,7 @@ public struct VxAboutView: View {
     public init(appName: String, icon: Image? = nil, badge: String? = nil, detail: String? = nil,
                 repository: URL? = nil, whatsNew: (() -> Void)? = nil, credits: (() -> Void)? = nil) {
         self.appName = appName
-        self.icon = icon ?? Self.applicationIcon
+        self.icon = icon
         self.badge = badge
         self.detail = detail
         self.repository = repository
@@ -56,10 +56,8 @@ public struct VxAboutView: View {
     private var content: some View {
         VStack(spacing: 16) {
             VStack(spacing: 6) {
-                icon.resizable().scaledToFit().frame(width: 64, height: 64)
-                    #if os(iOS)
-                    .clipShape(.rect(cornerRadius: 14, style: .continuous))
-                    #endif
+                applicationIcon
+                    .frame(width: 64, height: 64)
                     .accessibilityHidden(true)
                 HStack(spacing: 6) {
                     Text(appName).font(.title2.bold())
@@ -139,15 +137,26 @@ public struct VxAboutView: View {
         #endif
     }
 
-    private static var applicationIcon: Image {
+    @ViewBuilder private var applicationIcon: some View {
         #if os(macOS)
-        Image(nsImage: NSApp.applicationIconImage)
+        if let icon {
+            icon.resizable().scaledToFit()
+        } else {
+            VxAppIcon()
+        }
         #else
+        (icon ?? Self.mobileIcon).resizable().scaledToFit()
+            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+        #endif
+    }
+
+    #if os(iOS)
+    private static var mobileIcon: Image {
         let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
         let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
         let files = primary?["CFBundleIconFiles"] as? [String]
         if let name = files?.last, let icon = UIImage(named: name) { return Image(uiImage: icon) }
         return Image(systemName: "app")
-        #endif
     }
+    #endif
 }

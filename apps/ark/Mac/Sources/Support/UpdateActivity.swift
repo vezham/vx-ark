@@ -1,48 +1,27 @@
-import AppKit
+import Foundation
+import VxUpdates
 import WebKitEngine
 
-/// An idle relaunch must be safe for the whole app, even when the active Space is empty.
 @MainActor
-enum UpdateActivity {
-    enum Blocker: Hashable {
-        case visibleWindow, displayUnavailable, call, playback, download, unsavedInput, prompt
+enum ArkUpdates {
+    static let settingsPane = "softwareUpdate"
+    static let isEnabled = Bundle.main.object(forInfoDictionaryKey: "ArkUpdates") as? String == "YES"
+
+    static func makeUpdater(for library: Library) -> VxUpdater {
+        VxUpdater(
+            enabled: isEnabled,
+            activity: { blockers(in: library) },
+            noticeTarget: { requested in
+                library.windows.first { $0.windowKey == requested }?.windowKey ?? library.activeWindow?.windowKey
+            },
+            openSettings: { library.openSettings(pane: settingsPane) }
+        )
     }
 
-    private static var suspended: Set<Notification.Name> = []
-    private static var observers: [NSObjectProtocol] = []
-
-    /// A sleeping screen can make every window appear occluded. Track each reason separately
-    /// so a wake notification alone cannot unblock a Mac that is still locked.
-    static func startMonitoringSession() {
-        guard observers.isEmpty else { return }
-        let workspace = NSWorkspace.shared.notificationCenter
-        let pairs: [(NotificationCenter, Notification.Name, Notification.Name)] = [
-            (workspace, NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification),
-            (workspace, NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification),
-            (workspace, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification),
-            (DistributedNotificationCenter.default(), .init("com.apple.screenIsLocked"), .init("com.apple.screenIsUnlocked"))
-        ]
-        for (center, pause, resume) in pairs {
-            observers.append(center.addObserver(forName: pause, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { _ = suspended.insert(pause) }
-            })
-            observers.append(center.addObserver(forName: resume, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { _ = suspended.remove(pause) }
-            })
-        }
-    }
-
-    static func blockers(in library: Library) -> Set<Blocker> {
-        var result: Set<Blocker> = []
-        if !suspended.isEmpty || CGDisplayIsActive(CGMainDisplayID()) == 0 {
-            result.insert(.displayUnavailable)
-        }
-        if NSApp.windows.contains(where: {
-            $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible)
-        }) {
-            result.insert(.visibleWindow)
-        }
-        if NSApp.modalWindow != nil || library.windows.contains(where: { $0.activePrompt != nil })
+    /// Check every Space and engine, including hidden windows and background calls.
+    static func blockers(in library: Library) -> Set<UpdateBlocker> {
+        var result: Set<UpdateBlocker> = []
+        if library.windows.contains(where: { $0.activePrompt != nil })
             || !library.agents.requests.isEmpty {
             result.insert(.prompt)
         }

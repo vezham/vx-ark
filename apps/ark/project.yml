@@ -19,10 +19,8 @@ packages:
     path: ../../packages-apple/vx-ui
   BrowserKit:
     path: ../../packages-apple/browser-kit
-  # vx-bot/NOTE: In-app updates for the Developer ID build (Mac only). See Apple Docs under /docs/ark/mac-releases.
-  Sparkle:
-    url: https://github.com/sparkle-project/Sparkle
-    from: '2.10.0'
+  VxUpdates:
+    path: ../../packages-apple/vx-updates
 targets:
   Ark:
     type: application
@@ -140,7 +138,7 @@ targets:
       - package: VxUI
       - package: VxAbout
       - package: VxMembership
-      - package: Sparkle
+      - package: VxUpdates
     info:
       path: Mac/Info.plist
       properties:
@@ -192,7 +190,8 @@ targets:
         # vx-bot/NOTE: Only Release builds use it: that's the copy in ~/Applications (tools/install-mac.sh),
         # vx-bot/NOTE: whose data (~/Library/Application Support/app.vezham.ark, ~/Library/WebKit and
         # vx-bot/NOTE: ~/Library/HTTPStorages under the same ID) holds your real sign-ins, tabs and extensions.
-        ARK_APP_NAME: $(VX_APP_NAME)
+        # Use the same short app name as iOS in the menu bar, Dock and About.
+        ARK_APP_NAME: $(INFOPLIST_KEY_CFBundleDisplayName)
         VX_SPARKLE_UPDATES: 'NO'
         # vx-bot/NOTE: Overridden only by the update test (Apple Docs under /docs/ark/mac-releases), which serves its own feed.
         CURRENT_PROJECT_VERSION: '4'
@@ -209,7 +208,7 @@ targets:
           DEVELOPMENT_TEAM: ''
           ARK_CLOUD_CONTAINER: ''
           PRODUCT_BUNDLE_IDENTIFIER: $(VX_APP_BUNDLE_IDENTIFIER).dev
-          ARK_APP_NAME: $(VX_APP_NAME) Dev
+          ARK_APP_NAME: $(INFOPLIST_KEY_CFBundleDisplayName) Dev
           INFOPLIST_FILE: Mac/Info.dev.generated.plist
         Release:
           CODE_SIGN_STYLE: Automatic
