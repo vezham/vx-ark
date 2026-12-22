@@ -185,18 +185,30 @@ struct AgentConnectPanel: View {
     }
 }
 
-/// An agent to set up: its app icon (when installed) and name in a glass capsule.
-private struct AgentButton: View {
-    let agent: AgentClient
+/// Shared by Welcome and Settings. A nil client selects manual MCP setup.
+struct AgentButton: View {
+    static let other = "Other"
+    let agent: AgentClient?
     let selected: Bool
-    let connected: Bool
+    var connected = false
     let action: () -> Void
+
+    @ViewBuilder private var icon: some View {
+        if let agent {
+            AgentLogo(client: agent, size: 15)
+        } else {
+            Image(systemName: "terminal")
+                .resizable().scaledToFit()
+                .frame(width: 15, height: 15)
+                .foregroundStyle(.primary)
+        }
+    }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                AgentIcon(caller: agent.caller, size: 15)
-                Text(agent.rawValue).font(.system(size: 12, weight: .medium)).fixedSize()
+                icon.accessibilityHidden(true)
+                Text(agent?.rawValue ?? Self.other).font(.system(size: 12, weight: .medium)).fixedSize()
                 if connected {
                     Circle().fill(.green).frame(width: 6, height: 6)
                 }

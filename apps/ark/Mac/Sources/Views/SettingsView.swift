@@ -552,7 +552,7 @@ struct SettingsView: View {
         case "passwords": PasswordSettings()
         case "audio": MediaSettings()
         case "sync": SyncSettings()
-        case "agents": AgentSettings()
+        case "agents": AgentSettings(searchTarget: page.target)
         case "engine": EngineSettings(links: links)
         default: GeneralSettings()
         }
@@ -1726,11 +1726,37 @@ struct VerifiedTag: View {
 
 // MARK: - Agents
 
+private struct AgentSetupPicker: View {
+    @Binding var selection: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(AgentClient.allCases) { client in
+                AgentButton(agent: client, selected: selection == client.rawValue) {
+                    selection = client.rawValue
+                }
+            }
+            AgentButton(agent: nil, selected: selection == AgentButton.other) {
+                selection = AgentButton.other
+            }
+        }
+        .accessibilityRepresentation {
+            Picker("Connect an Agent", selection: $selection) {
+                ForEach(AgentClient.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                Text(AgentButton.other).tag(AgentButton.other)
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+}
+
 /// Coding agents over MCP: on or off, how to connect, which sites they may act on.
 private struct AgentSettings: View {
+    let searchTarget: String?
     @Environment(Library.self) private var library
     private var agents: AgentBridge { library.agents }
 
+    @AppStorage("ark.agents.setupTab") private var selectedTab = AgentClient.claude.rawValue
     @State private var copied: String?
 
     // MCP clients can disconnect without notifying Ark. Only report clients we've seen.
@@ -1763,35 +1789,35 @@ private struct AgentSettings: View {
             }
             if agents.isEnabled {
                 Section {
-                    ForEach(AgentClient.allCases) { client in
+                    if selectedTab == AgentButton.other {
+                        LabeledContent("URL") {
+                            Text(agents.endpoint).textSelection(.enabled)
+                            copyButton("Copy URL", id: "URL", value: agents.endpoint)
+                        }.id("URL")
+                        LabeledContent("Header") {
+                            Text("Authorization: Bearer ••••••••").font(.system(.caption, design: .monospaced))
+                            copyButton("Copy Header", id: "Header", value: "Authorization: Bearer \(agents.token)")
+                        }.id("Header")
+                    } else {
+                        let client = AgentClient(rawValue: selectedTab) ?? .claude
                         HStack(spacing: 10) {
-                            AgentIcon(caller: client.caller, size: 24)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(client.rawValue)
-                                Text(client.configHint).font(.caption).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+                            Text(client.configHint).fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             copyButton(client == .claude ? "Copy Command" : "Copy Config",
                                        id: client.id, value: agents.setupText(for: client))
                         }.id("Connect \(client.rawValue)")
                     }
                 } header: {
-                    Text("Connect an Agent")
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Connect an Agent")
+                        AgentSetupPicker(selection: $selectedTab)
+                            .id("Other agents")
+                    }
+                    .padding(.bottom, 4)
                 } footer: {
-                    Text("Copied commands and configurations include your private token. Keep it on this Mac.")
+                    Text("Copied commands, configurations and headers include your private token. Keep it on this Mac.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Section("Other agents") {
-                    LabeledContent("URL") {
-                        Text(agents.endpoint).textSelection(.enabled)
-                        copyButton("Copy URL", id: "URL", value: agents.endpoint)
-                    }.id("URL")
-                    LabeledContent("Header") {
-                        Text("Authorization: Bearer ••••••••").font(.system(.caption, design: .monospaced))
-                        copyButton("Copy Header", id: "Header", value: "Authorization: Bearer \(agents.token)")
-                    }.id("Header")
-                }.id("Other agents")
                 Section {
                     Text(agents.allowedTabCount == 0 ? "None of your tabs" : agents.allowedTabCount == 1 ? "1 of your tabs" : "\(agents.allowedTabCount) of your tabs")
                     if agents.grants.contains(.yourTabs) { Text("The list of your open tabs") }
@@ -1805,6 +1831,15 @@ private struct AgentSettings: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: searchTarget, initial: true) { _, target in
+            guard let target else { return }
+            if let client = AgentClient.allCases.first(where: { target == "Connect \($0.rawValue)" }) {
+                selectedTab = client.rawValue
+            } else if ["Other agents", "URL", "Header"].contains(target) {
+                selectedTab = AgentButton.other
+            }
+        }
+        .onChange(of: selectedTab) { copied = nil }
         .onChange(of: agents.token) { copied = nil }
         .task(id: copied) {
             guard copied != nil else { return }

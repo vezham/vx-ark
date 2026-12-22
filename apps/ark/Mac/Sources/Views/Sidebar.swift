@@ -266,44 +266,56 @@ private struct BackgroundAudioList: View {
     var body: some View {
         let entries = browser.backgroundAudioTabs
         if !entries.isEmpty {
+            let currentSpaceID = browser.currentSpace.id
             VStack(alignment: .leading, spacing: 2) {
                 Text("Playing in other tabs")
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
-                ScrollView {
-                    VStack(spacing: 2) {
-                        ForEach(entries, id: \.tab.id) { entry in
-                            HStack(spacing: 4) {
-                                Button { browser.select(entry.tab) } label: {
+                let rows = VStack(spacing: 2) {
+                    ForEach(entries, id: \.tab.id) { entry in
+                        HStack(spacing: 4) {
+                            Button { browser.select(entry.tab) } label: {
+                                HStack(spacing: 10) {
+                                    FaviconView(url: entry.tab.url, size: 16,
+                                                isPrivate: entry.tab.isPrivate || entry.space.isPrivate,
+                                                globeFallback: true)
+                                        .accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(entry.tab.displayTitle).lineLimit(1)
-                                        Text(entry.space.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                        if entry.space.id != currentSpaceID {
+                                            Text(entry.space.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                        }
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            if let page = browser.library.existingController(for: entry.tab)?.page,
+                               page.supportsBackgroundPlaybackControl {
+                                Button {
+                                    page.setBackgroundPlaybackPaused(!entry.tab.isBackgroundPlaybackPaused)
+                                } label: {
+                                    Image(systemName: entry.tab.isBackgroundPlaybackPaused ? "play.fill" : "pause.fill")
+                                        .font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 20)
                                 }
                                 .buttonStyle(.plain)
-                                if let page = browser.library.existingController(for: entry.tab)?.page,
-                                   page.supportsBackgroundPlaybackControl {
-                                    Button {
-                                        page.setBackgroundPlaybackPaused(!entry.tab.isBackgroundPlaybackPaused)
-                                    } label: {
-                                        Image(systemName: entry.tab.isBackgroundPlaybackPaused ? "play.fill" : "pause.fill")
-                                            .font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 20)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .chromeIconHint(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
-                                    .accessibilityLabel(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
-                                }
-                                TabAudioButton(tab: entry.tab)
+                                .chromeIconHint(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
+                                .accessibilityLabel(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
                             }
-                            .font(.callout)
-                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            TabAudioButton(tab: entry.tab)
                         }
+                        .font(.callout)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
                     }
                 }
+                // Reserve only the height of the media rows until they need to scroll.
+                ViewThatFits(in: .vertical) {
+                    rows.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { rows }.scrollBounceBehavior(.basedOnSize)
+                }
                 .frame(maxHeight: 130)
-                .scrollIndicators(.automatic)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -1222,7 +1234,7 @@ struct SpaceSwitcher: View {
         }
         .scrollPosition($scroll)
         .task(id: reorder?.id) { await scrollWhileDragging() }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.never, axes: .horizontal)
         .defaultScrollAnchor(.center, for: .alignment)
         .onChange(of: browser.selectedSpaceID, initial: true) { _, id in
             // Only scroll far enough to reveal an offscreen selection.
@@ -1380,14 +1392,16 @@ struct ToolSections: View {
     var body: some View {
         // A tool with nothing to show (Radar with no servers running) hides its card.
         let tools = browser.library.workbench.sidebarTools.filter { !($0.sidebarIsEmpty?() ?? false) }
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(tools) { tool in
-                ToolCard(tool: tool, isExpanded: expanded.contains(tool.id)) { toggle(tool.id) }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        if !tools.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(tools) { tool in
+                    ToolCard(tool: tool, isExpanded: expanded.contains(tool.id)) { toggle(tool.id) }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(Motion.spring, value: tools.map(\.id))
+            .animation(Motion.snappy, value: expandedRaw)
         }
-        .animation(Motion.spring, value: tools.map(\.id))
-        .animation(Motion.snappy, value: expandedRaw)
     }
 
     private func toggle(_ id: String) {

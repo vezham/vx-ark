@@ -20,8 +20,6 @@ struct AgentRequest: Identifiable, Equatable {
 enum AgentClient: String, CaseIterable, Identifiable {
     case claude = "Claude Code", codex = "Codex", cursor = "Cursor"
     var id: String { rawValue }
-    /// The name the agent connects as, for its app icon and for spotting it among connected agents.
-    var caller: String { self == .claude ? "claude-code" : rawValue.lowercased() }
     var configHint: String {
         switch self {
         case .claude: "Run the copied command in Terminal."

@@ -4,8 +4,8 @@ import SwiftUI
 /// Which agent is calling, as a picture. Agents say who they are when they connect ("claude-code",
 /// "codex", "Cursor"). That name is the agent's own claim, fine for an icon, never for permissions.
 ///
-/// Known agents show their app's icon when that app is installed on this Mac (Claude Code shows
-/// the Claude app's icon), so Ark ships no one else's logos. Anything else gets the fallback.
+/// Setup clients have bundled logos even when only the CLI is installed. For other callers,
+/// look for an installed app before falling back to the Agent space symbol.
 @MainActor
 enum AgentIdentity {
     /// Agents and the Agent space, when there's no app to show.
@@ -44,15 +44,32 @@ enum AgentIdentity {
     }
 }
 
-/// An agent's app icon, or the Agent space's sparkle pointer.
+struct AgentLogo: View {
+    let client: AgentClient
+    let size: CGFloat
+
+    private var resource: ImageResource {
+        switch client {
+        case .claude: .agentClaudeCode
+        case .codex: .agentCodex
+        case .cursor: .agentCursor
+        }
+    }
+
+    var body: some View {
+        Image(resource).resizable().scaledToFit().frame(width: size, height: size)
+            .foregroundStyle(.primary)
+    }
+}
+
 struct AgentIcon: View {
     let caller: String
     var size: CGFloat = 14
 
     var body: some View {
-        // Known agents: their app's icon. Ark's own demo, and agents we don't recognise: the
-        // Agent space's sparkle pointer.
-        if let image = AgentIdentity.icon(for: caller) {
+        if let client = AgentClient(rawValue: AgentIdentity.displayName(caller)) {
+            AgentLogo(client: client, size: size)
+        } else if let image = AgentIdentity.icon(for: caller) {
             Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size)
         } else {
             Image(systemName: AgentIdentity.symbol).font(.system(size: size * 0.8)).frame(width: size, height: size)

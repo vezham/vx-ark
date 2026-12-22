@@ -68,6 +68,10 @@ struct ColumnsCheck {
             let passed = await checkSpaceSwitcher(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
         }
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SIDEBAR_MEDIA"] {
+            let passed = await checkSidebarMedia(window, browser: browser, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_COLLAPSED_FOLDER"] {
             let passed = await checkCollapsedFolder(window, browser: browser, right: layout == "right", floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -2279,6 +2283,94 @@ struct ColumnsCheck {
         await pause(0.5)
         drag.clear(in: browser)
         return check((drag.frames[id]?.minX ?? moved.minX) > moved.minX + 20, "continuous scroll at leading edge")
+    }
+
+    /// Exercise the actual sidebar with synthetic playback state and an overflowing Space strip.
+    private func checkSidebarMedia(_ window: NSWindow, browser: Browser, floating: Bool) async -> Bool {
+        if browser.intro != nil { browser.skipIntro() }
+        if browser.isSidebarDocked == floating { browser.toggleSidebar() }
+        for _ in browser.shownSpaces.count..<max(18, browser.shownSpaces.count) { browser.library.addSpace() }
+        guard let first = browser.shownSpaces.first, let last = browser.shownSpaces.last else { return false }
+        browser.selectSpace(last)
+        for n in 1...30 { browser.newTab(url: nil, select: n == 1).customTitle = "Project \(n)" }
+        first.name = "Media"
+        let tracks = (1...6).map { n in
+            let tab = browser.newTab(url: nil, in: first, select: false)
+            tab.customTitle = "Audio \(n)"
+            return browser.controller(for: tab)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        if floating {
+            browser.sidebarRevealHoldUntil = .now.addingTimeInterval(30)
+            browser.isSidebarPeeking = true
+        }
+        await pause(1)
+        guard let sidebar = browser.sidebarDragging, let content = window.contentView,
+              let area = probe(in: content, sidebarOnly: true) else { return false }
+        let footer = sidebar.spaceSwitcherFrame
+        let baseline = sidebar.listFrame.height
+        let bounds = area.convert(area.bounds, to: nil)
+        let region = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: 280)
+        var heights: [CGFloat] = []
+        for count in [1, 2, 6, 0] {
+            for (index, track) in tracks.enumerated() { track.page.state.isPlayingAudio = index < count }
+            await pause(0.55)
+            _ = await capturePreview(window.convertToScreen(region), in: window, name: "media-\(count)")
+            let used = baseline - sidebar.listFrame.height
+            note("Media rows=\(browser.backgroundAudioTabs.count), height used=\(used), footer=\(sidebar.spaceSwitcherFrame)")
+            guard browser.backgroundAudioTabs.count == count, footer == sidebar.spaceSwitcherFrame else { return false }
+            heights.append(used)
+            // Opt in to real favicon requests without joining calls or signing into media sites.
+            if count == 2, ProcessInfo.processInfo.environment["ARK_CHECK_MEDIA_SITES"] == "1" {
+                let sites = [
+                    ("Google Meet", "https://meet.google.com/ark-test-room"),
+                    ("YouTube", "https://www.youtube.com/"),
+                    ("Spotify", "https://open.spotify.com/"),
+                    ("Apple Music", "https://music.apple.com/"),
+                    ("SoundCloud", "https://soundcloud.com/"),
+                    ("Twitch", "https://www.twitch.tv/")
+                ]
+                for i in stride(from: 0, to: sites.count, by: 2) {
+                    for (track, site) in zip(tracks, sites[i...].prefix(2)) {
+                        track.tab.url = URL(string: site.1)
+                        track.tab.customTitle = site.0
+                    }
+                    await pause(2)
+                    guard sidebar.spaceSwitcherFrame == footer, baseline - sidebar.listFrame.height == used,
+                          await capturePreview(window.convertToScreen(region), in: window, name: "sites-\(i / 2)") != nil
+                    else { return false }
+                }
+            }
+        }
+        // The same track should lose its subtitle when we enter its Space.
+        last.name = "Work"
+        tracks[0].page.state.isPlayingAudio = true
+        browser.newTab(url: nil, in: first).customTitle = "Browse"
+        await pause(0.55)
+        let compact = baseline - sidebar.listFrame.height
+        note("Same Space media height=\(compact), other Space=\(heights[0])")
+        guard browser.backgroundAudioTabs.count == 1, compact > 0, compact < heights[0],
+              await capturePreview(window.convertToScreen(region), in: window, name: "same-space") != nil
+        else { return false }
+
+        // With one track per Space the subtitle should swap rows without moving the footer.
+        browser.library.move(tracks[1].tab, to: last)
+        tracks[1].page.state.isPlayingAudio = true
+        for space in [first, last] {
+            browser.selectSpace(space)
+            await pause(0.55)
+            let mixed = baseline - sidebar.listFrame.height
+            note("Mixed media in \(space.name), rows=\(browser.backgroundAudioTabs.count), height=\(mixed), footer=\(sidebar.spaceSwitcherFrame)")
+            guard await capturePreview(window.convertToScreen(region), in: window, name: "mixed-\(space.name)") != nil,
+                  browser.backgroundAudioTabs.count == 2, footer == sidebar.spaceSwitcherFrame,
+                  mixed == heights[1] - heights[0] + compact
+            else { return false }
+        }
+        // A legacy horizontal scroller would grow the switcher past its 30-point footer.
+        return footer.height > 0 && footer.height <= 30
+            && (35...90).contains(heights[0]) && heights[0] < heights[1] && heights[1] < heights[2]
+            && heights[2] < 180 && heights[3] == 0
     }
 
     /// Exercise the switcher in the check's in-memory library, including two identical symbols.

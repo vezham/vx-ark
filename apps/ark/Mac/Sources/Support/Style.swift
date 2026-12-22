@@ -185,9 +185,9 @@ extension View {
 
 // MARK: - Favicons
 
-/// Site icon from DuckDuckGo's icon service (sends only the host), with a letter tile meanwhile.
+/// Site icon with a letter tile or globe while loading and when no icon is available.
 struct FaviconView: View {
-    let url: URL
+    let url: URL?
     var size: CGFloat = 16
     /// A light tile behind the icon, so dark logos (GitHub, Apple) show on dark tints.
     var chip = false
@@ -197,34 +197,46 @@ struct FaviconView: View {
     var isPrivate = false
     /// Use an icon already loaded by browsing, without starting a request.
     var cacheOnly = false
+    var globeFallback = false
 
-    private var host: String { URLNormalizer.displayHost(url) }
+    private var host: String { url.map(URLNormalizer.displayHost) ?? "" }
 
     /// DuckDuckGo gives every Google app the plain "G". Google's own icon service tells Gmail, Meet,
     /// Drive, Calendar, Docs and Sheets apart by host and first path segment ("docs.google.com/
     /// spreadsheets"), so Google pages ask it, and send it no more than that.
     private var iconURL: URL? {
-        let h = host.lowercased()
+        guard let url, let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              url.host() != nil else { return nil }
+        let h = ArkTabHosts.ascii(host)
+        guard h.contains("."), !ArkTabHosts.isAddress(h), !ArkTabHosts.isLoopback(h), !h.hasSuffix(".local") else { return nil }
         if h == "google.com" || h.hasSuffix(".google.com") {
-            let first = url.pathComponents.dropFirst().first.map { "/\($0)/" } ?? "/"
+            // Only product names help distinguish icons. Never send a Meet room code.
+            let product = url.pathComponents.dropFirst().first ?? ""
+            let first = ["document", "spreadsheets", "presentation", "forms", "drawings", "maps"].contains(product)
+                ? "/\(product)/" : "/"
             var c = URLComponents(string: "https://t1.gstatic.com/faviconV2")
             c?.queryItems = [.init(name: "client", value: "SOCIAL"), .init(name: "type", value: "FAVICON"),
                              .init(name: "fallback_opts", value: "TYPE,SIZE,URL"),
                              .init(name: "url", value: "https://\(h)\(first)"), .init(name: "size", value: "64")]
             return c?.url
         }
-        return URL(string: "https://icons.duckduckgo.com/ip3/\(host).ico")
+        return URL(string: "https://icons.duckduckgo.com/ip3/\(h).ico")
     }
 
     var body: some View {
         // Cached in memory, so a row that's rebuilt (dragged to another section, a space switch)
         // shows its icon straight away instead of flashing its letter while it loads again.
-        FaviconImage(url: iconURL, isPrivate: isPrivate, cacheOnly: cacheOnly) { image in
+        let request = iconURL
+        FaviconImage(url: request, isPrivate: isPrivate, cacheOnly: cacheOnly) { image in
             if let image {
                 Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
                     .padding(chip ? size * 0.12 : 0)
                     .background(chip ? AnyShapeStyle(Color.white.opacity(0.92)) : AnyShapeStyle(.clear),
                                 in: .rect(cornerRadius: size * 0.28, style: .continuous))
+            } else if globeFallback {
+                Image(systemName: "globe")
+                    .font(.system(size: size * 0.8))
+                    .foregroundStyle(.secondary)
             } else {
                 Text((letter ?? host).prefix(1).uppercased())
                     .font(.system(size: size * 0.6, weight: .semibold, design: .rounded))
@@ -233,6 +245,7 @@ struct FaviconView: View {
                     .background(.quaternary, in: .rect(cornerRadius: size * 0.26, style: .continuous))
             }
         }
+        .id(request)
         .frame(width: size, height: size)
     }
 }

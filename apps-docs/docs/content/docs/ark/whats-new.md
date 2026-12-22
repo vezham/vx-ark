@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.60 · Agent setup and sidebar media on Mac
+
+In Settings → Advanced → Agents, choose Claude Code, Codex, Cursor or Other to see just the setup steps for that client. Ark remembers your choice.
+
+The Space switcher no longer shows a horizontal scrollbar. Media controls sit closer to the switcher and show each site's icon. You'll see the Space name only when the playing tab is in another Space.
+
 ## 1.1.59 · Coding agents on Mac
 
 In Settings → Advanced → Agents, copy setup details for Claude Code, Codex or Cursor and see which agents have contacted Ark this session. Ark keeps your token hidden and lets you retry if another app is using the port.

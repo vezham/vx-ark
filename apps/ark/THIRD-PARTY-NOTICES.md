@@ -1,5 +1,11 @@
 # Third-party notices
 
+## Agent logos
+
+Ark uses the Claude Code, Codex and Cursor marks to identify compatible clients.
+The marks belong to Anthropic, OpenAI and Anysphere respectively. Their use
+does not imply endorsement.
+
 ## Browsa
 
 Vezham Ark includes source code from Browsa under the following license.
