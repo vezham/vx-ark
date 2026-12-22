@@ -12,6 +12,8 @@ settings:
 packages:
   VxUI:
     path: ../../packages-apple/vx-ui
+  VxVideoPlayer:
+    path: ../../packages-apple/vx-video-player
   BrowserKit:
     path: ../../packages-apple/browser-kit
   VxAbout:
@@ -48,6 +50,7 @@ targets:
       - package: BrowserKit
         product: Extensibility
       - package: VxUI
+      - package: VxVideoPlayer
       - package: VxAbout
       - package: VxMembership
       - package: VxUpdates

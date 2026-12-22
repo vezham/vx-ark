@@ -1,0 +1,22 @@
+{
+  "name": "vx-video-player-apple",
+  "projectType": "library",
+  "tags": ["platform:macos"],
+  "sourceRoot": "packages-apple/vx-video-player/Sources",
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "swift build --scratch-path ../../dist/vx-video-player-apple",
+        "cwd": "packages-apple/vx-video-player"
+      }
+    },
+    "test-swift": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "swift test --scratch-path ../../dist/vx-video-player-apple-tests",
+        "cwd": "packages-apple/vx-video-player"
+      }
+    }
+  }
+}

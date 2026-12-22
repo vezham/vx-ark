@@ -1,6 +1,7 @@
 import SwiftUI
 import VxAbout
 import AppKit
+import VxVideoPlayer
 
 // MARK: - Intro
 
@@ -127,7 +128,7 @@ enum WelcomeStop: String, CaseIterable, Identifiable {
         case .newTab: "Search, type an address, or jump to a tab you already have open."
         case .commands: "Launch powerful plugins like Radar, Comments and more, without leaving the keyboard."
         case .importing: "Bring over your bookmarks and history, and from Arc, your spaces and tabs. Your old browser stays as it is."
-        case .tour: "Ark's film: Spaces, notes on any page, and your agents at work. Sound on."
+        case .tour: "Ark's film: Spaces, notes on any page, and your agents at work."
         case .library: "Powerful plugins, extensions and MCPs built for the hustle."
         case .agents: "Ark runs an MCP server on your Mac, so your agents can open tabs, read pages and leave notes."
         case .makeDefault: "Links from Mail, Slack and everywhere else will open here."
@@ -288,6 +289,7 @@ struct WelcomePage: View {
     @State private var keyMonitor: Any?
     /// The pinned header's height, so the cards can fade out where they pass under it.
     @State private var headerHeight: CGFloat = 200
+    private let galleryInset: CGFloat = 40
 
     /// Until every stop is done, the page keeps the shortcuts it teaches to itself.
     private var onboarding: Bool { progress.done.count < WelcomeStop.allCases.count }
@@ -307,7 +309,7 @@ struct WelcomePage: View {
                         .welcomeArrival(0, shown: shown)
                     Section {
                         VStack(spacing: 20) {
-                            gallery
+                            gallery(availableWidth: max(0, viewport.size.width - 2 * galleryInset))
                                 .id(progress.generation)
                             Button("Reset Progress", systemImage: "arrow.counterclockwise") {
                                 progress.reset()
@@ -317,7 +319,7 @@ struct WelcomePage: View {
                             .padding(.top, 20)
                         }
                         .frame(maxWidth: 780)
-                        .padding(.horizontal, 40)
+                        .padding(.horizontal, galleryInset)
                         .padding(.top, 28)
                         .padding(.bottom, 64)
                         .frame(maxWidth: .infinity)
@@ -416,7 +418,7 @@ struct WelcomePage: View {
         .zIndex(1)
     }
 
-    private var gallery: some View {
+    private func gallery(availableWidth: CGFloat) -> some View {
         VStack(spacing: 20) {
             card(.spaces, 2)
             HStack(alignment: .top, spacing: 20) {
@@ -424,7 +426,9 @@ struct WelcomePage: View {
                 card(.commands, 3.5, vertical: true)
             }
             card(.importing, 4)
-            card(.tour, 5)
+            // Wider neighbours can overflow the viewport. Keep the full film and controls visible.
+            card(.tour, 5, vertical: availableWidth < 630)
+                .frame(maxWidth: availableWidth)
             card(.library, 6)
             card(.agents, 7)
             DefaultCard(done: progress.done.contains(.makeDefault)) { complete(.makeDefault) }
@@ -570,7 +574,18 @@ private struct GalleryCard: View {
         let surface = stop.surface
         let dark = surface.isDark(scheme)
         Group {
-            if vertical {
+            if stop == .tour {
+                // Keep the same player alive when resizing between the two layouts.
+                let layout = vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
+                    text.frame(width: vertical ? nil : 330, alignment: .leading)
+                    // The card is always dark. Select the film using the page's appearance.
+                    VxVideoPlayer(WelcomeFilm.shared, appearance: scheme,
+                                  unavailableMessage: "The film isn't in this build", onFinish: complete)
+                        .padding(vertical ? [.horizontal, .bottom] : [.vertical, .trailing], 20)
+                }
+                .frame(height: vertical ? nil : height)
+            } else if vertical {
                 VStack(spacing: 0) {
                     text
                     hero.frame(height: 210).frame(maxWidth: .infinity)
@@ -714,7 +729,7 @@ private struct GalleryCard: View {
         case .importing:
             if let name = choice, let s = importer.sources.first(where: { $0.name == name }) { importer.pick(s) }
             Task { await importer.run(into: browser.library) }
-        case .tour: WelcomeFilm.shared.toggle(finished: complete)
+        case .tour: WelcomeFilm.shared.toggle(for: scheme, onFinish: complete)
         case .library: break
         case .agents: break
         case .makeDefault: play(completeAt: 0.5)
@@ -731,9 +746,6 @@ private struct GalleryCard: View {
                 if stop == .importing {
                     // The importer itself sits in the card's right side.
                     ImportPanel().environment(\.colorScheme, scheme)
-                } else if stop == .tour {
-                    // The film itself, playing in the card.
-                    FilmPanel(complete: complete)
                 } else if stop == .library {
                     // The Agent Pack, for real: one switch turns on Radar, Notes and Agents.
                     AgentPackPanel(done: done, complete: complete).environment(\.colorScheme, scheme)
@@ -756,7 +768,7 @@ private struct GalleryCard: View {
                 act()
             }, isEnabled: stop == .makeDefault && !done)
             .pointerStyle(stop == .makeDefault && !done ? .link : nil)
-            .allowsHitTesting(stop == .importing || stop == .agents || stop == .library || stop == .tour || stop == .makeDefault)
+            .allowsHitTesting(stop == .importing || stop == .agents || stop == .library || stop == .makeDefault)
     }
 
     // MARK: Text column
@@ -815,12 +827,20 @@ private struct GalleryCard: View {
         case .importing:
             ImportLead(done: done, skip: complete)
         case .tour:
-            let filmPlaying = WelcomeFilm.shared.isPlaying
-            Instruction(kind: .watch, done: done, title: "Watch the film") {
-                Text("Under forty seconds, with sound.").foregroundStyle(.secondary)
+            let action = WelcomeFilm.action
+            Instruction(kind: .doneOnly, done: done, title: action.title) {
+                switch WelcomeFilm.shared.state {
+                case .playing, .paused:
+                    if let seconds = WelcomeFilm.shared.remainingSeconds {
+                        let time = Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+                        Text("\(time) remaining").monospacedDigit().foregroundStyle(.secondary)
+                    }
+                case .ready, .finished:
+                    EmptyView()
+                }
             } trailing: {
                 Button(action: act) {
-                    Image(systemName: filmPlaying ? "pause.fill" : "play.fill")
+                    Image(systemName: action.symbol)
                         .font(.system(size: 15))
                         .foregroundStyle(.white)
                         .frame(width: 42, height: 42)
@@ -829,7 +849,7 @@ private struct GalleryCard: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(filmPlaying ? "Pause the film" : "Play the film")
+                .accessibilityLabel(action.label)
             } below: { EmptyView() }
         case .library:
             LibraryLead(done: done)
@@ -1070,18 +1090,17 @@ private struct DoneTile: View {
     }
 }
 
-/// "Try it", "Watch" or "Choose", or "Done" once learned: a small white pill above the instruction card.
+/// The instruction badge becomes a checkmark once the stop is complete.
 struct TryBadge: View {
-    enum Kind { case tryIt, watch, choose }
+    enum Kind { case tryIt, choose, doneOnly }
     let kind: Kind
     let done: Bool
 
     private var label: (String, String) {
-        if done { return ("Done", "checkmark") }
-        switch kind {
+        switch done ? .doneOnly : kind {
         case .tryIt: return ("Try it", "hand.tap.fill")
-        case .watch: return ("Watch", "play.fill")
         case .choose: return ("Choose", "hand.point.up.left.fill")
+        case .doneOnly: return ("Done", "checkmark")
         }
     }
 
@@ -1095,6 +1114,9 @@ struct TryBadge: View {
             .overlay(Capsule().strokeBorder(.black.opacity(0.06)))
             .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
             .contentTransition(.opacity)
+            // vx-bot/NOTE: Reserve the badge height so completion never moves a stacked player.
+            .opacity(kind == .doneOnly && !done ? 0 : 1)
+            .accessibilityHidden(kind == .doneOnly && !done)
             .animation(.smooth(duration: 0.3), value: done)
     }
 }
