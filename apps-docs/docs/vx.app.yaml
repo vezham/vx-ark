@@ -18,6 +18,7 @@ og:
   site: Vezham Apple Docs
   theme: light
 routes:
+  - path: /docs/apps/ark
   - path: /api/**
     source: routes
   - path: /llms-full.txt

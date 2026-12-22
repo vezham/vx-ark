@@ -21,6 +21,10 @@ export default defineConfig({
       tsconfigPath: path.join(import.meta.dirname, 'tsconfig.app.json')
     }),
     tanstackStart({
+      prerender: {
+        // vx-bot/NOTE: Crawling linked screenshots as text corrupts the static files Vite copied.
+        filter: ({ path }) => !path.startsWith('/preview/')
+      },
       spa: {
         enabled: true,
         // wjdlz/NOTE: Tanstack Router will automatically crawl your pages

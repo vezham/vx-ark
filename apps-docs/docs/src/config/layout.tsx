@@ -20,6 +20,10 @@ export const baseOptions = (
     links: [
       {
         text: 'Ark',
+        url: localizedUrl(i18n, locale, '/docs/apps/ark')
+      },
+      {
+        text: 'Ark guides',
         url: localizedUrl(i18n, locale, '/docs/ark'),
         active: 'nested-url'
       }

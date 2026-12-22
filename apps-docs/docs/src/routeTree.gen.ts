@@ -18,6 +18,7 @@ import { Route as Char123LangChar125IndexRouteImport } from './routes/{-$lang}/i
 import { Route as Char123LangChar125DocsIndexRouteImport } from './routes/{-$lang}/docs/index'
 import { Route as Char123LangChar125DocsSplatRouteImport } from './routes/{-$lang}/docs/$'
 import { Route as Char123LangChar125DocsChar123Char125DotmdRouteImport } from './routes/{-$lang}/docs/{$}[.]md'
+import { Route as Char123LangChar125DocsAppsArkRouteImport } from './routes/{-$lang}/docs/apps/ark'
 
 const Char123LangChar125RouteRoute = Char123LangChar125RouteRouteImport.update({
   id: '/{-$lang}',
@@ -67,6 +68,12 @@ const Char123LangChar125DocsChar123Char125DotmdRoute =
     path: '/docs/{$}.md',
     getParentRoute: () => Char123LangChar125RouteRoute,
   } as any)
+const Char123LangChar125DocsAppsArkRoute =
+  Char123LangChar125DocsAppsArkRouteImport.update({
+    id: '/docs/apps/ark',
+    path: '/docs/apps/ark',
+    getParentRoute: () => Char123LangChar125RouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/{-$lang}': typeof Char123LangChar125RouteRouteWithChildren
@@ -78,6 +85,7 @@ export interface FileRoutesByFullPath {
   '/{-$lang}/docs/$': typeof Char123LangChar125DocsSplatRoute
   '/{-$lang}/docs/{$}.md': typeof Char123LangChar125DocsChar123Char125DotmdRoute
   '/{-$lang}/docs/': typeof Char123LangChar125DocsIndexRoute
+  '/{-$lang}/docs/apps/ark': typeof Char123LangChar125DocsAppsArkRoute
 }
 export interface FileRoutesByTo {
   '/api/heartbeat': typeof ApiHeartbeatRouteRoute
@@ -88,6 +96,7 @@ export interface FileRoutesByTo {
   '/{-$lang}/docs/$': typeof Char123LangChar125DocsSplatRoute
   '/{-$lang}/docs/{$}.md': typeof Char123LangChar125DocsChar123Char125DotmdRoute
   '/{-$lang}/docs': typeof Char123LangChar125DocsIndexRoute
+  '/{-$lang}/docs/apps/ark': typeof Char123LangChar125DocsAppsArkRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -100,6 +109,7 @@ export interface FileRoutesById {
   '/{-$lang}/docs/$': typeof Char123LangChar125DocsSplatRoute
   '/{-$lang}/docs/{$}.md': typeof Char123LangChar125DocsChar123Char125DotmdRoute
   '/{-$lang}/docs/': typeof Char123LangChar125DocsIndexRoute
+  '/{-$lang}/docs/apps/ark': typeof Char123LangChar125DocsAppsArkRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -113,6 +123,7 @@ export interface FileRouteTypes {
     | '/{-$lang}/docs/$'
     | '/{-$lang}/docs/{$}.md'
     | '/{-$lang}/docs/'
+    | '/{-$lang}/docs/apps/ark'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/api/heartbeat'
@@ -123,6 +134,7 @@ export interface FileRouteTypes {
     | '/{-$lang}/docs/$'
     | '/{-$lang}/docs/{$}.md'
     | '/{-$lang}/docs'
+    | '/{-$lang}/docs/apps/ark'
   id:
     | '__root__'
     | '/{-$lang}'
@@ -134,6 +146,7 @@ export interface FileRouteTypes {
     | '/{-$lang}/docs/$'
     | '/{-$lang}/docs/{$}.md'
     | '/{-$lang}/docs/'
+    | '/{-$lang}/docs/apps/ark'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -209,6 +222,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LangChar125DocsChar123Char125DotmdRouteImport
       parentRoute: typeof Char123LangChar125RouteRoute
     }
+    '/{-$lang}/docs/apps/ark': {
+      id: '/{-$lang}/docs/apps/ark'
+      path: '/docs/apps/ark'
+      fullPath: '/{-$lang}/docs/apps/ark'
+      preLoaderRoute: typeof Char123LangChar125DocsAppsArkRouteImport
+      parentRoute: typeof Char123LangChar125RouteRoute
+    }
   }
 }
 
@@ -217,6 +237,7 @@ interface Char123LangChar125RouteRouteChildren {
   Char123LangChar125DocsSplatRoute: typeof Char123LangChar125DocsSplatRoute
   Char123LangChar125DocsChar123Char125DotmdRoute: typeof Char123LangChar125DocsChar123Char125DotmdRoute
   Char123LangChar125DocsIndexRoute: typeof Char123LangChar125DocsIndexRoute
+  Char123LangChar125DocsAppsArkRoute: typeof Char123LangChar125DocsAppsArkRoute
 }
 
 const Char123LangChar125RouteRouteChildren: Char123LangChar125RouteRouteChildren =
@@ -226,6 +247,7 @@ const Char123LangChar125RouteRouteChildren: Char123LangChar125RouteRouteChildren
     Char123LangChar125DocsChar123Char125DotmdRoute:
       Char123LangChar125DocsChar123Char125DotmdRoute,
     Char123LangChar125DocsIndexRoute: Char123LangChar125DocsIndexRoute,
+    Char123LangChar125DocsAppsArkRoute: Char123LangChar125DocsAppsArkRoute,
   }
 
 const Char123LangChar125RouteRouteWithChildren =
