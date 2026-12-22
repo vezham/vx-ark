@@ -721,9 +721,17 @@ final class Browser {
             return
         }
 
+        // A saved split references its pin by ID, including in background windows.
+        // Keep that pane at home and open the wandered address in Today.
+        if let current = tab.url, space.splitPair?.contains(tab.id) == true ||
+            library.windows.contains(where: { $0.split(containing: tab.id, in: space) != nil }) {
+            library.openInNewTab(current, from: tab, foreground: false)
+            library.controller(for: tab).load(home, source: .typed)
+            return
+        }
+
         let owner = library.window(showing: tab) ?? self
         let wasCurrent = currentTab === tab
-        let isInSplit = split(containing: tab.id, in: space) != nil || space.splitPair?.contains(tab.id) == true
         var pinRecord = tab.record
         pinRecord.id = UUID()
         pinRecord.syncPinID = tab.syncPinID ?? tab.id
@@ -741,7 +749,7 @@ final class Browser {
         space.today.insert(tab, at: 0)
         if let page = library.existingController(for: tab)?.page { library.engine.pagePinDidChange(page) }
         library.controller(for: replacement).load(home, source: .typed)
-        if wasCurrent && !isInSplit { select(replacement) }
+        if wasCurrent { select(replacement) }
         library.scheduleSave()
     }
 
@@ -1250,7 +1258,7 @@ final class Browser {
         tabSelection[space.id] = tab.id
     }
 
-    private func revealFolderPin(_ tab: BrowserTab?, in space: Space) {
+    private func revealFolderPin(_ tab: BrowserTab?, in space: Space, preservingReturnedPins: Bool = false) {
         guard let tab else { return }
         var collapsed: [UUID] = []
         var id = tab.pinFolderID
@@ -1267,6 +1275,10 @@ final class Browser {
             let returned: Set<UUID>
             if let selectedGroup {
                 returned = previous.union(selectedGroup.map(\.id))
+            } else if preservingReturnedPins {
+                // A two-pane row became a single pin. Its surviving pane is still
+                // part of the same visit, so retain the other returned child too.
+                returned = previous.union([tab.id])
             } else {
                 // Each collapsed ancestor keeps its returned splits and its most recent individual pin.
                 returned = previous.intersection(splitPinIDs).union([tab.id])
@@ -1275,7 +1287,7 @@ final class Browser {
         }
     }
 
-    private func setSelection(_ tab: BrowserTab?, in space: Space) {
+    private func setSelection(_ tab: BrowserTab?, in space: Space, preservingReturnedPins: Bool = false) {
         if tab != nil, tabSelection[space.id] == nil {
             closedPeeks.removeAll { $0.spaceID == space.id && $0.sourceID == nil }
             if space.id == selectedSpaceID, let glance, glance.sourceTabID == nil { closeGlance() }
@@ -1283,7 +1295,7 @@ final class Browser {
         if let previous = tabSelection[space.id], previous != tab?.id {
             lastUsedTabIDs[space.id] = previous
         }
-        revealFolderPin(tab, in: space)
+        revealFolderPin(tab, in: space, preservingReturnedPins: preservingReturnedPins)
         tabSelection[space.id] = tab?.id
         library.videoMiniPlayer.selected(tab, in: self)
         let groups = splits(in: space).map { saved in
@@ -1302,8 +1314,17 @@ final class Browser {
         if selectedSpaceID == space.id { followGlance() }
     }
 
+    private func hideReturnedPins(_ ids: Set<UUID>) {
+        for (folderID, pins) in revealedFolderTabs where !pins.isDisjoint(with: ids) {
+            let remaining = pins.subtracting(ids)
+            revealedFolderTabs[folderID] = remaining.isEmpty ? nil : remaining
+        }
+    }
+
     /// Unloading a pinned row closes its live pages but keeps its saved pane layout.
     func moveOffPinnedGroup(_ group: TabSplit, in space: Space) {
+        // Every collapsed ancestor remembers the row, even in a background window.
+        hideReturnedPins(Set(group.tabs))
         guard let selected = selectedTabID(in: space) else { return }
         let overlaps = split(containing: selected, in: space).map { $0.isOpen && $0.tabs.contains(where: group.contains) } ?? false
         guard group.contains(selected) || overlaps else { return }
@@ -1322,17 +1343,12 @@ final class Browser {
     /// `tab` is going away from this window (closed, moved, or opened in another window).
     /// Arc moves to the tab below, then above.
     func moveOff(_ tab: BrowserTab, in space: Space, closing: Bool = false) {
-        if tab.isPinned {
-            for (folderID, pins) in revealedFolderTabs where pins.contains(tab.id) {
-                let remaining = pins.subtracting([tab.id])
-                revealedFolderTabs[folderID] = remaining.isEmpty ? nil : remaining
-            }
-        }
+        if tab.isPinned { hideReturnedPins([tab.id]) }
         let partner = detachSplit(containing: tab, in: space)
         guard tabSelection[space.id] == tab.id else { return }
         if selectedSpaceID == space.id { dismissFind(); reader = nil }
         if let partner {
-            setSelection(partner, in: space)
+            setSelection(partner, in: space, preservingReturnedPins: closing && tab.isPinned)
             return
         }
         if closing, tab.url == nil, library.existingController(for: tab) == nil,
@@ -1944,20 +1960,33 @@ final class Browser {
     }
 
     func closeSplitRow(_ displayed: TabSplit) {
-        guard var split = split(containing: displayed.first, in: currentSpace),
-              Set(split.tabs) == Set(displayed.tabs), canShowSplit(split, in: currentSpace),
-              let members = splitMembers(of: split, in: currentSpace) else { return }
+        let space = currentSpace
+        guard var split = split(containing: displayed.first, in: space),
+              Set(split.tabs) == Set(displayed.tabs), canShowSplit(split, in: space),
+              let members = splitMembers(of: split, in: space) else { return }
+        // A call prompt may be cancelled on any pane. Keep the whole row untouched
+        // until every pane is approved, then recheck it after the modal event loop.
+        guard library.approveClose(members), currentSpace === space,
+              self.split(containing: displayed.first, in: space) == split,
+              canShowSplit(split, in: space),
+              members.allSatisfy({ member in space.allTabs.contains { $0 === member } }) else { return }
         let batchID = UUID()
         split.isOpen = true // Reopening an explicitly closed row focuses it.
-        for member in members { close(member, batchID: batchID, sidebarSplit: split) }
+        for member in members { closeAfterApproval(member, batchID: batchID, sidebarSplit: split) }
     }
 
     @discardableResult
     func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil) -> Bool {
+        guard library.approveClose([tab]) else { return false }
+        closeAfterApproval(tab, batchID: batchID, sidebarSplit: sidebarSplit)
+        return true
+    }
+
+    private func closeAfterApproval(_ tab: BrowserTab, batchID: UUID?, sidebarSplit: TabSplit?) {
         let closingRegularTab = !tab.isPrivate && !tab.isPinned && currentSpace.today.contains { $0 === tab } && lists(tab)
         let privatePosition = tab.isPrivate && !tab.isPinned && lists(tab)
             ? currentSpace.today.firstIndex(where: { $0 === tab }) : nil
-        guard library.close(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true) else { return false }
+        library.closeAfterApproval(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: true)
         // When the last private tab closes, the ephemeral browsing session is destroyed.
         // Do not retain its tab or session state past that privacy boundary.
         if let privatePosition, library.privateSpace?.allTabs.isEmpty == false,
@@ -1976,7 +2005,6 @@ final class Browser {
            !spaces.contains(where: { $0.today.contains(where: lists) || (!isStandaloneWindow && $0.pinned.contains { library.existingController(for: $0) != nil }) }) {
             nsWindow?.performClose(nil)
         }
-        return true
     }
 
     func otherTodayTabs(than keep: BrowserTab) -> [BrowserTab] {

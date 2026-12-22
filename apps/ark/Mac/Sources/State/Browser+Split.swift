@@ -280,7 +280,6 @@ extension Browser {
     func extendingSidebarSplit(with tab: BrowserTab, beside pane: BrowserTab, before: Bool) -> TabSplit? {
         let space = currentSpace
         guard var group = split(containing: pane.id, in: space), canSplit(tab),
-              !pane.isPinned || tab.url != nil,
               self.space(containing: tab) === space, split(containing: tab.id, in: space) == nil,
               !library.windows.contains(where: { $0 !== self && $0.isShowing(tab.id) }),
               let layout = group.layout.splitting(pane.id, with: tab.id, on: .sideBySide, before: before)
@@ -292,12 +291,46 @@ extension Browser {
         return canShowSplit(group, in: space) ? group : nil
     }
 
-    func openSidebarSelectionInSplit(_ tabs: [BrowserTab]) {
-        guard let group = splitForSidebarSelection(tabs), let focused = tabs.first(where: { $0.id == group.focused }) else { return }
-        storeSplit(group, in: currentSpace)
-        select(focused)
-        reader = nil
+    /// A mixed split belongs in Today. Only copy pins after the proposed layout passes
+    /// validation, so hover, cancellation and failed drops never create tabs.
+    func commitSplit(_ proposed: TabSplit, selecting selection: UUID? = nil) {
+        let space = currentSpace
+        guard let members = splitMembers(of: proposed, in: space), canShowSplit(proposed, in: space) else { return }
+        var group = proposed
+        group.focused = selection ?? proposed.focused
+        let pins = members.filter(\.isPinned)
+        let mixed = !pins.isEmpty && pins.count < members.count
+        if mixed {
+            let index = space.today.firstIndex { proposed.contains($0.id) } ?? 0
+            var copies: [BrowserTab] = []
+            for pin in pins {
+                let copy = makeSidebarCopy(of: pin, in: space)
+                copy.isPinned = false
+                copy.pinnedHomeURL = nil
+                copy.pinAsRow = nil
+                guard let layout = group.layout.replacing(pin.id, with: .pane(copy.id)) else { return }
+                group.layout = layout
+                if group.focused == pin.id { group.focused = copy.id }
+                copies.append(copy)
+            }
+            space.today.insert(contentsOf: copies, at: index)
+            group.favoriteID = nil
+        }
+        storeSplit(group, in: space)
+        if selection != nil || group.focused != proposed.focused, let focused = splitMember(group.focused, in: space) {
+            select(focused)
+        }
+        if mixed {
+            library.tabMirroringDidChange(in: space, from: self)
+            scheduleSave()
+        }
         followGlance()
+    }
+
+    func openSidebarSelectionInSplit(_ tabs: [BrowserTab]) {
+        guard let group = splitForSidebarSelection(tabs) else { return }
+        commitSplit(group, selecting: group.focused)
+        reader = nil
     }
 
     /// Opens a sidebar tab beside the active page, keeping an existing split intact.
@@ -311,9 +344,8 @@ extension Browser {
         if tab.id == active.id {
             addBlankSplitPane(on: axis)
         } else if splitCandidates.contains(where: { $0 === tab }) {
-            if activeSplit == nil { splitWith(tab, on: axis) }
-            else { addToSplit(tab, on: axis, beside: active) }
-            focusSplitPane(tab)
+            if activeSplit == nil { splitWith(tab, on: axis, focusNewPane: true) }
+            else { addToSplit(tab, on: axis, beside: active, focusNewPane: true) }
         }
     }
 
@@ -392,28 +424,26 @@ extension Browser {
         return !library.windows.contains { window in window !== self && shared.contains { window.isShowing($0.id) } }
     }
 
-    func splitWith(_ tab: BrowserTab, on axis: TabSplit.Axis = .sideBySide, before: Bool = false) {
+    func splitWith(_ tab: BrowserTab, on axis: TabSplit.Axis = .sideBySide, before: Bool = false, focusNewPane: Bool = false) {
         guard let active = currentTab, active.id != tab.id,
               let space = space(containing: tab), space.id == currentSpace.id,
               canSplit(active), canSplit(tab), split(containing: active.id, in: space) == nil,
               split(containing: tab.id, in: space) == nil else { return }
         let pair = TabSplit(first: before ? tab.id : active.id, second: before ? active.id : tab.id, axis: axis, focused: active.id)
-        guard canShowSplit(pair, in: space) else { return }
-        storeSplit(pair, in: space)
-        followGlance()
+        commitSplit(pair, selecting: focusNewPane ? tab.id : nil)
         reader = nil
         isSplitPickerPresented = false
     }
 
-    func addToSplit(_ tab: BrowserTab, on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil, before: Bool = false) {
+    func addToSplit(_ tab: BrowserTab, on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil,
+                    before: Bool = false, focusNewPane: Bool = false) {
         guard var split = activeSplit, let target = target ?? currentTab,
               !split.contains(tab.id), splitCandidates.contains(where: { $0 === tab }),
               let axis = axis ?? availableAxis(for: target),
               let layout = split.layout.splitting(target.id, with: tab.id, on: axis, before: before) else { return }
         split.favoriteID = nil
         split.layout = layout
-        storeSplit(split, in: currentSpace)
-        followGlance()
+        commitSplit(split, selecting: focusNewPane ? tab.id : nil)
     }
 
     func focusSplitPane(_ tab: BrowserTab) {

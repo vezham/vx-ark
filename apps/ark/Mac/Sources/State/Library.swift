@@ -1448,9 +1448,13 @@ final class Library {
 
     // MARK: Closing
 
+    func approveClose(_ tabs: [BrowserTab]) -> Bool {
+        closeGuard.map { tabs.allSatisfy($0) } ?? true
+    }
+
     @discardableResult
     func close(_ tab: BrowserTab, batchID: UUID? = nil, sidebarSplit: TabSplit? = nil, archiveOnClose: Bool = false) -> Bool {
-        if let closeGuard, !closeGuard(tab) { return false }
+        guard approveClose([tab]) else { return false }
         closeAfterApproval(tab, batchID: batchID, sidebarSplit: sidebarSplit, archiveOnClose: archiveOnClose)
         return true
     }
@@ -1485,7 +1489,8 @@ final class Library {
         scheduleSave()
     }
 
-    private func closeAfterApproval(_ tab: BrowserTab, batchID: UUID?, sidebarSplit: TabSplit?, archiveOnClose: Bool, remember: Bool = true) {
+    /// Call only for tabs that already passed the close guard, individually or as a batch.
+    func closeAfterApproval(_ tab: BrowserTab, batchID: UUID?, sidebarSplit: TabSplit?, archiveOnClose: Bool, remember: Bool = true) {
         guard let space = space(containing: tab) else { return }
         let mirrorOwner = owner(of: tab)
         for w in windows { w.closeGlanceIfSource(tab.id) }

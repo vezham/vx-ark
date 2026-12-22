@@ -24,7 +24,7 @@ extension Browser {
         let gutter: CGFloat = UserDefaults.standard.bool(forKey: "ark.panes.compact") ? 4 : 8
         let panes = activeSplit?.layout.placement(in: bounds, gutter: gutter).panes ?? [current.id: bounds]
         guard let (id, rect) = panes.first(where: { $0.value.contains(point) }),
-              let pane = currentSpace.allTabs.first(where: { $0.id == id }), !pane.isPinned || tab.url != nil else { return nil }
+              let pane = currentSpace.allTabs.first(where: { $0.id == id }) else { return nil }
         let x = (point.x - rect.minX) / rect.width
         let y = (point.y - rect.minY) / rect.height
         // Reserve the top and bottom quarters for stacked splits. The rest of the page
@@ -42,15 +42,14 @@ extension Browser {
 
     func applyPageDrop(_ drop: SidebarPageDrop, for tab: BrowserTab) {
         guard let other = currentSpace.allTabs.first(where: { $0.id == drop.paneID }) else { return }
-        if tab.isPinned != other.isPinned || tab.pinFolderID != other.pinFolderID {
-            move(tab, before: other, pinned: other.isPinned, folderID: other.pinFolderID)
+        if tab.isPinned && other.isPinned && tab.pinFolderID != other.pinFolderID {
+            move(tab, before: other, pinned: true, folderID: other.pinFolderID)
         }
         if activeSplit != nil {
-            addToSplit(tab, on: drop.axis, beside: other, before: drop.before)
+            addToSplit(tab, on: drop.axis, beside: other, before: drop.before, focusNewPane: true)
         } else {
-            splitWith(tab, on: drop.axis, before: drop.before)
+            splitWith(tab, on: drop.axis, before: drop.before, focusNewPane: true)
         }
-        focusSplitPane(tab)
     }
 }
 
@@ -554,13 +553,11 @@ final class SidebarDragging {
                   let other = space.allTabs.first(where: { $0.id == id }) else { return }
             let extended = browser.extendingSidebarSplit(with: tab, beside: other, before: before)
             guard extended != nil || browser.splitForSidebarSelection([tab, other]) != nil else { return }
-            if tab.isPinned != other.isPinned || tab.pinFolderID != other.pinFolderID {
-                browser.move(tab, before: other, pinned: other.isPinned, folderID: other.pinFolderID)
+            if tab.isPinned && other.isPinned && tab.pinFolderID != other.pinFolderID {
+                browser.move(tab, before: other, pinned: true, folderID: other.pinFolderID)
             }
             if let extended {
-                browser.storeSplit(extended, in: space)
-                browser.select(tab)
-                browser.followGlance()
+                browser.commitSplit(extended, selecting: tab.id)
                 return
             }
             browser.openSidebarSelectionInSplit(before ? [tab, other] : [other, tab])

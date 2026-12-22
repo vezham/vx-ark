@@ -2029,9 +2029,11 @@ struct SnapshotTour {
             let splitTab = browser.newTab(url: second)
             await pause(2)
             browser.splitWith(original)
-            let splitStarted = browser.activeSplit?.contains(original.id) == true
+            let copiedPin = browser.currentSpace.today.first { $0 !== splitTab && browser.activeSplit?.contains($0.id) == true }
             browser.close(splitTab)
-            note("closing final ordinary split pane keeps its pin partner: \(splitStarted && browser.currentTab === original) (split started: \(splitStarted), selected pin: \(browser.currentTab === original))")
+            let stayedInToday = copiedPin != nil && browser.currentTab === copiedPin && copiedPin?.url == original.url
+            note("Closing a mixed split pane keeps its Today partner and the original pin: \(stayedInToday && original.isPinned)")
+            if let copiedPin { browser.close(copiedPin) }
             browser.library.openWindow()
             await pause(2)
             if let other = browser.library.windows.first(where: { $0 !== browser }) {
@@ -3315,6 +3317,19 @@ struct SnapshotTour {
                                     y: dragging.originInWindow.y + frame.midY)
                 await drag(tab, to: point)
                 guard let group = browser.split(containing: pane.id, in: space) else { return false }
+                if allowed && oldFolder == nil {
+                    guard let working = browser.activeSplit,
+                          let members = browser.splitMembers(of: working, in: space),
+                          members.allSatisfy({ !$0.isPinned }), browser.currentTab === tab,
+                          oldPins == space.pinned.map(\.id), group.layout == old.layout else { return false }
+                    var addresses = expected.map(\.url)
+                    addresses.insert(tab.url, at: index + (before ? 0 : 1))
+                    guard members.map(\.url) == addresses else { return false }
+                    browser.closeSplitRow(working)
+                    browser.select(pane)
+                    note("Today drop created an independent working split and preserved the folder row")
+                    return browser.activeSplit?.tabs == old.tabs
+                }
                 if allowed { expected.insert(tab, at: index + (before ? 0 : 1)) }
                 let orderOK = group.tabs == expected.map(\.id)
                 let pass = allowed ? orderOK && tab.pinFolderID == destination.id && tab.isPinned && browser.currentTab === tab :
@@ -3328,11 +3343,13 @@ struct SnapshotTour {
                 return tab
             }
             guard await checkDrop(top, onto: left, before: true, allowed: true) else { return }
+            let middlePin = makePin()
+            guard await checkDrop(middlePin, onto: left, before: true, allowed: true) else { return }
             let firstPin = makePin()
             guard await checkDrop(firstPin, onto: main, before: false, allowed: true) else { return }
             let next = browser.newTab(url: base.appending(path: "extra"))
             guard await checkDrop(next, onto: firstPin, before: true, allowed: false),
-                  await checkDrop(next, onto: top, before: false, allowed: true) else { return }
+                  await checkDrop(makePin(), onto: middlePin, before: false, allowed: true) else { return }
             let secondPin = makePin()
             guard await checkDrop(secondPin, onto: left, before: true, allowed: true) else { return }
             let overflow = browser.newTab(url: base.appending(path: "overflow"))
@@ -3689,11 +3706,15 @@ struct SnapshotTour {
         guard let activeFrame = dragging.rowFrames[b.id] else { return }
         dragging.changed(a, from: pinStart, to: CGPoint(x: activeFrame.midX, y: activeFrame.midY), in: space, browser: browser)
         dragging.ended(a, in: space, browser: browser)
-        let paired = browser.sidebarSplitGroups(in: browser.listedToday(in: space), space: space)
-            .contains { $0.map(\.id) == [b.id, a.id] }
-        note("Folder pin dropped on active Today tab formed one split row: \(paired)")
-        guard paired else { return }
-        guard let row = browser.visibleSidebarTodayTabs(in: space).first(where: { $0 === a || $0 === b }),
+        guard let pair = browser.sidebarSplitGroups(in: browser.listedToday(in: space), space: space)
+            .first(where: { $0.count == 2 && $0.first === b }),
+              let copy = pair.last, copy !== a, copy.url == a.url, !copy.isPinned,
+              a.isPinned, a.pinFolderID == sourceFolder.id else {
+            note("Folder pin dropped on Today did not form an independent split")
+            return
+        }
+        note("Folder pin dropped on Today formed one split row and kept the source pin")
+        guard let row = browser.visibleSidebarTodayTabs(in: space).first(where: { $0 === copy || $0 === b }),
               let destination = space.addPinFolder(named: "Split destination") else {
             note("Split folder check missing row or folder")
             return
@@ -3701,10 +3722,10 @@ struct SnapshotTour {
         browser.select(row)
         await pause(0.5)
         let dropped = await drag(row, into: destination.id, in: space, browser: browser)
-        let keptSplit = browser.split(containing: a.id, in: space)?.contains(b.id) == true
-        note("Dragged both split tabs into one folder: \(dropped && keptSplit && [a, b].allSatisfy { $0.pinFolderID == destination.id })")
-        let closed = browser.close(a)
-        note("Closed one pinned split member and preserved the sibling: \(closed && browser.split(containing: b.id, in: space) == nil && b.pinFolderID == destination.id && space.pinned.contains { $0 === b })")
+        let keptSplit = browser.split(containing: copy.id, in: space)?.contains(b.id) == true
+        note("Dragged both split tabs into one folder: \(dropped && keptSplit && [copy, b].allSatisfy { $0.pinFolderID == destination.id })")
+        let closed = browser.close(copy)
+        note("Closed one pinned split member and preserved the sibling: \(closed && browser.split(containing: b.id, in: space) == nil && b.pinFolderID == destination.id && space.pinned.contains { $0 === b } && a.pinFolderID == sourceFolder.id)")
 
     }
 
