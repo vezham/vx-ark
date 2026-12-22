@@ -259,63 +259,169 @@ struct Sidebar: View {
     }
 }
 
-/// Sounding tabs outside the visible page, including tabs in other Spaces.
+/// Newest at the bottom so the controls under the pointer stay put on expansion.
 private struct BackgroundAudioList: View {
     @Environment(Browser.self) private var browser
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @FocusState private var focused: Bool
+    @State private var hovering = false
+    var inPopover = false
+    var dismiss: (() -> Void)?
 
     var body: some View {
         let entries = browser.backgroundAudioTabs
-        if !entries.isEmpty {
-            let currentSpaceID = browser.currentSpace.id
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Playing in other tabs")
-                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                let rows = VStack(spacing: 2) {
-                    ForEach(entries, id: \.tab.id) { entry in
-                        HStack(spacing: 4) {
-                            Button { browser.select(entry.tab) } label: {
-                                HStack(spacing: 10) {
-                                    FaviconView(url: entry.tab.url, size: 16,
-                                                isPrivate: entry.tab.isPrivate || entry.space.isPrivate,
-                                                globeFallback: true)
-                                        .accessibilityHidden(true)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(entry.tab.displayTitle).lineLimit(1)
-                                        if entry.space.id != currentSpaceID {
-                                            Text(entry.space.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                        }
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            if let page = browser.library.existingController(for: entry.tab)?.page,
-                               page.supportsBackgroundPlaybackControl {
-                                Button {
-                                    page.setBackgroundPlaybackPaused(!entry.tab.isBackgroundPlaybackPaused)
-                                } label: {
-                                    Image(systemName: entry.tab.isBackgroundPlaybackPaused ? "play.fill" : "pause.fill")
-                                        .font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 20)
-                                }
-                                .buttonStyle(.plain)
-                                .chromeIconHint(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
-                                .accessibilityLabel(entry.tab.isBackgroundPlaybackPaused ? "Resume Playback" : "Pause Playback")
-                            }
-                            TabAudioButton(tab: entry.tab)
+        if let first = entries.first {
+            let expanded = inPopover || hovering || focused || voiceOver
+            let depth = min(entries.count - 1, 2)
+            VStack(spacing: 0) {
+                if expanded {
+                    let cards = VStack(spacing: 5) {
+                        ForEach(entries.reversed(), id: \.tab.id) { entry in
+                            card(entry.tab, space: entry.space)
                         }
-                        .font(.callout)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
+                    }
+                    ViewThatFits(in: .vertical) {
+                        cards.fixedSize(horizontal: false, vertical: true)
+                        ScrollView {
+                            cards
+                        }
+                        .defaultScrollAnchor(.bottom)
+                        .scrollBounceBehavior(.basedOnSize)
+                    }
+                    .frame(maxHeight: entries.prefix(5).reduce(CGFloat(0)) { $0 + cardHeight(in: $1.space) } + 4 * 5)
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    card(first.tab, space: first.space)
+                        .background(alignment: .top) {
+                            ForEach(0..<depth, id: \.self) { index in
+                                let level = CGFloat(index + 1)
+                                RoundedRectangle(cornerRadius: 9)
+                                    .fill(.thinMaterial)
+                                    .frame(height: 28)
+                                    .padding(.horizontal, level * 6)
+                                    .offset(y: -level * 5)
+                            }
+                        }
+                        .padding(.top, CGFloat(depth) * 5)
+                }
+            }
+            .contentShape(.rect)
+            .onHover { hovering = $0 }
+            .onDisappear { hovering = false }
+            // A playback click must not latch the stack open after the pointer exits.
+            .focusable(!inPopover && !hovering, interactions: .activate)
+            .focused($focused)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: expanded)
+        }
+    }
+
+    private func cardHeight(in space: Space) -> CGFloat {
+        space.id == browser.currentSpace.id ? 34 : 48
+    }
+
+    private func card(_ tab: BrowserTab, space: Space) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                dismiss?()
+                browser.select(tab)
+            } label: {
+                HStack(spacing: 8) {
+                    FaviconView(url: tab.url, size: 16, isPrivate: tab.isPrivate || space.isPrivate, globeFallback: true)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(tab.displayTitle).lineLimit(1)
+                        if space.id != browser.currentSpace.id {
+                            Text(space.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                 }
-                // Reserve only the height of the media rows until they need to scroll.
-                ViewThatFits(in: .vertical) {
-                    rows.fixedSize(horizontal: false, vertical: true)
-                    ScrollView { rows }.scrollBounceBehavior(.basedOnSize)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if let page = browser.library.existingController(for: tab)?.page, page.supportsBackgroundPlaybackControl {
+                let paused = tab.isBackgroundPlaybackPaused
+                Button {
+                    browser.toggleBackgroundPlayback(tab)
+                } label: {
+                    Image(systemName: paused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 20)
+                        .contentShape(.rect)
                 }
-                .frame(maxHeight: 130)
-                .fixedSize(horizontal: false, vertical: true)
+                .buttonStyle(.plain)
+                .chromeIconHint(paused ? "Resume Playback" : "Pause Playback")
+                .accessibilityLabel(paused ? "Resume Playback" : "Pause Playback")
+            }
+            TabAudioButton(tab: tab)
+        }
+        .font(.callout)
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 10)
+        .frame(height: cardHeight(in: space))
+        .glassEffect(.regular, in: .rect(cornerRadius: 11))
+    }
+}
+
+/// Horizontal layouts have no persistent footer. Keep the revealed strip alive while
+/// the pointer crosses into the media popover, just like the downloads preview.
+struct BackgroundAudioButton: View {
+    let above: Bool
+    let onPreviewVisibility: ((UUID, Bool) -> Void)?
+    @Environment(Browser.self) private var browser
+    @State private var id = UUID()
+    @State private var hovering = false
+    @State private var trigger = PopupAnchor()
+    @State private var panel = PopupAnchor()
+    @State private var presented = false
+    @State private var clicked = false
+
+    var body: some View {
+        let count = browser.backgroundAudioTabs.count
+        if count > 0 {
+            Button {
+                clicked = true
+                presented = true
+            } label: {
+                Image(systemName: "waveform").frame(width: 26, height: 26).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Background Audio")
+            .accessibilityValue(count == 1 ? "1 tab" : "\(count) tabs")
+            .background(MacHoverArea(updateAnchor: { trigger.view = $0 }) { hovering = $0 })
+            .task(id: hovering) {
+                guard hovering, !presented, NSEvent.pressedMouseButtons == 0 else { return }
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                guard browser.horizontalTabDrag.source == nil, browser.commandBar == nil else { return }
+                presented = true
+            }
+            .popover(isPresented: $presented, arrowEdge: above ? .bottom : .top) {
+                BackgroundAudioList(inPopover: true, dismiss: { presented = false })
+                    .padding(10).frame(width: 280)
+                    .background(AnchorView(anchor: panel))
+            }
+            .task(id: presented && !clicked) {
+                // AppKit doesn't always send hover events when crossing between windows.
+                var outside = 0
+                while presented && !clicked {
+                    do { try await Task.sleep(for: .milliseconds(75)) } catch { return }
+                    guard let button = trigger.view, let window = button.window else { return }
+                    let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+                    let point = NSEvent.mouseLocation
+                    let overPanel = panel.view?.window?.frame.contains(point) == true
+                    outside = anchor.contains(point) || overPanel ? 0 : outside + 1
+                    if outside >= 4 || !NSApp.isActive { presented = false }
+                }
+            }
+            .onChange(of: presented) {
+                if !presented { clicked = false }
+                onPreviewVisibility?(id, presented)
+            }
+            .onDisappear {
+                presented = false
+                clicked = false
+                hovering = false
+                onPreviewVisibility?(id, false)
             }
         }
     }

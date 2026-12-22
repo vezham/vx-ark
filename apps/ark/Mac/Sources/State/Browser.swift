@@ -410,6 +410,30 @@ final class Browser {
 
     func space(containing tab: BrowserTab) -> Space? { library.space(containing: tab) }
 
+    // WebKit clears its pause flag before it reports sound again. Keep the same
+    // controls mounted through that gap, without claiming the page is playing.
+    private var resumingAudio: [UUID: UUID] = [:]
+
+    func toggleBackgroundPlayback(_ tab: BrowserTab) {
+        guard let page = library.existingController(for: tab)?.page, page.supportsBackgroundPlaybackControl else { return }
+        guard tab.isBackgroundPlaybackPaused else {
+            page.setBackgroundPlaybackPaused(true)
+            return
+        }
+        let id = tab.id, request = UUID()
+        resumingAudio[id] = request
+        page.setBackgroundPlaybackPaused(false)
+        Task { [weak self, weak tab] in
+            // Drop the row if a site refuses to resume or the page goes away.
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard self?.resumingAudio[id] == request else { return }
+                guard let tab, tab.hasLiveMacPage, !tab.isPlayingAudio else { break }
+            }
+            self?.resumingAudio[id] = nil
+        }
+    }
+
     /// Sounding tabs outside this window's visible panes, newest first. Private Spaces stay
     /// separate from regular Spaces even when both are open in the same browser session.
     var backgroundAudioTabs: [(space: Space, tab: BrowserTab)] {
@@ -417,7 +441,10 @@ final class Browser {
         return library.spaces
             .filter { $0.isPrivate == currentSpace.isPrivate }
             .flatMap { space in
-                space.allTabs.filter { ($0.isPlayingAudio || $0.isBackgroundPlaybackPaused) && !visible.contains($0.id) && (!isPrivateWindow || lists($0)) }
+                space.allTabs.filter { tab in
+                    (tab.isPlayingAudio || tab.isBackgroundPlaybackPaused || (tab.hasLiveMacPage && resumingAudio[tab.id] != nil))
+                        && !visible.contains(tab.id) && (!isPrivateWindow || lists(tab))
+                }
                     .map { (space: space, tab: $0) }
             }
             .sorted {

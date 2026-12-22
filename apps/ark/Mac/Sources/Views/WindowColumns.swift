@@ -618,6 +618,7 @@ private struct HorizontalBrowserTabs: View {
             .frame(minWidth: 98, maxWidth: .infinity)
             HorizontalAddressControls(edge: above ? .top : .bottom)
                 .layoutPriority(1)
+            BackgroundAudioButton(above: above, onPreviewVisibility: onPreviewVisibility)
             SidebarCommandButton(tabBarEdge: above ? .top : .bottom, onPreviewVisibility: onPreviewVisibility)
             Button { browser.showCommandBar(.newTab) } label: { Image(systemName: "plus").frame(width: 26, height: 26).contentShape(.rect) }
                 .buttonStyle(.plain)

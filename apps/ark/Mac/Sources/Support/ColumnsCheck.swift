@@ -32,6 +32,10 @@ struct ColumnsCheck {
             let storage = await checkStorage(window, browser: browser, layout: layout)
             exit(downloads && storage ? 0 : 1)
         }
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SPLIT_MEDIA"] {
+            let passed = await checkSplitAndMedia(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_BOOKMARK_TABS"] {
             let passed = await checkBookmarkTabs(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -1119,6 +1123,341 @@ struct ColumnsCheck {
         return checkHeight(false, "exit Split View")
     }
 
+    /// AppKit pointer events in the browser's top-left window coordinates.
+    @MainActor private struct CheckPointer {
+        let window: NSWindow
+        let screen: NSScreen
+        let bounds: CGRect
+        let browser: Browser
+        let check: ColumnsCheck
+
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint) {
+            let location = CGPoint(x: point.x, y: bounds.maxY - point.y)
+            if type == .mouseMoved {
+                let p = window.convertPoint(toScreen: location)
+                let target = CGPoint(x: p.x, y: screen.frame.maxY - p.y)
+                CGWarpMouseCursorPosition(target)
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
+                        mouseButton: .left)?.postToPid(getpid())
+            } else if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        func drag(_ start: CGPoint, to end: CGPoint) async {
+            mouse(.mouseMoved, start)
+            await check.pause(0.12)
+            mouse(.leftMouseDown, start)
+            await check.pause(0.06)
+            for i in 1...22 {
+                await check.pause(0.018)
+                let t = CGFloat(i) / 22
+                mouse(.leftMouseDragged, CGPoint(x: start.x + t * (end.x - start.x), y: start.y + t * (end.y - start.y)))
+            }
+            await check.pause(0.12)
+            if let side = browser.horizontalTabDrag.pinPanel ?? browser.sidebarDragging {
+                check.note("Sidebar drag \(start) → \(end), target \(String(describing: side.target))")
+            }
+            mouse(.leftMouseUp, end)
+            await check.pause(0.45)
+        }
+    }
+
+    /// Exercise the visible strip or sidebar, including the pin panel in horizontal layouts.
+    private func checkSplitAndMedia(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location,
+              let content = window.contentView else { return false }
+        defer { CGWarpMouseCursorPosition(original) }
+        if browser.intro != nil { browser.skipIntro() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.acceptsMouseMovedEvents = true
+        await pause(0.55)
+        window.setFrame(screen.visibleFrame.insetBy(dx: 40, dy: 40), display: true)
+        browser.setSidebarDocked(!floating)
+        let horizontal = layout == "top" || layout == "bottom"
+        let strip = browser.horizontalTabDrag
+        let space = browser.library.addSpace()
+        browser.selectSpace(space)
+        space.name = "Studio"
+        let port = ProcessInfo.processInfo.environment["ARK_CHECK_AUDIO_PORT"].flatMap(UInt16.init)
+        func tab(_ title: String, in destination: Space) -> BrowserTab {
+            let base = port.map { "http://127.0.0.1:\($0)/" } ?? "https://example.org/#"
+            let tab = browser.newTab(url: URL(string: base + title), in: destination, select: false)
+            tab.customTitle = title
+            return tab
+        }
+        func fail(_ message: String) -> Bool {
+            note("FAIL \(message)")
+            save(window, "failure")
+            return false
+        }
+        guard let parent = space.addPinFolder(named: "Design"),
+              let nested = space.addPinFolder(named: "Lab", inside: parent.id) else { return false }
+        func saved(_ name: String) -> BrowserTab {
+            let base = port.map { "http://127.0.0.1:\($0)/" } ?? "https://example.org/#"
+            return space.addBookmarkPin(url: URL(string: base + name)!, title: name, parent: nested.id)
+        }
+        let pin = saved("Beta"), today = tab("Gamma", in: space)
+        browser.select(pin)
+        await pause(0.8)
+        guard let column = strip.column else { return fail("page column") }
+        let bounds = column.convert(column.bounds, to: nil)
+        let pointer = CheckPointer(window: window, screen: screen, bounds: bounds, browser: browser, check: self)
+        let mouse = pointer.mouse
+        func drag(_ start: CGPoint, to end: CGPoint) async { await pointer.drag(start, to: end) }
+        func reveal() async {
+            guard floating else { return }
+            mouse(.mouseMoved, horizontal ? CGPoint(x: bounds.midX, y: layout == "top" ? 2 : bounds.height - 2)
+                : CGPoint(x: layout == "right" ? window.frame.width - 2 : 2, y: 255))
+            await pause(0.6)
+        }
+        func point(_ rect: CGRect, in side: SidebarDragging) -> CGPoint {
+            CGPoint(x: side.originInWindow.x + rect.minX + rect.width * 0.25, y: side.originInWindow.y + rect.midY)
+        }
+        func center(_ view: NSView) -> CGPoint {
+            let rect = view.convert(view.bounds, to: nil)
+            return CGPoint(x: rect.midX, y: bounds.maxY - rect.midY)
+        }
+        await reveal()
+        let start: CGPoint
+        if horizontal, let frame = strip.frames[today.id] {
+            start = CGPoint(x: frame.minX + frame.width * 0.35, y: frame.midY)
+        } else if !horizontal, let side = browser.sidebarDragging, let row = side.rowFrames[today.id] {
+            start = point(row, in: side)
+        } else { return fail("missing Today row") }
+        let page = browser.splitDropPageFrame
+        let end = CGPoint(x: page.minX + page.width * 0.7, y: page.midY)
+        note("source \(start), page \(page), docked \(browser.isSidebarDocked), column \(bounds)")
+        await drag(start, to: end)
+        guard let pair = browser.activeSplit, let copy = space.today.first(where: { $0 !== today }),
+              pair.tabs == [copy.id, today.id], copy.url == pin.url, copy.pinnedHomeURL == nil,
+              browser.currentTab === today, pin.pinFolderID == nested.id, space.pinned.count == 1,
+              space.today.count == 2, browser.visibleSidebarTodayTabs(in: space).count == 1,
+              browser.horizontalTabRows.count == 1 else { return fail("mixed drop \(start) → \(end), page \(page)") }
+        save(window, "mixed")
+        browser.select(pin)
+        guard browser.activeSplit == nil else { return fail("pin opened split") }
+        browser.select(copy)
+        guard browser.activeSplit?.tabs == pair.tabs else { return fail("working row did not restore") }
+        let previousGuard = browser.library.closeGuard
+        var approvals: [UUID] = []
+        browser.library.closeGuard = { approvals.append($0.id); return $0 !== today }
+        browser.closeSplitRow(pair)
+        browser.library.closeGuard = previousGuard
+        guard approvals == pair.tabs, browser.activeSplit?.tabs == pair.tabs, space.today.count == 2 else { return fail("cancelled split close") }
+        approvals.removeAll()
+        browser.library.closeGuard = { approvals.append($0.id); return true }
+        browser.closeSplitRow(pair)
+        browser.library.closeGuard = previousGuard
+        guard approvals == pair.tabs, space.today.isEmpty else { return fail("split close approval count") }
+        note("PASS cancelled close leaves both panes intact, confirmed close asks once per pane")
+        browser.select(pin)
+        browser.addBlankSplitPane()
+        guard let blank = browser.activeSplit, !blank.contains(pin.id), space.today.count == 2,
+              browser.currentTab?.url == nil else { return fail("Add Split View") }
+        browser.commandBar = nil
+        browser.closeSplitRow(blank)
+        guard space.today.isEmpty, space.pinned.map(\.id) == [pin.id] else { return fail("closing working split") }
+        note("PASS mixed drag, independent pin, Today row, Add Split View, close")
+        let partner = saved("Sigma")
+        browser.select(pin)
+        browser.splitWith(partner)
+        let ids = [pin.id, partner.id]
+        guard browser.activeSplit?.tabs == ids else { return fail("pinned pair") }
+        guard let home = pin.url else { return fail("missing pin URL") }
+        pin.pinnedHomeURL = home
+        let visited = home.appendingPathComponent("detail")
+        pin.url = visited
+        browser.commandClickPin(pin)
+        // With eager background loading the tab gets its URL from WebKit asynchronously.
+        for _ in 0..<60 where space.today.first?.url == nil { await pause(0.05) }
+        guard let pageTab = space.today.first, pageTab.url == visited,
+              browser.activeSplit?.tabs == ids, space.pinned.map(\.id).contains(pin.id),
+              pin.pinFolderID == nested.id else { return fail("Command-click changed a pinned split") }
+        browser.addToSplit(pageTab, beside: partner, focusNewPane: true)
+        guard let working = browser.activeSplit, working.tabs.count == 3,
+              browser.currentTab === pageTab, space.today.count == 3,
+              working.tabs.allSatisfy({ !ids.contains($0) }),
+              browser.split(containing: pin.id, in: space)?.tabs == ids else { return fail("extending saved pair") }
+        browser.closeSplitRow(working)
+        browser.select(pin)
+        guard browser.activeSplit?.tabs == ids, space.today.isEmpty else { return fail("restoring saved pair") }
+        note("PASS Command-click and extending a pinned split preserve both original pins")
+        if horizontal { browser.showPanel("bookmarks") }
+        let delta = saved("Delta")
+        space.togglePinFolder(nested.id)
+        space.togglePinFolder(parent.id)
+        await pause(0.55)
+        browser.select(delta)
+        browser.select(partner)
+        await pause(0.65)
+        await reveal()
+        guard let side = horizontal ? strip.pinPanel : browser.sidebarDragging,
+              let row = side.rowFrames[pin.id] ?? side.rowFrames[partner.id],
+              browser.activeSplit?.tabs == ids, browser.visibleSidebarPinnedTabs(in: space).count == 2
+        else { return fail("returned rows \(browser.visibleSidebarPinnedTabs(in: space).map(\.displayTitle)) panes \(browser.activeSplit?.tabs.count ?? 0)") }
+        mouse(.mouseMoved, point(row, in: side))
+        await pause(0.4)
+        save(window, "nested")
+        let action = anchor("Unload Split View", in: content).map(center) ??
+            CGPoint(x: side.originInWindow.x + row.maxX - 17, y: side.originInWindow.y + row.midY)
+        await Self.clickHoverAction(window, point: CGPoint(x: action.x, y: bounds.maxY - action.y))
+        guard browser.visibleSidebarPinnedTabs(in: space).map(\.id) == [delta.id],
+              [parent, nested].allSatisfy({ browser.revealedFolderTabs[$0.id] == [delta.id] }),
+              space.pinned.count == 3, browser.activeSplit == nil,
+              browser.split(containing: partner.id, in: space)?.tabs == ids else { return fail("unload split row") }
+        save(window, "unloaded")
+        guard let folder = side.folderFrames[parent.id] else { return fail("collapsed parent") }
+        mouse(.mouseMoved, point(folder, in: side))
+        await pause(0.8)
+        guard let preview = window.childWindows?.first(where: { $0.isVisible && $0.className.contains("Popover") }) else {
+            return fail("collapsed folder hover")
+        }
+        _ = await capturePreview(preview.frame, in: window, name: "preview")
+        note("PASS collapsed folder hover")
+        mouse(.mouseMoved, CGPoint(x: bounds.midX, y: bounds.midY))
+        browser.select(pin)
+        guard browser.activeSplit?.tabs == ids else { return fail("restore saved split") }
+        browser.select(delta)
+        browser.closeSidebarRow(partner)
+        guard browser.currentTab === delta, browser.visibleSidebarPinnedTabs(in: space).map(\.id) == [delta.id] else {
+            return fail("unload inactive row")
+        }
+        note("PASS nested row minus, retained child, restored both panes, inactive unload")
+        browser.select(partner)
+        guard browser.close(partner), browser.currentTab === pin, space.pinned.count == 3,
+              [parent, nested].allSatisfy({ browser.revealedFolderTabs[$0.id] == [pin.id, delta.id] })
+        else { return fail("unloading focused pane lost the sibling or returned child") }
+        browser.select(delta)
+        note("PASS single pane unload retains pins and returned child")
+        if horizontal { browser.togglePanel() }
+        func openPlayer() async -> NSWindow? {
+            if horizontal, let command = anchor("Command Palette", in: content) {
+                let p = center(command)
+                mouse(.mouseMoved, CGPoint(x: p.x - 32, y: p.y))
+            } else if !horizontal, let button = anchor("Pause Playback", in: content) {
+                mouse(.mouseMoved, center(button))
+            } else { return nil }
+            await pause(0.7)
+            return horizontal ? NSApp.windows.first { w in
+                w !== window && w.isVisible && w.contentView.map { anchor("Pause Playback", in: $0) != nil } == true
+            } : window
+        }
+        let media = browser.library.addSpace()
+        media.name = "Audio"
+        // Include a local source between two from Audio in the visible stack.
+        let tracks = (1...6).map { tab("Track-\($0)", in: $0 == 5 ? space : media) }
+        for (i, track) in tracks.enumerated() {
+            let controller = browser.controller(for: track)
+            if port != nil, let view = controller.page.view as? WKWebView {
+                browser.select(track)
+                for _ in 0..<40 {
+                    if (try? await view.evaluateJavaScript("!!document.querySelector('audio')")) as? Bool == true { break }
+                    await pause(0.05)
+                }
+                _ = try? await view.evaluateJavaScript("document.querySelector('audio').play();true")
+                for _ in 0..<35 where !track.isPlayingAudio { await pause(0.05) }
+                guard track.isPlayingAudio else { return fail("WebKit audio \(i)") }
+                browser.select(delta)
+            } else { controller.page.state.isPlayingAudio = true }
+            if i == 0 || i == 1 || i == 5 {
+                await pause(0.25)
+                await reveal()
+                for _ in 0..<15 where browser.backgroundAudioTabs.count != i + 1 { await pause(0.05) }
+                guard browser.backgroundAudioTabs.count == i + 1 else {
+                    return fail("audio count \(i + 1), playing \(browser.backgroundAudioTabs.map { $0.tab.displayTitle })")
+                }
+                if i == 5 { _ = await capturePreview(window.frame, in: window, name: "rest-6") }
+                else { save(window, "rest-\(i + 1)") }
+                if i == 0, port != nil {
+                    guard let single = await openPlayer(), let root = single.contentView,
+                          let button = anchor("Pause Playback", in: root) else { return fail("single player") }
+                    let pt = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+                    let p = window.convertPoint(fromScreen: single.convertPoint(toScreen: pt))
+                    mouse(.mouseMoved, CGPoint(x: p.x, y: bounds.maxY - p.y))
+                    await Self.clickHoverAction(single, point: pt)
+                    for _ in 0..<40 where track.isPlayingAudio { await pause(0.05) }
+                    guard track.isBackgroundPlaybackPaused, !track.isPlayingAudio else { return fail("single pause") }
+                    await Self.clickHoverAction(single, point: pt)
+                    for _ in 0..<40 where !track.isPlayingAudio { await pause(0.05) }
+                    guard single.isVisible, track.isPlayingAudio, !track.isBackgroundPlaybackPaused,
+                          anchor("Pause Playback", in: root) != nil else { return fail("single resume lost controls") }
+                    note("PASS single track paused and resumed with controls still open")
+                    mouse(.mouseMoved, CGPoint(x: bounds.midX, y: bounds.midY))
+                    await pause(0.65)
+                }
+            }
+        }
+        let resting = browser.sidebarDragging?.listFrame.height
+        let player = await openPlayer()
+        func controls(_ title: String, in parent: NSView) -> [CGPoint] {
+            if parent.isHiddenOrHasHiddenAncestor { return [] }
+            if parent.identifier?.rawValue == "VxTooltip." + title {
+                let pt = parent.convert(CGPoint(x: parent.bounds.midX, y: parent.bounds.midY), to: nil)
+                return [pt]
+            }
+            return parent.subviews.flatMap { controls(title, in: $0) }
+        }
+        guard let player, let root = player.contentView else { return fail("expanded player") }
+        func hover(_ pt: CGPoint) {
+            let p = window.convertPoint(fromScreen: player.convertPoint(toScreen: pt))
+            mouse(.mouseMoved, CGPoint(x: p.x, y: bounds.maxY - p.y))
+        }
+        let buttons = controls("Pause Playback", in: root).sorted { $0.y < $1.y }
+        note("Playback anchors \(buttons), player \(player.frame)")
+        guard let pt = buttons.first, let last = buttons.last, buttons.count == 6 else { return fail("playback controls") }
+        hover(pt)
+        await pause(0.38)
+        guard player.isVisible, horizontal || (resting ?? 0) > (browser.sidebarDragging?.listFrame.height ?? 0) + 100
+        else { return fail("stack did not stay expanded") }
+        let region = player.convertToScreen(CGRect(x: pt.x - 310, y: pt.y - 42, width: 382, height: 310))
+        _ = await capturePreview(region.intersection(player.frame).intersection(window.frame), in: window, name: "expanded")
+        await Self.clickHoverAction(player, point: pt)
+        guard tracks.filter(\.isBackgroundPlaybackPaused).count == 1, browser.backgroundAudioTabs.count == 6 else {
+            return fail("individual pause, held \(tracks.filter(\.isBackgroundPlaybackPaused).count), count \(browser.backgroundAudioTabs.count)")
+        }
+        await Self.clickHoverAction(player, point: pt)
+        for _ in 0..<40 where !tracks.allSatisfy(\.isPlayingAudio) { await pause(0.05) }
+        guard !tracks.contains(where: \.isBackgroundPlaybackPaused), tracks.allSatisfy(\.isPlayingAudio),
+              browser.backgroundAudioTabs.count == 6 else { return fail("resume") }
+        note("PASS individual pause and resume")
+        if let mute = controls("Mute Tab", in: root).min(by: { $0.y < $1.y }) {
+            await Self.clickHoverAction(player, point: mute)
+            guard tracks.filter(\.isAudioMuted).count == 1 else { return fail("mute") }
+            await Self.clickHoverAction(player, point: mute)
+            guard !tracks.contains(where: \.isAudioMuted) else { return fail("unmute") }
+            note("PASS independent mute and unmute")
+        }
+        let middle = CGPoint(x: pt.x - 80, y: pt.y + 110)
+        hover(middle)
+        await pause(0.15)
+        let target = player.convertPoint(toScreen: middle)
+        if NSWindow.windowNumber(at: target, belowWindowWithWindowNumber: 0) == player.windowNumber {
+            let scroll = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 8, wheel2: 0, wheel3: 0)
+            scroll?.location = CGPoint(x: target.x, y: screen.frame.maxY - target.y)
+            scroll?.post(tap: .cghidEventTap)
+            await pause(0.6)
+        }
+        let scrolled = controls("Pause Playback", in: root)
+        note("Scrolled anchors \(scrolled)")
+        _ = await capturePreview(region.intersection(player.frame).intersection(window.frame), in: window, name: "oldest")
+        if let oldest = scrolled.max(by: { $0.y < $1.y }), oldest.y < last.y - 40 {
+            await Self.clickHoverAction(player, point: oldest)
+            guard tracks.first?.isBackgroundPlaybackPaused == true else { return fail("oldest source") }
+            note("PASS scrolled to and paused oldest of six")
+        }
+
+        mouse(.mouseMoved, CGPoint(x: bounds.midX, y: bounds.midY))
+        await pause(0.8)
+        guard browser.isSidebarDocked != floating, horizontal ? !player.isVisible : (floating || resting == browser.sidebarDragging?.listFrame.height)
+        else { return fail("media dismissal or layout, height \(resting ?? 0) to \(browser.sidebarDragging?.listFrame.height ?? 0)") }
+        note("PASS \(layout) \(floating ? "floating" : "docked") \(window.effectiveAppearance.name.rawValue) 1/2/6 sources, expand, pause, resume, collapse")
+        return true
+    }
+
+
     /// Run only in the disposable columns-check profile. Drive the real SwiftUI
     /// sidebar gestures and the horizontal layout’s quick-access panel.
     private func checkBookmarkTabs(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
@@ -1138,7 +1477,7 @@ struct ColumnsCheck {
         let page = ArkBookmark(title: "Saved page", url: address)
         let nestedImport = ArkBookmark(title: "One", children: [
             .init(title: "Two", children: [.init(title: "Three", children: [
-                .init(title: "Four", children: [page])])])])
+                .init(title: "Four", children: [.init(title: "Five", children: [page])])])])])
         let loose = ArkBookmark(title: "Loose", url: URL(string: "https://example.org/loose"))
         browser.addFavorite(url: URL(string: "https://example.org/reports")!, title: "Reports")
         browser.addFavorite(url: URL(string: "https://example.org/inbox")!, title: "Inbox")
@@ -1178,7 +1517,7 @@ struct ColumnsCheck {
               let saved = secondary.bookmarkChildren.flatMap(\.descendants).first(where: { $0.url == address }),
               let deepest = secondary.pinFolders.last,
               secondary.pinned.first?.pinFolderID == deepest.id, secondary.pinned.first?.hasLiveMacPage == false,
-              secondary.pinFolders.map(\.name) == ["One", "Two", "Three"],
+              secondary.pinFolders.map(\.name) == ["One", "Two", "Three", "Four"],
               libraryModel.favorites(for: secondary.websiteProfileID).contains(where: { $0.url.path == "/inbox" }),
               !libraryModel.favorites(for: profile).contains(where: { $0.url.path == "/inbox" }),
               libraryModel.savedSites == reading, browser.activeSplit?.tabs == panes else {
@@ -1261,37 +1600,9 @@ struct ColumnsCheck {
             await Self.clickHoverAction(window, point: view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
             return true
         }
-        func mouse(_ type: NSEvent.EventType, _ point: CGPoint) {
-            let location = CGPoint(x: point.x, y: bounds.maxY - point.y)
-            if type == .mouseMoved {
-                let p = window.convertPoint(toScreen: location)
-                let target = CGPoint(x: p.x, y: screen.frame.maxY - p.y)
-                CGWarpMouseCursorPosition(target)
-                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target,
-                        mouseButton: .left)?.postToPid(getpid())
-            } else if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
-                NSApp.postEvent(event, atStart: false)
-            }
-        }
-        func drag(_ start: CGPoint, to end: CGPoint) async {
-            mouse(.mouseMoved, start)
-            await pause(0.12)
-            mouse(.leftMouseDown, start)
-            await pause(0.06)
-            for i in 1...22 {
-                await pause(0.018)
-                let t = CGFloat(i) / 22
-                mouse(.leftMouseDragged, CGPoint(x: start.x + t * (end.x - start.x), y: start.y + t * (end.y - start.y)))
-            }
-            await pause(0.12)
-            if let side = horizontal ? strip.pinPanel : browser.sidebarDragging {
-                note("Sidebar drag \(start) → \(end), target \(String(describing: side.target))")
-            }
-            mouse(.leftMouseUp, end)
-            await pause(0.45)
-        }
+        let pointer = CheckPointer(window: window, screen: screen, bounds: bounds, browser: browser, check: self)
+        let mouse = pointer.mouse
+        func drag(_ start: CGPoint, to end: CGPoint) async { await pointer.drag(start, to: end) }
         func verifySelection() async -> Bool {
             let link = ArkBookmark(title: "Design", url: URL(string: "https://example.org/design"))
             guard libraryModel.importBookmarkPins([loose, link], into: space) == 1 else { return false }
@@ -2287,6 +2598,8 @@ struct ColumnsCheck {
 
     /// Exercise the actual sidebar with synthetic playback state and an overflowing Space strip.
     private func checkSidebarMedia(_ window: NSWindow, browser: Browser, floating: Bool) async -> Bool {
+        guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location else { return false }
+        defer { CGWarpMouseCursorPosition(original) }
         if browser.intro != nil { browser.skipIntro() }
         if browser.isSidebarDocked == floating { browser.toggleSidebar() }
         for _ in browser.shownSpaces.count..<max(18, browser.shownSpaces.count) { browser.library.addSpace() }
@@ -2309,6 +2622,11 @@ struct ColumnsCheck {
         guard let sidebar = browser.sidebarDragging, let content = window.contentView,
               let area = probe(in: content, sidebarOnly: true) else { return false }
         let footer = sidebar.spaceSwitcherFrame
+        // Measure the compact stack even when the pointer started over the player.
+        let pointer = CheckPointer(window: window, screen: screen, bounds: content.bounds, browser: browser, check: self)
+        pointer.mouse(.mouseMoved, CGPoint(x: sidebar.originInWindow.x + sidebar.listFrame.midX,
+                                           y: sidebar.originInWindow.y + sidebar.listFrame.midY))
+        await pause(0.25)
         let baseline = sidebar.listFrame.height
         let bounds = area.convert(area.bounds, to: nil)
         let region = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: 280)
@@ -2345,11 +2663,15 @@ struct ColumnsCheck {
         }
         // The same track should lose its subtitle when we enter its Space.
         last.name = "Work"
-        tracks[0].page.state.isPlayingAudio = true
         browser.newTab(url: nil, in: first).customTitle = "Browse"
+        await pause(0.35)
+        tracks[0].page.state.isPlayingAudio = true
+        for _ in 0..<40 where browser.backgroundAudioTabs.count != 1 || sidebar.listFrame.height == baseline {
+            await pause(0.05)
+        }
         await pause(0.55)
         let compact = baseline - sidebar.listFrame.height
-        note("Same Space media height=\(compact), other Space=\(heights[0])")
+        note("Same Space media height=\(compact), other Space=\(heights[0]), playing=\(browser.backgroundAudioTabs.count)")
         guard browser.backgroundAudioTabs.count == 1, compact > 0, compact < heights[0],
               await capturePreview(window.convertToScreen(region), in: window, name: "same-space") != nil
         else { return false }
@@ -2364,13 +2686,14 @@ struct ColumnsCheck {
             note("Mixed media in \(space.name), rows=\(browser.backgroundAudioTabs.count), height=\(mixed), footer=\(sidebar.spaceSwitcherFrame)")
             guard await capturePreview(window.convertToScreen(region), in: window, name: "mixed-\(space.name)") != nil,
                   browser.backgroundAudioTabs.count == 2, footer == sidebar.spaceSwitcherFrame,
-                  mixed == heights[1] - heights[0] + compact
+                  let firstTrack = browser.backgroundAudioTabs.first,
+                  mixed == heights[1] - heights[0] + (firstTrack.space.id == space.id ? compact : heights[0])
             else { return false }
         }
         // A legacy horizontal scroller would grow the switcher past its 30-point footer.
         return footer.height > 0 && footer.height <= 30
             && (35...90).contains(heights[0]) && heights[0] < heights[1] && heights[1] < heights[2]
-            && heights[2] < 180 && heights[3] == 0
+            && heights[2] <= heights[0] + 12 && heights[3] == 0
     }
 
     /// Exercise the switcher in the check's in-memory library, including two identical symbols.
