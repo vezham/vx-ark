@@ -3,6 +3,14 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.63 · Split tabs and media on Mac
+
+Drag a pin onto a Today tab to open a split in Today. The original pin stays in its folder. If you unload a split under a collapsed folder, the other tab you returned to stays visible.
+
+Hover over the media stack in the sidebar or the waveform in the top or bottom tab bar to control playback. Only tabs playing in another Space show its name.
+
+The Welcome film now follows light and dark mode and fits narrow windows. Pause, resume or replay it from the Welcome page.
+
 ## 1.1.62 · Software Update on Mac
 
 Open Settings → General → Software Update, or click the update status in My Ark. Under Automatic Updates, choose how often Ark checks for updates and whether it downloads them in the background. On the same page, you can read What’s New, follow a download or cancel it during the transfer.
