@@ -32,8 +32,10 @@ struct ColumnsCheck {
             let storage = await checkStorage(window, browser: browser, layout: layout)
             exit(downloads && storage ? 0 : 1)
         }
-        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_SPLIT_MEDIA"] {
-            let passed = await checkSplitAndMedia(window, browser: browser, layout: layout, floating: mode == "floating")
+        let foldersOnly = ProcessInfo.processInfo.environment["ARK_CHECK_SPLIT_FOLDERS"]
+        if let mode = foldersOnly ?? ProcessInfo.processInfo.environment["ARK_CHECK_SPLIT_MEDIA"] {
+            let passed = await checkSplitAndMedia(window, browser: browser, layout: layout,
+                                                 floating: mode == "floating", includeMedia: foldersOnly == nil)
             exit(passed ? 0 : 1)
         }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_BOOKMARK_TABS"] {
@@ -1165,7 +1167,8 @@ struct ColumnsCheck {
     }
 
     /// Exercise the visible strip or sidebar, including the pin panel in horizontal layouts.
-    private func checkSplitAndMedia(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+    private func checkSplitAndMedia(_ window: NSWindow, browser: Browser, layout: String,
+                                    floating: Bool, includeMedia: Bool) async -> Bool {
         guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location,
               let content = window.contentView else { return false }
         defer { CGWarpMouseCursorPosition(original) }
@@ -1207,11 +1210,21 @@ struct ColumnsCheck {
         let pointer = CheckPointer(window: window, screen: screen, bounds: bounds, browser: browser, check: self)
         let mouse = pointer.mouse
         func drag(_ start: CGPoint, to end: CGPoint) async { await pointer.drag(start, to: end) }
+        // SwiftUI reports row frames before the floating sidebar or Bookmarks panel
+        // has finished sliding in. Use the window coordinates the pointer will hit.
+        func visible(_ side: SidebarDragging?) -> Bool {
+            guard let side, !side.sidebarBounds.isEmpty else { return false }
+            return side.originInWindow.x >= -1 &&
+                side.originInWindow.x + side.sidebarBounds.width <= window.frame.width + 1
+        }
         func reveal() async {
             guard floating else { return }
             mouse(.mouseMoved, horizontal ? CGPoint(x: bounds.midX, y: layout == "top" ? 2 : bounds.height - 2)
                 : CGPoint(x: layout == "right" ? window.frame.width - 2 : 2, y: 255))
             await pause(0.6)
+            if !horizontal {
+                for _ in 0..<40 where !visible(browser.sidebarDragging) { await pause(0.05) }
+            }
         }
         func point(_ rect: CGRect, in side: SidebarDragging) -> CGPoint {
             CGPoint(x: side.originInWindow.x + rect.minX + rect.width * 0.25, y: side.originInWindow.y + rect.midY)
@@ -1221,6 +1234,10 @@ struct ColumnsCheck {
             return CGPoint(x: rect.midX, y: bounds.maxY - rect.midY)
         }
         await reveal()
+        for _ in 0..<30 {
+            if horizontal ? strip.frames[today.id] != nil : browser.sidebarDragging?.rowFrames[today.id] != nil { break }
+            await pause(0.05)
+        }
         let start: CGPoint
         if horizontal, let frame = strip.frames[today.id] {
             start = CGPoint(x: frame.minX + frame.width * 0.35, y: frame.midY)
@@ -1286,6 +1303,31 @@ struct ColumnsCheck {
         guard browser.activeSplit?.tabs == ids, space.today.isEmpty else { return fail("restoring saved pair") }
         note("PASS Command-click and extending a pinned split preserve both original pins")
         if horizontal { browser.showPanel("bookmarks") }
+        await pause(0.6)
+        for destination in [parent.id, nested.id] {
+            await reveal()
+            if horizontal {
+                for _ in 0..<40 where !visible(strip.pinPanel) { await pause(0.05) }
+            }
+            guard let side = horizontal ? strip.pinPanel : browser.sidebarDragging,
+                  let row = side.rowFrames[pin.id] ?? side.rowFrames[partner.id],
+                  let heading = side.folderFrames[parent.id], let child = side.folderFrames[nested.id],
+                  let target = side.folderFrames[destination] else { return fail("expanded folder frames") }
+            if destination == parent.id {
+                let above = child.minY - heading.maxY, below = row.minY - child.maxY
+                note("Expanded folder gaps \(above), \(below) pt")
+                guard abs(above) <= 1, abs(below) <= 2, child.minX > heading.minX else {
+                    return fail("expanded folder spacing or indentation")
+                }
+                save(window, "expanded-folder")
+            }
+            await drag(point(row, in: side), to: point(target, in: side))
+            guard pin.pinFolderID == destination, partner.pinFolderID == destination,
+                  browser.activeSplit?.tabs == ids else { return fail("expanded folder split drag") }
+        }
+        guard browser.isSidebarDocked != floating else { return fail("split drag changed docking") }
+        note("PASS expanded folder spacing and split drag to parent and back, \(layout) \(floating ? "floating" : "docked") \(window.effectiveAppearance.name.rawValue)")
+        mouse(.mouseMoved, CGPoint(x: bounds.midX, y: bounds.midY))
         let delta = saved("Delta")
         space.togglePinFolder(nested.id)
         space.togglePinFolder(parent.id)
@@ -1311,10 +1353,12 @@ struct ColumnsCheck {
         save(window, "unloaded")
         guard let folder = side.folderFrames[parent.id] else { return fail("collapsed parent") }
         mouse(.mouseMoved, point(folder, in: side))
-        await pause(0.8)
-        guard let preview = window.childWindows?.first(where: { $0.isVisible && $0.className.contains("Popover") }) else {
-            return fail("collapsed folder hover")
+        func folderPreview() -> NSWindow? {
+            window.childWindows?.first { $0.isVisible && $0.className.contains("Popover") }
         }
+        for _ in 0..<40 where folderPreview() == nil { await pause(0.05) }
+        guard let preview = folderPreview() else { return fail("collapsed folder hover") }
+        await pause(0.2)
         _ = await capturePreview(preview.frame, in: window, name: "preview")
         note("PASS collapsed folder hover")
         mouse(.mouseMoved, CGPoint(x: bounds.midX, y: bounds.midY))
@@ -1332,6 +1376,7 @@ struct ColumnsCheck {
         else { return fail("unloading focused pane lost the sibling or returned child") }
         browser.select(delta)
         note("PASS single pane unload retains pins and returned child")
+        guard includeMedia else { return true }
         if horizontal { browser.togglePanel() }
         func openPlayer() async -> NSWindow? {
             if horizontal, let command = anchor("Command Palette", in: content) {

@@ -305,6 +305,7 @@ public extension Space {
 
 public struct PinFolderList<TabRow: View>: View {
     @Environment(\.sidebarDropColor) private var dropColor
+    private let indent: CGFloat = 12
     private let space: Space
     private let save: () -> Void
     private let dropTarget: UUID?
@@ -422,22 +423,25 @@ public struct PinFolderList<TabRow: View>: View {
                 ForEach(rows) { row in
                     switch row {
                     case .folder(let folder, let depth):
-                        HStack(spacing: 0) {
-                            if depth > 0 { outdentGutter(for: folder) }
-                            measuredFolderRow(folder)
-                        }
+                        // The heading sets the row height. Drop lanes fill its indentation
+                        // without taking any of the sidebar's spare vertical space.
+                        measuredFolderRow(folder)
+                            .padding(.leading, CGFloat(depth) * indent)
+                            .overlay(alignment: .leading) {
+                                if depth > 0 { outdentGutter(for: folder) }
+                            }
                         #if os(macOS)
                         .overlay(alignment: .bottom) {
                             if let gutterTarget, gutterTarget.row == folder.id {
                                 FolderInsertionLine()
-                                    .padding(.leading, CGFloat(gutterTarget.level) * 12)
+                                    .padding(.leading, CGFloat(gutterTarget.level) * indent)
                                     .offset(y: 4)
                             }
                         }
                         #endif
                         #if os(macOS)
                         if creatingInline && parentID == folder.id {
-                            newFolderRow.padding(.leading, CGFloat(depth + 1) * 12)
+                            newFolderRow.padding(.leading, CGFloat(depth + 1) * indent)
                         }
                         #endif
                     case .tab(let tab, let depth, let paneCount):
@@ -454,7 +458,7 @@ public struct PinFolderList<TabRow: View>: View {
                         }
                         .buttonStyle(.plain)
                         .font(.callout)
-                        .padding(.leading, CGFloat(depth) * 12)
+                        .padding(.leading, CGFloat(depth) * indent)
                     }
                 }
                 if rootFeedRequest == nil { creationRows }
@@ -535,7 +539,7 @@ public struct PinFolderList<TabRow: View>: View {
     @ViewBuilder private func pinnedTabRow(_ tab: BrowserTab, depth: Int, paneCount: Int) -> some View {
         let isDropTarget = pinDropTarget == tab.id
         let row = tabRow(tab, paneCount)
-            .padding(.leading, CGFloat(depth) * 12)
+            .padding(.leading, CGFloat(depth) * indent)
             .background {
                 if isDropTarget {
                     RoundedRectangle(cornerRadius: 8).fill(dropColor.opacity(0.18))
@@ -580,7 +584,7 @@ public struct PinFolderList<TabRow: View>: View {
         }
         return HStack(spacing: 0) {
             ForEach(ancestors.reversed()) { ancestor in
-                Color.clear.frame(width: 12)
+                Color.clear.frame(width: indent)
                     .contentShape(Rectangle())
                     .dropDestination(for: String.self, action: { items, _ in
                         guard let value = items.first, let id = PinFolderDragItem.folderID(value),

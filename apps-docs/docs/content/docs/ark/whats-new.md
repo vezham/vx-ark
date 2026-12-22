@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.64 · Nested folders on Mac
+
+Expanded folders keep the same row spacing at every level. Drag a split between a folder and its parent to move both panes together.
+
 ## 1.1.63 · Split tabs and media on Mac
 
 Drag a pin onto a Today tab to open a split in Today. The original pin stays in its folder. If you unload a split under a collapsed folder, the other tab you returned to stays visible.
