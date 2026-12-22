@@ -8,6 +8,32 @@ import WebKit
 
 @Suite(.serialized)
 struct WebsiteDataStoreTests {
+    @Test @MainActor func idleUpdateGuardIncludesBackgroundAndPrivatePages() {
+        let engine = WebKitEngine()
+        let delegate = TestPageDelegate()
+        let background = engine.makePage(options: PageOptions(profile: .ephemeral), delegate: delegate)
+        let other = engine.makePage(options: PageOptions(profile: .ephemeral), delegate: delegate)
+        defer { other.close() }
+
+        background.state.microphone = .muted
+        other.state.isPlayingMedia = true
+        #expect(engine.livePageActivity.capturing)
+        #expect(engine.livePageActivity.playing)
+
+        background.close()
+        #expect(!engine.livePageActivity.capturing)
+        #expect(engine.livePageActivity.playing)
+        other.state.isPlayingMedia = false
+        other.state.isPlayingAudio = true
+        #expect(engine.livePageActivity.playing)
+        other.state.isPlayingAudio = false
+        other.state.hasUnsavedInput = true
+        #expect(!engine.livePageActivity.playing)
+        #expect(engine.livePageActivity.unsavedInput)
+        other.state.hasUnsavedInput = false
+        #expect(!engine.livePageActivity.unsavedInput)
+    }
+
     @Test @MainActor func savedArchiveSurvivesNavigationAndSessionRestore() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

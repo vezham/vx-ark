@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.61 · Background updates on Mac
+
+In Settings → My Ark, choose how often Ark checks for updates and whether it downloads them in the background. You can see the download progress and cancel at any time during the transfer.
+
+When an update is ready, choose Relaunch Now, Relaunch When Idle or Install on Quit. Relaunch When Idle waits until all Ark windows are out of sight and calls, media playback and downloads have finished.
+
 ## 1.1.60 · Agent setup and sidebar media on Mac
 
 In Settings → Advanced → Agents, choose Claude Code, Codex, Cursor or Other to see just the setup steps for that client. Ark remembers your choice.

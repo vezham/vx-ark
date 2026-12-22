@@ -180,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// WebKit is the only engine for now. Another one plugs in here (see Apple Docs under /docs/ark/engines).
     lazy var library = AppDelegate.makeLibrary()
     /// Sparkle, in release builds only. Made with the delegate so it starts as the app launches.
-    let updates = Updates()
+    lazy var updates = Updates(library: library)
     /// The window in use, for the debug tour.
     var browser: Browser? { library.activeWindow }
     private var isClearingForQuit = false
@@ -832,8 +832,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Activity can start between choosing an idle moment and Sparkle's quit event.
+        guard updates.allowTermination() else { return .terminateCancel }
         // Cmd-Q in the middle of a meeting would just drop you from it.
-        if !isClearingForQuit, !CallGuards.confirmLeaving(CallGuards.tabsInCall(in: library), quitting: true) { return .terminateCancel }
+        if !isClearingForQuit, !CallGuards.confirmLeaving(CallGuards.tabsInCall(in: library), quitting: true) {
+            updates.terminationCancelled()
+            return .terminateCancel
+        }
         if !isClearingForQuit, library.easels.hasUnsavedChanges, !library.easels.save() {
             let alert = NSAlert()
             alert.alertStyle = .warning
@@ -841,7 +846,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.informativeText = "Keep Ark open to retry saving. Quitting now will discard those changes."
             alert.addButton(withTitle: "Keep Ark Open")
             alert.addButton(withTitle: "Quit Without Saving")
-            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+            guard alert.runModal() == .alertSecondButtonReturn else {
+                updates.terminationCancelled()
+                return .terminateCancel
+            }
         }
         // From here the app is going: windows that close keep their tabs for next launch.
         library.saveMirroredWindowsForQuit()

@@ -180,10 +180,21 @@ struct BrowserCommands: Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Ark") { openWindow(id: AboutArk.windowID) }
             if Updates.isEnabled {
-                Button("Check for Updates…") {
-                    updates.checkForUpdates(in: browser?.nsWindow?.isKeyWindow == true ? browser?.windowKey : nil)
+                if updates.canRelaunch {
+                    Button(updates.status == .retryRelaunch ? "Retry Relaunch" : "Relaunch Now") { updates.relaunchNow() }
+                    RelaunchOptions(updates: updates)
+                } else if updates.status == .available {
+                    Button("Download Ark \(updates.version)") { updates.download() }
+                } else if updates.busy {
+                    Button(updates.title) { library.openSettings(pane: "app") }
+                } else {
+                    Button("Check for Updates…") {
+                        let window = browser?.nsWindow?.isKeyWindow == true ? browser?.windowKey : nil
+                        if window == nil { library.openSettings(pane: "app") }
+                        updates.checkForUpdates(in: window)
+                    }
+                    .disabled(!updates.canCheck)
                 }
-                .disabled(!updates.canCheck)
             }
         }
 

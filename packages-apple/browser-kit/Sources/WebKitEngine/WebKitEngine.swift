@@ -200,6 +200,21 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
     private var blocking = BlockingConfiguration(isEnabled: false, ruleGroups: [], allowlist: [], declineCookieBanners: false)
     /// Pages that are alive, to reach their content controllers and map script messages back.
     private var livePages: [ObjectIdentifier: WeakPage] = [:]
+
+    /// Includes private pages, popups and extension panels that have no corresponding tab.
+    /// Expose only aggregate activity, never the pages or their contents.
+    public var livePageActivity: (capturing: Bool, playing: Bool, unsavedInput: Bool) {
+        var capturing = false, playing = false, unsavedInput = false
+        for entry in livePages.values {
+            guard let state = entry.page?.state else { continue }
+            capturing = capturing || state.isCapturing || state.isCapturingMedia
+                || state.camera != .off || state.microphone != .off
+            playing = playing || state.isPlayingMedia || state.isPlayingAudio
+            unsavedInput = unsavedInput || state.hasUnsavedInput
+        }
+        return (capturing, playing, unsavedInput)
+    }
+
     private var rulesReady = false
     private var waitingForRules: [() -> Void] = []
     let downloads = DownloadBridge()

@@ -163,6 +163,9 @@ targets:
         SUFeedURL: $(VX_SPARKLE_FEED_URL)
         SUPublicEDKey: $(VX_SPARKLE_PUBLIC_KEY)
         SUEnableAutomaticChecks: true
+        # Ark starts the download via the interactive driver so scheduled checks
+        # report progress and reach the same restart choices as manual checks.
+        SUAllowsAutomaticUpdates: false
         NSCameraUsageDescription: Websites you allow can use the camera, for example for video calls.
         NSMicrophoneUsageDescription: Websites you allow can use the microphone, for example for video calls.
         NSLocationUsageDescription: Websites you allow can see your location, for example to show nearby places.

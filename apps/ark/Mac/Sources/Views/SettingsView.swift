@@ -308,7 +308,7 @@ struct SettingsView: View {
                 "Show what’s new after updates",
                 "What’s New…",
                 "Membership card",
-            ] + (Updates.isEnabled ? ["Check for Updates…", "Check for updates automatically", "Download and install updates automatically"] : [])),
+            ] + (Updates.isEnabled ? ["Check for Updates…", "Check for updates automatically", "Check frequency", "Download updates automatically"] : [])),
         ],
         [
             Pane(id: "general", title: "General", symbol: "gearshape.fill", color: .gray, items: [
@@ -642,10 +642,19 @@ private struct AppInfoSettings: View {
             }.id("About Ark")
             if Updates.isEnabled {
                 @Bindable var updates = updates
-                Section {
+                Section("Automatic Updates") {
                     Toggle("Check for updates automatically", isOn: $updates.checksAutomatically).id("Check for updates automatically")
-                    Toggle("Download and install updates automatically", isOn: $updates.installsAutomatically).id("Download and install updates automatically")
+                    Picker("Check frequency", selection: $updates.checkInterval) {
+                        Text("Hourly").tag(3_600.0)
+                        Text("Daily").tag(86_400.0)
+                        Text("Weekly").tag(604_800.0)
+                    }
+                    .disabled(!updates.checksAutomatically)
+                    .id("Check frequency")
+                    Toggle("Download updates automatically", isOn: $updates.downloadsAutomatically).id("Download updates automatically")
                         .disabled(!updates.checksAutomatically)
+                    Text("Downloaded updates install when you quit. Choose Relaunch When Idle to restart once Ark is out of sight and calls, media and downloads have finished.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
