@@ -284,7 +284,7 @@ private struct PageColumn: View {
                     .overlay {
                         if hidePage, let mode = browser.commandBar, mode != .commands {
                             Color(nsColor: .windowBackgroundColor)
-                                .onTapGesture { browser.commandBar = nil }
+                                .onTapGesture { browser.dismissCommandBar() }
                         }
                     }
                     .background(PageCardMarker(browser: browser))

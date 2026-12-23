@@ -669,7 +669,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         if shortcuts.matches(.close, event) {
-            if browser.commandBar != nil { browser.commandBar = nil; return true }
+            if browser.commandBar != nil { browser.dismissCommandBar(); return true }
             if let tab = browser.currentTab {
                 withAnimation(Motion.snappy) { browser.close(tab) }
                 return true

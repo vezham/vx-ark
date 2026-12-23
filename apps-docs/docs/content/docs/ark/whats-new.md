@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.65 · Split View on Mac
+
+Press Esc while adding a pane to restore your previous layout. The active pane shows an outline and header controls, and ⌘L opens its address field over that pane. On narrow panes, controls move into the More menu to keep the domain readable.
+
 ## 1.1.64 · Nested folders on Mac
 
 Expanded folders keep the same row spacing at every level. Drag a split between a folder and its parent to move both panes together.

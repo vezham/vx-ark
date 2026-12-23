@@ -410,6 +410,7 @@ private struct BrowserCommandBarOverlay: View {
         if let mode = browser.commandBar {
             CommandBar(mode: mode)
                 .environment(browser)
+                .id(mode == .editCurrent ? browser.currentTab?.id : nil)
                 .id(mode)
                 .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
         }

@@ -282,6 +282,7 @@ struct CommandBar: View {
     @AppStorage("ark.newTab.findTabs") private var newTabFindTabs = false
     @State private var tileFocusRequest = 0
     @State private var fieldFocusRequest = 0
+    @AppStorage("ark.panes.compact") private var compactPanes = false
 
     var body: some View {
         overlay
@@ -327,9 +328,28 @@ struct CommandBar: View {
                 .contentShape(.rect)
                 .onTapGesture { close() }
 
-            panel
-                .padding(.top, 96)
-                .padding(.horizontal, 40)
+            if mode == .editCurrent, let split = browser.activeSplit, let id = browser.currentTab?.id {
+                GeometryReader { proxy in
+                    // SplitPageView lives inside a separate AppKit column. Use its
+                    // window coordinates, including any toolbar and docked sidebar.
+                    let window = CGRect(origin: .zero, size: proxy.size)
+                    let page = browser.pageCardFrame() ?? window
+                    let pane = split.layout.placement(in: page, gutter: compactPanes ? 4 : 8).panes[id] ?? page
+                    // Leave room for the address and a suggestion even in a tiny pane.
+                    let width = max(0, min(640, window.width - 24, max(272, pane.width - 24)))
+                    let left = max(12, min(pane.midX - width / 2, window.maxX - width - 12))
+                    let inset = max(compactPanes ? 32.0 : 40.0, min(90, pane.height * 0.1))
+                    let top = max(12, min(pane.minY + inset, window.maxY - 160))
+                    let available = max(84, min(pane.maxY, window.maxY) - top - Self.searchHeight - 16)
+                    panel(resultsHeight: min(420, available))
+                        .frame(width: width)
+                        .offset(x: left, y: top)
+                }
+            } else {
+                panel()
+                    .padding(.top, 96)
+                    .padding(.horizontal, 40)
+            }
         }
     }
 
@@ -398,7 +418,7 @@ struct CommandBar: View {
         }
     }
 
-    private var panel: some View {
+    private func panel(resultsHeight: CGFloat = 420) -> some View {
         // A single field-height capsule grows into the results panel without
         // remounting the AppKit editor or losing its selection.
         let shape = RoundedRectangle(cornerRadius: Self.searchHeight / 2, style: .continuous)
@@ -417,7 +437,7 @@ struct CommandBar: View {
                     onMount: { browser.commandField = $0 },
                     onChange: { text, inserted in
                         browser.extensionNewTabFocusWatch = nil
-                        if (mode == .newTab || mode == .editCurrent), text == ">" { browser.commandBar = .commands; return }
+                        if (mode == .newTab || mode == .editCurrent), text == ">" { browser.showCommandBar(.commands); return }
                         fieldText = text
                         model?.textChanged(text, lastEditWasInsertion: inserted)
                     },
@@ -480,7 +500,7 @@ struct CommandBar: View {
                 NewTabTilesStrip(focusRequest: tileFocusRequest, returnToField: { fieldFocusRequest += 1 }) { close() }
             }
 
-            if let model { suggestionList(for: model) }
+            if let model { suggestionList(for: model, maxHeight: resultsHeight) }
         }
         .frame(maxWidth: 640)
         .clipShape(shape)
@@ -499,7 +519,7 @@ struct CommandBar: View {
         .animation(Motion.snappy, value: model?.isTyping ?? false)
     }
 
-    @ViewBuilder private func suggestionList(for model: CommandBarModel) -> some View {
+    @ViewBuilder private func suggestionList(for model: CommandBarModel, maxHeight: CGFloat) -> some View {
         let rows = model.rows
         if let first = rows.first {
             // Use the same rows to choose Return's default and show it as selected.
@@ -527,7 +547,7 @@ struct CommandBar: View {
                 .onChange(of: model.highlighted) { _, i in if let i { proxy.scrollTo(i) } }
             }
             .scrollIndicators(.never)
-            .frame(maxHeight: 420)
+            .frame(maxHeight: maxHeight)
             .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -622,7 +642,7 @@ struct CommandBar: View {
     }
 
     private func close() {
-        browser.commandBar = nil
+        browser.dismissCommandBar()
     }
 }
 

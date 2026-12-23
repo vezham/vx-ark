@@ -4,6 +4,7 @@ import Suggest
 
 struct SplitPageView: View {
     @Environment(Browser.self) private var browser
+    @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage("ark.home.theme") private var homeTheme = "off"
     @AppStorage("ark.panes.compact") private var compact = false
     @AppStorage("ark.panes.focusedHeaderOnly") private var focusedHeaderOnly = false
@@ -109,7 +110,8 @@ struct SplitPageView: View {
         .clipShape(.rect(cornerRadius: compact ? 4 : PageCard.radius))
         .overlay {
             RoundedRectangle(cornerRadius: compact ? 4 : PageCard.radius)
-                .strokeBorder(Color.primary.opacity(focused ? 0.2 : 0.10), lineWidth: 0.75)
+                .strokeBorder(focused ? Color.accentColor : Color.primary.opacity(0.10),
+                              lineWidth: focused ? (contrast == .increased ? 3 : 2) : 0.75)
                 .allowsHitTesting(false)
         }
     }
@@ -146,6 +148,27 @@ struct SplitPageView: View {
     }
 }
 
+/// Give ViewThatFits the ideal width of the domain *and* the controls.
+/// Reserve equal space on both sides so focusing a pane keeps its title centred.
+private struct PaneHeaderLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let label = subviews[0].sizeThatFits(.unspecified)
+        let actions = subviews[1].sizeThatFits(.unspecified)
+        return CGSize(width: proposal.width ?? label.width + 2 * (actions.width + 4),
+                      height: proposal.height ?? max(label.height, actions.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let actions = subviews[1].sizeThatFits(.unspecified)
+        let inset = actions.width + 4
+        let available = max(0, bounds.width - inset)
+        let leading = min(inset, max(0, available - subviews[0].sizeThatFits(.unspecified).width))
+        subviews[0].place(at: CGPoint(x: bounds.minX + leading, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: available - leading, height: bounds.height))
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+    }
+}
+
 /// A site and its commands stay together as the layout moves between a column and a strip.
 struct SitePaneHeader: View {
     @Environment(Browser.self) private var browser
@@ -155,8 +178,6 @@ struct SitePaneHeader: View {
     @AppStorage(SpacePalette.tintEnabledKey) private var tintedHeaders = true
     @AppStorage("ark.panes.compact") private var compact = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var controlsWidth: CGFloat = 0
-    @State private var hovering = false
     let tab: BrowserTab
     let split: TabSplit?
     let focused: Bool
@@ -166,35 +187,20 @@ struct SitePaneHeader: View {
         Group {
             if let developerURL {
                 developerHeader(developerURL)
-            } else {
-                GeometryReader { geometry in
-                    ZStack(alignment: .trailing) {
-                        Button {
-                            if split != nil, !focused { browser.focusSplitPane(tab) }
-                            else { browser.showCommandBar(.editCurrent) }
-                        } label: {
-                            HStack(spacing: 6) {
-                                TabIcon(tab: tab, size: 15)
-                                    .frame(width: 15, height: 15)
-                                    .offset(y: 1)
-                                    .accessibilityHidden(true)
-                                Text(verbatim: normalTitle).lineLimit(1).truncationMode(.middle)
-                                // Balance the leading favicon so the domain itself is centered.
-                                Color.clear.frame(width: 15, height: 1).accessibilityHidden(true)
-                            }
-                            .font(.system(size: 13, weight: focused ? .medium : .regular))
-                            .foregroundStyle(focused ? .primary : .secondary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(focused ? .isSelected : [])
-                        .padding(.horizontal, controlsWidth + 4)
+            } else if focused {
+                ViewThatFits(in: .horizontal) {
+                    PaneHeaderLayout {
+                        domainButton
                         normalControls(tab)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { controlsWidth = $0 }
-                            .frame(maxWidth: geometry.size.width / 3, alignment: .trailing)
+                    }
+                    PaneHeaderLayout {
+                        domainButton
+                        options(tab, split: split)
                     }
                 }
+                .buttonStyle(.plain)
+            } else {
+                domainButton
             }
         }
         .environment(\.chromeHoverDiameter, compact ? 20 : 26)
@@ -227,7 +233,30 @@ struct SitePaneHeader: View {
                 }
             }
         }
-        .onHover { hovering = $0 }
+    }
+
+    private var domainButton: some View {
+        Button {
+            if focused { browser.showCommandBar(.editCurrent) }
+            else { browser.focusSplitPane(tab) }
+        } label: {
+            let title = Text(verbatim: normalTitle).lineLimit(1).truncationMode(.middle)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    TabIcon(tab: tab, size: 15).frame(width: 15, height: 15)
+                        .offset(y: 1).accessibilityHidden(true)
+                    title
+                    Color.clear.frame(width: 15, height: 1).accessibilityHidden(true)
+                }
+                title
+            }
+            .font(.system(size: 13, weight: focused ? .medium : .regular))
+            .foregroundStyle(focused ? .primary : .secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(focused ? .isSelected : [])
     }
 
     private var normalTitle: String {
@@ -283,22 +312,17 @@ struct SitePaneHeader: View {
     }
 
     private func normalControls(_ tab: BrowserTab) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 2) {
-                splitDirections(tab)
-                if let split {
-                    options(tab, split: split)
-                    Button {
-                        browser.removeSplitPane(tab)
-                    } label: { actionIcon("xmark") }
-                    .chromeIconHint("Remove from Split View")
-                    .accessibilityLabel("Remove \(tab.displayTitle) from Split View")
-                }
-            }.labelStyle(.iconOnly).fixedSize()
-            options(tab, split: split)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(focused || hovering ? .primary : .secondary)
+        HStack(spacing: 2) {
+            splitDirections(tab)
+            if let split {
+                options(tab, split: split)
+                Button {
+                    browser.removeSplitPane(tab)
+                } label: { actionIcon("xmark") }
+                .chromeIconHint("Remove from Split View")
+                .accessibilityLabel("Remove \(tab.displayTitle) from Split View")
+            }
+        }.labelStyle(.iconOnly).fixedSize()
     }
 
     private func splitDirections(_ tab: BrowserTab) -> some View {

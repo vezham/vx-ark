@@ -135,7 +135,10 @@ final class Browser {
     var groupEdit: TodayGroupEdit?
     var translationPresented = false
     @ObservationIgnored weak var commandField: NSTextField?
-    var commandBar: CommandBarMode?
+    @ObservationIgnored var pendingSplit: PendingSplit?
+    var commandBar: CommandBarMode? {
+        didSet { if commandBar != .editCurrent { pendingSplit = nil } }
+    }
     var draftProfileName = ""
     private(set) var draftSpace: Space?
     var displayedThemeSpace: Space { draftSpace ?? currentSpace }

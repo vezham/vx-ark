@@ -11,6 +11,7 @@ extension Browser {
     // MARK: Command bar
 
     func showCommandBar(_ mode: CommandBarMode) {
+        if pendingSplit != nil, mode != .editCurrent { dismissCommandBar() }
         // Install the native field before returning to AppKit's key event loop.
         defer { nsWindow?.contentView?.layoutSubtreeIfNeeded() }
         extensionNewTabFocusWatch = nil
@@ -31,7 +32,10 @@ extension Browser {
     /// A picked suggestion, favourite or Return in the command bar.
     func perform(_ action: SuggestionAction, mode: CommandBarMode, source: Frecency.VisitSource = .typed,
                  rememberTypedAddress: Bool = false, guessedAddress: Bool = false) {
-        commandBar = nil
+        switch action {
+        case .open, .search: commandBar = nil
+        case .switchToTab, .openFavorite, .command: dismissCommandBar()
+        }
         switch action {
         case .switchToTab(let id, _):
             if let tab = spaces.flatMap(\.allTabs).first(where: { $0.id == id }) { select(tab) }

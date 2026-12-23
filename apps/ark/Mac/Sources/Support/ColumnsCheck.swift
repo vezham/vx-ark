@@ -21,6 +21,10 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_PANE_EDIT"] {
+            let passed = await checkPaneEditing(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["ARK_CHECK_TAB_MENUS"] == "1" {
             let passed = checkTabMenus(browser, layout: layout)
             guard passed else { exit(1) }
@@ -1164,6 +1168,147 @@ struct ColumnsCheck {
             mouse(.leftMouseUp, end)
             await check.pause(0.45)
         }
+    }
+
+    /// Exercise the native field and the split it belongs to, using an isolated profile.
+    private func checkPaneEditing(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location,
+              let content = window.contentView else { return false }
+        defer { CGWarpMouseCursorPosition(original) }
+        if browser.intro != nil { browser.skipIntro() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.acceptsMouseMovedEvents = true
+        await pause(0.45)
+        let horizontal = layout == "top" || layout == "bottom"
+        let space = browser.library.addSpace()
+        browser.selectSpace(space)
+        browser.setSidebarDocked(!floating)
+        func resize(_ width: CGFloat) async {
+            let frame = screen.visibleFrame
+            window.setFrame(CGRect(x: frame.minX + 12, y: frame.minY + 12,
+                                   width: min(width, frame.width - 24), height: min(720, frame.height - 24)), display: true)
+            await pause(0.3)
+        }
+        func fail(_ reason: String) -> Bool { save(window, "failure"); note("FAIL \(reason)"); return false }
+        func escape() async { sendEscape(to: window); await pause(0.25) }
+        func cancelAddition(_ name: String) async -> Bool {
+            let original = browser.currentTab, layout = browser.activeSplit
+            let tabs = space.today.map(\.id), pins = space.pinned.map(\.id)
+            browser.addBlankSplitPane()
+            await pause(0.35)
+            guard browser.commandBar == .editCurrent, browser.currentTab !== original,
+                  browser.activeSplit?.tabs.count == (layout?.tabs.count ?? 1) + 1 else { return fail(name + " create") }
+            save(window, name + "-draft")
+            await escape()
+            guard browser.commandBar == nil, browser.currentTab === original, browser.activeSplit == layout,
+                  space.today.map(\.id) == tabs, space.pinned.map(\.id) == pins else { return fail(name + " escape") }
+            note("PASS \(name) cancelled")
+            return true
+        }
+        func checkAddress(_ name: String, tab: BrowserTab) async -> Bool {
+            browser.focusSplitPane(tab)
+            await pause(0.25)
+            guard let split = browser.activeSplit, let page = browser.pageCardFrame(),
+                  let pane = split.layout.placement(in: page, gutter: 8).panes[tab.id] else { return fail(name + " pane") }
+            save(window, name)
+            guard let options = anchor("Split View Options", in: content) else { return fail(name + " missing menu") }
+            let menu = options.convert(options.bounds, to: nil)
+            guard pane.contains(CGPoint(x: menu.midX, y: content.bounds.height - menu.midY)) else {
+                return fail(name + " menu outside active pane")
+            }
+            guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: "l", charactersIgnoringModifiers: "l", isARepeat: false, keyCode: 37) else { return false }
+            NSApp.postEvent(key, atStart: true)
+            await pause(0.35)
+            guard browser.commandBar == .editCurrent, let field = browser.commandField,
+                  let editor = field.currentEditor() as? NSTextView,
+                  let host = tab.url?.host, editor.string.contains(host) else { return fail(name + " address") }
+            let rect = field.convert(field.bounds, to: nil)
+            let center = CGPoint(x: rect.midX, y: content.bounds.height - rect.midY)
+            note("\(name) field=\(center) pane=\(pane)")
+            guard pane.contains(center), rect.minX >= 0, rect.maxX <= content.bounds.width else { return fail(name + " position") }
+            save(window, name + "-address")
+            await escape()
+            guard browser.commandBar == nil, browser.currentTab === tab, browser.activeSplit == split
+            else { return fail(name + " lost focus or split") }
+            return true
+        }
+        await resize(1120)
+        browser.sidebarWidth = 248
+        await pause(0.3)
+        note("\(layout) floating=\(floating) \(window.effectiveAppearance.name.rawValue)")
+        let first = browser.newTab(url: URL(string: "https://example.com/")!)
+        await pause(0.45)
+        guard await cancelAddition("single") else { return false }
+        browser.addBlankSplitPane()
+        await pause(0.3)
+        browser.perform(.open(URL(string: "https://example.org/")!), mode: .editCurrent)
+        await pause(0.5)
+        guard let second = browser.currentTab, second !== first, browser.activeSplit?.tabs == [first.id, second.id]
+        else { return fail("commit") }
+        let bounds = content.bounds
+        let pointer = CheckPointer(window: window, screen: screen, bounds: bounds, browser: browser, check: self)
+        if floating {
+            pointer.mouse(.mouseMoved, horizontal ? CGPoint(x: bounds.midX, y: layout == "top" ? 2 : bounds.height - 2)
+                : CGPoint(x: layout == "right" ? bounds.width - 2 : 2, y: 255))
+            await pause(0.85)
+            save(window, "reveal")
+            guard horizontal ? anchor("Command Palette", in: content) != nil : browser.isSidebarPeeking
+            else { return fail("hover") }
+            browser.showCommandBar(.editCurrent)
+            await pause(0.3)
+            guard browser.commandBar == .editCurrent, browser.currentTab === second else { return fail("reveal edit") }
+            save(window, "reveal-address")
+            await escape()
+            pointer.mouse(.mouseMoved, CGPoint(x: bounds.midX, y: bounds.midY))
+            await pause(0.65)
+        }
+        browser.resizeSplit(to: 0.42)
+        guard await checkAddress("left", tab: first), await checkAddress("right", tab: second),
+              await cancelAddition("pair") else { return false }
+        browser.setSplitAxis(.stacked)
+        guard await checkAddress("stacked", tab: second) else { return false }
+        let third = browser.newTab(url: URL(string: "https://example.net/")!, in: space, select: false)
+        browser.addToSplit(third, on: .sideBySide, beside: second, focusNewPane: true)
+        guard await checkAddress("nested", tab: third), await cancelAddition("nested") else { return false }
+        browser.separateSplit()
+        browser.select(first)
+        browser.splitWith(second)
+        if let page = browser.pageCardFrame() {
+            for width in [226, 292, 300, 316, 340] {
+                browser.resizeSplit(to: Double(width) / (page.width - 8))
+                await pause(0.18)
+                let full = anchor("Remove from Split View", in: content) != nil
+                note("pane \(width) full=\(full)")
+                save(window, "pane-\(width)")
+                guard anchor("Split View Options", in: content) != nil, width >= 340 || !full
+                else { return fail("premature expansion or missing menu at \(width)") }
+            }
+        }
+        browser.equaliseSplit()
+        for width in [1024, 900, 800, 720] {
+            await resize(CGFloat(width))
+            let full = anchor("Remove from Split View", in: content) != nil
+            let more = anchor("Split View Options", in: content) != nil
+            note("width \(Int(window.frame.width)) full=\(full) more=\(more)")
+            save(window, "width-\(width)")
+            guard full || more else { return fail("no controls") }
+        }
+        guard await checkAddress("narrow", tab: second) else { return false }
+        browser.setSplitAxis(.stacked)
+        browser.addToSplit(third, on: .sideBySide, beside: second, focusNewPane: true)
+        guard await checkAddress("narrow-nested", tab: third) else { return false }
+        browser.separateSplit()
+        let pin = space.addBookmarkPin(url: URL(string: "https://example.com/pin")!, title: "Saved", parent: nil)
+        browser.select(pin)
+        guard await cancelAddition("pin") else { return false }
+        let other = space.addBookmarkPin(url: URL(string: "https://example.org/pin")!, title: "Other", parent: nil)
+        browser.splitWith(other)
+        guard await cancelAddition("pinned-pair") else { return false }
+        note("PASS pane editing \(layout) floating=\(floating) \(window.effectiveAppearance.name.rawValue)")
+        return true
     }
 
     /// Exercise the visible strip or sidebar, including the pin panel in horizontal layouts.

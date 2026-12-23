@@ -79,16 +79,55 @@ extension Browser {
         library.tabMirroringDidChange(in: space, from: self)
     }
 
+    /// Keep only the state owned by the current address prompt. A normal blank
+    /// tab or a later edit of an existing split must never roll back a layout.
+    struct PendingSplit {
+        let blank: BrowserTab
+        let previous: BrowserTab
+        let layout: TabSplit?
+        let created: [BrowserTab]
+    }
+
+    func dismissCommandBar() {
+        let draft = pendingSplit
+        commandBar = nil
+        guard let draft, currentTab === draft.blank, draft.blank.url == nil,
+              !draft.blank.isLoading, draft.blank.loadError == nil,
+              let group = activeSplit, currentSpace.allTabs.contains(where: { $0 === draft.previous }),
+              draft.created.allSatisfy({ tab in
+                  group.contains(tab.id) && currentSpace.today.contains(where: { $0 === tab })
+              }) else { return }
+
+        // A mixed split also created working copies of its pins. The originals
+        // and the original split tree stay independent of those temporary tabs.
+        if let prior = draft.layout, canShowSplit(prior, in: currentSpace) {
+            storeSplit(prior, in: currentSpace)
+        }
+        select(draft.previous)
+        for tab in draft.created {
+            library.closeAfterApproval(tab, batchID: nil, sidebarSplit: nil, archiveOnClose: false, remember: false)
+        }
+    }
+
     /// Adds an empty Today tab beside the current page and starts editing its address.
     func addBlankSplitPane(on axis: TabSplit.Axis? = nil, beside target: BrowserTab? = nil) {
+        if pendingSplit != nil { dismissCommandBar() }
         guard let target = target ?? currentTab, let axis = axis ?? availableAxis(for: target),
-              canSplitPane(target, on: axis) else { return }
+              canSplitPane(target, on: axis), let previous = currentTab else { return }
+        let prior = activeSplit
+        let existing = Set(prior?.tabs ?? [previous.id])
         focusSplitPane(target)
         let tab = newTab(url: nil, in: currentSpace, source: .link, select: false)
         if activeSplit != nil { addToSplit(tab, on: axis, beside: target) }
         else { splitWith(tab, on: axis) }
-        guard activeSplit?.contains(tab.id) == true else { return }
+        guard let group = activeSplit, group.contains(tab.id),
+              let members = splitMembers(of: group, in: currentSpace) else {
+            library.closeAfterApproval(tab, batchID: nil, sidebarSplit: nil, archiveOnClose: false, remember: false)
+            return
+        }
         focusSplitPane(tab)
+        pendingSplit = PendingSplit(blank: tab, previous: previous, layout: prior,
+                                    created: members.filter { !existing.contains($0.id) })
         showCommandBar(.editCurrent)
     }
 
