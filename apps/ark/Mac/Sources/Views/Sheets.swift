@@ -206,6 +206,23 @@ extension View {
         }
     }
 
+    func confirmProfileChange(_ pending: Binding<SpaceProfileChange?>, in library: Library) -> some View {
+        let presented = Binding(get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } })
+        func name(_ id: UUID?) -> String {
+            guard let id else { return "Default" }
+            return library.settings.websiteProfiles.first { $0.id == id }?.name ?? "Unavailable"
+        }
+        let title = pending.wrappedValue.map { "Switch “\($0.space.name)” from \(name($0.sourceID)) to \(name($0.targetID))?" }
+        return alert(title ?? "Switch Profile?", isPresented: presented, presenting: pending.wrappedValue) { change in
+            Button("Cancel", role: .cancel) {}
+            Button("Switch Profile") { change.apply(in: library) }
+                .keyboardShortcut(.defaultAction)
+        } message: { change in
+            let warning = "Tabs will reload. You may need to sign in again. Favourites and extensions can differ by profile."
+            Text(change.space.automaticGitHubFolderIDs.isEmpty ? warning : warning + " You’ll need to reactivate GitHub Live Folders.")
+        }
+    }
+
     func confirmSpaceDeletion(_ pending: Binding<Space?>, in library: Library) -> some View {
         let presented = Binding(get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } })
         return alert("Delete Space?", isPresented: presented, presenting: pending.wrappedValue) { space in

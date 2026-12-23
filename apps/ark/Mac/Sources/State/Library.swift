@@ -2075,10 +2075,20 @@ final class Library {
               let members = browser.splitMembers(of: split, in: space) else { return }
         let targets = members.filter { pane == nil || $0 === pane }
         guard !targets.isEmpty, targets.allSatisfy({ !$0.isPrivate && $0.favoriteID == nil && $0.url != nil }),
-              closeGuard.map({ targets.allSatisfy($0) }) ?? true else { return }
+              approveClose(targets), browser.currentSpace === space,
+              browser.split(containing: displayed.first, in: space) == split,
+              browser.canShowSplit(split, in: space),
+              targets.allSatisfy({ target in space.allTabs.contains { $0 === target } }) else { return }
+        // Preserve the entire Today row before removing the first pane changes the split.
+        // Archive entries remain individually accessible in Storage.
+        let restoreRow = pane == nil && targets.allSatisfy { !$0.isPinned }
+        let batchID = restoreRow ? UUID() : nil
+        var layout = split
+        layout.isOpen = true
         for tab in targets {
             if tab.isPinned { togglePinned(tab) }
-            closeAfterApproval(tab, batchID: nil, sidebarSplit: nil, archiveOnClose: false, remember: false)
+            closeAfterApproval(tab, batchID: batchID, sidebarSplit: restoreRow ? layout : nil,
+                               archiveOnClose: false, remember: restoreRow)
         }
         recordArchived(targets, spaceID: space.id, profileID: space.websiteProfileID)
         scheduleSave()

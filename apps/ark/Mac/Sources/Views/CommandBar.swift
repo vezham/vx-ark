@@ -437,6 +437,7 @@ struct CommandBar: View {
                     onMount: { browser.commandField = $0 },
                     onChange: { text, inserted in
                         browser.extensionNewTabFocusWatch = nil
+                        if mode == .editCurrent, !text.isEmpty { browser.privateStartupTab = nil }
                         if (mode == .newTab || mode == .editCurrent), text == ">" { browser.showCommandBar(.commands); return }
                         fieldText = text
                         model?.textChanged(text, lastEditWasInsertion: inserted)

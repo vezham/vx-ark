@@ -1175,6 +1175,7 @@ private struct SpaceEditor: View {
     @Environment(Library.self) private var browser
     @Bindable var space: Space
     @State private var websiteProfileDraft: WebsiteProfileDraft?
+    @State private var pendingProfileChange: SpaceProfileChange?
     @State private var deletingProfileID: UUID?
     @State private var confirmingProfileDeletion = false
     let onDelete: () -> Void
@@ -1217,6 +1218,7 @@ private struct SpaceEditor: View {
         }
         .onChange(of: space.name) { browser.scheduleSave() }
         .editWebsiteProfile($websiteProfileDraft, in: browser)
+        .confirmProfileChange($pendingProfileChange, in: browser)
         .confirmationDialog("Delete Website Profile?", isPresented: $confirmingProfileDeletion, titleVisibility: .visible) {
             Button("Delete Profile", role: .destructive) {
                 guard let id = deletingProfileID else { return }
@@ -1234,7 +1236,7 @@ private struct SpaceEditor: View {
         return Menu {
             Picker("Website Profile", selection: Binding(
                 get: { space.websiteProfileID },
-                set: { browser.assignWebsiteProfile($0, to: space) }
+                set: { pendingProfileChange = SpaceProfileChange(space, to: $0) }
             )) {
                 Text("Default Profile").tag(UUID?.none)
                 ForEach(browser.settings.websiteProfiles) { profile in

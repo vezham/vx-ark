@@ -60,6 +60,7 @@ struct BrowserWindow: View {
         windowColumns
         // A hover sidebar can disappear as the pointer moves to a dialog.
         .confirmSpaceDeletion($browser.spacePendingDeletion, in: browser.library)
+        .confirmProfileChange($browser.pendingProfileChange, in: browser.library)
         .editWebsiteProfile($browser.websiteProfileDraft, in: browser.library)
         .popover(item: $browser.spaceThemeFromMenu, attachmentAnchor: .point(.top), arrowEdge: .top) { space in
             SpaceThemeEditor(space: space) { browser.scheduleSave() }

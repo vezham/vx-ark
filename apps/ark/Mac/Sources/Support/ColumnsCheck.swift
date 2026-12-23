@@ -21,6 +21,10 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_RECOVERY"] {
+            let passed = await checkRecovery(window, browser: browser, layout: layout, floating: mode == "floating")
+            exit(passed ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_PANE_EDIT"] {
             let passed = await checkPaneEditing(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -1171,6 +1175,109 @@ struct ColumnsCheck {
     }
 
     /// Exercise the native field and the split it belongs to, using an isolated profile.
+    private func checkRecovery(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
+        guard let screen = NSScreen.screens.first, let content = window.contentView,
+              let original = CGEvent(source: nil)?.location else { return false }
+        defer { CGWarpMouseCursorPosition(original) }
+        func fail(_ why: String) -> Bool { note("FAIL \(why)"); save(window, "failure"); return false }
+        if browser.intro != nil { browser.skipIntro() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.acceptsMouseMovedEvents = true
+        let library = browser.library
+        let space = library.addSpace()
+        space.name = "Studio"
+        space.themeHue = 156
+        let frame = screen.visibleFrame
+        window.setFrame(CGRect(x: frame.minX + 12, y: frame.minY + 12,
+                               width: min(1120, frame.width - 24), height: min(720, frame.height - 24)), display: true)
+        browser.selectSpace(space)
+        browser.setSidebarDocked(!floating)
+        let base = URL(string: ProcessInfo.processInfo.environment["ARK_CHECK_PAGE_URL"] ?? "https://example.com")!
+        let beta = base.appending(path: "Beta")
+        let pin = space.addBookmarkPin(url: beta, title: "Beta", parent: nil)
+        let delta = browser.newTab(url: base.appending(path: "Delta"))
+        let third = browser.newTab(url: base.appending(path: "Theta"))
+        let second = browser.newTab(url: base.appending(path: "Gamma"))
+        let first = browser.newTab(url: beta)
+        await pause(0.8)
+        let order = space.today.map(\.id)
+        browser.splitWith(second, focusNewPane: true)
+        browser.resizeSplit(to: 0.41)
+        await pause(0.4)
+        if floating {
+            let bounds = content.bounds
+            let pointer = CheckPointer(window: window, screen: screen, bounds: bounds, browser: browser, check: self)
+            let horizontal = layout == "top" || layout == "bottom"
+            pointer.mouse(.mouseMoved, CGPoint(x: bounds.midX, y: bounds.midY))
+            await pause(0.18)
+            pointer.mouse(.mouseMoved, horizontal ? CGPoint(x: bounds.midX, y: layout == "top" ? 2 : bounds.height - 2)
+                : CGPoint(x: layout == "right" ? bounds.width - 2 : 2, y: 255))
+            await pause(0.8)
+            guard horizontal ? anchor("Command Palette", in: content) != nil : browser.isSidebarPeeking
+            else { return fail("hover") }
+            save(window, "reveal")
+            pointer.mouse(.mouseMoved, CGPoint(x: bounds.midX, y: bounds.midY))
+            await pause(0.55)
+        }
+        for name in ["pair", "stacked", "nested"] {
+            if name == "stacked" { browser.setSplitAxis(.stacked) }
+            if name == "nested" {
+                space.gradient = SpaceGradient(colours: ["#9557DB", "#DB9842"], angle: 45, grain: false)
+                browser.addToSplit(third, on: .sideBySide, beside: second, focusNewPane: true)
+            }
+            guard let group = browser.activeSplit, group.tabs.count == (name == "nested" ? 3 : 2)
+            else { return fail("setup \(name)") }
+            library.archiveSplit(group, in: browser)
+            guard library.archive.map(\.id) == group.tabs, space.today.contains(where: { $0 === delta }),
+                  browser.activeSplit == nil else { return fail("archive \(name)") }
+            browser.perform(.reopen)
+            await pause(0.38)
+            guard browser.activeSplit == group, browser.currentTab?.id == group.focused, browser.currentSpace === space,
+                  space.pinned.map(\.id) == [pin.id], space.today.map(\.id) == order,
+                  library.archive.isEmpty, library.recentlyClosed.isEmpty else { return fail("restore \(name)") }
+            save(window, name)
+            note("PASS \(name) restored exact layout, order, focus and pin")
+        }
+        guard let profile = WebsiteProfile(name: "Personal") else { return false }
+        library.settings.websiteProfiles.append(profile)
+        guard let change = SpaceProfileChange(space, to: profile.id) else { return fail("profile request") }
+        browser.pendingProfileChange = change
+        await pause(0.48)
+        guard let sheet = window.attachedSheet ?? NSApp.modalWindow else { return fail("profile warning") }
+        sendEscape(to: sheet)
+        await pause(0.44)
+        guard browser.pendingProfileChange == nil, space.websiteProfileID == nil,
+              browser.activeSplit?.tabs.count == 3 else { return fail("profile Escape") }
+        change.apply(in: library)
+        guard space.websiteProfileID == profile.id, SpaceProfileChange(space, to: profile.id) == nil,
+              let back = SpaceProfileChange(space, to: nil) else { return fail("profile switch") }
+        back.apply(in: library)
+        guard space.websiteProfileID == nil, browser.isSidebarDocked != floating else { return fail("profile return") }
+        note("PASS profile Escape, switch, same selection and return to Default")
+        browser.perform(.privateTab)
+        await pause(0.75)
+        guard let other = library.windows.first(where: \.isPrivateWindow), let privateWindow = other.nsWindow,
+              let blank = other.currentTab, blank.url == nil else { return fail("private setup") }
+        sendEscape(to: privateWindow)
+        await pause(0.3)
+        guard other.commandBar == nil else { return fail("private Escape") }
+        other.perform(.newTab)
+        other.perform(.open(beta), mode: .newTab)
+        await pause(0.5)
+        guard other.currentTab === blank, blank.url == beta, other.currentSpace.today.filter(other.lists).count == 1
+        else { return fail("private startup tab") }
+        save(privateWindow, "private")
+        let deliberate = other.newTab(url: nil)
+        other.perform(.newTab)
+        other.perform(.open(base.appending(path: "Gamma")), mode: .newTab)
+        guard other.currentTab !== deliberate, other.currentSpace.today.filter(other.lists).count == 3,
+              deliberate.url == nil else { return fail("deliberate blank") }
+        note("PASS private first page and intentional blank")
+        note("PASS recovery \(layout) floating=\(floating) \(window.effectiveAppearance.name.rawValue)")
+        return true
+    }
+
     private func checkPaneEditing(_ window: NSWindow, browser: Browser, layout: String, floating: Bool) async -> Bool {
         guard let screen = NSScreen.screens.first, let original = CGEvent(source: nil)?.location,
               let content = window.contentView else { return false }

@@ -34,7 +34,7 @@ struct SpaceProfileChoices: View {
         let profiles: [(id: UUID?, name: String)] = [(nil, "Default")] + browser.settings.websiteProfiles.map { ($0.id, $0.name) }
         Picker("Profile", selection: Binding(
             get: { space.websiteProfileID },
-            set: { browser.library.assignWebsiteProfile($0, to: space) }
+            set: { browser.pendingProfileChange = SpaceProfileChange(space, to: $0) }
         )) {
             ForEach(profiles.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, id: \.id) { profile in
                 Text(profile.name).tag(profile.id)

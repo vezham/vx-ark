@@ -20,6 +20,26 @@ final class WebsiteProfileDraft {
     }
 }
 
+/// Snapshot the selection so a delayed confirmation cannot replace a newer assignment.
+@MainActor
+struct SpaceProfileChange {
+    let space: Space
+    let sourceID: UUID?
+    let targetID: UUID?
+
+    init?(_ space: Space, to profileID: UUID?) {
+        guard !space.isPrivate, space.id != Preferences.agentSpaceID, space.websiteProfileID != profileID else { return nil }
+        self.space = space
+        sourceID = space.websiteProfileID
+        targetID = profileID
+    }
+
+    func apply(in library: Library) {
+        guard library.regularSpaces.contains(where: { $0 === space }), space.websiteProfileID == sourceID else { return }
+        library.assignWebsiteProfile(targetID, to: space)
+    }
+}
+
 /// One Ark window: which space and tab it shows, and the transient UI around them.
 /// Spaces, tabs, favourites and settings live in the shared `Library`.
 @MainActor @Observable
@@ -54,6 +74,7 @@ final class Browser {
     var revealCurrentTabRequest = 0
     var newFolderSpaceID: UUID?
     var spacePendingDeletion: Space?
+    var pendingProfileChange: SpaceProfileChange?
     var spaceThemeFromMenu: Space?
     var websiteProfileDraft: WebsiteProfileDraft?
     var sidebarRevealHoldUntil: Date = .distantPast
@@ -136,6 +157,8 @@ final class Browser {
     var translationPresented = false
     @ObservationIgnored weak var commandField: NSTextField?
     @ObservationIgnored var pendingSplit: PendingSplit?
+    /// Only the untouched placeholder created by this particular Private window can be reused.
+    @ObservationIgnored weak var privateStartupTab: BrowserTab?
     var commandBar: CommandBarMode? {
         didSet { if commandBar != .editCurrent { pendingSplit = nil } }
     }
@@ -336,8 +359,11 @@ final class Browser {
         case .externalLink(let url, let spaceID):
             newTab(url: url, in: regularSpaces.first { $0.id == spaceID }, source: .link)
         case .privateTab(let url):
-            newTab(url: url, isPrivate: true, source: url == nil ? .typed : .link)
-            if url == nil { showCommandBar(.editCurrent) }
+            let tab = newTab(url: url, isPrivate: true, source: url == nil ? .typed : .link)
+            if url == nil {
+                privateStartupTab = tab
+                showCommandBar(.editCurrent)
+            }
         case .blank:
             commandBar = .newTab
         case .receiveStandalone(let tabs, let destinationID, let sourceKey):
@@ -1828,6 +1854,7 @@ final class Browser {
     func newTab(url: URL?, in space: Space? = nil, isPrivate: Bool = false,
                 source: Frecency.VisitSource = .typed, select shouldSelect: Bool = true,
                 promoting glance: GlanceSession? = nil) -> BrowserTab {
+        privateStartupTab = nil
         // Space Routing: a site with a rule opens in its Space, unless a Space was asked for or the tab is private.
         var target = privateWindowSpace ?? space ?? currentSpace
         var routed: SpaceRouter.Match?

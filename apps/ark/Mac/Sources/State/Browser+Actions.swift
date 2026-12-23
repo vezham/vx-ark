@@ -83,7 +83,13 @@ extension Browser {
         if BrowsingHistoryPage.matches(url) { openHistoryTab(); return nil }
         if url == DownloadsPresentation.tabURL { openDownloadsTab(); return nil }
         if LibraryPage.isLibrary(url) { openLibrary(LibraryPage.target(url)); return nil }
-        if replacing, let tab = currentTab {
+        let reuseStartupTab = privateStartupTab.map { tab in
+            tab === currentTab && tab.isPrivate && tab.url == nil && !tab.isLoading && tab.loadError == nil
+                && tab.customTitle == nil && split(containing: tab.id, in: currentSpace) == nil
+                && currentSpace.today.filter(lists).count == 1
+        } ?? false
+        privateStartupTab = nil
+        if replacing || reuseStartupTab, let tab = currentTab {
             if isReaderShowing { closeReader() }
             controller(for: tab).load(url, source: source, rememberTypedAddress: rememberTypedAddress, guessedAddress: guessedAddress)
             return tab

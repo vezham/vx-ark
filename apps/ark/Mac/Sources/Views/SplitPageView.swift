@@ -110,9 +110,29 @@ struct SplitPageView: View {
         .clipShape(.rect(cornerRadius: compact ? 4 : PageCard.radius))
         .overlay {
             RoundedRectangle(cornerRadius: compact ? 4 : PageCard.radius)
-                .strokeBorder(focused ? Color.accentColor : Color.primary.opacity(0.10),
+                .strokeBorder(PaneOutline(focused: focused, isPrivate: browser.currentSpace.isPrivate),
                               lineWidth: focused ? (contrast == .increased ? 3 : 2) : 0.75)
                 .allowsHitTesting(false)
+        }
+    }
+
+    private struct PaneOutline: ShapeStyle {
+        let focused: Bool
+        let isPrivate: Bool
+
+        func resolve(in environment: EnvironmentValues) -> Color {
+            guard focused else { return .primary.opacity(0.10) }
+            guard !isPrivate else { return .accentColor }
+            // SpaceDropTint already adjusts the first gradient colour or Space hue for the appearance.
+            // Reject very pale or very dark accents that blend into the pane surround.
+            let accent = environment.sidebarDropColor
+            func luminance(_ color: Color) -> Float {
+                let rgb = color.resolve(in: environment)
+                return 0.2126 * rgb.linearRed + 0.7152 * rgb.linearGreen + 0.0722 * rgb.linearBlue
+            }
+            let edge = luminance(Color(nsColor: .windowBackgroundColor))
+            let ink = luminance(accent)
+            return (max(edge, ink) + 0.05) / (min(edge, ink) + 0.05) >= 3 ? accent : .accentColor
         }
     }
 
