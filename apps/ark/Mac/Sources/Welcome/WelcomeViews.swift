@@ -162,11 +162,11 @@ enum WelcomeStop: String, CaseIterable, Identifiable {
         }
     }
 
-    var time: String {
+    @MainActor var time: String? {
         switch self {
         case .newTab, .commands, .makeDefault: "10 sec"
         case .spaces: "30 sec"
-        case .tour: "40 sec"
+        case .tour: WelcomeFilm.shared.durationSeconds.map { "\($0) sec" }
         case .importing, .library, .agents: "1 min"
         }
     }
@@ -780,8 +780,8 @@ private struct GalleryCard: View {
                     .anchorPreference(key: WelcomeTileAnchors.self, value: .center) { [stop: $0] }
                 Text(stop.title).font(.system(size: 15, weight: .semibold)).tracking(-0.15)
                 Spacer(minLength: 6)
-                if !done {
-                    Text(stop.time)
+                if !done, let time = stop.time {
+                    Text(time)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 3)

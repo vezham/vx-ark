@@ -48,4 +48,14 @@ replay. Tapping the surface or using the external action restarts in the current
 appearance with the same mute setting. Disappearing from the view hierarchy pauses
 playback.
 
+While playing, the controls fade after two seconds without input. Moving the pointer
+or seeking brings them back. They stay visible while paused, dragging, navigating
+the controls with the keyboard or using VoiceOver. For a modal player, supply both
+`onClose:` and `onFinish:` to include a Close button.
+
+Click or drag the timeline to see the destination time. With the player focused,
+Left and Right seek by five seconds per press. The glass handle shows the net jump
+until one second after the last press. Reversing direction subtracts from the total.
+At the start and end of the video, only the available time counts.
+
 Run `pnpm nx run vx-video-player-apple:test-swift` from the workspace root.

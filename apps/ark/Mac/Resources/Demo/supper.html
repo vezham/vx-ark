@@ -2,64 +2,166 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Supper · Plan a dinner</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>La Ratatouille · A table in Paris</title>
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/demo/supper.css" />
+    <script defer src="/demo/supper.js"></script>
   </head>
   <body>
     <header>
-      <div class="logo">Supper<span>.</span></div>
-      <p>Plan a dinner. We'll bring the groceries.</p>
-    </header>
-
-    <div class="wrap">
-      <main>
-        <div class="planner" role="group" aria-label="Your dinner">
-          <label for="guests">Guests</label>
-          <input
-            id="guests"
-            type="number"
-            min="1"
-            max="20"
-            value="2"
-            aria-label="Number of guests" />
-          <button id="diet-veg" class="chip" aria-pressed="false">
-            Vegetarian only
+      <div class="wrap mast">
+        <button class="brand" id="home" aria-label="La Ratatouille Paris home">
+          <span>La Ratatouille</span><small>Paris</small>
+        </button>
+        <nav aria-label="Browse dishes">
+          <button id="all-tab" aria-pressed="true">Menu</button>
+          <button id="saved-tab" aria-pressed="false">
+            Saved<span id="save-count"></span>
           </button>
-          <div class="budget">Budget <b id="budget">$80</b></div>
-        </div>
-        <div class="grid" id="recipes"></div>
-      </main>
-
-      <aside id="menu" aria-label="Your menu">
-        <h2>Your menu</h2>
-        <div id="lines">
-          <p class="empty">Add a few dishes to start your menu.</p>
-        </div>
-        <div id="ingredients-wrap" hidden>
-          <div class="section-title">Shopping list</div>
-          <div class="ingredients" id="ingredients"></div>
-        </div>
-        <div>
-          <div class="section-title">Delivery</div>
-          <div class="slots" id="slots"></div>
-        </div>
-        <div class="totals">
-          <div><span>Groceries</span><span id="subtotal">$0.00</span></div>
-          <div><span>Delivery</span><span id="delivery">$0.00</span></div>
-          <div class="grand">
-            <span>Total</span><span id="total">$0.00</span>
+        </nav>
+        <button id="guide">How it works</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="browse" aria-labelledby="heading">
+        <div class="panorama">
+          <img
+            id="paris"
+            alt="A copper pan on a windowsill overlooking Paris at dusk."
+            fetchpriority="high" />
+          <div class="caption">
+            <span class="edition" lang="fr">Le menu du soir</span>
+            <h1 id="heading">A table in <em>Paris</em></h1>
+            <p id="invitation">
+              Choose your dishes.<br />We’ll bring the ingredients.
+            </p>
           </div>
-          <div id="budget-note"></div>
         </div>
-        <button id="place-order" disabled>Place order</button>
-        <div id="order-note"></div>
-      </aside>
-    </div>
-    <footer>
-      Supper is Ark's demo site. Nothing here is ever ordered or charged.
-    </footer>
+        <div class="tools">
+          <div class="filters" role="group" aria-label="Filter dishes">
+            <button data-filter="all" aria-pressed="true">All dishes</button>
+            <button data-filter="veg" aria-pressed="false">
+              <i data-i="leaf"></i>Vegetarian
+            </button>
+            <button data-filter="fast" aria-pressed="false">
+              <i data-i="clock"></i>Under 30 min
+            </button>
+          </div>
+          <label class="sort"
+            ><i data-i="sort"></i><span id="sort-label">Featured</span
+            ><i data-i="down"></i>
+            <select id="sort" aria-label="Sort dishes">
+              <option value="featured">Featured</option>
+              <option value="price">Price: low first</option>
+              <option value="time">Quickest first</option>
+            </select>
+          </label>
+        </div>
+        <div id="recipes"></div>
+        <div id="no-dishes" hidden>
+          <i data-i="heart"></i>
+          <h2></h2>
+          <p></p>
+          <button class="pill" id="show-all">Browse all dishes</button>
+        </div>
+      </section>
 
-    <script src="/demo/supper.js"></script>
+      <aside id="menu" aria-labelledby="receipt">
+        <div class="paper">
+          <div class="row topline">
+            <h2 id="receipt">Your menu</h2>
+            <button class="link" id="clear" hidden>Clear</button
+            ><i id="bag" data-i="basket"></i>
+          </div>
+          <div class="row covers">
+            <label for="guests"><i data-i="people"></i> Guests</label>
+            <div class="stepper">
+              <button id="minus" aria-label="One fewer guest">
+                <i data-i="minus"></i>
+              </button>
+              <input
+                type="number"
+                id="guests"
+                inputmode="numeric"
+                min="1"
+                max="20"
+                value="2"
+                aria-label="Number of guests" />
+              <button id="plus" aria-label="One more guest">
+                <i data-i="plus"></i>
+              </button>
+            </div>
+          </div>
+          <div id="basket">
+            <div class="empty">
+              <strong>What’s for dinner?</strong>
+              <p>Select + to add your first dish.</p>
+            </div>
+            <div id="lines"></div>
+            <div id="ingredient-parmesan" hidden>
+              <i data-i="leaf"></i>
+              <div>
+                <strong id="cheese">Parmesan</strong
+                ><span id="reason">Contains animal rennet</span>
+              </div>
+              <button
+                class="link"
+                id="swap-parmesan"
+                aria-label="Swap Parmesan for vegetarian hard cheese">
+                Swap
+              </button>
+            </div>
+            <button id="shopping" class="link" hidden>
+              <i data-i="list"></i> Shopping list <i data-i="right"></i>
+            </button>
+          </div>
+          <fieldset>
+            <legend>Delivery</legend>
+            <div id="slots"></div>
+          </fieldset>
+          <div class="amounts">
+            <div class="row small">
+              <span id="portion">Ingredients</span
+              ><span id="subtotal">$0.00</span>
+            </div>
+            <div class="row small">
+              <span>Delivery</span><span id="delivery">—</span>
+            </div>
+            <div class="row total">
+              <strong>Total</strong><strong id="total">$0.00</strong>
+            </div>
+            <div class="row budget">
+              <span id="budget">Budget $80</span><span id="budget-note"></span>
+            </div>
+            <div class="meter"><span></span></div>
+          </div>
+          <button id="place-order" class="pill" disabled>
+            Place order<i data-i="arrow"></i>
+          </button>
+          <p class="notice">
+            <i data-i="shield"></i> Demo only. No real orders or charges.
+          </p>
+          <div id="status" class="sr" role="status" aria-live="polite"></div>
+        </div>
+      </aside>
+    </main>
+    <button id="jump" class="pill">
+      <i data-i="basket"></i><span>View menu</span><b></b>
+    </button>
+    <footer class="wrap">
+      <span>La Ratatouille Paris</span
+      ><span>A fictional kitchen for the Ark agent demo.</span
+      ><button id="top">Back to top ↑</button>
+    </footer>
+    <dialog id="dialog" aria-labelledby="modal-title">
+      <div id="modal-body"></div>
+      <button class="round close" aria-label="Close dialog">
+        <i data-i="close"></i>
+      </button>
+    </dialog>
   </body>
 </html>

@@ -279,6 +279,21 @@ final class AgentBridge {
         }
         noteWork(tool, args: args, caller: caller.name)
         await step(tool, args: args, caller: caller.name)
+        if let move = AgentDemo.cursorMove {
+            guard let tab = tab(move.tabID), isInAgentSpace(tab), tab.url == AgentDemo.url else {
+                return .deny("The demo tab is no longer open.")
+            }
+            if library.window(showing: tab) != nil {
+                guard let page = library.existingController(for: tab)?.page,
+                      let script = AgentDemo.cursorScript else { return .deny("The demo is unavailable.") }
+                let target = BrowserAgentTools.jsString(move.selector)
+                let ready = try? await page.evaluate(script + "\nreturn await moveDemoCursor(\(target), \(move.press));",
+                                                     inWorld: "ark.agent") as? Bool
+                guard ready == true, tab.url == AgentDemo.url, !Task.isCancelled, !isPaused else {
+                    return .deny(AgentToolbox.stoppedMessage)
+                }
+            }
+        }
         return .allow
     }
 
@@ -337,7 +352,7 @@ final class AgentBridge {
             guard !Task.isCancelled, let self else { return }
             withAnimation(Motion.snappy) { self.isActing = false }
         }
-        guard let tab, tool.name == "page_click" || tool.name == "page_type",
+        guard AgentDemo.cursorMove == nil, let tab, tool.name == "page_click" || tool.name == "page_type",
               library.window(showing: tab) != nil, let page = library.existingController(for: tab)?.page else { return }
         let target = AgentCursor.target(args)
         _ = try? await page.evaluate(AgentCursor.script + "\nreturn await window.__arkAgentCursor(\(target), \(tool.name == "page_click"));",

@@ -138,8 +138,7 @@ enum BrowserAgentTools {
             let raw = try await bridge.controller(for: tab).page.evaluate("""
                 const el = \(target);
                 if (!el) return 'missing';
-                el.scrollIntoView({block: 'center'});
-                el.focus?.();
+                \(focusTarget("el.focus?.();"))
                 el.click();
                 return 'ok';
                 """, inWorld: world)
@@ -168,8 +167,7 @@ enum BrowserAgentTools {
             let raw = try await bridge.controller(for: tab).page.evaluate("""
                 const el = \(target);
                 if (!el) return 'missing';
-                el.scrollIntoView({block: 'center'});
-                el.focus();
+                \(focusTarget("el.focus();"))
                 if (el.isContentEditable) { el.textContent = \(text); }
                 else {
                   // Through the prototype's setter, so React and friends notice.
@@ -314,7 +312,14 @@ enum BrowserAgentTools {
           || el.innerText || el.value || el.placeholder || el.title || el.alt || el.name || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
         """
 
-    /// The element for a ref from page_read. Pages that redraw (React, or Supper's cards) drop the
+    /// The walkthrough has already positioned the target under its stationary pointer.
+    private static func focusTarget(_ focus: String) -> String {
+        AgentDemo.cursorMove != nil
+            ? "el.focus({preventScroll: true});"
+            : "el.scrollIntoView({block: 'center'}); \(focus)"
+    }
+
+    /// The element for a ref from page_read. Pages that redraw (React, or La Ratatouille's cards) drop the
     /// numbers page_read stamped on them, so a missing ref is found again from what page_read saw:
     /// its id, else the same kind of element with the same name, in the same position.
     static func refExpression(_ ref: Int) -> String {
