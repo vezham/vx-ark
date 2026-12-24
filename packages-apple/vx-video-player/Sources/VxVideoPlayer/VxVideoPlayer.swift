@@ -7,6 +7,8 @@ public struct VxVideoPlayer: View {
     private let appearance: ColorScheme?
     private let aspectRatio: CGFloat
     private let unavailableMessage: LocalizedStringKey
+    private let showsPausedTime: Bool
+    private var replayButtonPosition: UnitPoint?
     private let onClose: (() -> Void)?
     private let onFinish: () -> Void
     @Environment(\.colorScheme) private var colorScheme
@@ -20,20 +22,23 @@ public struct VxVideoPlayer: View {
 
     public init(_ playback: VxVideoPlayback, appearance: ColorScheme? = nil,
                 aspectRatio: CGFloat = 16.0 / 9.0, unavailableMessage: LocalizedStringKey = "Video unavailable",
+                showsPausedTime: Bool = false, replayButtonPosition: UnitPoint? = nil,
                 onFinish: @escaping () -> Void = {}) {
         self.init(playback, appearance: appearance, aspectRatio: aspectRatio, unavailableMessage: unavailableMessage,
-                  onClose: nil, onFinish: onFinish)
+                  showsPausedTime: showsPausedTime, onClose: nil, onFinish: onFinish)
+        self.replayButtonPosition = replayButtonPosition
     }
 
     public init(
         _ playback: VxVideoPlayback, appearance: ColorScheme? = nil,
         aspectRatio: CGFloat = 16.0 / 9.0, unavailableMessage: LocalizedStringKey = "Video unavailable",
-        onClose: (() -> Void)?, onFinish: @escaping () -> Void
+        showsPausedTime: Bool = false, onClose: (() -> Void)?, onFinish: @escaping () -> Void
     ) {
         self.playback = playback
         self.appearance = appearance
         self.aspectRatio = aspectRatio
         self.unavailableMessage = unavailableMessage
+        self.showsPausedTime = showsPausedTime
         self.onClose = onClose
         self.onFinish = onFinish
     }
@@ -69,19 +74,31 @@ public struct VxVideoPlayer: View {
         }
     }
 
+    private var transportPosition: UnitPoint? {
+        switch playback.state {
+        case .ready: .center
+        case .paused: playback.isScrubbing ? nil : .center
+        case .playing: nil
+        case .finished: replayButtonPosition
+        }
+    }
+
     private var transport: some View {
         Button {
             playback.toggle(for: scheme, onFinish: onFinish)
         } label: {
             Color.clear.contentShape(.rect)
                 .overlay {
-                    if playback.state == .ready || (playback.state == .paused && !playback.isScrubbing) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 58, height: 58)
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    if let point = transportPosition {
+                        GeometryReader { geo in
+                            Image(systemName: playback.state == .finished ? "arrow.counterclockwise" : "play.fill")
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 58, height: 58)
+                                .glassEffect(.regular.interactive(), in: .circle)
+                                .position(x: geo.size.width * point.x, y: geo.size.height * point.y)
+                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: point)))
                     }
                 }
         }
@@ -119,6 +136,15 @@ public struct VxVideoPlayer: View {
             if let player = playback.player {
                 VideoSurface(player: player, isPlaying: playback.isPlaying).allowsHitTesting(false)
                 transport
+                if showsPausedTime, playback.state == .paused, !playback.showsScrubTime,
+                   let seconds = playback.remainingSeconds {
+                    Text(String(format: "%d:%02d remaining", seconds / 60, seconds % 60))
+                        .font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 13).padding(.vertical, 7)
+                        .background(.black.opacity(0.53), in: .capsule)
+                        .padding(.bottom, 44)
+                        .allowsHitTesting(false)
+                }
                 ZStack(alignment: .bottom) {
                     if playback.state != .finished {
                         if let onClose {

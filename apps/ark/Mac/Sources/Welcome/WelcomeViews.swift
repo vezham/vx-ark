@@ -773,14 +773,19 @@ private struct GalleryCard: View {
 
     // MARK: Text column
 
+    // Keep earned progress in the level bar, but show completion only for the current viewing.
+    private var showsDone: Bool {
+        done && (stop != .tour || WelcomeFilm.shared.state == .finished)
+    }
+
     private var text: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                DoneTile(stop: stop, done: done)
+                DoneTile(stop: stop, done: showsDone)
                     .anchorPreference(key: WelcomeTileAnchors.self, value: .center) { [stop: $0] }
                 Text(stop.title).font(.system(size: 15, weight: .semibold)).tracking(-0.15)
                 Spacer(minLength: 6)
-                if !done, let time = stop.time {
+                if !showsDone, let time = stop.time {
                     Text(time)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -789,7 +794,7 @@ private struct GalleryCard: View {
                         .transition(.opacity)
                 }
             }
-            .animation(.smooth(duration: 0.3), value: done)
+            .animation(.smooth(duration: 0.3), value: showsDone)
             Text(stop.detail)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
@@ -828,7 +833,7 @@ private struct GalleryCard: View {
             ImportLead(done: done, skip: complete)
         case .tour:
             let action = WelcomeFilm.action
-            Instruction(kind: .doneOnly, done: done, title: action.title) {
+            Instruction(kind: .doneOnly, done: showsDone, title: action.title) {
                 switch WelcomeFilm.shared.state {
                 case .playing, .paused:
                     if let seconds = WelcomeFilm.shared.remainingSeconds {
