@@ -28,7 +28,6 @@ struct AgentConnectPanel: View {
     @State private var agent = AgentClient.claude
     @State private var copied = false
     @State private var revealed = false
-    @State private var demoStarted = false
     @State private var promptCopied = false
 
     private var agents: AgentBridge? { browser.library.agents }
@@ -40,6 +39,7 @@ struct AgentConnectPanel: View {
                     AgentButton(agent: a, selected: agent == a, connected: agents?.isConnected(a) == true) {
                         withAnimation(.smooth(duration: 0.25)) { agent = a; copied = false; revealed = false }
                     }
+                    .setupButtonPointer()
                 }
             }
             if let agents {
@@ -60,10 +60,6 @@ struct AgentConnectPanel: View {
         .onChange(of: agents?.claudeCodeSetup.state) { _, s in if s == .added { complete() } }
         .onChange(of: agents?.connectedAgents) { _, list in
             if list?.contains(where: { $0 != AgentDemo.agentName }) == true { complete() }
-        }
-        .onChange(of: agents?.demo.isRunning) { was, now in
-            // The demo having played through counts: you've seen what an agent does here.
-            if was == true, now == false, demoStarted { complete() }
         }
     }
 
@@ -86,6 +82,7 @@ struct AgentConnectPanel: View {
                         Label("Add to Claude Code", systemImage: "plus")
                     }
                     .buttonStyle(.glassProminent)
+                    .setupButtonPointer()
                     .buttonBorderShape(.capsule)
                     .controlSize(.large)
                     .disabled(setup.state == .working)
@@ -137,10 +134,12 @@ struct AgentConnectPanel: View {
                     withAnimation(.smooth(duration: 0.2)) { copied = true }
                 }
                 .buttonStyle(.glassProminent)
+                .setupButtonPointer()
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
                 Button(revealed ? "Hide Token" : "Show Token") { withAnimation(.smooth(duration: 0.2)) { revealed.toggle() } }
                     .buttonStyle(.glass)
+                    .setupButtonPointer()
                     .buttonBorderShape(.capsule)
                     .controlSize(.large)
                 Spacer(minLength: 0)
@@ -164,6 +163,7 @@ struct AgentConnectPanel: View {
             withAnimation(.smooth(duration: 0.2)) { promptCopied = true }
         }
         .buttonStyle(.glassProminent)
+        .setupButtonPointer()
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .chromeHint(AgentDemo.prompt)
@@ -174,10 +174,11 @@ struct AgentConnectPanel: View {
             Text("No agent handy?").foregroundStyle(.secondary)
             Button(agents?.demo.isRunning == true ? "Demo running…" : "Watch a Demo", systemImage: "play.fill") {
                 guard let agents else { return }
-                demoStarted = true
-                agents.demo.start(bridge: agents, in: browser)
+                // The demo leaves Welcome, so the panel may no longer be mounted when it finishes.
+                agents.demo.start(bridge: agents, in: browser, onFinish: complete)
             }
             .buttonStyle(.glass)
+            .setupButtonPointer()
             .buttonBorderShape(.capsule)
             .disabled(agents == nil || agents?.demo.isRunning == true)
         }

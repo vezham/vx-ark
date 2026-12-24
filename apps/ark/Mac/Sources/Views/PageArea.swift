@@ -31,7 +31,8 @@ struct PageArea: View {
             } else if browser.currentTab?.url == DownloadsPresentation.tabURL {
                 DownloadsPanel()
             } else if browser.currentTab.map({ Welcome.isWelcome($0.url) }) == true {
-                WelcomePage()
+                // The full-window setup is hosted above the sidebar and page together.
+                if !browser.presentsSetup { WelcomePage() }
             } else if browser.currentTab.map({ LibraryPage.isLibrary($0.url) }) == true {
                 LibraryView()
             } else if let tab = browser.currentTab, tab.url == nil, !tab.isLoading, tab.loadError == nil {

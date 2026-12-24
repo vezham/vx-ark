@@ -59,7 +59,7 @@ final class AgentDemo {
     }
 
     /// Runs the demo in `window`: opens La Ratatouille in the Agent space and follows along.
-    func start(bridge: AgentBridge, in window: Browser) {
+    func start(bridge: AgentBridge, in window: Browser, onFinish: (() -> Void)? = nil) {
         guard !isRunning else { return }
         if !bridge.isEnabled { bridge.isEnabled = true }
         if bridge.isPaused { bridge.resume() }
@@ -106,7 +106,9 @@ final class AgentDemo {
                 else m.scrollIntoView({ behavior, block: 'start' });
                 return true;
                 """, inWorld: "ark.agent")
+            guard !Task.isCancelled else { return }
             withAnimation(Motion.dock) { window.showPanel("notes") }
+            onFinish?()
         }
     }
 

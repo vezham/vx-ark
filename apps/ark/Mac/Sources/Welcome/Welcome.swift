@@ -37,6 +37,23 @@ enum IntroPhase: Int, Comparable {
 }
 
 extension Browser {
+    var presentsSetup: Bool {
+        #if SPIKE
+        // The Spike harness drives the individual gallery cards.
+        return false
+        #else
+        return !isPrivateWindow && activeSplit == nil && Welcome.isWelcome(currentTab?.url)
+        #endif
+    }
+
+    func finishSetup() {
+        guard presentsSetup, let welcome = currentTab, !setupFlow.busy else { return }
+        WelcomeFilm.shared.pause()
+        // This isn't a user closing the last window. Return to their tabs, or the native new tab bar.
+        guard library.close(welcome, archiveOnClose: false) else { return }
+        if currentTab == nil { showCommandBar(.newTab) }
+    }
+
     /// Before the sidebar's turn: its contents and the space tint wait.
     var isIntroHoldingSidebar: Bool { intro.map { $0 < .sidebar } ?? false }
 
@@ -54,7 +71,12 @@ extension Browser {
             tab.title = "Welcome"
             select(tab)
         }
+        #if SPIKE
         if playingIntro { playIntro() }
+        #else
+        commandBar = nil
+        if !setupFlow.busy { setupFlow = ArkSetup(opening: playingIntro) }
+        #endif
     }
 
     /// Runs the intro's phases. Waits for the window to be on screen so the start isn't missed.

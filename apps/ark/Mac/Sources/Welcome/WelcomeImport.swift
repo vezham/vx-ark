@@ -4,6 +4,7 @@ import Combine
 import BrowserCore
 import Suggest
 
+#if DEBUG || SPIKE
 /// The import card's state: which browsers are here, which one is picked, the options, and the
 /// import itself. Shared, so the card's instruction, its hero and the Configure sheet agree.
 @MainActor @Observable final class WelcomeImport {
@@ -31,14 +32,15 @@ import Suggest
         safariReadable = BrowserImport.canReadSafari
     }
 
-    func pick(_ source: ImportSource) {
+    func pick(_ source: ImportSource, setupProfile: String? = nil, fullImport: Bool = false) {
         guard phase != .importing else { return }
         if choice != source { arcOptions = ArcSelection(); options = ImportOptions() }
         phase = .idle
         arcSummary = nil
         arcPreview = nil
         choice = source
-        options.profile = source.profiles.first?.folder
+        if fullImport { options = ImportOptions(historyRange: .all) }
+        options.profile = setupProfile ?? source.profiles.first?.folder
         options.arcSpaces = source.supportsSpaces
         preview = nil
         refreshPreview()
@@ -147,6 +149,7 @@ import Suggest
 
     var result: ImportResult? { if case .done(let r) = phase { r } else { nil } }
 }
+#endif
 
 extension ImportSource {
     var letter: String { String(name.prefix(1)) }
@@ -162,7 +165,8 @@ extension ImportSource {
     }
 }
 
-// MARK: - The card
+#if SPIKE
+// Legacy card for the standalone gallery harness.
 
 /// The left of the import card: what to do, in a line, under the Choose badge. The doing happens
 /// in the importer on the right.
@@ -385,7 +389,11 @@ private struct CountRow: View {
     }
 }
 
-// MARK: - Configure
+#endif
+
+#if DEBUG || SPIKE
+// Kept for MigrationCheck, whose fixture driver controls WelcomeImport.shared directly.
+// All interactive import entry points use SetupMigrationPage.
 
 /// The fuller import, laid out like System Settings: where from, then each kind of thing with a
 /// switch to bring it or not, and its finer choice underneath when it's on. Safari first walks
@@ -660,3 +668,5 @@ struct GlassSegmented<T: Hashable>: View {
         }
     }
 }
+
+#endif

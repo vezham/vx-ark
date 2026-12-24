@@ -46,6 +46,15 @@ struct BrowserWindow: View {
                     .allowsHitTesting(false)
             }
         }
+        .allowsHitTesting(!browser.presentsSetup)
+        .accessibilityHidden(browser.presentsSetup)
+        .overlay {
+            if browser.presentsSetup {
+                ArkSetupScreen(m: browser.setupFlow)
+                    .id(ObjectIdentifier(browser.setupFlow))
+                    .environment(browser)
+            }
+        }
         .overlay(BrowserCommandBarOverlay(browser: browser))
         .overlay(BrowserIntroOverlay(browser: browser))
         .overlay {

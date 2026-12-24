@@ -238,7 +238,9 @@ enum WelcomeLevel: Int, CaseIterable {
 
     func reset() {
         generation += 1
+        #if SPIKE
         WelcomeImport.shared.reset()
+        #endif
         done = []
         UserDefaults.standard.removeObject(forKey: Self.key)
     }
@@ -558,8 +560,11 @@ private struct GalleryCard: View {
     @State private var playTasks: [Task<Void, Never>] = []
     /// The browser, kit or agent picked in the instruction card.
     @State private var choice: String?
+    #if SPIKE
     @State private var importer = WelcomeImport.shared
-    @State private var importStart = Date.now
+    #else
+    @State private var showingMigration = false
+    #endif
 
     // Spaces: the person drives the hero by swiping on the card or with ⌃1–3 / ⌥⌘← →.
     @State private var spacePos = 0.0
@@ -607,11 +612,16 @@ private struct GalleryCard: View {
         .shadow(color: .black.opacity(hovering ? 0.12 : 0.05), radius: hovering ? 16 : 6, y: hovering ? 8 : 3)
         .animation(.smooth(duration: 0.3), value: hovering)
         .onHover { hovering = $0 }
+        #if SPIKE
         .onChange(of: importer.phase) { _, phase in
             guard stop == .importing else { return }
-            if phase == .importing { importStart = .now }
             if case .done = phase { complete() }
         }
+        #else
+        .sheet(isPresented: $showingMigration) {
+            MoveToArkSheet().environment(browser.library).environment(\.colorScheme, scheme)
+        }
+        #endif
         .onChange(of: debug.act?.id) {
             guard let a = debug.act, a.stop == stop else { return }
             if let c = a.choice { choice = c }
@@ -727,8 +737,12 @@ private struct GalleryCard: View {
     private func act() {
         switch stop {
         case .importing:
+            #if SPIKE
             if let name = choice, let s = importer.sources.first(where: { $0.name == name }) { importer.pick(s) }
             Task { await importer.run(into: browser.library) }
+            #else
+            showingMigration = true
+            #endif
         case .tour: WelcomeFilm.shared.toggle(for: scheme, onFinish: complete)
         case .library: break
         case .agents: break
@@ -744,8 +758,14 @@ private struct GalleryCard: View {
         Color.clear
             .overlay {
                 if stop == .importing {
-                    // The importer itself sits in the card's right side.
+                    #if SPIKE
                     ImportPanel().environment(\.colorScheme, scheme)
+                    #else
+                    VStack(spacing: 18) {
+                        SetupArkMark(side: 90)
+                        SetupAction("Move to Ark", "arrow.right", act)
+                    }.environment(\.colorScheme, scheme)
+                    #endif
                 } else if stop == .library {
                     // The Agent Pack, for real: one switch turns on Radar, Notes and Agents.
                     AgentPackPanel(done: done, complete: complete).environment(\.colorScheme, scheme)
@@ -830,7 +850,15 @@ private struct GalleryCard: View {
                 HStack(spacing: 4) { BigKey(text: "⌘"); BigKey(text: t ? "T" : "K") }
             } below: { EmptyView() }
         case .importing:
+            #if SPIKE
             ImportLead(done: done, skip: complete)
+            #else
+            Instruction(kind: .choose, done: done, title: "Move to Ark") {
+                Text("Pick a browser, then choose what to import.").foregroundStyle(.secondary)
+            } trailing: {
+                if !done { Button("Skip for now", action: complete) }
+            } below: { EmptyView() }
+            #endif
         case .tour:
             let action = WelcomeFilm.action
             Instruction(kind: .doneOnly, done: showsDone, title: action.title) {

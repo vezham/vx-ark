@@ -46,7 +46,7 @@ struct GeneralSettings: View {
             }
             Section("Browser data") {
                 Button("Import from Another Browser…") { importing = true }.id("Import from Another Browser…")
-                    .sheet(isPresented: $importing) { ImportSheet().environment(browser) }
+                    .sheet(isPresented: $importing) { MoveToArkSheet().environment(browser) }
             }
         }
         .formStyle(.grouped)

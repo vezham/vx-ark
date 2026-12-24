@@ -443,7 +443,7 @@ struct LibraryView: View {
                 Button("Import from Another Browser…", systemImage: "square.and.arrow.down") { importing = true }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.capsule)
-                    .sheet(isPresented: $importing) { ImportSheet().environment(browser.library) }
+                    .sheet(isPresented: $importing) { MoveToArkSheet().environment(browser.library) }
             }
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)

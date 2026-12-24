@@ -449,6 +449,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Sheets, the settings window and other windows keep their own keys.
         guard let window = event.window, window.attachedSheet == nil,
               let browser = library.window(for: window) else { return false }
+        if browser.presentsSetup, browser.commandBar == nil,
+           browser.setupFlow.handle(event, in: browser) { return true }
         let shortcuts = Shortcuts.shared
         let hasCommandModifier = !flags.intersection([.command, .control, .option]).isEmpty
         let combo = hasCommandModifier || event.keyCode == 111 || event.keyCode == 53 ? KeyCombo(event: event) : nil

@@ -12,6 +12,7 @@ public struct VxVideoPlayer: View {
     private let onClose: (() -> Void)?
     private let onFinish: () -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var lastPoint: CGPoint?
@@ -96,6 +97,7 @@ public struct VxVideoPlayer: View {
                                 .foregroundStyle(.white)
                                 .frame(width: 58, height: 58)
                                 .glassEffect(.regular.interactive(), in: .circle)
+                                .pointerStyle(enabled ? .link : nil)
                                 .position(x: geo.size.width * point.x, y: geo.size.height * point.y)
                         }
                         .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: point)))
@@ -124,6 +126,7 @@ public struct VxVideoPlayer: View {
                 .glassEffect(.regular.interactive(), in: .circle)
         }
         .buttonStyle(.plain)
+        .pointerStyle(enabled && controlsVisible ? .link : nil)
         .focused($controlFocus, equals: corner)
         .accessibilityLabel(label)
         .help(label)

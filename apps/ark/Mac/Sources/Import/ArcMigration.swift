@@ -156,7 +156,7 @@ struct ArcMigration: Sendable {
 
     /// Preview reads only the organization. Re-read at confirmation so edits
     /// made while the sheet is open are picked up, including on re-import.
-    static func read(_ source: ImportSource, selection: ArcSelection? = nil) async throws -> Self {
+    static func read(_ source: ImportSource, selection: ArcSelection? = nil, forCounts: Bool = false) async throws -> Self {
         guard source.isArc, case .chromium(let dir) = source.kind else { throw ImportError.unreadable("Arc") }
         let options = selection?.resolved
         var snapshot = try await Task.detached(priority: .userInitiated) {
@@ -178,7 +178,7 @@ struct ArcMigration: Sendable {
                 do {
                     if let data = try bytes("StorableArchiveItems.json", limit: ArcArchiveImport.maximumBytes) {
                         var archive = try ArcArchiveImport(data: data, spaceIDs: Set(snapshot.spaces.map(\.id)))
-                        if options?.includesUnscopedArchive == true {
+                        if !forCounts && options?.includesUnscopedArchive == true {
                             let addresses = archive.addressesNeedingProfiles
                             do {
                                 var evidence: [String: [String: [Date]]] = [:]

@@ -79,6 +79,7 @@ struct AgentPackPanel: View {
                     complete()
                 }
                 .buttonStyle(.glass)
+                .setupButtonPointer()
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
             }

@@ -96,6 +96,9 @@ struct ImportResult: Equatable, Sendable {
     var history = 0
     var spaces = 0
     var tabs = 0
+    // A bookmark destination can also create a Space. Report imported Spaces separately.
+    var importedSessionSpaces = 0
+    var pinned = 0
 }
 
 /// What was read, before it lands in Ark.
@@ -1063,6 +1066,8 @@ extension Library {
                 result.favourites += 1
             }
             result.spaces += 1
+            result.importedSessionSpaces += 1
+            result.pinned += imported.pinned.count
             result.tabs += imported.pinned.count + imported.open.count
         }
         // Import Spaces first so a browser profile can use its own newly imported Space.

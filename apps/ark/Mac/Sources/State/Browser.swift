@@ -257,6 +257,8 @@ final class Browser {
     var confirmingArchiveClear = false
     private var windowPanel: String?
     var panelWidth: CGFloat { didSet { Preferences.panelWidth = panelWidth } }
+    /// Setup navigation belongs to this window. Earned progress is shared across windows.
+    var setupFlow = ArkSetup()
     /// The first-launch intro's current phase, while it plays.
     var intro: IntroPhase?
     @ObservationIgnored var introTask: Task<Void, Never>?

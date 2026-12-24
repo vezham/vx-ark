@@ -50,6 +50,8 @@ struct SetupWatchButton: View {
                 .contentShape(.capsule).background(.primary.opacity(hovering ? 0.06 : 0), in: .capsule)
         }
         .buttonStyle(.plain)
+        .setupButtonPointer()
+        .keyboardShortcut(m.cinema.visible ? nil : KeyboardShortcut(.space, modifiers: []))
         .focused($focused)
         .onHover { hovering = $0 }
         .accessibilityLabel(title)
@@ -68,10 +70,28 @@ struct SetupWatchButton: View {
     }
 }
 
+struct SetupFilmBackdrop: View {
+    let visible: Bool
+    let onTap: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dim: Double = opaque ? 0.72 : (scheme == .dark ? 0.31 : 0.14)
+        ZStack {
+            if !opaque {
+                Rectangle().fill(.ultraThinMaterial).opacity(visible ? 1 : 0).allowsHitTesting(false)
+            }
+            Color.black.opacity(visible ? dim : 0).contentShape(.rect)
+                .onTapGesture(perform: onTap)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct SetupWelcomeScreening: View {
     let m: ArkSetup
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorScheme) private var scheme
     @Environment(Browser.self) private var browser
     @State private var acceptingInput = false
@@ -85,13 +105,8 @@ struct SetupWelcomeScreening: View {
                 ? CGPoint(x: g.size.width * 0.5, y: g.size.height * 0.71)
                 : CGPoint(x: m.watchRect.midX, y: m.watchRect.midY)
             let centered = expanded || reduceMotion
-            let dim: Double = opaque ? 0.72 : (scheme == .dark ? 0.31 : 0.14)
             ZStack {
-                if !opaque {
-                    Rectangle().fill(.ultraThinMaterial).opacity(expanded ? 1 : 0).allowsHitTesting(false)
-                }
-                Color.black.opacity(expanded ? dim : 0).contentShape(.rect)
-                    .onTapGesture { m.closeFilm() }.accessibilityHidden(true)
+                SetupFilmBackdrop(visible: expanded) { m.closeFilm() }
                 surface.frame(width: w, height: w * 9 / 16)
                     .shadow(color: .black.opacity(scheme == .dark ? 0.46 : 0.23), radius: 30, y: 17)
                     .scaleEffect(centered ? 1 : max(0.13, m.watchRect.width / w))
@@ -161,6 +176,8 @@ struct SetupFilm: View {
             m?.filmFinished()
         }
         .environment(\.colorScheme, .dark)
+        // The keyboard shortcut must use the same film as the inline Play and Replay buttons.
+        .onChange(of: scheme, initial: true) { m.screeningAppearance = $1 }
         .frame(maxWidth: 662)
         .shadow(color: .black.opacity(0.15), radius: 13, y: 7)
         .padding(.vertical, 12)
