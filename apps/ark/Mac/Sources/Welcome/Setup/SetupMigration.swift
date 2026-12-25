@@ -330,8 +330,14 @@ struct SetupMigrationPage: View {
 
     private var importNote: String {
         if flow.needsSpace { return "Select a Space in More options to continue." }
+        if flow.source?.id == "firefox", flow.passwords.file != nil {
+            return "Approve with macOS to save passwords in Keychain. Delete the unencrypted CSV after import."
+        }
         if flow.passwords.selected {
             return "Approve with macOS to save passwords in Keychain. You’ll sign in again."
+        }
+        if flow.source?.id == "firefox", flow.passwords.canChooseFile {
+            return GeckoPasswords.exportHint
         }
         if flow.source?.id == "dia" && flow.browsing.contains(.spaces) {
             return "Dia Space counts require Keychain access at import."
@@ -369,10 +375,12 @@ struct SetupMigrationPage: View {
                 Image(systemName: "key.fill").foregroundStyle(accent)
                 Text("Saved passwords").fontWeight(.medium)
                 Spacer()
-                Text("Direct import unavailable").foregroundStyle(.secondary).font(.system(size: 13))
+                if flow.source?.id != "firefox" {
+                    Text("Direct import unavailable").foregroundStyle(.secondary).font(.system(size: 13))
+                }
             }
             if passwords.canChooseFile && passwords.file == nil {
-                Button("Choose CSV…") { choosingPasswordFile = true }
+                Button(flow.source?.id == "firefox" ? "Choose Firefox CSV…" : "Choose CSV…") { choosingPasswordFile = true }
                     .buttonStyle(.link).setupButtonPointer().font(.system(size: 14, weight: .medium))
             }
         }.font(.system(size: 15)).frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)

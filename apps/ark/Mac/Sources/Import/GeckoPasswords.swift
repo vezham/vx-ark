@@ -4,14 +4,31 @@ import Security
 import CommonCrypto
 
 /// Firefox-family NSS password decoding adapted from Search (MIT; see THIRD-PARTY-NOTICES.md).
-/// Profiles protected by a primary password require a CSV export.
+/// Modern Firefox profiles use a user-selected Firefox export.
 enum GeckoPasswords {
     struct Source: Identifiable, Sendable {
         let name: String
         let directory: URL
+        let requiresFirefoxExport: Bool
         var id: String { directory.path }
     }
     private enum Failure: Error { case unreadable, primaryPassword }
+
+    static let exportHint = "In Firefox, open Passwords → … → Export Passwords. Delete the CSV after import. It’s unencrypted."
+
+    // 142 is the earliest tested failure with logins.json. Keep direct import
+    // for known earlier builds only. A missing version is not proof of compatibility.
+    private static func usesLegacyFirefoxFormat(_ folder: URL) -> Bool {
+        let info = folder.appendingPathComponent("compatibility.ini")
+        guard info.resolvingSymlinksInPath().path == info.path,
+              let metadata = try? info.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              metadata.isRegularFile == true, let size = metadata.fileSize, size <= 16384,
+              let text = try? String(contentsOf: info, encoding: .utf8),
+              let version = text.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("LastVersion=") }),
+              let major = Int(version.dropFirst("LastVersion=".count).prefix(while: \.isNumber))
+        else { return false }
+        return (1..<142).contains(major)
+    }
 
     static func sources() -> [Source] {
         let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
@@ -22,15 +39,23 @@ enum GeckoPasswords {
             let root = support.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
             return ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []).compactMap { path in
                 let folder = path.resolvingSymlinksInPath().standardizedFileURL
-                guard folder.deletingLastPathComponent() == root,
-                      ["key4.db", "logins.json"].allSatisfy({ FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }) else { return nil }
-                return Source(name: "\(name) · \(folder.lastPathComponent)", directory: folder)
+                guard folder.deletingLastPathComponent() == root else { return nil }
+                func exists(_ file: String) -> Bool {
+                    FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path)
+                }
+                let firefox = name == "Firefox"
+                let database = firefox && exists("logins.db")
+                guard database || exists("logins.json") else { return nil }
+                let export = firefox && (database || !usesLegacyFirefoxFormat(folder))
+                guard export || exists("key4.db") else { return nil }
+                return Source(name: "\(name) · \(folder.lastPathComponent)", directory: folder, requiresFirefoxExport: export)
             }
         }
     }
 
     static func run(_ source: Source) -> PasswordCSV.Report {
         var report = PasswordCSV.Report()
+        guard !source.requiresFirefoxExport else { report.error = exportHint; return report }
         let keyFile = source.directory.appendingPathComponent("key4.db")
         let loginFile = source.directory.appendingPathComponent("logins.json")
         guard [keyFile, loginFile].allSatisfy({ $0.resolvingSymlinksInPath().standardizedFileURL.deletingLastPathComponent() == source.directory }) else {
@@ -38,7 +63,7 @@ enum GeckoPasswords {
         }
         let key: [UInt8]
         do { key = try masterKey(in: keyFile) }
-        catch Failure.primaryPassword { report.error = "This profile has a primary password. Export its passwords to CSV and import that file."; return report }
+        catch Failure.primaryPassword { report.error = "Ark couldn’t import these passwords directly. Export them as a CSV in your browser, then choose that file."; return report }
         catch { report.error = "Could not read this browser profile."; return report }
         guard let handle = try? FileHandle(forReadingFrom: loginFile) else { report.error = "Could not read this browser profile."; return report }
         defer { try? handle.close() }

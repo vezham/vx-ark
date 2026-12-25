@@ -12,6 +12,7 @@ public enum VerifiedExtensions {
         "chrome:kbfnbcaeplbcioakkpcpgfkobkghlhen",  // Grammarly
         "chrome:ddkjiahejlhfcafbddmgiahcphecmpfh",  // uBlock Origin Lite
         "chrome:eimadpbcbfnmbkopoojfekhnkhdbieeh",  // Dark Reader
+        "chrome:gpmodmeblccallcadopbcoeoejepgpnb",  // JSON Formatter (json-formatter.js.org)
     ]
 
     public static func contains(_ source: ExtensionSource) -> Bool { keys.contains(source.key) }

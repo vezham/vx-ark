@@ -82,12 +82,20 @@ struct PasswordSettings: View {
                             ForEach(browserSources) { source in
                                 Button(source.name) { importBrowser(source) }
                             }
-                            ForEach(geckoSources) { source in
+                            if geckoSources.contains(where: \.requiresFirefoxExport) {
+                                Button("Firefox CSV…") { importing = true }
+                            }
+                            ForEach(geckoSources.filter { !$0.requiresFirefoxExport }) { source in
                                 Button(source.name) { runImport { GeckoPasswords.run(source) } }
                             }
                         }.disabled(importTask != nil)
-                        Text("macOS may ask for a Chromium browser’s Safe Storage key. Firefox profiles with a primary password require CSV export.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        if geckoSources.contains(where: \.requiresFirefoxExport) {
+                            Text(GeckoPasswords.exportHint).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if !browserSources.isEmpty {
+                            Text("macOS may ask for a Chromium browser’s Safe Storage key.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Text("Existing accounts are kept. The original file stays where you saved it.")
                         .font(.caption).foregroundStyle(.secondary)

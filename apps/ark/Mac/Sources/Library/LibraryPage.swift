@@ -75,6 +75,8 @@ struct PluginPack: Identifiable {
 /// An extension we've tested, from `verified-extensions.json`.
 struct VerifiedExtension: Identifiable, Decodable, Hashable {
     let id: String
+    /// A discontinued store ID for which this is an optional alternative, never an update.
+    let alternativeFor: String?
     let name: String
     let blurb: String
     let category: String

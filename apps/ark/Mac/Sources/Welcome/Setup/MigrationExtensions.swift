@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor @Observable final class MigrationExtensions {
     private(set) var matches: [VerifiedExtension] = []
     private(set) var installed = Set<String>()
+    private(set) var alternatives = Set<String>()
     private(set) var chosen = Set<String>()
     private(set) var previews: [Library.ExtensionPreview] = []
     private(set) var added: [String] = []
@@ -18,7 +19,7 @@ import SwiftUI
 
     func discover(in directories: [URL], library: Library) async {
         let catalog = LibraryCatalog.verified
-        let keys = catalog.map(\.id)
+        let keys = catalog.map(\.id) + catalog.compactMap(\.alternativeFor)
         let found = await Task.detached(priority: .userInitiated) {
             var found = Set<String>()
             for directory in directories {
@@ -42,7 +43,14 @@ import SwiftUI
             }
             return found
         }.value
-        matches = catalog.filter { found.contains($0.id) }
+        // Re-discovery must not carry consent from an exact match to an alternative.
+        cancelReview()
+        chosen.removeAll()
+        alternatives = Set(catalog.compactMap { entry in
+            guard let oldID = entry.alternativeFor, found.contains(oldID), !found.contains(entry.id) else { return nil }
+            return entry.id
+        })
+        matches = catalog.filter { found.contains($0.id) || alternatives.contains($0.id) }
         installed = Set(matches.filter { library.extensionCatalog["chrome:" + $0.id] != nil }.map(\.id))
     }
 

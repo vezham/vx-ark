@@ -61,9 +61,10 @@ import Observation
                         remaining.remove(source.directory.path) == nil ? nil : .chromium(source)
                     }
                 case .gecko:
-                    return GeckoPasswords.sources().compactMap { source in
-                        remaining.remove(source.directory.path) == nil ? nil : .gecko(source)
-                    }
+                    let profiles = GeckoPasswords.sources().filter { remaining.remove($0.directory.path) != nil }
+                    // Avoid offering a partial direct import for mixed Firefox versions.
+                    guard !profiles.contains(where: \.requiresFirefoxExport) else { return [] }
+                    return profiles.map(Source.gecko)
                 case .safari: return []
                 }
             }.value

@@ -74,6 +74,9 @@ struct MigrationExtensionList: View {
                             Spacer()
                             Text(preview.item.version).foregroundStyle(.secondary)
                         }
+                        if case .chromeWebStore(let id) = preview.item.source, store.alternatives.contains(id) {
+                            Text("This alternative is from a different publisher. It won’t replace your extension.").noteStyle()
+                        }
                         if preview.permissions.isEmpty { Text("No additional permissions requested.").noteStyle() }
                         ForEach(preview.permissions, id: \.self) { permission in
                             Label(permission.text, systemImage: permission.symbol).fixedSize(
@@ -91,6 +94,9 @@ struct MigrationExtensionList: View {
                         ExtensionIcon(image: entry.icon, size: 38)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(entry.name).font(.system(size: 16, weight: .semibold))
+                            if store.alternatives.contains(entry.id) {
+                                Text("Alternative from a different publisher").font(.caption).foregroundStyle(.secondary)
+                            }
                             Text(entry.blurb).font(.system(size: 13.5)).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()

@@ -34,12 +34,13 @@
       "tested": "2026-11-11"
     },
     {
-      "id": "bcjindcccaagfpapjjmafapmmgkkhgoa",
+      "id": "gpmodmeblccallcadopbcoeoejepgpnb",
+      "alternativeFor": "bcjindcccaagfpapjjmafapmmgkkhgoa",
       "name": "JSON Formatter",
-      "blurb": "Readable, collapsible JSON in the browser.",
+      "blurb": "Collapsible JSON by json-formatter.js.org.",
       "category": "Developers",
       "tint": "#6b5bd2",
-      "tested": "2026-11-11"
+      "tested": "2026-12-25"
     },
     {
       "id": "lidfahaahiogmnlccifabccgplofocck",
