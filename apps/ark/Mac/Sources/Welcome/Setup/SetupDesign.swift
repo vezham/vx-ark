@@ -99,8 +99,11 @@ private struct SetupButtonPointer: ViewModifier {
     @State private var pushed = false
 
     func body(content: Content) -> some View {
+        // Keep tracking the pointer while disabled, but preserve the button's real enabled state.
         content
+            .environment(\.isEnabled, enabled)
             .onHover { hovering = $0 }
+            .environment(\.isEnabled, true)
             .onChange(of: enabled && hovering) { _, active in setHand(active) }
             .onDisappear {
                 hovering = false

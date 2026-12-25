@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct GlassTimeline: View {
@@ -8,6 +9,9 @@ struct GlassTimeline: View {
     let controlsVisible: Bool
     let focused: Bool
     @State private var pointing = false
+    @State private var overHandle = false
+    @State private var pushedCursor: NSCursor?
+    @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorSchemeContrast) private var contrast
@@ -17,6 +21,22 @@ struct GlassTimeline: View {
     private var inkMap: [Bool] { expanded ? player.contrast.expandedInk : player.contrast.restingInk }
     private var barHeight: CGFloat { expanded ? 5 : (contrast == .increased ? 3 : 2.5) }
     private var motion: Animation? { reduceMotion ? nil : .smooth(duration: 0.19) }
+
+    private var cursor: NSCursor? {
+        guard enabled, controlsVisible else { return nil }
+        if player.isScrubbing { return .closedHand }
+        guard pointing else { return nil }
+        return overHandle ? .openHand : .pointingHand
+    }
+
+    // The handle and track share one cursor, including when a drag leaves the track.
+    private func setCursor(_ next: NSCursor?) {
+        guard pushedCursor != next else { return }
+        if pushedCursor != nil { NSCursor.pop() }
+        next?.push()
+        pushedCursor = next
+    }
+
     private func timeString(_ seconds: TimeInterval) -> String {
         let time = Int(seconds.rounded(.down))
         return String(format: "%d:%02d", time / 60, time % 60)
@@ -117,7 +137,10 @@ struct GlassTimeline: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.105), value: inkMap)
                 .offset(x: inset, y: center - geo.size.height / 2)
                 .animation(motion, value: expanded)
-                knob.position(x: handleX, y: center)
+                knob
+                    .contentShape(.capsule)
+                    .onHover { overHandle = $0 }
+                    .position(x: handleX, y: center)
                     .opacity(expanded ? 1 : 0)
                     .animation(motion, value: expanded)
                 if player.showsScrubTime {
@@ -144,6 +167,12 @@ struct GlassTimeline: View {
         }
         .frame(height: 2 * Self.inset)
         .onHover { pointing = $0 }
+        .onChange(of: cursor) { _, next in setCursor(next) }
+        .onDisappear {
+            pointing = false
+            overHandle = false
+            setCursor(nil)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Film position")
         .accessibilityValue("\(timeString(player.duration * player.progress)) of \(timeString(player.duration))")
