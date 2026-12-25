@@ -77,17 +77,18 @@ struct PasswordSettings: View {
                 }
                 Section("Import passwords") {
                     Button("Import CSV…") { importing = true }.disabled(importTask != nil)
-                    Menu("Import from Browser") {
-                        if browserSources.isEmpty && geckoSources.isEmpty { Text("No supported browser profiles found") }
-                        ForEach(browserSources) { source in
-                            Button(source.name) { importBrowser(source) }
-                        }
-                        ForEach(geckoSources) { source in
-                            Button(source.name) { runImport { GeckoPasswords.run(source) } }
-                        }
-                    }.disabled(importTask != nil)
-                    Text("macOS may ask for a Chromium browser’s Safe Storage key. Firefox profiles with a primary password require CSV export.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    if !browserSources.isEmpty || !geckoSources.isEmpty {
+                        Menu("Import from Browser") {
+                            ForEach(browserSources) { source in
+                                Button(source.name) { importBrowser(source) }
+                            }
+                            ForEach(geckoSources) { source in
+                                Button(source.name) { runImport { GeckoPasswords.run(source) } }
+                            }
+                        }.disabled(importTask != nil)
+                        Text("macOS may ask for a Chromium browser’s Safe Storage key. Firefox profiles with a primary password require CSV export.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Text("Existing accounts are kept. The original file stays where you saved it.")
                         .font(.caption).foregroundStyle(.secondary)
                     if let importMessage { Text(importMessage).font(.caption) }
