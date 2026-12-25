@@ -58,6 +58,7 @@ final class ArcMigrationMerge {
     private var claimedSpaces = Set<UUID>()
     private var tabsByID: [UUID: BrowserTab] = [:]
     private var localMoves = 0
+    private var profileConflicts = Set<String>()
     private let legacy = Set(UserDefaults.standard.stringArray(forKey: "importedSpaces") ?? [])
     private let repaired = Set(UserDefaults.standard.stringArray(forKey: ArcDuplicateRepair.baselineKey) ?? [])
     private var window: Browser? { library.windows.first { !$0.isPrivateWindow } }
@@ -76,6 +77,16 @@ final class ArcMigrationMerge {
         let spaces = input.spaces.filter(options.includes)
         if options.spaces {
             for source in spaces { importSpace(source) }
+        } else if options.archive, input.archive != nil {
+            // An archive-only import also uses Space receipts to route closed tabs.
+            let local = Dictionary(library.regularSpaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for source in spaces {
+                guard let id = receipt["space:" + source.id] ?? recoveredSpaces[source.id],
+                      let space = local[id] else { continue }
+                if space.websiteProfileID != profileIDs[source.profileKey ?? ""] {
+                    profileConflicts.insert(source.id)
+                }
+            }
         }
         for profile in profiles {
             let key = ArcMigration.key(profile.folder)
@@ -92,6 +103,11 @@ final class ArcMigrationMerge {
             }
         }
         if options.archive, let archive = input.archive { importArchive(archive, spaces: spaces) }
+        if !profileConflicts.isEmpty {
+            let names = spaces.filter { profileConflicts.contains($0.id) }.map(\.name)
+            let affected = names.count == 1 ? "“\(names[0])” uses a different profile" : "\(names.count) Spaces use different profiles"
+            summary.notes.append("\(affected) in Ark. To switch a Space, choose Set Profile in Ark, then import again.")
+        }
         if localMoves > 0 { summary.notes.append("Kept locally moved tabs and Spaces in their current locations and profiles.") }
         // Bind identities before the first actor hop, so another import cannot
         // see new Spaces without the corresponding receipt.
@@ -256,12 +272,11 @@ final class ArcMigrationMerge {
         let fresh = existing == nil
         let recovered = receipt[key] == nil && recoveredSpaces[source.id] == space.id
         claimedSpaces.insert(space.id)
-        let reassign = receipt.changed("owner:" + key, source.profileKey ?? "") && space.websiteProfileID != profile
-        // A local profile change breaks the original import boundary. Leave
-        // this Space and its live sessions alone, even if Arc added new tabs.
-        if !fresh && !reassign && space.websiteProfileID != profile {
-            summary.skip(.spaces, "This Space moved to another profile in Ark.")
-            localMoves += 1
+        // Switching profiles resets every live page in the Space. A change in
+        // either browser requires an explicit Set Profile decision in Ark.
+        if !fresh && space.websiteProfileID != profile {
+            profileConflicts.insert(source.id)
+            summary.skip(.spaces, "The Space uses a different profile in Ark.")
             return
         }
         destinations[source.id] = space
@@ -270,8 +285,8 @@ final class ArcMigrationMerge {
         let name = candidates.contains { $0 !== space && $0.name == base } ? base + " (Arc)" : base
         let rename = receipt.changed(key, source.name) && !recovered && space.name != name
         if fresh || rename { space.name = name }
-        if fresh || reassign { library.assignWebsiteProfile(profile, to: space) }
-        summary.record(.spaces, new: fresh, changed: rename || reassign)
+        if fresh { library.assignWebsiteProfile(profile, to: space) }
+        summary.record(.spaces, new: fresh, changed: rename)
         if options.appearance {
             let changeIcon = receipt.changed("icon:" + key, source.symbol) && space.symbol != source.symbol
             if fresh || changeIcon { space.symbol = source.symbol }
@@ -531,6 +546,10 @@ final class ArcMigrationMerge {
         for entry in archive.entries {
             if let id = entry.spaceID {
                 guard owners[id] != nil else { continue }
+                if profileConflicts.contains(id) {
+                    summary.skip(.archive, "The Space uses a different profile in Ark.")
+                    continue
+                }
             } else if !options.includesUnscopedArchive {
                 omitted += 1
                 continue
@@ -577,6 +596,10 @@ final class ArcMigrationMerge {
         var added: [ArchivedArcSpace] = []
         for item in archive.sharedSpaces {
             guard let profile = owners[item.spaceID] else { continue }
+            if profileConflicts.contains(item.spaceID) {
+                summary.skip(.shared, "The Space uses a different profile in Ark.")
+                continue
+            }
             let key = "shared:" + item.contents.id
             if receipt[key] != nil || saved.contains(where: { $0.id == item.contents.id }) {
                 summary[.shared].existing += 1

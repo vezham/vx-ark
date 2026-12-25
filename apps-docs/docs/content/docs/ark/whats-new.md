@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.69 · Keeping your Ark sign-ins when importing from Arc on Mac
+
+The import screen and summary now explain what happens to website sign-ins. Your existing Ark sign-ins stay in place. For sites you used only in Arc, sign in again in Ark even if you imported saved passwords.
+
+If a Space uses a different profile in Arc, Ark skips that Space and its associated archive items during re-import. To change the profile, choose Set Profile in Ark and import again.
+
 ## 1.1.68 · Repairing duplicate Arc imports on Mac
 
 If Ark detects duplicate Arc profiles, you can review them in Settings → General. With browser sync off, Ark can back up the library and merge matching copies on the next launch. Your original profiles and website data stay in place.

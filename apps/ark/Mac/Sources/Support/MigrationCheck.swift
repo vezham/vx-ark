@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import ScreenCaptureKit
 import SwiftUI
 import BrowserCore
 import WebKit
@@ -23,7 +24,8 @@ struct MigrationCheck {
         guard let browser = delegate.browser else { note("no window"); exit(1) }
         let library = delegate.library
         note("sandboxed=\(AppFolders.isSandboxed) support=\(AppFolders.support.path)")
-        if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-local-moves", "arc-recovery", "arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
+        if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-local-moves", "arc-recovery",
+            "arc-site-seed", "arc-site-verify", "arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
             do { try await arcSession(browser) }
             catch { note("FAIL: " + String(describing: error)); exit(1) }
             if reviewSummary { return }
@@ -448,6 +450,179 @@ struct MigrationCheck {
         note("PASS \(first.saved) synthetic custom origins and \(repeatRun.duplicates) repeats in memory")
     }
 
+    // A synthetic Arc sidebar points to a loopback test site. Each profile gets
+    // a different non-secret marker at the same origin, shared by its Spaces.
+    // Never read a source browser's cookies, account names or site storage.
+    private func checkArcSiteContinuity(_ browser: Browser, base: URL) async throws {
+        let library = browser.library
+        let seed = mode == "arc-site-seed"
+        guard AppFolders.isSandboxed, base.scheme == "http", base.port != nil, !library.syncCoordinator.isConfigured,
+              seed ? library.settings.websiteProfiles.isEmpty : library.settings.websiteProfiles.count == 17
+        else { throw CheckFailure("Expected the isolated site continuity fixture") }
+        // The last two are negative controls. The user deselects one Space
+        // and all of one other profile. Only 18 profiles / 30 Spaces should land.
+        let spaces: [[String: Any]] = (0..<32).map { i in
+            let n = i == 31 ? 18 : i % 18
+            var entry: [String: Any] = ["id": "qa-\(i)", "title": "QA Space \(i)", "containerIDs": ["unpinned", "list-\(i)"]]
+            if n != 0 { entry["profile"] = ["custom": ["directoryBasename": "Profile \(n)"]] }
+            return entry
+        }
+        let items: [[String: Any]] = (0..<32).flatMap { i -> [[String: Any]] in
+            let url = base.appending(path: "ark-site/\(i)").absoluteString
+            return [["id": "list-\(i)", "childrenIds": ["tab-\(i)"]],
+                    ["id": "tab-\(i)", "data": ["tab": ["savedURL": url]]]]
+        }
+        let root = AppFolders.support.appending(path: "Synthetic Arc")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let source = ImportSource(id: "arc", name: "Arc", kind: .chromium(dataDir: root.appending(path: "User Data")), profiles: [])
+        func writeSidebar(_ rows: [[String: Any]]) throws {
+            let data = try JSONSerialization.data(withJSONObject: ["sidebar": ["containers": [["spaces": rows, "items": items]]]])
+            try data.write(to: root.appending(path: "StorableSidebar.json"), options: .atomic)
+        }
+        try writeSidebar(spaces)
+        func capture(_ flow: SetupMigration, _ name: String) async throws {
+            guard ProcessInfo.processInfo.environment["ARK_SITE_PREVIEW"] == "1" else { return }
+            let content = ZStack {
+                SetupAtmosphere()
+                SetupMigrationPage(flow: flow, library: library, onBack: {}, onFinish: {}).padding(.top, 50)
+            }.frame(width: 1080, height: 658).tint(.jade).environment(library)
+            let controller = NSHostingController(rootView: content)
+            let panel = NSWindow(contentViewController: controller)
+            panel.appearance = NSAppearance(named: name == "options" ? .aqua : .darkAqua)
+            panel.center()
+            panel.orderFront(nil)
+            defer { panel.orderOut(nil) }
+            await pause(0.65)
+            let windows = try await SCShareableContent.currentProcess.windows
+            guard let target = windows.first(where: { $0.windowID == CGWindowID(panel.windowNumber) }) else {
+                throw CheckFailure("No preview")
+            }
+            let config = SCStreamConfiguration()
+            config.ignoreShadowsSingleWindow = true
+            config.showsCursor = false
+            config.width = Int(panel.frame.width * panel.backingScaleFactor)
+            config.height = Int(panel.frame.height * panel.backingScaleFactor)
+            let image = try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(desktopIndependentWindow: target), configuration: config)
+            let rep = NSBitmapImageRep(cgImage: image)
+            guard let png = rep.representation(using: .png, properties: [:]) else { throw CheckFailure("No PNG") }
+            try png.write(to: root.appending(path: name + ".png"))
+        }
+        func merge(first: Bool) async throws {
+            let flow = SetupMigration()
+            flow.pick(source)
+            flow.advance()
+            for _ in 0..<100 where flow.loading { await pause(0.05) }
+            guard flow.phase == .profiles, flow.profiles.count == 19 else { throw CheckFailure("Profile preview") }
+            flow.selectProfiles(flow.selectedProfiles.subtracting(["Profile 18"]))
+            flow.advance()
+            guard flow.phase == .options, !flow.passwords.selected else { throw CheckFailure("Unexpected password consent") }
+            flow.selectMode(.custom)
+            for _ in 0..<100 where flow.counting { await pause(0.05) }
+            guard flow.estimates.spaces.count == 31 else { throw CheckFailure("Excluded profile in preview") }
+            flow.excludedSpaces = ["qa-30"]
+            flow.refresh() // Dismissing More options refreshes the category counts.
+            for _ in 0..<100 where flow.counting { await pause(0.05) }
+            guard flow.estimates.totals[.spaces] == 30, flow.estimates.totals[.tabs] == 30 else {
+                throw CheckFailure("Excluded Space in preview")
+            }
+            if first { try await capture(flow, "options") }
+            flow.start(in: library, reduced: true)
+            for _ in 0..<200 where flow.busy { await pause(0.05) }
+            guard flow.phase == .summary, let summary = flow.arcReport,
+                  summary[.profiles].total == 18, summary[.spaces].total == 30, summary.skipped == 0,
+                  library.settings.websiteProfiles.count == 17,
+                  !library.regularSpaces.contains(where: { ["QA Space 30", "QA Space 31"].contains($0.name) }),
+                  first ? summary[.spaces].added == 30 : summary.changes == 0
+            else { throw CheckFailure("Unexpected Arc profile or Space change") }
+            if first { try await capture(flow, "receipt") }
+        }
+        if seed { try await merge(first: true) }
+        // On relaunch, check persistence before invoking the importer again.
+        try await checkSiteMarkers(browser, base: base, phase: seed ? "seed" : "verify")
+        try await checkPrivateSite(library, base: base)
+        try await merge(first: false)
+        if seed {
+            var moved = spaces
+            moved[0]["profile"] = moved[1]["profile"]
+            try writeSidebar(moved)
+            let shared = try JSONSerialization.data(withJSONObject: ["space": spaces[0], "items": Array(items.prefix(2))] as [String: Any])
+            try await checkArcProfileConflict(browser, base: base, source: source, shared: String(decoding: shared, as: UTF8.self))
+            try writeSidebar(spaces)
+            _ = try await URLSession.shared.data(from: base.appending(path: "repeat"))
+            try await checkSiteMarkers(browser, base: base, phase: "repeat")
+        }
+        guard library.saveNow(sync: false) else { throw CheckFailure("Could not persist QA state") }
+        note("PASS \(mode) 18 isolated website stores, 30 imported Spaces, profile and Space exclusions")
+    }
+
+    private func checkPrivateSite(_ library: Library, base: URL) async throws {
+        let probe = base.appending(path: "private-probe")
+        library.openWindow(.privateTab(probe))
+        defer { library.windows.first(where: \.isPrivateWindow)?.closePrivateWindow() }
+        for _ in 0..<100 {
+            await pause(0.08)
+            if let window = library.windows.first(where: \.isPrivateWindow),
+               let web = window.currentController?.page.view as? WKWebView,
+               !web.configuration.websiteDataStore.isPersistent, web.url == probe, web.title == "Private QA" { return }
+        }
+        throw CheckFailure("Private browsing was not isolated")
+    }
+
+    private func checkArcProfileConflict(_ browser: Browser, base: URL, source: ImportSource, shared: String) async throws {
+        let library = browser.library
+        guard let original = library.regularSpaces.first(where: { $0.name == "QA Space 0" }),
+              original.websiteProfileID == nil else { throw CheckFailure("Missing Default Space") }
+        let ids = original.allTabs.map(\.id)
+        let url = base.appending(path: "declined-archive").absoluteString
+        let archive = """
+        {"items":["conflict",{"source":{"space":{"_0":"qa-0"}},"archivedAt":86400,
+            "sidebarItem":{"data":{"tab":{"savedURL":"\(url)"}}}},
+            "shared",{"source":{"space":{"_0":"qa-0"}},"archivedAt":86400,
+            "sidebarItem":{"data":{"sharedObject":{"sidebarData":{"space":{"_0":\(shared)}}}}}}]}
+        """
+        var options = ArcSelection(mode: .custom, excludedProfiles: ["Profile 18"], excludedSpaces: ["qa-30"])
+        var input = try await ArcMigration.read(source, selection: options)
+        input.archive = try ArcArchiveImport(data: Data(archive.utf8), spaceIDs: ["qa-0"])
+        for includeSpaces in [true, false] {
+            options.spaces = includeSpaces
+            let report = await ArcMigrationMerge(into: library, options: options).apply(input)
+            guard report.changes == 0, report[.spaces].skipped == (includeSpaces ? 1 : 0),
+                  report[.archive].skipped == 1, report[.shared].skipped == 1, library.archivedSpaces.isEmpty,
+                  original.websiteProfileID == nil, original.allTabs.map(\.id) == ids,
+                  !library.archive.contains(where: { $0.url?.absoluteString == url })
+            else { throw CheckFailure("Re-import crossed an Ark profile boundary") }
+        }
+    }
+
+    private func checkSiteMarkers(_ browser: Browser, base: URL, phase: String) async throws {
+        var stores = [UUID?]()
+        for i in 0..<30 {
+            let n = i % 18
+            guard let space = browser.library.regularSpaces.first(where: { $0.name == "QA Space \(i)" }),
+                  space.listedToday.count == 1, let tab = space.listedToday.first,
+                  tab.url == base.appending(path: "ark-site/\(i)") else { throw CheckFailure("Unexpected test tab \(i)") }
+            browser.selectSpace(space)
+            browser.select(tab)
+            guard let web = browser.currentController?.page.view as? WKWebView else { throw CheckFailure("Missing test view") }
+            let store = web.configuration.websiteDataStore
+            guard store.isPersistent, store.identifier == space.websiteProfileID, (store.identifier == nil) == (n == 0),
+                  i < 18 ? !stores.contains(store.identifier) : stores[n] == store.identifier
+            else { throw CheckFailure("Site store mismatch for test Space \(i)") }
+            stores.append(store.identifier)
+            if phase == "repeat" { web.reloadFromOrigin() }
+            var ready = false
+            for _ in 0..<100 {
+                await pause(0.08)
+                if web.url == tab.url, !web.isLoading, web.title == "Ark QA \(phase) \(i)" {
+                    ready = true
+                    break
+                }
+            }
+            guard ready else { throw CheckFailure("Site state mismatch for test Space \(i) during \(phase)") }
+        }
+    }
+
     private func arcSession(_ browser: Browser) async throws {
         let env = ProcessInfo.processInfo.environment
         guard Bundle.main.bundleIdentifier?.hasPrefix("app.vezham.ark.qa.migration.") == true,
@@ -458,6 +633,10 @@ struct MigrationCheck {
         }
         let library = browser.library
         let home = URL(fileURLWithPath: root, isDirectory: true)
+        if mode == "arc-site-seed" || mode == "arc-site-verify" {
+            try await checkArcSiteContinuity(browser, base: base)
+            return
+        }
         if mode == "arc-recovery" {
             try await checkArcRecovery(library, home: home)
             return

@@ -187,11 +187,20 @@ struct SetupMigrationPage: View {
                         Text("·")
                         Text(flow.profileTitle).lineLimit(1).truncationMode(.middle).help(flow.profileTitle)
                     }
+                    // Keep Space exclusions reachable even when the category list scrolls.
+                    if source.isArc && flow.phase == .options && showsDetailsButton {
+                        Spacer()
+                        detailsButton
+                    }
                 }.font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).padding(.bottom, 3)
             }
             SetupDisplay(title, flow.phase == .browser ? 48 : 38)
-            Text(caption).font(.system(size: 16)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if flow.source?.isArc == true && (flow.phase == .options || flow.phase == .summary) {
+                ArcSignInNotice().font(.system(size: 15))
+            } else {
+                Text(caption).font(.system(size: 16)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
     var browserPicker: some View {
@@ -276,11 +285,17 @@ struct SetupMigrationPage: View {
             }.padding(.horizontal, 20).paper(21)
         }
     }
+    private var showsDetailsButton: Bool { flow.mode == .custom && flow.hasDetails }
+    private var detailsButton: some View {
+        Button("More options…") { details = true }.buttonStyle(.link).setupButtonPointer()
+    }
+
     var options: some View {
         VStack(alignment: .leading, spacing: 11) {
-            choice("Import everything", selected: flow.mode == .all, action: { flow.selectMode(.all) }) {
+            let allTitle = flow.source?.isArc == true ? "Import all browsing data" : "Import everything"
+            choice(allTitle, selected: flow.mode == .all, action: { flow.selectMode(.all) }) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Import everything").font(.system(size: 16, weight: .semibold))
+                    Text(allTitle).font(.system(size: 16, weight: .semibold))
                     Text(flow.source?.setupDescription ?? "").font(.system(size: 13.5)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -318,22 +333,23 @@ struct SetupMigrationPage: View {
                 }.padding(.horizontal, 18).padding(.vertical, 10).soft(14)
             }
             passwordOption
-            HStack {
-                Text(importNote).noteStyle().lineLimit(2).help(importNote)
-                Spacer()
-                if flow.mode == .custom && flow.hasDetails {
-                    Button("More options…") { details = true }.buttonStyle(.link).setupButtonPointer()
+            if importNote != nil || (flow.source?.isArc != true && showsDetailsButton) {
+                HStack {
+                    if let importNote { Text(importNote).noteStyle().lineLimit(2).help(importNote) }
+                    Spacer()
+                    if flow.source?.isArc != true && showsDetailsButton { detailsButton }
                 }
             }
         }
     }
 
-    private var importNote: String {
+    private var importNote: String? {
         if flow.needsSpace { return "Select a Space in More options to continue." }
         if flow.source?.id == "firefox", flow.passwords.file != nil {
             return "Approve with macOS to save passwords in Keychain. Delete the unencrypted CSV after import."
         }
         if flow.passwords.selected {
+            if flow.source?.isArc == true { return "macOS will ask before Ark saves passwords to Keychain." }
             return "Approve with macOS to save passwords in Keychain. You’ll sign in again."
         }
         if flow.source?.id == "firefox", flow.passwords.canChooseFile {
@@ -342,7 +358,8 @@ struct SetupMigrationPage: View {
         if flow.source?.id == "dia" && flow.browsing.contains(.spaces) {
             return "Dia Space counts require Keychain access at import."
         }
-        return flow.estimates.notices.first ?? "You’ll sign in again."
+        if let notice = flow.estimates.notices.first { return notice }
+        return flow.source?.isArc == true ? nil : "You’ll sign in again."
     }
 
     private var passwordOption: some View {

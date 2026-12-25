@@ -1,6 +1,21 @@
 import SwiftUI
 import BrowserCore
 
+/// A saved password and a website session are separate. The import overview
+/// and its receipt must say the same thing, even for a passwords-only import.
+struct ArcSignInNotice: View {
+    var body: some View {
+        Label {
+            Text("Ark keeps your existing sign-ins. Arc sign-ins don’t transfer, even if you import saved passwords.")
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "lock.shield")
+        }
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct ArcMigrationOptionsView: View {
     let preview: ArcMigration
     @Binding var options: ArcSelection
@@ -70,9 +85,9 @@ struct ArcMigrationOptionsView: View {
         if !preview.warnings.isEmpty {
             Section { ForEach(preview.warnings, id: \.self) { Text($0) } }
         }
-        Section("Manual setup") {
-            Text("Sign in to sites again. Passwords, cookies, extensions and Arc Boosts stay in Arc.")
-                .foregroundStyle(.secondary)
+        Section("Website sign-ins") {
+            ArcSignInNotice()
+            Text("This import leaves passwords, extensions and Boosts in Arc.").foregroundStyle(.secondary)
         }
     }
 
@@ -179,8 +194,9 @@ struct ArcMigrationSummaryView: View {
                 ForEach(summary.notes.indices, id: \.self) { Text(summary.notes[$0]) }
             }
         }
-        Section("Manual setup") {
-            Text("Sign in to sites again and set up extensions separately. Passwords, cookies and Arc Boosts weren’t copied.")
+        Section("Website sign-ins") {
+            ArcSignInNotice()
+            Text("Sign in again on sites you used only in Arc.").foregroundStyle(.secondary)
         }
     }
 }
