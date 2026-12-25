@@ -14,7 +14,7 @@ final class SpaceLinkTransferUITests: XCTestCase {
 
         let bookmarksButton = app.buttons["Export All Spaces as Bookmarks…"]
         func reveal(_ button: XCUIElement) {
-            let form = app.collectionViews.firstMatch
+            let form = app.collectionViews["ark.settings.form"].firstMatch
             XCTAssertTrue(form.waitForExistence(timeout: 10))
             let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
             let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40))

@@ -28,7 +28,7 @@ final class AboutUITests: XCTestCase {
         try selectPageCommand("Settings", in: app)
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
 
-        let form = app.collectionViews.firstMatch
+        let form = app.collectionViews["ark.settings.form"].firstMatch
         let about = app.descendants(matching: .any)["ark.settings.about"].firstMatch
         for _ in 0..<12 {
             if about.exists && about.isHittable { break }

@@ -49,7 +49,7 @@ final class MembershipCardUITests: XCTestCase {
         XCTAssertTrue(app.webViews.firstMatch.staticTexts["Tab 1"].waitForExistence(timeout: 35))
         try selectPageCommand("Settings", in: app)
         XCTAssertTrue(app.navigationBars["Settings"].firstMatch.waitForExistence(timeout: 10))
-        let form = app.collectionViews.firstMatch
+        let form = app.collectionViews["ark.settings.form"].firstMatch
         let link = app.descendants(matching: .any)["My Ark"].firstMatch
         for _ in 0..<12 {
             if link.exists && link.isHittable { break }

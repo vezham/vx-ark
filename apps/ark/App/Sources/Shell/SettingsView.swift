@@ -364,6 +364,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("ark.settings.about")
                 }
             }
+            .accessibilityIdentifier("ark.settings.form")
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
