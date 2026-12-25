@@ -59,6 +59,7 @@ final class ArcMigrationMerge {
     private var tabsByID: [UUID: BrowserTab] = [:]
     private var localMoves = 0
     private let legacy = Set(UserDefaults.standard.stringArray(forKey: "importedSpaces") ?? [])
+    private let repaired = Set(UserDefaults.standard.stringArray(forKey: ArcDuplicateRepair.baselineKey) ?? [])
     private var window: Browser? { library.windows.first { !$0.isPrivateWindow } }
 
     init(into library: Library, options: ArcSelection) {
@@ -298,7 +299,9 @@ final class ArcMigrationMerge {
                 summary[.themes].updated += 1
             }
         }
-        receipt.rebuildingSidebar = recovered
+        // Folder and split fingerprints include local IDs. Seed new keys
+        // after a repair without overwriting the original's local edits.
+        receipt.rebuildingSidebar = recovered || repaired.contains(space.id.uuidString)
         defer { receipt.rebuildingSidebar = false }
         if options.pins {
             summary.sidebar(source.pinOmissions, kind: .pins, splits: options.splits)

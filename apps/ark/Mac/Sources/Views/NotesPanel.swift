@@ -74,15 +74,11 @@ final class NotesUI {
                 }
                 capture.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: nil)
                 items.append(contentsOf: [easel, capture])
-                let fill = ClosureMenuItem(title: "Fill Saved Password…") {
-                    browser.passwordAction(at: point, expectedURL: url, save: false)
-                }
-                fill.image = NSImage(systemSymbolName: "key", accessibilityDescription: nil)
                 let save = ClosureMenuItem(title: "Save Password from Page…") {
-                    browser.passwordAction(at: point, expectedURL: url, save: true)
+                    browser.savePasswordFromPage(at: point, expectedURL: url)
                 }
                 save.image = NSImage(systemSymbolName: "key.fill", accessibilityDescription: nil)
-                items.append(contentsOf: [fill, save])
+                items.append(save)
             }
             return items
         }

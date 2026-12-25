@@ -239,7 +239,7 @@ struct SettingsView: View {
         "Spaces": "profiles",
         "Start with a fresh window": "startup launch session restore",
         "Confirm before quitting Ark": "exit quit",
-        "Import from Another Browser…": "browser data bookmarks history",
+        "Import from Another Browser…": "browser data bookmarks history Arc repair duplicate profiles spaces",
         "Default page zoom": "website scale text size",
         "Conserve power when on low power or running hot": "performance battery energy",
         "Tabs": "tab behavior",

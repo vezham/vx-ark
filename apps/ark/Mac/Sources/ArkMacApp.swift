@@ -17,6 +17,7 @@ struct ArkMacApp: App {
         // (Ark's own WebKit, if any, was taken up before main(): PatchedWebKitStart.c.)
         // Before anything opens a store: bring data over from the old sandbox container, once.
         SandboxMigration.runIfNeeded()
+        ArcRepairStartup.runIfRequested()
     }
 
     var body: some Scene {
@@ -114,9 +115,10 @@ private struct WindowRoot: View {
                 let mirror = library.takeMirroredWindowSession(sceneKey: saved)
                 let key = mirror?.key ?? saved ?? UUID()
                 windowKey = key.uuidString
-                let fallback = saved == nil && library.persistsSession && library.windows.isEmpty && !library.startedFresh
+                let useBackup = saved == nil || (ArcRepairStartup.repaired && library.windows.isEmpty)
+                let fallback = useBackup && library.persistsSession && library.windows.isEmpty && !library.startedFresh
                     ? try? JSONDecoder().decode(SplitSession.self, from: firstSplitSession) : nil
-                let splits = saved == nil ? fallback?.splits ?? [:]
+                let splits = useBackup ? fallback?.splits ?? [:]
                     : (try? JSONDecoder().decode([UUID: SpaceSplitGroups].self, from: savedSplits)) ?? [:]
                 let foldedData = saved != nil ? savedFoldedGroups
                     : (library.windows.isEmpty && !library.startedFresh ? firstWindowFoldedGroups : Data())
@@ -331,6 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DispatchQueue.main.async { ArcRepairStartup.showResult() }
         NotificationCenter.default.addObserver(self, selector: #selector(windowMenuItemAdded(_:)),
                                                name: NSMenu.didAddItemNotification, object: nil)
         DispatchQueue.main.async { Shortcuts.shared.refreshWindowMenuKeys() }

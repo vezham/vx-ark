@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.68 · Repairing duplicate Arc imports on Mac
+
+If Ark detects duplicate Arc profiles, you can review them in Settings → General. With browser sync off, Ark can back up the library and merge matching copies on the next launch. Your original profiles and website data stay in place.
+
+Choose a saved account directly in a sign-in field. We removed “Fill Saved Password” from Page Tools and the page’s right-click menu. You can still manage saved accounts and authentication in Settings → Passwords.
+
 ## 1.1.67 · Importing from Arc on Mac
 
 When you import again, Ark can recognise previously imported Spaces and archived tabs even if the local import record is missing. It also preserves Space emoji and maps more Arc icons.

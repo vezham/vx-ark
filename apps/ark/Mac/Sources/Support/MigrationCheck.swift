@@ -361,13 +361,40 @@ struct MigrationCheck {
               let source = BrowserImport.detect(supportRoot: home.appending(path: "Library/Application Support"))
                 .first(where: { $0.isArc }) else { throw CheckFailure("Expected an isolated Arc fixture") }
         let options = ArcSelection()
+        let verifyRepair = ProcessInfo.processInfo.environment["ARK_VERIFY_REPAIR"] == "1"
+        if verifyRepair {
+            guard ArcRepairStartup.repaired else { throw CheckFailure("Expected a successful repair at launch") }
+            guard try ArcDuplicateRepair.plan(in: ArcRepairStartup.directory,
+                                              preferences: UserDefaults.standard.dictionaryRepresentation(),
+                                              stores: []) == nil else { throw CheckFailure("Repair was not idempotent") }
+            note("PASS repair and second repair check")
+        }
         let input = try await ArcMigration.read(source, selection: options)
         guard !input.spaces.isEmpty else { throw CheckFailure("No source Spaces") }
         func identities() -> [[UUID]] {
             let spaces = library.regularSpaces
             return [library.settings.websiteProfiles.map(\.id), spaces.map(\.id),
                     spaces.flatMap { $0.pinFolders.map(\.id) }, spaces.flatMap { $0.pinned.map(\.id) },
-                    spaces.flatMap { $0.listedToday.map(\.id) }, library.archive.map(\.id)]
+                    spaces.flatMap { $0.listedToday.map(\.id) }, library.archive.map(\.id),
+                    library.favoritesByProfile.values.flatMap { $0.map(\.id) }]
+        }
+        // A formerly full archive may have room for previously skipped
+        // closures. Check those independently, then require two stable passes.
+        if verifyRepair {
+            let before = identities()
+            let oldIDs = Set(library.archive.map(\.id))
+            let oldURLs = Set(library.archive.compactMap(\.url))
+            let report = await ArcMigrationMerge(into: library, options: options).apply(input)
+            let recovered = library.archive.filter { !oldIDs.contains($0.id) }
+            let distinct = Set(recovered.compactMap(\.url))
+            let expected = Int(ProcessInfo.processInfo.environment["ARK_EXPECT_RECOVERED_ARCHIVE"] ?? "") ?? 0
+            guard recovered.count == expected, report[.archive].added == expected,
+                  distinct.count == expected, oldURLs.isDisjoint(with: distinct),
+                  zip(before, identities()).allSatisfy({ Set($0).isSubset(of: Set($1)) }),
+                  ArcSummary.Kind.allCases.allSatisfy({ $0 == .archive || report[$0].added == 0 }) else {
+                throw CheckFailure("Unexpected change on first import after repair")
+            }
+            note("PASS \(expected) distinct previously omitted closures")
         }
         for pass in 1...2 {
             let before = identities()
@@ -380,7 +407,7 @@ struct MigrationCheck {
                 note("\(kind.rawValue) added=\(r.added) updated=\(r.updated) existing=\(r.existing) skipped=\(r.skipped)")
             }
             // A clean library already has starter Spaces, even for a one-Space fixture.
-            let initialImport = pass == 1 && before.dropFirst(2).allSatisfy(\.isEmpty)
+            let initialImport = pass == 1 && !verifyRepair && before.dropFirst(2).dropLast().allSatisfy(\.isEmpty)
             guard zip(before, after).allSatisfy({ old, new in
                 Set(old).isSubset(of: Set(new)) && (initialImport || old.count == new.count)
             }) else {

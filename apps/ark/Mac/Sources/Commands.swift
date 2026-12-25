@@ -474,8 +474,6 @@ struct BrowserCommands: Commands {
             Menu("Page Tools") {
                 Button("Fill My Contact Details…") { browser?.fillMyContactDetails() }
                     .disabled(!hasPage)
-                Button("Fill Saved Password…") { browser?.fillSavedPassword() }
-                    .disabled(!hasPage)
                 Button("Save Password from Page…") { browser?.savePasswordFromPage() }
                     .disabled(!hasPage)
                 Menu("Dark Page for This Site") {

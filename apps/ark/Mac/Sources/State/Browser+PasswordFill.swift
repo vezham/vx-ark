@@ -7,7 +7,7 @@ import WebKitEngine
 extension Browser {
     /// A context-menu selection first focuses the password field the person
     /// clicked. The page and origin are checked again before the menu action.
-    func passwordAction(at point: CGPoint, expectedURL: URL, save: Bool) {
+    func savePasswordFromPage(at point: CGPoint, expectedURL: URL) {
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, webView.url == expectedURL,
@@ -27,7 +27,7 @@ extension Browser {
                   !self.currentSpace.isPrivate, !tab.isPrivate, webView.url == expectedURL else {
                 self.showToast("Right-click a password field on this page first"); return
             }
-            if save { self.savePasswordFromPage() } else { self.fillSavedPassword() }
+            self.savePasswordFromPage()
         }
     }
 
@@ -79,9 +79,9 @@ extension Browser {
         }
     }
 
-    /// No page receives a secret until the person picks an account and authenticates.
+    /// Revalidate the selected suggestion against the current page before filling.
     /// A suggested subframe must have the same origin as the main page.
-    func fillSavedPassword(chosen: PasswordVault.Entry? = nil, frameID: String? = nil, usernameOnly: Bool = false) {
+    func fillSavedPassword(chosen selected: PasswordVault.Entry, frameID: String?, usernameOnly: Bool) {
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, let url = webView.url,
@@ -89,28 +89,7 @@ extension Browser {
               !webView.isLoading else { showToast("Select a loaded, non-private webpage first"); return }
         let host = site.key
         guard case .success(let all) = PasswordVault.list() else { showToast("Could not read saved accounts"); return }
-        let accounts = all.filter { PasswordVault.matches($0, site: site) }
-        guard !accounts.isEmpty else { showToast("No saved accounts for this site"); return }
-
-        let selected: PasswordVault.Entry
-        if let chosen {
-            guard accounts.contains(chosen) else { return }
-            selected = chosen
-        } else {
-            let alert = NSAlert()
-            alert.messageText = "Fill a saved password?"
-            alert.informativeText = "Choose an account for \(host). Click in the password field before filling."
-            alert.addButton(withTitle: "Continue")
-            alert.addButton(withTitle: "Cancel")
-            let choices = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
-            choices.addItems(withTitles: accounts.map {
-                let name = $0.account.isEmpty ? "No account name" : $0.account
-                return $0.host == host ? name : "\(name) · \($0.host)"
-            })
-            alert.accessoryView = choices
-            guard alert.runModal() == .alertFirstButtonReturn, accounts.indices.contains(choices.indexOfSelectedItem) else { return }
-            selected = accounts[choices.indexOfSelectedItem]
-        }
+        guard all.contains(selected), PasswordVault.matches(selected, site: site) else { return }
         Task { @MainActor [weak self, weak webView] in
             guard let self, let webView else { return }
             do {

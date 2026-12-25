@@ -48,6 +48,7 @@ struct GeneralSettings: View {
                 Button("Import from Another Browser…") { importing = true }.id("Import from Another Browser…")
                     .sheet(isPresented: $importing) { MoveToArkSheet().environment(browser) }
             }
+            ArcRepairSection()
         }
         .formStyle(.grouped)
         .onAppear(perform: refreshDefault)
