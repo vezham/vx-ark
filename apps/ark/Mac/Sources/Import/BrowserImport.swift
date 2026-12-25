@@ -1046,8 +1046,9 @@ extension Library {
         }
         let importedProfile = (options.bookmarks != .skip || options.history) ? destinationProfile(data.sourceProfileKey) : nil
         if options.history {
-            await profileHistory.store(for: importedProfile).importVisits(data.history)
-            result.history = data.history.count
+            // Browsers report cumulative visit counts, including visits imported on earlier runs.
+            let changes = await profileHistory.store(for: importedProfile).mergeHistorySnapshot(data.history)
+            result.history = changes.added + changes.updated
         }
         let importedKey = "importedSpaces"
         var already = Set(UserDefaults.standard.stringArray(forKey: importedKey) ?? [])
