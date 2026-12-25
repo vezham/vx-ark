@@ -1001,8 +1001,13 @@ enum BrowserImport {
         } catch {
             throw file.path.hasPrefix(safariFolder.path) ? ImportError.needsFullDiskAccess : ImportError.unreadable(file.lastPathComponent)
         }
+        // A clean Chromium shutdown can leave a WAL-mode History database without its log.
+        // Only the standalone copy is immutable. A copied WAL may contain the latest visits.
+        let standaloneHistory = copy.lastPathComponent == "History" && !fm.fileExists(atPath: copy.path + "-wal")
+        let location = standaloneHistory ? copy.absoluteString + "?immutable=1" : copy.path
+        let flags = SQLITE_OPEN_READONLY | (standaloneHistory ? SQLITE_OPEN_URI : 0)
         var db: OpaquePointer?
-        guard sqlite3_open_v2(copy.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
+        guard sqlite3_open_v2(location, &db, flags, nil) == SQLITE_OK, let db else {
             sqlite3_close(db)
             throw ImportError.unreadable(file.lastPathComponent)
         }
