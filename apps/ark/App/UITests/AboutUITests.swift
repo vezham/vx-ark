@@ -89,9 +89,14 @@ final class AboutUITests: XCTestCase {
             throw XCTSkip("Requires a Duo simulator with hinge control")
         }
         let orientation = device.orientation
-        defer {
+        let originalAngle = initialAngle.doubleValue
+        // A failed assertion can stop this test before Swift runs defer.
+        // Keep a half-folded display from intercepting the next test's taps.
+        addTeardownBlock { @MainActor in
+            let device = XCUIDevice.shared
             device.orientation = orientation
-            hinge.setValue(initialAngle, forKey: "angle")
+            let hinge = try XCTUnwrap(device.value(forKey: "hinge") as? NSObject)
+            hinge.setValue(originalAngle, forKey: "angle")
         }
         device.orientation = .portrait
         hinge.setValue(0, forKey: "angle")
