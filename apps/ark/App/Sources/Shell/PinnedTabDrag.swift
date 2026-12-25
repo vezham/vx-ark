@@ -11,7 +11,7 @@ private struct PinnedTabDragDrop: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-            .draggable(PinFolderDragItem.pin(tab.id)) { content }
+            .draggable(PinFolderDragItem.pin(tab.id)) { content.environment(browser) }
             .dropDestination(for: String.self) { items, location in
                 guard let value = items.first else { return false }
                 let moved: Bool

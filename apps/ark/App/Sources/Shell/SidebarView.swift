@@ -70,7 +70,9 @@ struct SidebarView: View {
                               if try await space.refreshGitHubPullRequests(cookies: cookies, existingFolderID: folderID, userInitiated: true) != nil { browser.scheduleSave() }
                           },
                           moveTodayTab: { browser.moveTodayTabToPinned($0, in: space, into: $1, relativeTo: $2, after: $3) }) { tab, paneCount in
+                // PinFolderList also hosts this row in a separate drag preview.
                 TabRow(tab: tab, selected: tab.id == space.selectedTabID, paneCount: paneCount)
+                    .environment(browser)
             }
             if !tiles.isEmpty {
                 LazyVGrid(columns: pinnedColumns, spacing: 8) {

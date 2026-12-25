@@ -11,6 +11,7 @@ import WebKit
 /// - `--capture-fixture`: add a page element below the capture controls.
 /// - `--site-style-fixture`: load synthetic markup with an HTTPS base URL.
 /// - `--split-fixture`: use two synthetic web pages with distinct content.
+/// - `--pinned-split-fixture`: show those pages as a single draggable pin with two destination folders.
 /// - `--website-profile-fixture`: verify isolated profile stores without loading a website.
 enum UITestSupport {
     static var forcedUnfolded: Bool? {
@@ -45,7 +46,8 @@ enum UITestSupport {
             }
             return browser
         }
-        if CommandLine.arguments.contains("--split-fixture") {
+        let pinnedSplit = CommandLine.arguments.contains("--pinned-split-fixture")
+        if pinnedSplit || CommandLine.arguments.contains("--split-fixture") {
             for number in 1...2 {
                 guard let url = URL(string: "https://split-fixture.test/pane-\(number)") else { continue }
                 let tab = browser.newTab(url: nil)
@@ -57,6 +59,20 @@ enum UITestSupport {
                     <title>Pane \(number)</title>
                     <h1>Split page \(number)</h1>
                     """, baseURL: url)
+            }
+            if pinnedSplit {
+                let space = browser.currentSpace
+                for tab in space.today.reversed() {
+                    browser.togglePinned(tab)
+                    tab.pinAsRow = true
+                }
+                guard space.pinned.count == 2 else { return browser }
+                browser.select(space.pinned[0])
+                _ = space.splitWith(space.pinned[1])
+                _ = space.addPinFolder(named: "Research")
+                _ = space.addPinFolder(named: "Reference")
+                space.isSidebarOpen = true
+                _ = browser.newTab(url: nil)
             }
             return browser
         }

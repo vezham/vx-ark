@@ -2,6 +2,39 @@ import XCTest
 
 @MainActor
 final class PinFolderUITests: XCTestCase {
+    func testSidebarDragsPinnedSplitFromRootAndBetweenFolders() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "1", "--posture", "unfolded", "--pinned-split-fixture"]
+        app.launch()
+        let research = app.buttons["Research"].firstMatch
+        if !research.waitForExistence(timeout: 3) {
+            let sidebar = app.buttons["Toggle Sidebar"].firstMatch
+            XCTAssertTrue(sidebar.waitForExistence(timeout: 10))
+            sidebar.tap()
+        }
+        XCTAssertTrue(research.waitForExistence(timeout: 5))
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pane 1'")).firstMatch
+        let other = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pane 2'")).firstMatch
+        for folder in [research, app.buttons["Reference"].firstMatch] {
+            XCTAssertTrue(row.isHittable)
+            XCTAssertFalse(other.exists)
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            row.coordinate(withNormalizedOffset: center)
+                .press(forDuration: 0.6, thenDragTo: folder.coordinate(withNormalizedOffset: center),
+                       withVelocity: .slow, thenHoldForDuration: 0.4)
+            folder.tap()
+            XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+            XCTAssertFalse(other.exists)
+            folder.tap()
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+        }
+        row.tap()
+        for number in 1...2 {
+            XCTAssertTrue(app.webViews.staticTexts["Split page \(number)"].waitForExistence(timeout: 10))
+        }
+    }
+
     func testCreatesAndCollapsesFolderInTheTabGallery() {
         continueAfterFailure = false
         let app = XCUIApplication()
