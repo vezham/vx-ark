@@ -307,7 +307,7 @@ public struct ArcSidebarImport: Sendable {
             let info = item["customInfo"] as? [String: Any]
             let icon = info?["iconType"] as? [String: Any]
             result.append(ImportedSpace(id: item["id"] as? String ?? name, name: name,
-                                        symbol: Self.spaceSymbol(icon: icon?["icon"] as? String, emoji: Self.emoji(icon), name: name),
+                                        symbol: Self.spaceSymbol(icon),
                                         profileKey: profileKey(item["profile"]),
                                         pins: pinned?.pins ?? [], folders: pinned?.folders ?? [], tabs: tabs?.pins ?? [],
                                         pinSplits: pinned?.splits ?? [], tabSplits: tabs?.splits ?? [],
@@ -350,7 +350,7 @@ public struct ArcSidebarImport: Sendable {
             let occurrence = occurrences[name, default: 0] + 1
             occurrences[name] = occurrence
             let id = "markdown-\(occurrence)-\(name)"
-            result.append(ImportedSpace(id: id, name: name, symbol: Self.spaceSymbol(icon: nil, emoji: nil, name: name),
+            result.append(ImportedSpace(id: id, name: name, symbol: Self.markdownSymbol(for: name),
                                         profileKey: nil, pins: pins, folders: folders, tabs: []))
         }
         for raw in document.split(whereSeparator: \.isNewline) {
@@ -411,14 +411,23 @@ public struct ArcSidebarImport: Sendable {
         return "symbol:" + symbol
     }
 
-    private static let namedSymbols = ["flag": "flag.fill", "planet": "globe", "code": "chevron.left.forwardslash.chevron.right",
-                                       "construction": "hammer.fill", "people": "person.2.fill",
-                                       "star": "sparkles", "bulb": "lightbulb", "leaf": "leaf", "pizza": "cup.and.saucer"]
+    private static let namedSymbols = [
+        "flag": "flag.fill", "planet": "globe", "code": "chevron.left.forwardslash.chevron.right",
+        "construction": "hammer.fill", "people": "person.2.fill", "star": "sparkles",
+        "bulb": "lightbulb", "leaf": "leaf", "pizza": "cup.and.saucer",
+        "book": "book.fill", "bookmark": "bookmark.fill", "terminal": "terminal.fill",
+        "airplane": "airplane", "square": "square.fill", "video": "video.fill",
+    ]
 
-    /// Search's Arc icon families, adapted to the symbols Ark uses for Spaces.
-    private static func spaceSymbol(icon: String?, emoji: String?, name: String) -> String {
-        if let icon, let result = namedSymbols[icon.lowercased()] { return result }
-        if let emoji { return "emoji:" + emoji }
+    // In a sidebar snapshot, no icon means the default. A Space name isn't an icon choice.
+    private static func spaceSymbol(_ type: [String: Any]?) -> String {
+        if let emoji = emoji(type) { return "emoji:" + emoji }
+        if let icon = type?["icon"] as? String, let symbol = namedSymbols[icon.lowercased()] { return symbol }
+        return "circle.fill"
+    }
+
+    /// Markdown exports contain headings but no icon metadata.
+    private static func markdownSymbol(for name: String) -> String {
         let words = name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         let names: [(String, [String])] = [
             ("briefcase", ["work", "job", "office", "boulot", "travail", "client"]),

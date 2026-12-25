@@ -113,7 +113,7 @@ struct SetupMigrationPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .id(flow.phase).transition(.opacity.combined(with: .offset(y: reduce ? 0 : 8)))
-                if let issue = flow.error ?? flow.extensions.error {
+                if let issue = flow.error {
                     Text(issue).font(.callout).foregroundStyle(.red).lineLimit(3).help(issue).padding(.top, 8)
                 }
                 Spacer(minLength: 12)
@@ -438,6 +438,9 @@ struct SetupMigrationPage: View {
                         Text(flow.extensions.added.isEmpty ? "Skipped" : flow.extensions.added.joined(separator: ", "))
                             .foregroundStyle(.secondary).font(.system(size: 13)).lineLimit(2)
                     }.frame(minHeight: 32)
+                    if !flow.extensions.failed.isEmpty {
+                        Text("Skipped extensions: " + flow.extensions.failed.map(\.name).joined(separator: ", ")).noteStyle()
+                    }
                 }
             }.font(.system(size: 15, weight: .medium)).padding(.horizontal, 18).padding(.vertical, 12).paper(20)
                 .animation(reduce ? nil : .smooth(duration: 0.18), value: flow.progress)
@@ -458,8 +461,12 @@ struct SetupMigrationPage: View {
     var primaryText: String {
         switch flow.phase {
         case .options: "Import"
-        case .extensions: flow.extensions.preparing ? "Preparing…" : "Review permissions"
-        case .permissions: "Add selected"
+        case .extensions:
+            if flow.extensions.preparing { "Preparing…" }
+            else if !flow.extensions.failed.isEmpty && flow.extensions.reviewed.isEmpty { "Try Again" }
+            else { "Review permissions" }
+        case .permissions:
+            flow.extensions.previews.count == 1 ? "Add extension" : "Add \(flow.extensions.previews.count) extensions"
         case .summary: "Continue"
         default: flow.loading ? "Reading…" : "Continue"
         }

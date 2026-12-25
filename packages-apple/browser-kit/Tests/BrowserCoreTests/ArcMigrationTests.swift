@@ -3,6 +3,29 @@ import Testing
 @testable import BrowserCore
 
 @Suite struct ArcMigrationTests {
+    @Test func preservesSidebarIconsWithoutGuessingFromSpaceNames() throws {
+        let data = Data(#"""
+        {"sidebar":{"containers":[{"spaces":[
+          {"id":"a","title":"Work","customInfo":{"iconType":{"icon":"book"}}},
+          {"id":"b","customInfo":{"iconType":{"icon":"bookmark"}}},
+          {"id":"c","customInfo":{"iconType":{"icon":"terminal"}}},
+          {"id":"d","customInfo":{"iconType":{"icon":"airplane"}}},
+          {"id":"e","customInfo":{"iconType":{"icon":"square"}}},
+          {"id":"f","customInfo":{"iconType":{"icon":"video"}}},
+          {"id":"g","customInfo":{"iconType":{"icon":"people"}}},
+          {"id":"h","customInfo":{"iconType":{"emoji_v2":"⚠️","emoji":11036}}},
+          {"id":"i","customInfo":{"iconType":{"emoji":129297}}},
+          {"id":"j","title":"AI"},
+          {"id":"k","title":"Work","customInfo":{"iconType":{"icon":"unknown"}}}
+        ]}]}}
+        """#.utf8)
+        let symbols = try ArcSidebarImport(data: data).spaces.map(\.symbol)
+        #expect(symbols == [
+            "book.fill", "bookmark.fill", "terminal.fill", "airplane", "square.fill", "video.fill",
+            "person.2.fill", "emoji:⚠️", "emoji:🤑", "circle.fill", "circle.fill",
+        ])
+    }
+
     @Test func preservesIdentitiesAndAppearance() throws {
         let data = Data(#"""
         {"sidebar":{"containers":[{"spaces":[

@@ -8,6 +8,7 @@ import Suggest
 private struct ArcReceipt {
     private static let key = "ark.arcMigration.receipt"
     private var values = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+    var rebuildingSidebar = false
 
     private func digest(_ text: String) -> String {
         Data(SHA256.hash(data: Data(text.utf8))).base64EncodedString()
@@ -22,6 +23,9 @@ private struct ArcReceipt {
         let field = digest("value:" + key)
         let stamp = fingerprint(parts)
         defer { values[field] = stamp }
+        // With no baseline, record the source without overwriting local
+        // folder state, titles, ordering or an existing split.
+        if rebuildingSidebar && values[field] == nil { return false }
         return values[field] != stamp
     }
 
@@ -45,6 +49,11 @@ final class ArcMigrationMerge {
     private var receipt = ArcReceipt()
     private var summary = ArcSummary()
     private var profileIDs: [String: UUID] = [:]
+    private var recoveredSpaces: [String: UUID] = [:]
+    // Read-only aliases for closures from an earlier, complete import batch.
+    // Never use these to move tabs or switch profiles.
+    private var archiveProfiles: [UUID: UUID] = [:]
+    private var archiveSpaces: [UUID: UUID] = [:]
     private var destinations: [String: Space] = [:]
     private var claimedSpaces = Set<UUID>()
     private var tabsByID: [UUID: BrowserTab] = [:]
@@ -60,7 +69,7 @@ final class ArcMigrationMerge {
     func apply(_ input: ArcMigration) async -> ArcSummary {
         summary.notes = input.warnings
         let profiles = input.profiles.filter { options.includes(ArcMigration.key($0.folder)) }
-        mapProfiles(profiles)
+        mapProfiles(profiles, snapshot: input)
         tabsByID = Dictionary(library.allTabs.filter { !$0.isPrivate && $0.favoriteID == nil }.map { ($0.id, $0) },
                               uniquingKeysWith: { first, _ in first })
         let spaces = input.spaces.filter(options.includes)
@@ -103,9 +112,106 @@ final class ArcMigrationMerge {
         return summary
     }
 
-    private func mapProfiles(_ profiles: [ImportSource.Profile]) {
+    // Sync and restores can bring back the sidebar without this Mac's local
+    // import receipt. Never merge on a Space or profile name alone.
+    private func recoverBindings(_ snapshot: ArcMigration, ids: inout [String: String]) {
+        guard !snapshot.spaces.isEmpty else { return }
+        let profiles = library.settings.websiteProfiles
+        let local = library.regularSpaces.filter { $0.id != Preferences.agentSpaceID }
+        let bound = snapshot.spaces.compactMap { source in
+            receipt["space:" + source.id].map { (source.id, $0) }
+        }
+        let reserved = Set(bound.map(\.1))
+        let mapped = Set(ids.values.compactMap(UUID.init(uuidString:)))
+        let profileKeys = snapshot.profiles.map { ArcMigration.key($0.folder) }.filter { !$0.isEmpty }
+        let hasBindings = reserved.count == snapshot.spaces.count && profileKeys.allSatisfy { key in
+            guard let id = ids["arc:" + key].flatMap(UUID.init(uuidString:)) else { return false }
+            return profiles.contains { $0.id == id }
+        }
+        // An older release could import a second complete copy before hitting
+        // the archive cap. Only look for this when some closures lack receipts.
+        if hasBindings {
+            guard options.archive, local.count >= 2 * reserved.count,
+                  profiles.count >= 2 * profileKeys.count,
+                  snapshot.archive?.entries.contains(where: { receipt["archive:" + $0.id] == nil }) == true
+            else { return }
+        }
+        let names = Dictionary(grouping: snapshot.profiles, by: { $0.name })
+        var candidates: [String: UUID] = [:]
+        for profile in snapshot.profiles {
+            let key = ArcMigration.key(profile.folder)
+            guard !key.isEmpty else { continue }
+            if !hasBindings, let id = ids["arc:" + key].flatMap(UUID.init(uuidString:)), profiles.contains(where: { $0.id == id }) {
+                candidates[key] = id
+            } else if !profile.name.isEmpty, names[profile.name]?.count == 1 {
+                let matches = profiles.filter { $0.name == profile.name && !mapped.contains($0.id) }
+                if matches.count == 1 { candidates[key] = matches[0].id }
+            }
+        }
+        var matches: [String: UUID] = [:]
+        var evidence = Set<String>()
+        for source in snapshot.spaces {
+            let owner = source.profileKey ?? ""
+            let profile = candidates[owner]
+            guard owner.isEmpty || profile != nil else { continue }
+            if !hasBindings, let known = receipt["space:" + source.id] {
+                if local.contains(where: { $0.id == known && $0.websiteProfileID == profile }) {
+                    matches[source.id] = known
+                    evidence.insert(source.id)
+                }
+                continue
+            }
+            // Compare multisets. Split layout and folder sorting can change order,
+            // and a URL may legitimately be pinned more than once.
+            let pins = source.pins.map { $0.url.absoluteString }.sorted()
+            let tabs = source.tabs.map { $0.url.absoluteString }.sorted()
+            let found = local.filter { space in
+                guard !reserved.contains(space.id), space.websiteProfileID == profile,
+                      space.name == source.name || space.name == source.name + " (Arc)",
+                      space.pinned.count == pins.count, space.pinFolders.count == source.folders.count else { return false }
+                if !pins.isEmpty {
+                    return space.pinned.compactMap { ($0.pinnedHomeURL ?? $0.url)?.absoluteString }.sorted() == pins
+                }
+                return space.listedToday.compactMap { $0.url?.absoluteString }.sorted() == tabs
+                    && space.pinFolders.map(\.name).sorted() == source.folders.map(\.name).sorted()
+            }
+            guard found.count == 1 else { continue }
+            matches[source.id] = found[0].id
+            if !pins.isEmpty || !tabs.isEmpty { evidence.insert(source.id) }
+        }
+        let uses = Dictionary(matches.values.map { ($0, 1) }, uniquingKeysWith: +)
+        let confirmed = Set(snapshot.spaces.compactMap { source -> String? in
+            guard evidence.contains(source.id), let id = matches[source.id], uses[id] == 1 else { return nil }
+            return source.profileKey ?? ""
+        })
+        // Empty Spaces need corroboration from a populated sibling or a
+        // complete, one-to-one restoration across multiple profiles.
+        let restored = confirmed.count >= 2 && uses.count == snapshot.spaces.count
+            && candidates.count == profileKeys.count && Set(candidates.values).count == profileKeys.count
+        if hasBindings {
+            guard restored else { return }
+            for (key, old) in candidates {
+                archiveProfiles[old] = ids["arc:" + key].flatMap(UUID.init(uuidString:))
+            }
+            for (key, id) in bound {
+                if let old = matches[key] { archiveSpaces[old] = id }
+            }
+            return
+        }
+        for (key, id) in candidates where options.includes(key) && (restored || confirmed.contains(key)) {
+            ids["arc:" + key] = id.uuidString
+        }
+        for source in snapshot.spaces where options.includes(source) {
+            guard let id = matches[source.id], uses[id] == 1,
+                  restored || confirmed.contains(source.profileKey ?? "") else { continue }
+            recoveredSpaces[source.id] = id
+        }
+    }
+
+    private func mapProfiles(_ profiles: [ImportSource.Profile], snapshot: ArcMigration) {
         let map = "ark.importedProfileIDs"
         var ids = UserDefaults.standard.dictionary(forKey: map) as? [String: String] ?? [:]
+        recoverBindings(snapshot, ids: &ids)
         for profile in profiles {
             let key = ArcMigration.key(profile.folder)
             guard !key.isEmpty else { summary[.profiles].existing += 1; continue }
@@ -137,7 +243,8 @@ final class ArcMigrationMerge {
         let candidates = library.regularSpaces.filter {
             !claimedSpaces.contains($0.id) && $0.id != Preferences.agentSpaceID
         }
-        var existing = candidates.first { $0.id == receipt[key] }
+        let boundID = receipt[key] ?? recoveredSpaces[source.id]
+        var existing = candidates.first { $0.id == boundID }
         // Older Ark versions retained only a set of imported Arc Space IDs.
         // Prefer the explicitly disambiguated name over a local namesake.
         if existing == nil, receipt[key] == nil, legacy.contains("arc:" + source.id) {
@@ -146,6 +253,7 @@ final class ArcMigrationMerge {
         }
         let space = existing ?? library.addSpace()
         let fresh = existing == nil
+        let recovered = receipt[key] == nil && recoveredSpaces[source.id] == space.id
         claimedSpaces.insert(space.id)
         let reassign = receipt.changed("owner:" + key, source.profileKey ?? "") && space.websiteProfileID != profile
         // A local profile change breaks the original import boundary. Leave
@@ -159,7 +267,7 @@ final class ArcMigrationMerge {
         receipt[key] = space.id
         let base = archived == nil ? source.name : source.name + " (Shared)"
         let name = candidates.contains { $0 !== space && $0.name == base } ? base + " (Arc)" : base
-        let rename = receipt.changed(key, source.name) && space.name != name
+        let rename = receipt.changed(key, source.name) && !recovered && space.name != name
         if fresh || rename { space.name = name }
         if fresh || reassign { library.assignWebsiteProfile(profile, to: space) }
         summary.record(.spaces, new: fresh, changed: rename || reassign)
@@ -171,7 +279,7 @@ final class ArcMigrationMerge {
             if let theme = source.theme {
                 let diff = space.gradient != theme.gradient || space.themeHue != theme.hue ||
                     space.themeShade != theme.shade || space.appearance != theme.appearance
-                let apply = receipt.changed(themeKey, String(describing: theme)) && diff
+                let apply = receipt.changed(themeKey, String(describing: theme)) && !recovered && diff
                 if fresh || apply {
                     space.gradient = theme.gradient
                     space.themeHue = theme.hue
@@ -190,6 +298,8 @@ final class ArcMigrationMerge {
                 summary[.themes].updated += 1
             }
         }
+        receipt.rebuildingSidebar = recovered
+        defer { receipt.rebuildingSidebar = false }
         if options.pins {
             summary.sidebar(source.pinOmissions, kind: .pins, splits: options.splits)
             let folders = importFolders(source.folders, in: space)
@@ -395,6 +505,24 @@ final class ArcMigrationMerge {
 
     private func importArchive(_ archive: ArcArchiveImport, spaces: [ArcSidebarImport.ImportedSpace]) {
         let owners = Dictionary(spaces.map { ($0.id, $0.profileKey ?? "") }, uniquingKeysWith: { first, _ in first })
+        // A receipt is authoritative, including after a restore or deletion.
+        // Otherwise consume each existing event at most once. Two closures of
+        // the same page must remain separate, even at the same timestamp.
+        struct Event: Hashable {
+            let url: URL
+            let profile: UUID?
+            let info: TabArchiveInfo
+        }
+        let reserved = Set(archive.entries.compactMap { receipt["archive:" + $0.id] })
+        var existing: [Event: [UUID]] = [:]
+        for tab in library.archive where !reserved.contains(tab.id) {
+            guard let url = tab.url, let info = tab.archiveInfo else { continue }
+            let owner = tab.websiteSessionProfileID.map { archiveProfiles[$0] ?? $0 }
+            let space = info.spaceID.map { archiveSpaces[$0] ?? $0 }
+            let event = Event(url: url, profile: owner, info: TabArchiveInfo(date: info.date,
+                automatic: info.automatic, spaceID: space, origin: info.origin, needsProfile: info.needsProfile))
+            existing[event, default: []].append(tab.id)
+        }
         var remaining = max(0, TabArchiveInfo.limit - library.archive.count)
         var overflow = 0, timed = 0, address = 0, unmatched = 0, omitted = 0
         for entry in archive.entries {
@@ -407,14 +535,22 @@ final class ArcMigrationMerge {
             let key = "archive:" + entry.id
             // Archive events are immutable. A restored or cleared event stays cleared.
             if receipt[key] != nil { summary[.archive].existing += 1; continue }
-            guard remaining > 0 else { overflow += 1; continue }
             let profile = entry.owner.profile(in: owners)
-            let spaceID = entry.spaceID.flatMap { destinations[$0]?.id ?? receipt["space:" + $0] }
+            let spaceID = entry.spaceID.flatMap { destinations[$0]?.id ?? receipt["space:" + $0] ?? recoveredSpaces[$0] }
+            let profileID = profile.flatMap { profileIDs[$0] }
+            let unassigned = profile == nil || (profile != "" && profileID == nil)
+            let info = TabArchiveInfo(date: entry.date, automatic: entry.automatic, spaceID: spaceID,
+                                      origin: entry.origin, needsProfile: unassigned)
+            let event = Event(url: entry.url, profile: profileID, info: info)
+            if let id = existing[event]?.popLast() {
+                receipt[key] = id
+                summary[.archive].existing += 1
+                continue
+            }
+            guard remaining > 0 else { overflow += 1; continue }
             let tab = BrowserTab(url: entry.url, title: entry.title, lastActive: entry.date)
-            tab.websiteSessionProfileID = profile.flatMap { profileIDs[$0] }
-            let unassigned = profile == nil || (profile != "" && tab.websiteSessionProfileID == nil)
-            tab.archiveInfo = TabArchiveInfo(date: entry.date, automatic: entry.automatic, spaceID: spaceID,
-                                             origin: entry.origin, needsProfile: unassigned)
+            tab.websiteSessionProfileID = profileID
+            tab.archiveInfo = info
             if unassigned { unmatched += 1 }
             else if case .visit = entry.owner { timed += 1 }
             else if case .address = entry.owner { address += 1 }

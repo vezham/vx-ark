@@ -5,6 +5,35 @@ import Darwin
 /// If the system's suffix lookup is unavailable or cannot identify a suffix,
 /// only an exact host matches.
 enum PasswordSite {
+    /// Default ports keep Ark's existing Keychain identity. On a custom port, a
+    /// service is identified by its full origin, including the scheme.
+    struct Origin: Sendable {
+        let scheme: String
+        let host: String
+        let port: Int?
+
+        init?(_ url: URL) {
+            guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+                  let host = url.host()?.lowercased(), !host.isEmpty,
+                  url.user == nil, url.password == nil else { return nil }
+            if let port = url.port {
+                guard (1...65535).contains(port) else { return nil }
+            } else if URLComponents(url: url, resolvingAgainstBaseURL: false)?.rangeOfPort != nil {
+                return nil
+            }
+            self.scheme = scheme
+            self.host = host
+            self.port = url.port == (scheme == "https" ? 443 : 80) ? nil : url.port
+        }
+
+        var serialized: String {
+            // URL.host() returns an IPv6 literal without its URL brackets.
+            let authority = host.contains(":") ? "[\(host)]" : host
+            return scheme + "://" + authority + (port.map { ":\($0)" } ?? "")
+        }
+        var key: String { port == nil ? host : serialized }
+    }
+
     private static let suffixLookup: (@convention(c) (CFString) -> Bool)? = {
         guard let handle = dlopen("/System/Library/Frameworks/CFNetwork.framework/CFNetwork", RTLD_NOW),
               let symbol = dlsym(handle, "_CFHostIsDomainTopLevel") else { return nil }
@@ -12,6 +41,7 @@ enum PasswordSite {
     }()
 
     static func sameSite(_ one: String, _ other: String) -> Bool {
+        if one.contains("://") || other.contains("://") { return one == other }
         let left = one.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         let right = other.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         if !left.isEmpty && left == right { return true }

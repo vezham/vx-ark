@@ -60,7 +60,7 @@ struct SetupOrbit: View {
                 }
             }
             if showingTools {
-                let tools = flow.phase == .permissions ? flow.extensions.requested : flow.extensions.available
+                let tools = flow.phase == .permissions ? flow.extensions.reviewed : flow.extensions.available
                 ForEach(Array(tools.prefix(8).enumerated()), id: \.element) { i, e in
                     badge("puzzlepiece.extension.fill", e.color, i, min(8, tools.count), false)
                 }

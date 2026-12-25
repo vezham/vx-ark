@@ -66,6 +66,15 @@ struct MigrationExtensionList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if flow.phase == .permissions {
+                if !store.failed.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(store.failed) { entry in
+                            Label("\(entry.name) — \(store.failures[entry.id] ?? "")", systemImage: "exclamationmark.triangle")
+                                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text("Go back to retry or continue with the extensions below.").noteStyle()
+                    }.padding(14).frame(maxWidth: .infinity, alignment: .leading).paper(18)
+                }
                 ForEach(store.previews) { preview in
                     VStack(alignment: .leading, spacing: 9) {
                         HStack(spacing: 12) {
@@ -87,7 +96,7 @@ struct MigrationExtensionList: View {
                         }
                     }.padding(16).paper(18)
                 }
-                Text("Choose Add selected to install these versions in Ark.").noteStyle()
+                Text("Only the extensions shown with permissions will be added.").noteStyle()
             } else {
                 ForEach(store.matches) { entry in
                     HStack(spacing: 13) {
@@ -97,7 +106,12 @@ struct MigrationExtensionList: View {
                             if store.alternatives.contains(entry.id) {
                                 Text("Alternative from a different publisher").font(.caption).foregroundStyle(.secondary)
                             }
-                            Text(entry.blurb).font(.system(size: 13.5)).foregroundStyle(.secondary).lineLimit(2)
+                            if let reason = store.failures[entry.id] {
+                                Label(reason, systemImage: "exclamationmark.triangle")
+                                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                Text(entry.blurb).font(.system(size: 13.5)).foregroundStyle(.secondary).lineLimit(2)
+                            }
                         }
                         Spacer()
                         if store.installed.contains(entry.id) {
@@ -112,7 +126,7 @@ struct MigrationExtensionList: View {
                                     })
                             ).toggleStyle(.checkbox).controlSize(.large).labelsHidden()
                         }
-                    }.padding(.horizontal, 16).frame(minHeight: 69).paper(18)
+                    }.padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 69).paper(18)
                 }
                 Text(
                     "Review downloads the selected extensions from the Chrome Web Store. Sign-ins and settings stay in your browser."

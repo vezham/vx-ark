@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.67 · Importing from Arc on Mac
+
+When you import again, Ark can recognise previously imported Spaces and archived tabs even if the local import record is missing. It also preserves Space emoji and maps more Arc icons.
+
+If an extension is unavailable, you can still review and install the others. Ark now imports logins for sites with custom ports and only offers them on the same protocol, host and port.
+
 ## 1.1.66 · Split recovery and Private tabs on Mac
 
 After archiving a Today split, press ⇧⌘T to bring back all its panes with the same layout and focus. The active pane’s outline now follows your Space colour.

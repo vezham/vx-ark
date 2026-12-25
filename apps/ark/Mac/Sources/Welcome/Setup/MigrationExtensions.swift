@@ -11,11 +11,13 @@ import SwiftUI
     private(set) var previews: [Library.ExtensionPreview] = []
     private(set) var added: [String] = []
     private(set) var preparing = false
-    private(set) var error: String?
+    private(set) var failures: [String: String] = [:]
     @ObservationIgnored private var review: Task<Void, Never>?
 
     var requested: [VerifiedExtension] { matches.filter { chosen.contains($0.id) } }
     var available: [VerifiedExtension] { matches.filter { !installed.contains($0.id) } }
+    var failed: [VerifiedExtension] { requested.filter { failures[$0.id] != nil } }
+    var reviewed: [VerifiedExtension] { requested.filter { failures[$0.id] == nil } }
 
     func discover(in directories: [URL], library: Library) async {
         let catalog = LibraryCatalog.verified
@@ -46,6 +48,7 @@ import SwiftUI
         // Re-discovery must not carry consent from an exact match to an alternative.
         cancelReview()
         chosen.removeAll()
+        failures.removeAll()
         alternatives = Set(catalog.compactMap { entry in
             guard let oldID = entry.alternativeFor, found.contains(oldID), !found.contains(entry.id) else { return nil }
             return entry.id
@@ -58,7 +61,7 @@ import SwiftUI
         guard !preparing && !installed.contains(id) else { return }
         if !chosen.insert(id).inserted { chosen.remove(id) }
         previews = []
-        error = nil
+        failures[id] = nil
     }
 
     func cancelReview() {
@@ -66,42 +69,44 @@ import SwiftUI
         review = nil
         preparing = false
         previews = []
-        error = nil
     }
 
     func prepare(in library: Library, then showPermissions: @escaping () -> Void) {
         guard !preparing, !requested.isEmpty else { return }
         preparing = true
-        error = nil
+        failures.removeAll()
+        previews = []
         // Fetch the same store package used by Library only after the user requests review.
         // Permissions and the final installation both use that exact preview.
         review = Task { [weak self, requested] in
             var packages: [Library.ExtensionPreview] = []
+            var issues: [String: String] = [:]
             for entry in requested {
+                guard !Task.isCancelled else { return }
                 do {
                     guard library.extensionCatalog["chrome:" + entry.id] == nil else { throw ReviewError.installed }
                     let preview = try await library.previewExtension(link: entry.storeURL.absoluteString)
                     guard !Task.isCancelled else { return }
                     guard preview.item.source == .chromeWebStore(id: entry.id) else { throw ReviewError.mismatch }
                     packages.append(preview)
+                } catch ExtensionInstaller.Failure.notFound {
+                    issues[entry.id] = "Unavailable in the Chrome Web Store."
                 } catch {
-                    guard !Task.isCancelled else { return }
-                    self?.error = "\(entry.name) couldn’t be prepared. \(error.localizedDescription)"
-                    self?.preparing = false
-                    self?.review = nil
-                    return
+                    issues[entry.id] = error.localizedDescription
                 }
             }
             guard !Task.isCancelled, let self else { return }
+            failures = issues
             previews = packages
             preparing = false
             review = nil
-            showPermissions()
+            if !packages.isEmpty { showPermissions() }
         }
     }
 
     func install(in library: Library) {
-        guard !previews.isEmpty, previews.count == requested.count else { return }
+        // Only install the exact selection that reached the permissions screen.
+        guard !previews.isEmpty, previews.map(\.id) == reviewed.map({ "chrome:" + $0.id }) else { return }
         for preview in previews where library.extensionCatalog[preview.id] == nil {
             library.install(preview)
             added.append(preview.item.name)
@@ -113,7 +118,7 @@ import SwiftUI
         case installed, mismatch
         var errorDescription: String? {
             switch self {
-            case .installed: "Already installed. Deselect it to continue."
+            case .installed: "Already installed."
             case .mismatch: "The store returned a different extension."
             }
         }

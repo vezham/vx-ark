@@ -70,7 +70,7 @@ struct PasswordSettings: View {
                     }
                 }.id("Saved accounts")
                 Section("Add or update") {
-                    TextField("Website host", text: $host)
+                    TextField("Website host or host:port", text: $host)
                     TextField("Account", text: $account)
                     SecureField("Password", text: $password)
                     Button("Save Password") { save() }.disabled(host.isEmpty || password.isEmpty)
@@ -242,13 +242,13 @@ struct PasswordSettings: View {
 
     private func save() {
         let value = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard let components = URLComponents(string: "https://" + value), components.host == value,
-              components.user == nil, components.password == nil, components.port == nil,
-              components.path.isEmpty, components.query == nil, components.fragment == nil else {
-            error = "Enter a website host, such as example.com."
+        let address = value.contains("://") ? value : "https://" + value
+        guard let url = URL(string: address), let site = PasswordSite.Origin(url),
+              url.path().isEmpty, url.query() == nil, url.fragment() == nil else {
+            error = "Enter a website host, such as example.com or example.com:8443."
             return
         }
-        let status = PasswordVault.save(.init(host: value, account: account), password: password)
+        let status = PasswordVault.save(.init(host: site.key, account: account), password: password, scheme: site.scheme)
         guard status == errSecSuccess else { error = OSStatusError(status).localizedDescription; return }
         host = ""; account = ""; password = ""; refresh()
     }

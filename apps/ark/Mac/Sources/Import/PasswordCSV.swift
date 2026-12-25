@@ -15,12 +15,10 @@ enum PasswordCSV {
     static func siteHost(_ raw: String) -> String? {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if !value.contains("://") { value = "https://" + value }
-        guard let url = URL(string: value), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil else { return nil }
-        return host
+        return URL(string: value).flatMap(PasswordSite.Origin.init)?.key
     }
 
-    static func run(file: URL) -> Report {
+    static func run(file: URL, save: (PasswordVault.Entry, String, String) -> OSStatus = PasswordVault.addImported) -> Report {
         var report = Report()
         let scoped = file.startAccessingSecurityScopedResource()
         defer { if scoped { file.stopAccessingSecurityScopedResource() } }
@@ -46,10 +44,8 @@ enum PasswordCSV {
             guard row.count > max(site, max(user, secret)), !row[secret].isEmpty else { report.skipped += 1; continue }
             var raw = row[site].trimmingCharacters(in: .whitespacesAndNewlines)
             if !raw.contains("://") { raw = "https://" + raw }
-            guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-                  let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
-                  url.port == nil else { report.skipped += 1; continue }
-            let status = PasswordVault.addImported(.init(host: host, account: row[user]), password: row[secret], scheme: scheme)
+            guard let url = URL(string: raw), let site = PasswordSite.Origin(url) else { report.skipped += 1; continue }
+            let status = save(.init(host: site.key, account: row[user]), row[secret], site.scheme)
             if status == errSecSuccess { report.saved += 1 }
             else if status == errSecDuplicateItem { report.duplicates += 1 }
             else { report.skipped += 1 }

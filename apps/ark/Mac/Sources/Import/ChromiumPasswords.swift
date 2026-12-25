@@ -87,15 +87,13 @@ enum ChromiumPasswords {
                     if let host = PasswordCSV.siteHost(origin) { report.neverSites.insert(host) }
                     continue
                 }
-                guard
-                      let url = URL(string: origin), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-                      let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil, url.port == nil,
+                guard let url = URL(string: origin), let site = PasswordSite.Origin(url),
                       sqlite3_column_bytes(statement, 2) <= 1_048_576,
                       let blob = sqlite3_column_blob(statement, 2) else { report.skipped += 1; continue }
                 let encrypted = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 2)))
                 guard let secret = decrypt(encrypted, key: key), !secret.isEmpty else { report.skipped += 1; continue }
                 let user = sqlite3_column_text(statement, 1).map { String(cString: $0) } ?? ""
-                let saved = PasswordVault.addImported(.init(host: host, account: user), password: secret, scheme: scheme)
+                let saved = PasswordVault.addImported(.init(host: site.key, account: user), password: secret, scheme: site.scheme)
                 if saved == errSecSuccess { report.saved += 1 }
                 else if saved == errSecDuplicateItem { report.duplicates += 1 }
                 else { report.skipped += 1 }

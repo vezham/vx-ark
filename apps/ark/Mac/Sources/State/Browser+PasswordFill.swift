@@ -11,9 +11,7 @@ extension Browser {
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, webView.url == expectedURL,
-              let scheme = expectedURL.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = expectedURL.host()?.lowercased(), !host.isEmpty,
-              expectedURL.port == nil || (scheme == "https" && expectedURL.port == 443) || (scheme == "http" && expectedURL.port == 80)
+              let site = PasswordSite.Origin(expectedURL)
         else { return }
         Task { @MainActor [weak self, weak webView] in
             guard let self, let webView else { return }
@@ -24,7 +22,7 @@ extension Browser {
             field.focus({preventScroll: true});
             return document.activeElement === field;
             """
-            let focused = (try? await page.evaluate(script, arguments: ["expectedOrigin": "\(scheme)://\(host)", "x": point.x, "y": point.y], inFrame: nil, inWorld: "ark.password-fill") as? Bool) == true
+            let focused = (try? await page.evaluate(script, arguments: ["expectedOrigin": site.serialized, "x": point.x, "y": point.y], inFrame: nil, inWorld: "ark.password-fill") as? Bool) == true
             guard focused, self.currentTab === tab, self.currentController?.page === page,
                   !self.currentSpace.isPrivate, !tab.isPrivate, webView.url == expectedURL else {
                 self.showToast("Right-click a password field on this page first"); return
@@ -38,10 +36,9 @@ extension Browser {
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, let url = webView.url,
-              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
-              url.port == nil || (scheme == "https" && url.port == 443) || (scheme == "http" && url.port == 80),
+              let site = PasswordSite.Origin(url),
               !webView.isLoading else { showToast("Select a loaded, non-private webpage first"); return }
+        let host = site.key
         Task { @MainActor [weak self, weak webView] in
             guard let self, let webView else { return }
             do {
@@ -53,7 +50,7 @@ extension Browser {
                   !e.disabled && e.value && e.getClientRects().length && (e.autocomplete.toLowerCase().split(/\\s+/).includes('username') || ['text', 'email'].includes(e.type))) : [];
                 return {account: names.length === 1 ? names[0].value : '', secret: field.value};
                 """
-                let origin = "\(scheme)://\(host)"
+                let origin = site.serialized
                 guard let values = try await page.evaluate(script, arguments: ["expectedOrigin": origin], inFrame: nil, inWorld: "ark.password-fill") as? [String: String],
                       let secret = values["secret"], !secret.isEmpty,
                       self.currentTab === tab, self.currentController?.page === page,
@@ -76,7 +73,7 @@ extension Browser {
                       !self.currentSpace.isPrivate, !tab.isPrivate, webView.url == url, !webView.isLoading else {
                     self.showToast("Page changed; password was not saved"); return
                 }
-                let status = PasswordVault.save(.init(host: host, account: account.stringValue), password: secret, scheme: scheme)
+                let status = PasswordVault.save(.init(host: host, account: account.stringValue), password: secret, scheme: site.scheme)
                 self.showToast(status == errSecSuccess ? "Password saved" : "Could not save the password")
             } catch { self.showToast("Password was not saved") }
         }
@@ -88,12 +85,11 @@ extension Browser {
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, let url = webView.url,
-              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
-              url.port == nil || (scheme == "https" && url.port == 443) || (scheme == "http" && url.port == 80),
+              let site = PasswordSite.Origin(url),
               !webView.isLoading else { showToast("Select a loaded, non-private webpage first"); return }
+        let host = site.key
         guard case .success(let all) = PasswordVault.list() else { showToast("Could not read saved accounts"); return }
-        let accounts = all.filter { PasswordSite.sameSite($0.host, host) && (scheme == "https" || PasswordVault.permitsHTTP($0)) }
+        let accounts = all.filter { PasswordVault.matches($0, site: site) }
         guard !accounts.isEmpty else { showToast("No saved accounts for this site"); return }
 
         let selected: PasswordVault.Entry
@@ -205,7 +201,7 @@ extension Browser {
                 field.dispatchEvent(new Event('change', {bubbles:true}));
                 return true;
                 """
-                let origin = "\(scheme)://\(host)"
+                let origin = site.serialized
                 let filled = try await page.evaluate(script, arguments: ["expectedOrigin": origin, "account": selected.account, "secret": password, "usernameOnly": usernameOnly], inFrame: frameID, inWorld: "ark.password-fill") as? Bool == true
                 if filled && usernameOnly && frameID == nil && webView.url == url && self.currentTab === tab {
                     // The capture script lives in another isolated world; remember only

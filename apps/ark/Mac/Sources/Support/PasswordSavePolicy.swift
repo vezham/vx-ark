@@ -11,7 +11,10 @@ enum PasswordSavePolicy {
     static func isBlocked(_ host: String) -> Bool {
         let name = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         let saved = Set(sites)
-        return saved.contains(name) || PasswordSite.registrable(name).map(saved.contains) == true
+        if saved.contains(name) { return true }
+        // Existing host-wide exclusions also cover services on custom ports.
+        let hostName = name.contains("://") ? (URL(string: name)?.host() ?? name) : name
+        return saved.contains(hostName) || PasswordSite.registrable(hostName).map(saved.contains) == true
     }
 
     static func block(_ host: String) {

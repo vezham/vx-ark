@@ -388,12 +388,10 @@ final class TabController: EnginePageDelegate {
 
     func page(_ page: any EnginePage, didSubmitUsername username: String, origin: URL) {
         guard self.page === page, !tab.isPrivate, library?.space(containing: tab)?.isPrivate != true,
-              !((library?.agents.isInAgentSpace(tab)) ?? true), let host = origin.host()?.lowercased(),
-              !PasswordSavePolicy.isBlocked(host),
-              let scheme = origin.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              origin.port == nil || (scheme == "https" && origin.port == 443) || (scheme == "http" && origin.port == 80) else { return }
+              !((library?.agents.isInAgentSpace(tab)) ?? true), let site = PasswordSite.Origin(origin),
+              !PasswordSavePolicy.isBlocked(site.key) else { return }
         let id = UUID()
-        signInName = SignInName(id: id, host: host, scheme: scheme, username: username, at: .now)
+        signInName = SignInName(id: id, host: site.key, scheme: site.scheme, username: username, at: .now)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(300))
             guard let self, self.signInName?.id == id else { return }
@@ -404,10 +402,9 @@ final class TabController: EnginePageDelegate {
     func page(_ page: any EnginePage, didSubmitPassword username: String, password: String, origin: URL) {
         guard self.page === page, !tab.isPrivate, library?.space(containing: tab)?.isPrivate != true,
               !((library?.agents.isInAgentSpace(tab)) ?? true),
-              let host = origin.host()?.lowercased(), let scheme = origin.scheme?.lowercased(),
-              !PasswordSavePolicy.isBlocked(host),
-              ["http", "https"].contains(scheme), origin.port == nil || (scheme == "https" && origin.port == 443) || (scheme == "http" && origin.port == 80)
+              let site = PasswordSite.Origin(origin), !PasswordSavePolicy.isBlocked(site.key)
         else { return }
+        let host = site.key, scheme = site.scheme
         let prior = signInName
         let canUsePrior = prior.map { PasswordSite.sameSite($0.host, host) && Date().timeIntervalSince($0.at) < 300
             && ($0.scheme == scheme || ($0.scheme == "http" && scheme == "https")) } ?? false

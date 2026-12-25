@@ -78,13 +78,12 @@ enum GeckoPasswords {
         for row in logins {
             if Task.isCancelled { break }
             guard let origin = row["hostname"] as? String, let url = URL(string: origin),
-                  let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-                  let host = url.host()?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil, url.port == nil,
+                  let site = PasswordSite.Origin(url),
                   let encryptedUser = row["encryptedUsername"] as? String, encryptedUser.count <= 1_048_576,
                   let encryptedPassword = row["encryptedPassword"] as? String, encryptedPassword.count <= 1_048_576,
                   let user = decryptLogin(encryptedUser, master: key),
                   let password = decryptLogin(encryptedPassword, master: key), !password.isEmpty else { report.skipped += 1; continue }
-            let status = PasswordVault.addImported(.init(host: host, account: user), password: password, scheme: scheme)
+            let status = PasswordVault.addImported(.init(host: site.key, account: user), password: password, scheme: site.scheme)
             if status == errSecSuccess { report.saved += 1 }
             else if status == errSecDuplicateItem { report.duplicates += 1 }
             else { report.skipped += 1 }

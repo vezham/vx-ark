@@ -23,7 +23,7 @@ struct MigrationCheck {
         guard let browser = delegate.browser else { note("no window"); exit(1) }
         let library = delegate.library
         note("sandboxed=\(AppFolders.isSandboxed) support=\(AppFolders.support.path)")
-        if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-local-moves", "arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
+        if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-local-moves", "arc-recovery", "arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
             do { try await arcSession(browser) }
             catch { note("FAIL: " + String(describing: error)); exit(1) }
             if reviewSummary { return }
@@ -354,6 +354,73 @@ struct MigrationCheck {
         note("PASS \(mode) local pin, cross-profile move, split, reassigned Space and bookmark isolation")
     }
 
+    // Test a restored sidebar with no import receipt, then repeat with the
+    // rebuilt receipt. Run again after relaunch to cover persistence.
+    private func checkArcRecovery(_ library: Library, home: URL) async throws {
+        guard !library.syncCoordinator.isConfigured,
+              let source = BrowserImport.detect(supportRoot: home.appending(path: "Library/Application Support"))
+                .first(where: { $0.isArc }) else { throw CheckFailure("Expected an isolated Arc fixture") }
+        let options = ArcSelection()
+        let input = try await ArcMigration.read(source, selection: options)
+        guard !input.spaces.isEmpty else { throw CheckFailure("No source Spaces") }
+        func identities() -> [[UUID]] {
+            let spaces = library.regularSpaces
+            return [library.settings.websiteProfiles.map(\.id), spaces.map(\.id),
+                    spaces.flatMap { $0.pinFolders.map(\.id) }, spaces.flatMap { $0.pinned.map(\.id) },
+                    spaces.flatMap { $0.listedToday.map(\.id) }, library.archive.map(\.id)]
+        }
+        for pass in 1...2 {
+            let before = identities()
+            let names = Dictionary(uniqueKeysWithValues: library.regularSpaces.map { ($0.id, $0.name) })
+            let report = await ArcMigrationMerge(into: library, options: options).apply(input)
+            let after = identities()
+            note("Pass \(pass) counts \(before.map(\.count)) -> \(after.map(\.count))")
+            for kind in ArcSummary.Kind.allCases where report[kind].total > 0 {
+                let r = report[kind]
+                note("\(kind.rawValue) added=\(r.added) updated=\(r.updated) existing=\(r.existing) skipped=\(r.skipped)")
+            }
+            // A clean library already has starter Spaces, even for a one-Space fixture.
+            let initialImport = pass == 1 && before.dropFirst(2).allSatisfy(\.isEmpty)
+            guard zip(before, after).allSatisfy({ old, new in
+                Set(old).isSubset(of: Set(new)) && (initialImport || old.count == new.count)
+            }) else {
+                throw CheckFailure("Existing import identities changed")
+            }
+            guard library.regularSpaces.allSatisfy({ names[$0.id] == nil || names[$0.id] == $0.name }) else {
+                throw CheckFailure("Import renamed an existing Space")
+            }
+            guard pass == 1 || report.rows.values.allSatisfy({ $0.added == 0 }) else {
+                throw CheckFailure("Repeating import added records")
+            }
+        }
+        try checkPasswordOrigins(home: home)
+        note("PASS arc-recovery")
+    }
+
+    private func checkPasswordOrigins(home: URL) throws {
+        let sites = ["https://site.invalid:8443", "https://site.invalid:9443", "http://site.invalid:8443",
+                     "https://sub.site.invalid:8443", "http://localhost:3000", "http://[::1]:8080",
+                     "https://site.invalid:80"]
+        let file = home.appending(path: UUID().uuidString + ".csv")
+        let rows = (sites + ["https://site.invalid:0", "http://site.invalid:65536"]).map { "\($0)/path,test,fixture" }
+        try (["url,username,password"] + rows).joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        var seen = Set<PasswordVault.Entry>()
+        func run() -> PasswordCSV.Report {
+            PasswordCSV.run(file: file) { entry, _, _ in
+                seen.insert(entry).inserted ? errSecSuccess : errSecDuplicateItem
+            }
+        }
+        let first = run(), repeatRun = run()
+        guard first.saved == sites.count, first.skipped == 2, repeatRun.duplicates == sites.count,
+              repeatRun.saved == 0, Set(seen.map(\.host)) == Set(sites),
+              PasswordCSV.siteHost("https://SITE.invalid:443") == "site.invalid",
+              PasswordCSV.siteHost("http://site.invalid:80") == "site.invalid",
+              sites.allSatisfy({ site in (sites + ["site.invalid"]).filter { PasswordSite.sameSite(site, $0) } == [site] })
+        else { throw CheckFailure("Custom port origin isolation") }
+        note("PASS \(first.saved) synthetic custom origins and \(repeatRun.duplicates) repeats in memory")
+    }
+
     private func arcSession(_ browser: Browser) async throws {
         let env = ProcessInfo.processInfo.environment
         guard Bundle.main.bundleIdentifier?.hasPrefix("app.vezham.ark.qa.migration.") == true,
@@ -364,6 +431,10 @@ struct MigrationCheck {
         }
         let library = browser.library
         let home = URL(fileURLWithPath: root, isDirectory: true)
+        if mode == "arc-recovery" {
+            try await checkArcRecovery(library, home: home)
+            return
+        }
         if mode == "arc-local-moves" {
             try await checkArcLocalMoves(browser, base: base)
             return

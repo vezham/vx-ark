@@ -805,7 +805,7 @@ public struct TodayTabGroup: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// Archive metadata is absent on older records. A nil Space identifies a Little Ark window.
-public struct TabArchiveInfo: Codable, Sendable {
+public struct TabArchiveInfo: Codable, Hashable, Sendable {
     public static let limit = 1_000
     public enum Origin: String, Codable, Sendable { case space, littleArk, unknown }
     /// Older native Little Ark events have no Space. Imported tabs can also be

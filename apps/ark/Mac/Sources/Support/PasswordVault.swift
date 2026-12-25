@@ -12,6 +12,10 @@ enum PasswordVault {
 
     private static let service = "app.vezham.ark.passwords"
 
+    static func matches(_ entry: Entry, site: PasswordSite.Origin) -> Bool {
+        PasswordSite.sameSite(entry.host, site.key) && (site.scheme == "https" || permitsHTTP(entry))
+    }
+
     private static func identity(_ entry: Entry) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
