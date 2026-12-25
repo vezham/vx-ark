@@ -1,6 +1,5 @@
 # yaml-language-server: $schema=../../vx/schemas/vx.deploy.apple.json
-# Publish the catalog and replace this URL as described in the Ark developer tools docs.
-# Replace the reserved placeholder when the Ark signup page is published.
+# vx-bot/TODO: Replace the reserved URLs when the signup page and developer tools catalog are published.
 signupUrl: https://ark-signup.invalid/join
 developerToolsFeedUrl: https://ark-tools.invalid/catalog.json
 cloudKitContainer: iCloud.app.vezham.ark
