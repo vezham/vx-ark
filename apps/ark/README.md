@@ -10,6 +10,19 @@ Edit `vx.app.yaml` for app identity and version, `vx.deploy.yaml` for platform b
 
 From the workspace root, run `pnpm nx run ark:generate` to generate the Xcode project. Open `apps/ark/Ark.xcodeproj` and run the Ark scheme on an iOS simulator or ArkMac on your Mac. The corresponding CLI targets are `ark:build-ios` and `ark:build-mac`.
 
+### About icon on iPhone and iPad
+
+After changing `Shared/AppIcon.icon`, refresh both appearances of the 64-point About icon from the workspace root. The system selects the image that matches the current appearance.
+
+```sh
+tool="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
+for style in Default Dark; do
+  "$tool" "$PWD/apps/ark/Shared/AppIcon.icon" --export-image \
+    --output-file "$PWD/apps/ark/App/Resources/Assets.xcassets/AboutAppIcon.imageset/$style.png" \
+    --platform iOS --rendition "$style" --width 64 --height 64 --scale 3
+done
+```
+
 ## Development tools
 
 - Run `pnpm nx run ark-spike:build-mac` to build the [Spike harness](../ark-spike/README.md) with mock browser data.

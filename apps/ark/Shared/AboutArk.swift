@@ -13,7 +13,7 @@ struct AboutArk: View {
     #endif
 
     var body: some View {
-        VxAboutView(appName: "Ark", badge: Self.badge, detail: Self.engine,
+        VxAboutView(appName: "Ark", icon: Self.icon, badge: Self.badge, detail: Self.engine,
                     repository: URL(string: "https://github.com/vezham/vx-ark"),
                     whatsNew: { showingNotes = true }, credits: showCredits)
             #if os(macOS)
@@ -38,6 +38,15 @@ struct AboutArk: View {
             .navigationDestination(isPresented: $showingNotes) { ArkReleaseHistoryPage() }
             .navigationDestination(isPresented: $showingCredits) { ArkCreditsPage() }
             #endif
+    }
+
+    private static var icon: Image? {
+        #if os(iOS)
+        // CFBundleIconFiles only supplies the light compatibility PNG.
+        Image(.aboutAppIcon)
+        #else
+        nil
+        #endif
     }
 
     private func showCredits() {
