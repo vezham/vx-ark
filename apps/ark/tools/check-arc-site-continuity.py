@@ -2,6 +2,8 @@
 
 Uses synthetic profile numbers, a loopback-only origin, and a disposable Ark app.
 No source browser, passwords or real website sessions are involved.
+Checks AutoFill handoff on an empty form and switching providers in a live tab.
+System authorization and biometric sign-in require separate manual checks.
 The first launch checks the importer. The second checks relaunch before another
 import. Pass --reimport-only to run just the first check.
 """
@@ -22,6 +24,10 @@ ARK = Path(__file__).resolve().parents[3] / 'dist/ark/Build/Products/Debug/Ark.a
 # The site writes its own preferences on the first launch only. A second
 # Space with the same profile must find the values set by the first one.
 PAGE = b"""<!doctype html><title>Checking</title>
+<form onsubmit="return false">
+  <label>Sample account <input autocomplete="username webauthn"></label>
+  <label>Sample password <input type="password" autocomplete="current-password"></label>
+</form>
 <script>
 const marker = 'PROFILE_NO', init = INIT;
 const pref = localStorage.getItem('pref');
@@ -177,6 +183,9 @@ def main():
                 if result.returncode or not any(f'PASS {mode} ' in s for s in lines):
                     print('\n'.join(lines), flush=True)
                     raise SystemExit(f'Ark failed {stage} check (exit {result.returncode})')
+                for line in lines:
+                    if any(key in line for key in ('native sign-in fields', 'Browser entitlement:', 'live provider changes')):
+                        print(line, flush=True)
                 if stage == 'seed' and args.screenshots:
                     for name in ('options.png', 'receipt.png'):
                         shutil.copyfile(container / 'Data/Library/Application Support/Synthetic Arc' / name,

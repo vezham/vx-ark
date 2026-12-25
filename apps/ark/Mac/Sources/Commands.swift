@@ -121,6 +121,7 @@ struct BrowserCommands: Commands {
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @AppStorage(Preferences.ninthTabKey) private var ninthTab = false
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
+    @AppStorage(WebKitEngine.systemAutoFillKey) private var preferSystemAutoFill = false
     @StateObject private var spaceMenu: SpaceMenuModel
 
     init(library: Library, updates: VxUpdater) {
@@ -474,8 +475,10 @@ struct BrowserCommands: Commands {
             Menu("Page Tools") {
                 Button("Fill My Contact Details…") { browser?.fillMyContactDetails() }
                     .disabled(!hasPage)
-                Button("Save Password from Page…") { browser?.savePasswordFromPage() }
-                    .disabled(!hasPage)
+                if !preferSystemAutoFill {
+                    Button("Save Password from Page…") { browser?.savePasswordFromPage() }
+                        .disabled(!hasPage)
+                }
                 Menu("Dark Page for This Site") {
                     Button("Automatic") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(nil) }
                     Button("Always Darken") { (browser?.currentController?.page as? WebKitPage)?.setDarkPageChoice(true) }

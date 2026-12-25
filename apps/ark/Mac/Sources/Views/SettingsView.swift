@@ -240,6 +240,7 @@ struct SettingsView: View {
         "Start with a fresh window": "startup launch session restore",
         "Confirm before quitting Ark": "exit quit",
         "Import from Another Browser…": "browser data bookmarks history Arc repair duplicate profiles spaces",
+        "iCloud Passwords": "apple extension autofill website matching suggestions",
         "Default page zoom": "website scale text size",
         "Conserve power when on low power or running hot": "performance battery energy",
         "Tabs": "tab behavior",
@@ -498,6 +499,11 @@ struct SettingsView: View {
                 "Clear History",
             ]),
             Pane(id: "passwords", title: "Passwords", symbol: "key.fill", color: .teal, items: [
+                "Apple Passwords and passkeys",
+                "Prefer macOS AutoFill",
+                "iCloud Passwords",
+                "Passkey access",
+                "Touch ID",
                 "Offer to fill my contact details",
                 "Offer saved accounts on sign-in fields",
                 "Offer to save submitted passwords",
@@ -1652,7 +1658,12 @@ struct AddExtensionSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(preview.item.source.label) · Version \(preview.item.version)")
                     .font(.callout).foregroundStyle(.secondary)
-                if preview.item.source.isFromStore { VerifiedTag(isVerified: preview.isVerified) }
+                if preview.item.isApplePasswordsExtension {
+                    Label("Apple verification required for AutoFill", systemImage: "key")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if preview.item.source.isFromStore {
+                    VerifiedTag(isVerified: preview.isVerified)
+                }
             }
             if !preview.permissions.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {

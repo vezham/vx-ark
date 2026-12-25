@@ -4,6 +4,7 @@ import ScreenCaptureKit
 import SwiftUI
 import BrowserCore
 import WebKit
+import WebKitEngine
 
 /// Debug only: with ARK_MIGRATION_CHECK=seed|verify, checks that leaving the sandbox keeps your
 /// data. Build once sandboxed and run `seed`: it opens a page that stores a cookie and local
@@ -459,6 +460,21 @@ struct MigrationCheck {
         guard AppFolders.isSandboxed, base.scheme == "http", base.port != nil, !library.syncCoordinator.isConfigured,
               seed ? library.settings.websiteProfiles.isEmpty : library.settings.websiteProfiles.count == 17
         else { throw CheckFailure("Expected the isolated site continuity fixture") }
+        guard let engine = library.engine as? WebKitEngine, engine.passwordCaptureEnabled else {
+            throw CheckFailure("Expected WebKit and default Ark save preference")
+        }
+        if seed {
+            guard !engine.prefersSystemAutoFill else { throw CheckFailure("Unexpected AutoFill preference") }
+            library.preferSystemAutoFill(true)
+        }
+        guard engine.prefersSystemAutoFill, !engine.passwordCaptureEffective else {
+            throw CheckFailure("System AutoFill did not suppress Ark prompts across launches")
+        }
+        let entitled = engine.info.capabilities.contains(.passkeys)
+        guard entitled || WebsiteSignIn.passkeys(entitled: false) == .unavailable else {
+            throw CheckFailure("Passkey access advertised without an entitlement")
+        }
+        note("Browser entitlement: \(entitled), Touch ID: \(WebsiteSignIn.touchID.rawValue)")
         // The last two are negative controls. The user deselects one Space
         // and all of one other profile. Only 18 profiles / 30 Spaces should land.
         let spaces: [[String: Any]] = (0..<32).map { i in
@@ -620,7 +636,45 @@ struct MigrationCheck {
                 }
             }
             guard ready else { throw CheckFailure("Site state mismatch for test Space \(i) during \(phase)") }
+            // Only the synthetic loopback form. Don't request a credential,
+            // read any input values, or submit data to the test site.
+            let checked = try await web.callAsyncJavaScript("""
+                const [account, password] = document.forms[0].elements;
+                if (account.autocomplete !== 'username webauthn' || password.autocomplete !== 'current-password')
+                    return false;
+                account.focus();
+                if (document.activeElement !== account) return false;
+                password.focus();
+                if (document.activeElement !== password) return false;
+                password.blur();
+                return window.__arkSavePasswords === false;
+                """, arguments: [:], in: nil, contentWorld: .world(name: "ark.password-capture"))
+            guard checked as? Bool == true else { throw CheckFailure("System AutoFill handoff in Space \(i)") }
+            guard let items = PageMenuItems.provider?(web, .zero), !items.isEmpty,
+                  !items.contains(where: { $0.title == "Save Password from Page…" }) else {
+                throw CheckFailure("Unexpected Ark password menu in Space \(i)")
+            }
+            if phase == "verify", i == 0 {
+                // Switch providers with a live document and verify both transitions without a reload.
+                for preferSystem in [false, true] {
+                    browser.library.preferSystemAutoFill(preferSystem)
+                    let menu = PageMenuItems.provider?(web, .zero) ?? []
+                    guard !menu.isEmpty, menu.contains(where: { $0.title == "Save Password from Page…" }) == !preferSystem else {
+                        throw CheckFailure("Ark password menu did not follow the selected provider")
+                    }
+                    var updated = false
+                    for _ in 0..<40 {
+                        await pause(0.05)
+                        let flag = try await web.callAsyncJavaScript("return window.__arkSavePasswords;",
+                            arguments: [:], in: nil, contentWorld: .world(name: "ark.password-capture"))
+                        if flag as? Bool == !preferSystem { updated = true; break }
+                    }
+                    guard updated else { throw CheckFailure("Live form did not follow the selected provider") }
+                }
+                note("PASS live provider changes restored and paused Ark saving")
+            }
         }
+        note("PASS \(phase) native sign-in fields, Ark capture suppressed in all 30 Spaces")
     }
 
     private func arcSession(_ browser: Browser) async throws {

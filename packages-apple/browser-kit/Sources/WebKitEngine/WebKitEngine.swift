@@ -93,6 +93,18 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
             }
         }
     }
+    /// Let the system provider handle sign-ins without competing Ark suggestions
+    /// or save prompts. Preserve the person's individual Ark settings.
+    public static let systemAutoFillKey = "ark.passwords.preferSystemAutoFill"
+    public var prefersSystemAutoFill = UserDefaults.standard.bool(forKey: WebKitEngine.systemAutoFillKey) {
+        didSet {
+            guard prefersSystemAutoFill != oldValue else { return }
+            UserDefaults.standard.set(prefersSystemAutoFill, forKey: Self.systemAutoFillKey)
+            refreshPasswordCapture()
+            if #available(macOS 15.4, *) { webExtensions?.broadcastPasswordSavingChange() }
+        }
+    }
+
     /// Offer to save submitted sign-ins on persistent Mac pages.
     public var passwordCaptureEnabled = UserDefaults.standard.object(forKey: PasswordCapture.preference) as? Bool ?? true {
         didSet {
@@ -105,7 +117,9 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
     var passwordCaptureSuppressedByExtension = false {
         didSet { if oldValue != passwordCaptureSuppressedByExtension { refreshPasswordCapture() } }
     }
-    public var passwordCaptureEffective: Bool { passwordCaptureEnabled && !passwordCaptureSuppressedByExtension }
+    public var passwordCaptureEffective: Bool {
+        passwordCaptureEnabled && !prefersSystemAutoFill && !passwordCaptureSuppressedByExtension
+    }
 
     private func refreshPasswordCapture() {
         for controller in allContentControllers { install(on: controller, rules: false) }
@@ -599,7 +613,8 @@ public final class WebKitEngine: BrowserEngine, CallAudioConfigurable, WebNotifi
         controller.addUserScript(PasswordFocus.script)
         controller.removeScriptMessageHandler(forName: PasswordFocus.name, contentWorld: PasswordFocus.world)
         controller.add(PasswordFocus.Handler { [weak self] webView, frame, rect, usernameOnly in
-            guard let page = self?.page(for: webView), let url = webView.url,
+            guard let self, !self.prefersSystemAutoFill, webView.configuration.websiteDataStore.isPersistent,
+                  let page = self.page(for: webView), let url = webView.url,
                   let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased(),
                   frame.securityOrigin.protocol.lowercased() == scheme,
                   frame.securityOrigin.host.lowercased() == host else { return }

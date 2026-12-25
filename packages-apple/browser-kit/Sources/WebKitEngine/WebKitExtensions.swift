@@ -776,7 +776,7 @@ final class WebKitExtensions: NSObject, WKWebExtensionControllerDelegate {
 
     private func passwordSettingInfo(for extensionID: String, overrides: [String: Bool]) -> PasswordSettingInfo? {
         guard let engine else { return nil }
-        let level = !engine.passwordCaptureEnabled ? "not_controllable"
+        let level = !engine.passwordCaptureEnabled || engine.prefersSystemAutoFill ? "not_controllable"
             : (contexts.keys.contains { $0 != extensionID && overrides[$0] == false } ? "controlled_by_other_extensions"
                 : (overrides[extensionID] != nil ? "controlled_by_this_extension" : "controllable_by_this_extension"))
         return PasswordSettingInfo(value: engine.passwordCaptureEffective, level: level)

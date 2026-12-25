@@ -5,10 +5,14 @@ import WebKit
 import WebKitEngine
 
 extension Browser {
+    private var prefersSystemAutoFill: Bool {
+        (library.engine as? WebKitEngine)?.prefersSystemAutoFill == true
+    }
+
     /// A context-menu selection first focuses the password field the person
     /// clicked. The page and origin are checked again before the menu action.
     func savePasswordFromPage(at point: CGPoint, expectedURL: URL) {
-        guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
+        guard !prefersSystemAutoFill, !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, webView.url == expectedURL,
               let site = PasswordSite.Origin(expectedURL)
@@ -33,6 +37,7 @@ extension Browser {
 
     /// Read a focused main-frame password only after an explicit menu action.
     func savePasswordFromPage() {
+        guard !prefersSystemAutoFill else { return }
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, let url = webView.url,
@@ -40,7 +45,7 @@ extension Browser {
               !webView.isLoading else { showToast("Select a loaded, non-private webpage first"); return }
         let host = site.key
         Task { @MainActor [weak self, weak webView] in
-            guard let self, let webView else { return }
+            guard let self, let webView, !self.prefersSystemAutoFill else { return }
             do {
                 let script = """
                 if (location.origin !== expectedOrigin) return null;
@@ -52,7 +57,7 @@ extension Browser {
                 """
                 let origin = site.serialized
                 guard let values = try await page.evaluate(script, arguments: ["expectedOrigin": origin], inFrame: nil, inWorld: "ark.password-fill") as? [String: String],
-                      let secret = values["secret"], !secret.isEmpty,
+                      !self.prefersSystemAutoFill, let secret = values["secret"], !secret.isEmpty,
                       self.currentTab === tab, self.currentController?.page === page,
                       !self.currentSpace.isPrivate, !tab.isPrivate, webView.url == url, !webView.isLoading else {
                     self.showToast("Click a filled password field on this page first"); return
@@ -69,7 +74,7 @@ extension Browser {
                 guard alert.runModal() == .alertFirstButtonReturn else { return }
                 let context = LAContext()
                 guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Save a password for \(host)") else { return }
-                guard self.currentTab === tab, self.currentController?.page === page,
+                guard !self.prefersSystemAutoFill, self.currentTab === tab, self.currentController?.page === page,
                       !self.currentSpace.isPrivate, !tab.isPrivate, webView.url == url, !webView.isLoading else {
                     self.showToast("Page changed; password was not saved"); return
                 }
@@ -82,6 +87,7 @@ extension Browser {
     /// Revalidate the selected suggestion against the current page before filling.
     /// A suggested subframe must have the same origin as the main page.
     func fillSavedPassword(chosen selected: PasswordVault.Entry, frameID: String?, usernameOnly: Bool) {
+        guard !prefersSystemAutoFill else { return }
         guard !currentSpace.isPrivate, let tab = currentTab, !tab.isPrivate,
               let page = currentController?.page as? WebKitPage,
               let webView = page.view as? WKWebView, let url = webView.url,
@@ -96,7 +102,8 @@ extension Browser {
                 if UserDefaults.standard.object(forKey: "ark.passwords.requireFillAuthentication") as? Bool ?? true {
                     guard await PasswordFillProof.shared.authorize(host: host) else { return }
                 }
-                guard self.currentTab === tab, !self.currentSpace.isPrivate, !tab.isPrivate,
+                guard !self.prefersSystemAutoFill,
+                      self.currentTab === tab, !self.currentSpace.isPrivate, !tab.isPrivate,
                       self.currentController?.page === page, webView.url == url, !webView.isLoading else {
                     self.showToast("Page changed; password was not filled"); return
                 }

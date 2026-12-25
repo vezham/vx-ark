@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.70 · Apple Passwords and passkeys on Mac
+
+In Settings → Passwords, add Apple’s iCloud Passwords extension to see matching accounts when you click a sign-in field. Review its permissions, then open Extensions → iCloud Passwords in the toolbar to verify with Apple. You may need to verify again after relaunching Ark.
+
+You can also check passkey access and Touch ID availability. Turn on Prefer macOS AutoFill to pause Ark’s own fill and save prompts across all profiles. Your saved accounts stay in place.
+
 ## 1.1.69 · Keeping your Ark sign-ins when importing from Arc on Mac
 
 The import screen and summary now explain what happens to website sign-ins. Your existing Ark sign-ins stay in place. For sites you used only in Arc, sign in again in Ark even if you imported saved passwords.

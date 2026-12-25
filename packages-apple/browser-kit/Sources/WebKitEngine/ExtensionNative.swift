@@ -1,7 +1,18 @@
 #if os(macOS)
 import Foundation
 import OSLog
+import Security
 import WebKit
+
+extension WebKitEngine {
+    public nonisolated static let iCloudPasswordsID = "pejdijmoenmkgeppbflobdenhhabjlaj"
+
+    /// Check registration only. Apple handles pairing in the extension's popup.
+    public nonisolated static func hasPasswordHelper() -> Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        return (try? ExtensionNative.host(ExtensionNative.passwordsHost, for: iCloudPasswordsID)) != nil
+    }
+}
 
 // Chrome's native messaging, for the extensions that talk to an app on this
 // Mac — a password manager unlocking with its desktop app, a clipper handing
@@ -18,6 +29,21 @@ import WebKit
 
 @available(macOS 15.4, *)
 enum ExtensionNative {
+    static let passwordsHost = "com.apple.passwordmanager"
+
+    /// Apple's system registration must not be shadowed by a same-named
+    /// host from a browser profile. macOS also checks the calling browser.
+    private static func isPasswordsHelper(_ url: URL) -> Bool {
+        let flags = SecCSFlags()
+        var code: SecStaticCode?
+        var requirement: SecRequirement?
+        let rule = #"anchor apple and identifier "com.apple.PasswordManagerBrowserExtensionHelper""#
+        guard SecStaticCodeCreateWithPath(url as CFURL, flags, &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString(rule as CFString, flags, &requirement) == errSecSuccess,
+              let requirement else { return false }
+        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
+    }
+
     @MainActor private static var workerSessions: [String: String] = [:]
     /// Why an app's connection ended (#1122: iCloud Passwords' helper went
     /// after a couple of minutes): the host's name and how, never a message.
@@ -92,7 +118,10 @@ enum ExtensionNative {
             throw Refused(why: "Invalid extension identity")
         }
         let origin = "chrome-extension://\(extensionID)/"
-        for folder in folders ?? Self.folders {
+        let registrations = name == passwordsHost
+            ? [URL(fileURLWithPath: "/Library/Google/Chrome/NativeMessagingHosts")]
+            : folders ?? Self.folders
+        for folder in registrations {
             let file = folder.appendingPathComponent(name + ".json")
             guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1_048_576,
                   let data = try? Data(contentsOf: file),
@@ -107,6 +136,9 @@ enum ExtensionNative {
             let program = path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path)
             guard FileManager.default.isExecutableFile(atPath: program.path) else {
                 throw Refused(why: "Specified native messaging host not found.")
+            }
+            if name == passwordsHost, !isPasswordsHelper(program) {
+                throw Refused(why: "Couldn’t verify Apple’s iCloud Passwords helper.")
             }
             return program
         }
