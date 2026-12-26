@@ -28,6 +28,14 @@ struct Sidebar: View {
     nonisolated static let defaultWidth: CGFloat = 260
 
     var body: some View {
+        // AppKit keeps the collapsed column alive. Horizontal layouts use the
+        // Bookmarks panel and can still present a separate floating sidebar.
+        if isFloating || (sidebarPosition != "top" && sidebarPosition != "bottom") {
+            sidebarContent
+        }
+    }
+
+    @ViewBuilder private var sidebarContent: some View {
         // Read Browser-backed child views before entering the SwiftUI builder closure. This keeps
         // actor-isolated model reads out of the deferred VStack content closure.
         let topRowView = topRow.introArrival(0)

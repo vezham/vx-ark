@@ -1895,13 +1895,16 @@ struct ColumnsCheck {
                 from: layout == "right" ? .minXEdge : .maxXEdge).slice
             _ = await capturePreview(rect, in: window, name: name)
         }
-        func click(_ title: String) async -> Bool {
-            guard let view = anchor(title, in: panel) else { note("Missing button \(title)"); return false }
-            await Self.clickHoverAction(window, point: view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
-            return true
-        }
         let pointer = CheckPointer(window: window, screen: screen, bounds: bounds, browser: browser, check: self)
         let mouse = pointer.mouse
+        func click(_ title: String) async -> Bool {
+            guard let view = anchor(title, in: panel) else { note("Missing button \(title)"); return false }
+            let point = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            mouse(.mouseMoved, CGPoint(x: point.x, y: bounds.maxY - point.y))
+            await pause(0.15)
+            await Self.clickHoverAction(window, point: point)
+            return true
+        }
         func drag(_ start: CGPoint, to end: CGPoint) async { await pointer.drag(start, to: end) }
         func verifySelection() async -> Bool {
             let link = ArkBookmark(title: "Design", url: URL(string: "https://example.org/design"))
@@ -2135,10 +2138,15 @@ struct ColumnsCheck {
         await drag(point(last, 0.25), to: CGPoint(x: point(firstFrame).x, y: origin.y + firstFrame.minY + 1))
         guard space.rootPins.first === extra else { note("Root pin reorder failed"); return false }
         note("PASS \(layout) bulk split move, unnest and pin reorder")
+        guard let reordered = pins.rowFrames[extra.id] else { return false }
+        let start = CGPoint(x: reordered.midX, y: reordered.midY)
+        pins.changed(extra, from: start, to: start, in: space, browser: browser)
+        guard pins.isLifted(extra.id) else { note("Could not start pin drag"); return false }
         browser.selectSpace(secondary)
         await pause(0.55)
-        guard browser.horizontalTabRows.isEmpty, let secondPanel = strip.pinPanel, secondPanel !== pins, secondPanel.rowFrames[pin.id] == nil,
-              secondPanel.rowFrames[saved.id] != nil, secondPanel.tileFrames[reports.id] != nil else {
+        guard browser.horizontalTabRows.isEmpty, strip.pinPanel === pins, pins.lift == nil, pins.target == nil,
+              pins.rowFrames[pin.id] == nil, pins.rowFrames[extra.id] == nil, pins.folderFrames[project.id] == nil,
+              pins.rowFrames[saved.id] != nil, pins.tileFrames[reports.id] != nil else {
             note("Stale Space pins"); return false
         }
         browser.selectSpace(personal)

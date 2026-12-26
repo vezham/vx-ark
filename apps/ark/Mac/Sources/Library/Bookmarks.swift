@@ -24,7 +24,9 @@ struct BookmarksPanel: View {
             ContentUnavailableView("Bookmarks", systemImage: "hand.raised",
                 description: Text("Open a regular Space to see your favourites and pins."))
         } else if browser.panel == "bookmarks" {
-            PinPanelContent().id(space.id)
+            // SpaceTabs already keys its scroll view by Space. Keep the panel,
+            // its measured bounds and the favourites grid mounted across switches.
+            PinPanelContent()
         }
     }
 }
@@ -49,6 +51,14 @@ private struct PinPanelContent: View {
         .modifier(SpaceDropTint())
         .environment(\.sidebarPreviewEdge, .leading)
         .onAppear { browser.horizontalTabDrag.pinPanel = dragging }
+        .onChange(of: browser.currentSpace.id) {
+            // The old Space's rows disappear even though the panel stays open.
+            dragging.cancelPanelDrag(in: browser)
+            dragging.cancelledUntilRelease = false
+            // Shared tiles may keep their frames without another geometry callback.
+            let visible = Set(browser.sortedFavorites.map(\.id))
+            dragging.tileFrames = dragging.tileFrames.filter { visible.contains($0.key) }
+        }
         .onDisappear {
             if browser.horizontalTabDrag.pinPanel === dragging {
                 browser.horizontalTabDrag.pinPanel = nil

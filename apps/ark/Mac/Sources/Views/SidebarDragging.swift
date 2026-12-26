@@ -170,7 +170,24 @@ final class SidebarDragging {
     // Geometry is input to the drag callbacks, not view state. Keeping these
     // caches unobserved avoids invalidating the sidebar as every row reports
     // its frame during layout and autoscroll.
-    @ObservationIgnored var rowFrames: [UUID: CGRect] = [:]
+    @ObservationIgnored var rowFrames = RowFrames()
+
+    /// Moving a pin between a folder and the root can mount its new row before
+    /// the old row disappears. Only the row that measured a frame can clear it.
+    struct RowFrames {
+        private var entries: [UUID: (owner: Namespace.ID, frame: CGRect)] = [:]
+        var count: Int { entries.count }
+        subscript(id: UUID) -> CGRect? { entries[id]?.frame }
+
+        mutating func record(_ frame: CGRect, for id: UUID, owner: Namespace.ID) {
+            entries[id] = (owner, frame)
+        }
+
+        mutating func remove(_ id: UUID, owner: Namespace.ID) {
+            if entries[id]?.owner == owner { entries[id] = nil }
+        }
+    }
+
     @ObservationIgnored var folderFrames: [UUID: CGRect] = [:]
     @ObservationIgnored var listFrame: CGRect = .zero
     @ObservationIgnored var newTabFrame: CGRect = .zero

@@ -605,6 +605,7 @@ private struct DraggableTabRow: View {
     /// Distinguishes the temporary flat tile grid from the saved folder hierarchy.
     var flatPin = false
     @GestureState private var held = false
+    @Namespace private var frameOwner
 
     @ViewBuilder private var splitDropIndicator: some View {
         if case .split(let id, let before) = dragging.target {
@@ -666,9 +667,9 @@ private struct DraggableTabRow: View {
                     || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
                 // A disappearing row can report its old frame after its replacement has appeared.
                 guard $0.height > 0, !tab.isPinned || flatPin != rows else { return }
-                dragging.rowFrames[tab.id] = $0
+                dragging.rowFrames.record($0, for: tab.id, owner: frameOwner)
             }
-            .onDisappear { dragging.rowFrames[tab.id] = nil }
+            .onDisappear { dragging.rowFrames.remove(tab.id, owner: frameOwner) }
             .opacity(collapsed ? 0 : 1)
             .clipped()
             .overlay(alignment: insertionEdge == .bottom ? .bottom : .top) {
