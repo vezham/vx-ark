@@ -13,12 +13,13 @@ struct CallCapsule: View {
     /// The call to lead back to: a tab in a call that no window is showing right now.
     private var call: BrowserTab? {
         let library = browser.library
-        return library.allTabs
-            .filter { $0.call != nil && library.window(showing: $0) == nil }
+        return library.livePageTabs
+            .filter { $0.call != nil && library.space(containing: $0) != nil && library.window(showing: $0) == nil }
             .max { $0.lastActive < $1.lastActive }
     }
 
     var body: some View {
+        let call = self.call
         ZStack {
             // While the call floats in its own window (CallPiP), that window leads back instead.
             if let tab = call, let state = tab.call, tab.id != hiddenFor, tab.id != browser.library.pipTabID {

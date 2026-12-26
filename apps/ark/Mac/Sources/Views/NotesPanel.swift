@@ -154,7 +154,8 @@ struct MarginPanel: View {
     private var isShowing: Bool { browser.panel == "notes" }
 
     private var markKey: String {
-        "\(isShowing)|\(url?.absoluteString ?? "")|\(browser.currentTab?.isLoading == true)|\(pinned.map(\.id.uuidString).joined())|\(selected?.uuidString ?? "")|\(ui.drafts[browser.id]?.selector ?? "")"
+        guard isShowing else { return "closed" }
+        return "\(browser.currentTab?.id.uuidString ?? "")|\(url?.absoluteString ?? "")|\(browser.currentTab?.isLoading == true)|\(pinned.map(\.id.uuidString).joined())|\(selected?.uuidString ?? "")|\(ui.drafts[browser.id]?.selector ?? "")"
     }
 
     var body: some View {
@@ -299,17 +300,16 @@ struct MarginPanel: View {
     // MARK: The page
 
     private func drawMarks() async {
+        // The hidden panel stays mounted. Never wake a sleeping pin to clear
+        // marks on a page that Notes has never drawn on.
+        guard isShowing else { await clearPage(); return }
         guard let page = browser.currentController?.page, browser.currentTab?.isLoading != true else { return }
         // Switching tabs leaves the old page's marks behind otherwise.
         if let old = markedPage, old !== page {
             _ = try? await old.evaluate(MarginMarks.script + "\nreturn window.__arkMarks([]);", inWorld: "ark.margin")
         }
+        guard !Task.isCancelled, isShowing else { return }
         markedPage = page
-        guard isShowing else {
-            _ = try? await page.evaluate(MarginMarks.script + NotePicker.script + "\nwindow.__arkPickOff(); return window.__arkMarks([]);",
-                                         inWorld: "ark.margin")
-            return
-        }
         var marks: [[String: Any]] = pinned.enumerated().map { i, n in
             var m: [String: Any] = ["n": i + 1, "selected": n.id == selected]
             if let q = n.anchor.quote { m["quote"] = q }
@@ -332,7 +332,8 @@ struct MarginPanel: View {
     }
 
     private func clearPage() async {
-        guard let page = browser.currentController?.page else { return }
+        guard let page = markedPage else { return }
+        markedPage = nil
         _ = try? await page.evaluate(MarginMarks.script + NotePicker.script + "\nwindow.__arkPickOff(); return window.__arkMarks([]);",
                                      inWorld: "ark.margin")
     }
@@ -360,12 +361,7 @@ struct MarginPanel: View {
     /// While the comment tool is on: outline what's under the pointer, and take the first click or
     /// highlight as the new note's anchor. Escape on the page turns it off.
     private func pickLoop() async {
-        guard ui.picking.contains(browser.id), let page = browser.currentController?.page, let url else {
-            if let page = browser.currentController?.page {
-                _ = try? await page.evaluate(NotePicker.script + "\nwindow.__arkPickOff(); return true;", inWorld: "ark.margin")
-            }
-            return
-        }
+        guard ui.picking.contains(browser.id), let page = browser.currentController?.page, let url else { return }
         _ = try? await page.evaluate(NotePicker.script + "\nwindow.__arkPickOn(); return true;", inWorld: "ark.margin")
         while !Task.isCancelled, ui.picking.contains(browser.id) {
             try? await Task.sleep(for: .milliseconds(150))

@@ -173,7 +173,10 @@ public final class Space: Identifiable {
     public var themeShade: Double?
     /// "light" or "dark" keeps the space's whole window in that appearance. Nil follows Ark's setting.
     public var appearance: String?
-    public var pinned: [BrowserTab]
+    public var pinned: [BrowserTab] {
+        didSet { pinPositions = nil }
+    }
+    @ObservationIgnored private var pinPositions: [UUID: Int]?
     public internal(set) var pinFolders: [PinFolder] = []
     @ObservationIgnored var liveFolderRefreshTimes: [UUID: Date] = [:]
     @ObservationIgnored var refreshingLiveFolderIDs: Set<UUID> = []
@@ -209,11 +212,26 @@ public final class Space: Identifiable {
 
     public var allTabs: [BrowserTab] { pinned + today }
 
+    /// Split panes and the selected tab are resolved many times per frame. Observe the
+    /// array even on a cache hit so replacing or moving a pin still updates every view.
+    public func tab(id: UUID) -> BrowserTab? {
+        let pins = pinned
+        if pinPositions == nil {
+            var positions = [UUID: Int](minimumCapacity: pins.count)
+            for (index, tab) in pins.enumerated() where positions[tab.id] == nil {
+                positions[tab.id] = index
+            }
+            pinPositions = positions
+        }
+        if let index = pinPositions?[id] { return pins[index] }
+        return today.first { $0.id == id }
+    }
+
     /// Today's tabs as the sidebar lists them: without the ones a favourite tile holds.
     public var listedToday: [BrowserTab] { today.filter { $0.favoriteID == nil } }
 
     public var selectedTab: BrowserTab? {
-        allTabs.first { $0.id == selectedTabID }
+        selectedTabID.flatMap { tab(id: $0) }
     }
 
     public func recentTabs(limit: Int) -> [BrowserTab] {

@@ -95,7 +95,7 @@ struct SpaceTabs: View {
         var collapsed = false
         static let gap = Slot(id: "gap", tab: nil)
         @MainActor static func tab(_ tab: BrowserTab, collapsed: Bool = false) -> Slot {
-            Slot(id: tab.id.uuidString, tab: tab, collapsed: collapsed)
+            Slot(id: "tab-\(tab.id)", tab: tab, collapsed: collapsed)
         }
     }
 
@@ -315,13 +315,15 @@ struct SpaceTabs: View {
 
                     if !pinned.isEmpty {
                         let squareLayout = !useRows || rootPins.contains { $0.pinAsRow == false }
-                        let layout = squareLayout ? AnyLayout(PinLayout()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                         let squareGap = !useRows || dragging.lift.flatMap { lift in rootPins.first { $0.id == lift.tabID } }?.pinAsRow == false
-                        layout {
-                            ForEach(pinned) { slot in
-                                row(slot, in: space, split: pinnedSplit)
-                                    .layoutValue(key: SquarePin.self, value: slot.tab.map { !useRows || $0.pinAsRow == false } ?? squareGap)
-                            }
+                        let pinRows = ForEach(pinned) { slot in
+                            row(slot, in: space, split: pinnedSplit)
+                                .layoutValue(key: SquarePin.self, value: slot.tab.map { !useRows || $0.pinAsRow == false } ?? squareGap)
+                        }
+                        if squareLayout {
+                            PinLayout() { pinRows }
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 2) { pinRows }
                         }
                     }
 
@@ -383,11 +385,11 @@ struct SpaceTabs: View {
             .onChange(of: browser.revealCurrentTabRequest, initial: true) {
                 guard browser.revealCurrentTabRequest != 0, let tab = browser.currentTab else { return }
                 let rows = browser.visibleSidebarPinnedTabs(in: space) + browser.visibleSidebarTodayTabs(in: space)
-                let members = browser.sidebarSplitGroups(in: space.allTabs, space: space)
-                    .first { $0.contains { $0.id == tab.id } } ?? []
+                let members = browser.sidebarSplitMembers(containing: tab, in: space.allTabs, space: space)
                 let target = rows.first { $0.id == tab.id } ?? rows.first { row in members.contains { $0.id == row.id } }
                 guard let target else { return }
-                DispatchQueue.main.async { proxy.scrollTo("reveal-\(target.id)", anchor: .center) }
+                // Lazy stacks can resolve the ForEach identifier before a row is mounted.
+                DispatchQueue.main.async { proxy.scrollTo("tab-\(target.id)", anchor: .center) }
             }
             .id(space.id)
             .transition(.identity)
@@ -541,7 +543,6 @@ struct SpaceTabs: View {
             let count = split.first { $0.contains { $0.id == tab.id } }?.count ?? 1
             DraggableTabRow(tab: tab, space: space, collapsed: slot.collapsed, paneCount: count,
                             flatPin: tab.isPinned && !showPinnedRows && !dragging.isPinPanel)
-                .id("reveal-\(tab.id)")
         } else if let lift = dragging.lift, !lift.isFavourite, dragging.rowGapTarget == lift.origin,
                   let tab = space.allTabs.first(where: { $0.id == lift.tabID }) {
             TabRow(tab: tab, selected: true, paneMembers: lift.paneMembers, isLifted: true)
@@ -606,14 +607,16 @@ private struct DraggableTabRow: View {
     @GestureState private var held = false
 
     @ViewBuilder private var splitDropIndicator: some View {
-        let ids = browser.split(containing: tab.id, in: space)?.tabs ?? [tab.id]
-        if case .split(let id, let before) = dragging.target, let index = ids.firstIndex(of: id) {
-            GeometryReader { geometry in
-                let width = geometry.size.width / CGFloat(ids.count)
-                RoundedRectangle(cornerRadius: 6).fill(dropColor.opacity(0.28))
-                    .frame(width: width / 2)
-                    .offset(x: width * (CGFloat(index) + (before ? 0 : 0.5)))
-            }.allowsHitTesting(false)
+        if case .split(let id, let before) = dragging.target {
+            let ids = browser.split(containing: tab.id, in: space)?.tabs ?? [tab.id]
+            if let index = ids.firstIndex(of: id) {
+                GeometryReader { geometry in
+                    let width = geometry.size.width / CGFloat(ids.count)
+                    RoundedRectangle(cornerRadius: 6).fill(dropColor.opacity(0.28))
+                        .frame(width: width / 2)
+                        .offset(x: width * (CGFloat(index) + (before ? 0 : 0.5)))
+                }.allowsHitTesting(false)
+            }
         }
     }
 
@@ -665,6 +668,7 @@ private struct DraggableTabRow: View {
                 guard $0.height > 0, !tab.isPinned || flatPin != rows else { return }
                 dragging.rowFrames[tab.id] = $0
             }
+            .onDisappear { dragging.rowFrames[tab.id] = nil }
             .opacity(collapsed ? 0 : 1)
             .clipped()
             .overlay(alignment: insertionEdge == .bottom ? .bottom : .top) {

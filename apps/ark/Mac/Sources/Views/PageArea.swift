@@ -398,6 +398,10 @@ struct PageHost: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
         func show(_ page: NSView, focus: Bool) {
+            // Updates to the surrounding chrome can arrive while WebKit has
+            // moved this page to its own window. Leave its placeholder intact.
+            if let web = page as? WKWebView, page === wantedPage, page.superview !== self,
+               web.fullscreenState != .notInFullscreen || subviews.contains(where: Self.isFullscreenPlaceholder) { return }
             if wantedPage !== page {
                 if let wantedPage { closeAttachedInspector(for: wantedPage) }
                 hideLinkHint()
@@ -488,6 +492,9 @@ struct PageHost: NSViewRepresentable {
         }
 
         private func settleFullscreenViews() {
+            // Cleanup from a previous exit can run after the next entry has begun.
+            if let web = wantedPage as? WKWebView, web !== awayPage,
+               web.fullscreenState != .notInFullscreen, web.superview !== self { return }
             let placeholderPresent = subviews.contains(where: Self.isFullscreenPlaceholder)
             let awayFullscreen = awayPage.map { $0.fullscreenState != .notInFullscreen } ?? false
             let waitingForPaint = landingDeadline.map { Date() < $0 } ?? false
@@ -502,15 +509,17 @@ struct PageHost: NSViewRepresentable {
                 view.removeFromSuperview()
             }
             if let wantedPage, wantedPage.superview === self {
-                wantedPage.alphaValue = 1
-                addSubview(wantedPage, positioned: .above, relativeTo: nil)
+                if wantedPage.alphaValue != 1 { wantedPage.alphaValue = 1 }
+                if subviews.last !== wantedPage { addSubview(wantedPage, positioned: .above, relativeTo: nil) }
             }
             layoutPage()
         }
 
         override func didAddSubview(_ subview: NSView) {
             super.didAddSubview(subview)
-            if subview === awayPage, subview !== wantedPage {
+            if subview === wantedPage {
+                needsLayout = true
+            } else if subview === awayPage {
                 DispatchQueue.main.async { [weak self] in self?.settleFullscreenViews() }
             }
             if let wantedPage, subview === attachedInspector(for: wantedPage) { needsLayout = true }
@@ -519,7 +528,15 @@ struct PageHost: NSViewRepresentable {
         override func willRemoveSubview(_ subview: NSView) {
             super.willRemoveSubview(subview)
             if Self.isFullscreenPlaceholder(subview), window != nil {
-                DispatchQueue.main.async { [weak self] in self?.settleFullscreenViews() }
+                // The placeholder can outlive the fullscreen state change. After a
+                // rapid re-entry WebKit can remove both views during that cleanup.
+                DispatchQueue.main.async { [weak self, weak page = wantedPage] in
+                    guard let self, self.window != nil else { return }
+                    self.settleFullscreenViews()
+                    guard let web = page as? WKWebView, self.wantedPage === web,
+                          web.fullscreenState == .notInFullscreen, web.superview == nil else { return }
+                    self.show(web, focus: false)
+                }
             }
         }
 

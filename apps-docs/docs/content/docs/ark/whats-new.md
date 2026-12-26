@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.73 · Faster Spaces and smoother video on Mac
+
+Switching Spaces and opening or closing pins is faster in large libraries. Reveal Current Tab and drag-and-drop work even when the sidebar has hundreds of rows.
+
+Fixed a blank video after leaving fullscreen repeatedly on YouTube. Closing a pin while its video is in Picture in Picture now returns the video inline without reopening the floating player.
+
 ## 1.1.72 · Review Sign-Ins on Mac
 
 Fixed a blank window when opening Review Sign-Ins from Settings or Move to Ark. Your profiles, sites and saved progress now appear when you reopen the window.

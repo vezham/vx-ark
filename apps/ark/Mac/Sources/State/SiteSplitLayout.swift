@@ -14,6 +14,13 @@ indirect enum SiteSplitLayout: Codable, Equatable {
         }
     }
 
+    func contains(_ id: UUID) -> Bool {
+        switch self {
+        case .pane(let member): return member == id
+        case let .divided(_, _, first, second): return first.contains(id) || second.contains(id)
+        }
+    }
+
     var dimensions: (columns: Int, rows: Int) {
         guard case let .divided(axis, _, a, b) = self else { return (1, 1) }
         let left = a.dimensions, right = b.dimensions
@@ -130,7 +137,7 @@ struct TabSplit: Codable, Equatable {
         return .sideBySide
     }
 
-    func contains(_ id: UUID) -> Bool { tabs.contains(id) }
+    func contains(_ id: UUID) -> Bool { layout.contains(id) }
 
     init(first: UUID, second: UUID, axis: Axis = .sideBySide, focused: UUID) {
         layout = .divided(axis, 0.5, .pane(first), .pane(second))
@@ -209,15 +216,34 @@ struct TabSplit: Codable, Equatable {
 /// A window's independent split groups in one Space. Older sessions stored one TabSplit here.
 struct SpaceSplitGroups: Codable, Equatable {
     let groups: [TabSplit]
+    private let groupIndex: [UUID: Int]
 
-    init(_ groups: [TabSplit]) { self.groups = groups }
+    init(_ groups: [TabSplit]) {
+        self.groups = groups
+        var index: [UUID: Int] = [:]
+        for (offset, group) in groups.enumerated() {
+            for id in group.tabs where index[id] == nil { index[id] = offset }
+        }
+        groupIndex = index
+    }
+
+    func group(containing id: UUID) -> TabSplit? {
+        groupIndex[id].map { groups[$0] }
+    }
+
+    func groups(intersecting ids: Set<UUID>) -> [TabSplit] {
+        let matches = Set(ids.compactMap { groupIndex[$0] })
+        return matches.sorted().map { groups[$0] }
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.groups == rhs.groups }
 
     init(from decoder: Decoder) throws {
         let value = try decoder.singleValueContainer()
         if let groups = try? value.decode([TabSplit].self) {
-            self.groups = groups
+            self.init(groups)
         } else {
-            groups = [try value.decode(TabSplit.self)]
+            self.init([try value.decode(TabSplit.self)])
         }
     }
 

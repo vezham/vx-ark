@@ -981,28 +981,36 @@ struct FavoriteTile: View {
 
     /// This favourite's tab is in a call (whichever space it's open in).
     private var call: TabCall? {
-        browser.library.allTabs.first { $0.favoriteID == favorite.id && $0.call != nil }?.call
+        browser.library.livePageTabs.first {
+            $0.favoriteID == favorite.id && $0.call != nil && browser.space(containing: $0) != nil
+        }?.call
     }
 
     private var audioTab: BrowserTab? {
         guard !browser.currentSpace.isPrivate else { return nil }
-        return browser.library.allTabs.first {
-            $0.favoriteID == favorite.id && ($0.isPlayingAudio || $0.isAudioMuted)
-                && browser.library.space(containing: $0)?.websiteProfileID == browser.currentSpace.websiteProfileID
+        return browser.library.livePageTabs.first {
+            guard $0.favoriteID == favorite.id, $0.isPlayingAudio || $0.isAudioMuted,
+                  let owner = browser.space(containing: $0) else { return false }
+            return owner.websiteProfileID == browser.currentSpace.websiteProfileID
         }
     }
 
     private var unreadCount: String? {
         let space = browser.currentSpace
         guard !space.isPrivate, space.id != Preferences.agentSpaceID, favorite.split == nil,
+              let favoriteHost = favorite.url.host()?.lowercased(),
+              browser.library.livePageTabs.contains(where: {
+                  !$0.isPrivate && $0.title.contains("(") && $0.url?.host()?.lowercased() == favoriteHost
+              }),
               let tab = browser.matchingTab(for: favorite, in: space.allTabs.filter(browser.lists)),
               tab.hasLiveMacPage, !tab.isPrivate,
-              let host = tab.url?.host()?.lowercased(), host == favorite.url.host()?.lowercased() else { return nil }
+              let host = tab.url?.host()?.lowercased(), host == favoriteHost else { return nil }
         return TabRow.unreadCount(title: tab.title, host: host)
     }
 
     var body: some View {
         let unread = unreadCount
+        let call = self.call
         let name = favorite.siteName
         FavoriteIcon(url: favorite.url, name: name, customIcon: favorite.customIcon ?? (favorite.split == nil ? nil : "symbol:rectangle.split.2x1"))
             .overlay(alignment: .topTrailing) {

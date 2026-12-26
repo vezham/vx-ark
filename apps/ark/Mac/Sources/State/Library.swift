@@ -249,7 +249,12 @@ final class Library {
     let easels: EaselStore
     /// Live pages, by tab. The least recently used are unloaded past `capacity`.
     @ObservationIgnored let duplicatedDrafts = NSMapTable<BrowserTab, DuplicatedPageDraft>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
-    @ObservationIgnored private(set) var controllers: [UUID: TabController] = [:]
+    @ObservationIgnored private(set) var controllers: [UUID: TabController] = [:] {
+        didSet { livePageTabs = controllers.values.map(\.tab) }
+    }
+    /// Only loaded pages can be playing or capturing media. Track their membership
+    /// separately so page creation doesn't invalidate every controller lookup.
+    private(set) var livePageTabs: [BrowserTab] = []
     @ObservationIgnored private var lru: [UUID] = []
     /// Inner scroll positions for pages unloaded to save memory. Kept only for open tabs.
     @ObservationIgnored private var sleepingScrollStates: [UUID: String] = [:]
@@ -266,6 +271,9 @@ final class Library {
     let syncCoordinator: BrowserSyncCoordinator
     @ObservationIgnored private var isApplyingSync = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    /// All writes share one queue. A synchronous save (including quit and import)
+    /// must finish after any already submitted autosave.
+    @ObservationIgnored private let snapshotWriter = DispatchQueue(label: "app.vezham.ark.session-writer", qos: .utility)
     @ObservationIgnored private var downloadHistorySaveTask: Task<Void, Never>?
     @ObservationIgnored private var blockingTask: Task<Void, Never>?
     @ObservationIgnored private var idlePageTask: Task<Void, Never>?
@@ -1023,11 +1031,18 @@ final class Library {
     var privateSpace: Space? { spaces.first { $0.isPrivate } }
     var allTabs: [BrowserTab] { spaces.flatMap(\.allTabs) }
 
+    func isUnloading(_ tabID: UUID) -> Bool { unloadCompletions[tabID] != nil }
+
     func space(containing tab: BrowserTab) -> Space? {
-        spaces.first { $0.allTabs.contains { $0.id == tab.id } }
+        spaces.first { $0.tab(id: tab.id) != nil }
     }
 
-    func tab(id: UUID) -> BrowserTab? { allTabs.first { $0.id == id } }
+    func tab(id: UUID) -> BrowserTab? {
+        for space in spaces {
+            if let tab = space.tab(id: id) { return tab }
+        }
+        return nil
+    }
 
     // MARK: Pages
 
@@ -2490,18 +2505,32 @@ final class Library {
     // MARK: Persistence
 
     func scheduleSave() {
-        guard snapshotURL != nil else { return }
+        guard let snapshotURL else { return }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            self?.saveNow()
+            guard !Task.isCancelled, let self else { return }
+            let snapshot = sessionSnapshot()
+            let saved = await withCheckedContinuation { continuation in
+                snapshotWriter.async {
+                    continuation.resume(returning: Self.write(snapshot, to: snapshotURL))
+                }
+            }
+            if saved, !Task.isCancelled { didSave(sync: true) }
         }
     }
 
     @discardableResult
     func saveNow(sync: Bool = true) -> Bool {
         guard let snapshotURL else { return true }
+        saveTask?.cancel()
+        let snapshot = sessionSnapshot()
+        guard snapshotWriter.sync(execute: { Self.write(snapshot, to: snapshotURL) }) else { return false }
+        didSave(sync: sync)
+        return true
+    }
+
+    private func sessionSnapshot() -> BrowserSnapshot {
         for c in controllers.values { c.freeze() }
         // Next launch opens on the space the active window shows (never Private).
         let shown = activeWindow?.currentSpace
@@ -2520,19 +2549,25 @@ final class Library {
             }
             return record
         }
-        let snap = BrowserSnapshot(spaces: spaceRecords, selectedSpaceID: selected,
-                                   favorites: favorites(for: nil), archive: archive.map(\.record), settings: settings,
-                                   saved: savedSites, profileFavorites: favoritesByProfile, profileNewTabTiles: newTabTilesByProfile)
+        return BrowserSnapshot(spaces: spaceRecords, selectedSpaceID: selected,
+                               favorites: favorites(for: nil), archive: archive.map(\.record), settings: settings,
+                               saved: savedSites, profileFavorites: favoritesByProfile, profileNewTabTiles: newTabTilesByProfile)
+    }
+
+    private nonisolated static func write(_ snapshot: BrowserSnapshot, to snapshotURL: URL) -> Bool {
         do {
-            let data = try JSONEncoder().encode(snap)
+            let data = try JSONEncoder().encode(snapshot)
             try FileManager.default.createDirectory(at: snapshotURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: snapshotURL, options: .atomic)
+            return true
         } catch { return false }
+    }
+
+    private func didSave(sync: Bool) {
         Task { await profileHistory.saveNow() }
         if sync, syncCoordinator.isConfigured {
             Task { [weak self] in await self?.syncNow() }
         }
-        return true
     }
 
     func syncNow() async {

@@ -203,8 +203,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func fullscreenPage(in window: NSWindow) -> WKWebView? {
         guard !library.windows.contains(where: { $0.nsWindow === window }) else { return nil }
-        for tab in library.allTabs {
-            guard let view = library.existingController(for: tab)?.page.view as? WKWebView else { continue }
+        for controller in library.controllers.values {
+            guard let view = controller.page?.view as? WKWebView else { continue }
             if view.window === window && view.fullscreenState == .inFullscreen { return view }
         }
         return nil
@@ -437,7 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return FullscreenEscape.shared.keyDown(event, in: window, page: page)
         }
         if let window = event.window, let page = fullscreenPage(in: window),
-           let tab = library.allTabs.first(where: { library.existingController(for: $0)?.page.view === page }),
+           let tab = library.controllers.values.first(where: { $0.page?.view === page })?.tab,
            let browser = library.window(showing: tab) ?? library.owner(of: tab) {
             let modifiers = flags.intersection([.control, .shift, .command, .option])
             let action = Shortcuts.shared.action(for: event)
@@ -524,8 +524,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.makeFirstResponder(field)
             return false
         }
-        if let webView = responder as? WKWebView, library.allTabs.contains(where: { tab in
-            guard tab.loadError != nil, let pageView = library.existingController(for: tab)?.page?.view else { return false }
+        if let webView = responder as? WKWebView, library.controllers.values.contains(where: { controller in
+            guard controller.tab.loadError != nil, let pageView = controller.page?.view else { return false }
             return webView === pageView || webView.isDescendant(of: pageView)
         }) {
             window.makeFirstResponder(nil)

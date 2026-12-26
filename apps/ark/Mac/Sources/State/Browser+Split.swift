@@ -9,7 +9,8 @@ extension Browser {
     }
 
     func split(containing tabID: UUID, in space: Space) -> TabSplit? {
-        splits(in: space).first { $0.contains(tabID) }
+        if space.isPrivate { return splits(in: space).first { $0.contains(tabID) } }
+        return splitBySpace[space.id]?.group(containing: tabID)
     }
 
     func setSplits(_ groups: [TabSplit], in space: Space) {
@@ -606,8 +607,7 @@ extension Browser {
     }
 
     private func splitMember(_ id: UUID, in space: Space) -> BrowserTab? {
-        let tab = space.pinned.first { $0.id == id } ?? space.today.first { $0.id == id }
-        guard let tab, canSplit(tab) else { return nil }
+        guard let tab = space.tab(id: id), canSplit(tab) else { return nil }
         return tab
     }
 

@@ -62,7 +62,7 @@ struct SpaceSwipePreview: View {
 
     @ViewBuilder private var favorites: some View {
         let entries = space.isPrivate ? [] : browser.library.sortedFavorites(for: space.websiteProfileID)
-        let selectedTab = space.allTabs.first { $0.id == selection }
+        let selectedTab = selection.flatMap { space.tab(id: $0) }
         let selectedSplit = selectedTab.flatMap { browser.split(containing: $0.id, in: space) }
         if !entries.isEmpty {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 72, maximum: 100), spacing: 8)], spacing: 8) {
@@ -85,7 +85,7 @@ struct SpaceSwipePreview: View {
 
     private var folders: some View {
         let rows = space.sidebarFolderRows(includeArticles: true, revealedTabs: browser.revealedFolderTabs) { browser.sidebarSplitGroups(in: $0, space: space) }
-        return VStack(alignment: .leading, spacing: 0) {
+        return LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { row in
                 switch row {
                 case .folder(let folder, let depth):
@@ -113,13 +113,15 @@ struct SpaceSwipePreview: View {
         let rows = browser.sidebarRows(tabs, groups: groups)
         if !rows.isEmpty {
             let tiled = !showPinnedRows || rows.contains { $0.pinAsRow == false }
-            let layout = tiled ? AnyLayout(PinLayout()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            layout {
-                ForEach(rows) { tab in
-                    let square = !showPinnedRows || tab.pinAsRow == false
-                    tabRow(tab, members: members(of: tab, in: groups), square: square)
-                        .layoutValue(key: SquarePin.self, value: square)
-                }
+            let content = ForEach(rows) { tab in
+                let square = !showPinnedRows || tab.pinAsRow == false
+                tabRow(tab, members: members(of: tab, in: groups), square: square)
+                    .layoutValue(key: SquarePin.self, value: square)
+            }
+            if tiled {
+                PinLayout() { content }
+            } else {
+                LazyVStack(alignment: .leading, spacing: 2) { content }
             }
         }
     }

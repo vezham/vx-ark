@@ -136,16 +136,23 @@ final class VideoPictureInPicture {
             page = nil
             for id in candidates {
                 guard !Task.isCancelled, Preferences.automaticVideoPiP else { return }
-                guard library.videoMiniPlayer.tabID != id else { continue }
+                // Closing a pin also changes the visible tabs. Don't float it
+                // again while its existing presentation is returning inline.
+                guard library.videoMiniPlayer.tabID != id, !library.isUnloading(id) else { continue }
                 guard let tab = library.tab(id: id), !tab.isPrivate, tab.call == nil,
                       let host = tab.url?.host()?.lowercased(), !library.settings.automaticPiPDisabledHosts.contains(host),
                       !library.agents.isInAgentSpace(tab), isAway(from: tab, in: browser, applicationInactive: applicationInactive),
                       let controller = library.existingController(for: tab),
-                      !controller.page.state.isCapturing, let candidate = controller.page.view as? WKWebView else { continue }
+                      !controller.page.state.isCapturing, let candidate = controller.page.view as? WKWebView,
+                      candidate.fullscreenState == .notInFullscreen else { continue }
+                if let dismissal { await dismissal.task.value }
+                guard !Task.isCancelled, !library.isUnloading(id),
+                      library.existingController(for: tab)?.page.view === candidate,
+                      isAway(from: tab, in: browser, applicationInactive: applicationInactive) else { continue }
                 Self.enableNativeMode(in: candidate)
                 let result = await Self.start(page: controller.page, view: candidate)
                 guard result == "in" || result == "already" else { continue }
-                guard !Task.isCancelled, Preferences.automaticVideoPiP, library.tab(id: id) === tab,
+                guard !Task.isCancelled, Preferences.automaticVideoPiP, !library.isUnloading(id), library.tab(id: id) === tab,
                       tab.url?.host()?.lowercased() == host, !library.settings.automaticPiPDisabledHosts.contains(host),
                       library.existingController(for: tab)?.page.view === candidate,
                       isAway(from: tab, in: browser, applicationInactive: applicationInactive) else {
@@ -184,7 +191,7 @@ final class VideoPictureInPicture {
                     self.requestID = nil
                 }
             }
-            if let dismissal = self.dismissal, dismissal.tabID != tab.id { await dismissal.task.value }
+            if let dismissal = self.dismissal { await dismissal.task.value }
             guard !Task.isCancelled, browser.currentTab === tab,
                   browser.library.existingController(for: tab)?.page.view === candidate else { return }
             let result = await Self.toggle(page: page, view: candidate)
@@ -242,9 +249,17 @@ final class VideoPictureInPicture {
         let task = Task { @MainActor [weak self] in
             if let page, let choice = await Self.bestVideo(in: page, view: view, automatic: false), choice.floating,
                await Self.perform(choice, mode: "inline", page: page, view: view) {
-                try? await Task.sleep(for: .seconds(1))
+                // Wait for this video to return, with a bounded fallback for
+                // sites that remove the player during the transition.
+                for _ in 0..<20 {
+                    let inline = await Self.evaluate(
+                        "return document.querySelectorAll('video')[index]?.webkitPresentationMode === 'inline';",
+                        page: page, view: view, frameID: choice.frameID, arguments: ["index": choice.index])
+                    if inline as? Bool == true { break }
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
             }
-            await view.closeAllMediaPresentations()
+            if view.fullscreenState == .notInFullscreen { await view.closeAllMediaPresentations() }
             if self?.dismissal?.id == dismissalID { self?.dismissal = nil }
         }
         dismissal = (dismissalID, id, task)

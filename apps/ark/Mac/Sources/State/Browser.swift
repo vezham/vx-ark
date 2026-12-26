@@ -469,14 +469,12 @@ final class Browser {
     /// separate from regular Spaces even when both are open in the same browser session.
     var backgroundAudioTabs: [(space: Space, tab: BrowserTab)] {
         let visible = Set(visibleTabIDs)
-        return library.spaces
-            .filter { $0.isPrivate == currentSpace.isPrivate }
-            .flatMap { space in
-                space.allTabs.filter { tab in
-                    (tab.isPlayingAudio || tab.isBackgroundPlaybackPaused || (tab.hasLiveMacPage && resumingAudio[tab.id] != nil))
-                        && !visible.contains(tab.id) && (!isPrivateWindow || lists(tab))
-                }
-                    .map { (space: space, tab: $0) }
+        return library.livePageTabs
+            .compactMap { tab -> (space: Space, tab: BrowserTab)? in
+                guard tab.isPlayingAudio || tab.isBackgroundPlaybackPaused || resumingAudio[tab.id] != nil,
+                      !visible.contains(tab.id), !isPrivateWindow || lists(tab),
+                      let space = space(containing: tab), space.isPrivate == currentSpace.isPrivate else { return nil }
+                return (space, tab)
             }
             .sorted {
                 let first = $0.tab.audioStartedAt ?? $0.tab.lastActive
@@ -848,18 +846,27 @@ final class Browser {
     }
 
     func sidebarSplitGroups(in tabs: [BrowserTab], space: Space) -> [[BrowserTab]] {
+        guard tabs.count >= 2, !splits(in: space).isEmpty else { return [] }
         let ids = Set(tabs.map(\.id))
-        return splits(in: space).compactMap { split in
-            guard split.tabs.allSatisfy(ids.contains), let members = splitMembers(of: split, in: space),
-                  let first = members.first, members.allSatisfy({ member in
-                      member.isPinned == first.isPinned && (!member.isPinned || member.pinFolderID == first.pinFolderID)
-                  }) else { return nil }
-            return members
+        let groups = space.isPrivate ? splits(in: space) : splitBySpace[space.id]?.groups(intersecting: ids) ?? []
+        return groups.compactMap { split in
+            guard split.tabs.allSatisfy(ids.contains) else { return nil }
+            return sidebarMembers(of: split, in: space)
         }
     }
 
+    private func sidebarMembers(of split: TabSplit, in space: Space) -> [BrowserTab]? {
+        guard let members = splitMembers(of: split, in: space), let first = members.first,
+              members.allSatisfy({ $0.isPinned == first.isPinned && (!$0.isPinned || $0.pinFolderID == first.pinFolderID) })
+        else { return nil }
+        return members
+    }
+
     func sidebarSplitMembers(containing tab: BrowserTab, in tabs: [BrowserTab], space: Space) -> [BrowserTab] {
-        sidebarSplitGroups(in: tabs, space: space).first { $0.contains { $0.id == tab.id } } ?? []
+        guard let group = split(containing: tab.id, in: space),
+              let members = sidebarMembers(of: group, in: space),
+              members.allSatisfy({ member in tabs.contains { $0.id == member.id } }) else { return [] }
+        return members
     }
 
     func sidebarRows(_ tabs: [BrowserTab], groups: [[BrowserTab]]) -> [BrowserTab] {
@@ -1072,8 +1079,8 @@ final class Browser {
     var currentTab: BrowserTab? {
         let space = currentSpace
         guard let id = tabSelection[space.id] else { return nil }
-        for tab in space.allTabs where tab.id == id && lists(tab) { return tab }
-        return nil
+        guard let tab = space.tab(id: id), lists(tab) else { return nil }
+        return tab
     }
 
     /// Whether this window's sidebar lists a tab: pinned and favourite tabs in every window,
@@ -1356,13 +1363,17 @@ final class Browser {
         revealFolderPin(tab, in: space, preservingReturnedPins: preservingReturnedPins)
         tabSelection[space.id] = tab?.id
         library.videoMiniPlayer.selected(tab, in: self)
-        let groups = splits(in: space).map { saved in
-            var split = saved
-            split.isOpen = tab.map { split.contains($0.id) && canShowSplit(split, in: space) } ?? false
-            if let tab, split.isOpen { split.focused = tab.id }
-            return split
+        var groups = splits(in: space)
+        if groups.contains(where: \.isOpen) || tab.flatMap({ split(containing: $0.id, in: space) }) != nil {
+            for index in groups.indices {
+                let selected = tab.map { groups[index].contains($0.id) } ?? false
+                guard groups[index].isOpen || selected else { continue }
+                let open = selected && canShowSplit(groups[index], in: space)
+                groups[index].isOpen = open
+                if let tab, open { groups[index].focused = tab.id }
+            }
+            setSplits(groups, in: space)
         }
-        setSplits(groups, in: space)
         // Remembered with the space, for the next launch.
         space.selectedTabID = tab?.id
         if let tab, let c = library.existingController(for: tab) {

@@ -39,6 +39,27 @@ import Suggest
     #expect(Set(restored.map(\.url)) == Set([old, other]))
 }
 
+@Test @MainActor func tabLookupTracksPinReorderReplacementMoveAndRemoval() {
+    let first = BrowserTab(url: nil, isPinned: true)
+    let second = BrowserTab(url: nil, isPinned: true)
+    let space = Space(name: "Work", pinned: [first, second], selectedTabID: first.id)
+    #expect(space.selectedTab === first)
+    space.pinned.swapAt(0, 1)
+    #expect(space.tab(id: first.id) === first)
+    let replacement = BrowserTab(id: first.id, url: nil, isPinned: true)
+    space.pinned[1] = replacement
+    #expect(space.selectedTab === replacement)
+    space.pinned.removeLast()
+    #expect(space.selectedTab == nil)
+    replacement.isPinned = false
+    space.today.append(replacement)
+    #expect(space.selectedTab === replacement)
+    space.today.removeAll()
+    space.pinned = [first]
+    #expect(space.selectedTab === first)
+    #expect(space.tab(id: second.id) == nil)
+}
+
 @Test @MainActor func recentTabsPreferTheSelectionAndLimitResults() {
     let pinned = BrowserTab(url: nil, title: "Pinned", isPinned: true, lastActive: Date(timeIntervalSince1970: 30))
     let selected = BrowserTab(url: nil, title: "Selected", lastActive: Date(timeIntervalSince1970: 10))

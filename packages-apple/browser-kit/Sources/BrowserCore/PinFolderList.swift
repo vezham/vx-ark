@@ -272,10 +272,15 @@ public extension Space {
         let pins = Dictionary(grouping: pinned, by: \.pinFolderID)
         var result: [PinFolderSidebarRow] = []
         func appendPinRows(_ tabs: [BrowserTab], depth: Int, showing returned: Set<UUID>? = nil) {
+            guard !tabs.isEmpty else { return }
             let groups = splitGroups(tabs)
+            var groupIndex: [UUID: Int] = [:]
+            for (index, members) in groups.enumerated() {
+                for member in members { groupIndex[member.id] = index }
+            }
             var shown = Set<Int>()
             for tab in tabs {
-                let group = groups.firstIndex { $0.contains { $0.id == tab.id } }
+                let group = groupIndex[tab.id]
                 if let group, !shown.insert(group).inserted { continue }
                 let members = group.map { groups[$0] } ?? [tab]
                 if let returned, !members.contains(where: { returned.contains($0.id) }) { continue }
@@ -414,9 +419,21 @@ public struct PinFolderList<TabRow: View>: View {
         }
     }
 
+    @ViewBuilder private func folderStack<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if os(macOS)
+        if coordinateSpace != nil {
+            LazyVStack(alignment: .leading, spacing: 0, content: content)
+        } else {
+            VStack(alignment: .leading, spacing: 0, content: content)
+        }
+        #else
+        VStack(alignment: .leading, spacing: 0, content: content)
+        #endif
+    }
+
     public var body: some View {
         if !space.isPrivate {
-            VStack(alignment: .leading, spacing: 0) {
+            folderStack {
                 #if os(macOS)
                 if creatingInline && parentID == nil { newFolderRow }
                 #endif

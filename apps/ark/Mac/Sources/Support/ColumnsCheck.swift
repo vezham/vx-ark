@@ -21,6 +21,9 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if ProcessInfo.processInfo.environment["ARK_CHECK_NAVIGATION"] == "1" {
+            exit(await checkNavigation(window, browser: browser) ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_RECOVERY"] {
             let passed = await checkRecovery(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -3977,6 +3980,72 @@ struct ColumnsCheck {
         guard let view = window.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: directory.appending(path: "\(name).png"))
+    }
+
+    /// Run with ARK_COLUMNS_CHECK=<temporary folder> and ARK_CHECK_NAVIGATION=1.
+    /// This uses a disposable library and local pages, with no need for a browser export.
+    private func checkNavigation(_ window: NSWindow, browser: Browser) async -> Bool {
+        guard !browser.library.persistsSession else { return false }
+        if browser.intro != nil { browser.skipIntro() }
+        if !browser.isSidebarDocked { browser.toggleSidebar() }
+        let spaces = (0..<30).map { Space(name: "Space \($0)") }
+        for (index, space) in spaces.dropLast().enumerated() {
+            let count = index == 0 ? 700 : 112
+            let pins = (0..<count).map {
+                BrowserTab(url: URL(string: "about:blank#\(index)-\($0)"), title: "Pin \($0)", isPinned: true)
+            }
+            space.pinned = pins
+            for start in stride(from: 0, to: count / 2, by: 8) {
+                guard let folder = space.addPinFolder(named: "Folder \(start)") else { return false }
+                for pin in pins.dropFirst(start).prefix(8) { space.setPinFolder(folder.id, for: pin) }
+            }
+            let groups = stride(from: 0, to: count / 2, by: 2).map { i in
+                var pair = TabSplit(first: pins[i].id, second: pins[i + 1].id, focused: pins[i].id)
+                pair.isOpen = false
+                return pair
+            }
+            browser.setSplits(groups, in: space)
+        }
+        browser.library.spaces = spaces
+        let large = spaces[0], empty = spaces[29], pin = large.pinned[680]
+        browser.selectSpace(empty)
+        await pause(0.3)
+        func measure(_ label: String, _ change: () -> Void) async {
+            let start = CACurrentMediaTime()
+            change()
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            await pause(0.001)
+            note("\(label) \(Int((CACurrentMediaTime() - start) * 1000)) ms")
+            await pause(0.25)
+        }
+        for _ in 0..<2 {
+            await measure("Switch Space") { browser.selectSpace(large) }
+            await measure("Open pin") { browser.select(pin) }
+            guard browser.currentTab === pin else { return false }
+            await measure("Close pin") { browser.closeSidebarRow(pin) }
+            guard browser.currentTab !== pin, large.tab(id: pin.id) === pin else { return false }
+            await measure("Return") { browser.selectSpace(empty) }
+        }
+        browser.selectSpace(large)
+        await pause(0.3)
+        browser.select(pin)
+        browser.revealCurrentTab()
+        await pause(1)
+        guard let sidebar = browser.sidebarDragging, let frame = sidebar.rowFrames[pin.id],
+              sidebar.listFrame.intersects(frame), sidebar.rowFrames.count < large.pinned.count / 2,
+              let above = sidebar.rowFrames[large.pinned[678].id],
+              let index = large.rootPins.firstIndex(where: { $0 === large.pinned[678] }) else { return false }
+        let start = CGPoint(x: frame.midX, y: frame.midY)
+        sidebar.changed(pin, from: start, to: start, in: large, browser: browser)
+        sidebar.changed(pin, from: start, to: CGPoint(x: above.midX, y: above.minY + 1), in: large, browser: browser)
+        guard sidebar.target == .pinned(index) else { return false }
+        sidebar.ended(pin, in: large, browser: browser)
+        await pause(0.3)
+        let roots = large.rootPins
+        let moved = roots.indices.contains(index) && roots[index] === pin && large.pinned.count == 700
+        note("Offscreen pin revealed, drag reordered: \(moved)")
+        return moved
     }
 
     private func note(_ line: String) {

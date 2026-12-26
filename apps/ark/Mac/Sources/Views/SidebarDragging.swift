@@ -515,13 +515,18 @@ final class SidebarDragging {
     }
 
     private func insertionIndex(in tabs: [BrowserTab]) -> Int {
-        tabs.filter { tab in
-            guard let frame = rowFrames[tab.id] else { return false }
-            if tab.isPinned && (!showPinnedRows || (tab.pinAsRow == false && tab.pinFolderID == nil)) {
-                return frame.maxY <= location.y || (frame.minY <= location.y && frame.midX < location.x)
-            }
-            return frame.midY < location.y
-        }.count
+        // The first measured row can be far down a lazily rendered pin list.
+        // Resolve against the full order, including rows above the viewport.
+        var afterLast = 0
+        for (index, tab) in tabs.enumerated() {
+            guard let frame = rowFrames[tab.id] else { continue }
+            let square = tab.isPinned && (!showPinnedRows || (tab.pinAsRow == false && tab.pinFolderID == nil))
+            let precedes = square ? frame.maxY <= location.y || (frame.minY <= location.y && frame.midX < location.x)
+                                  : frame.midY < location.y
+            if !precedes { return index }
+            afterLast = index + 1
+        }
+        return afterLast
     }
 
     func cancelSplitOrEnd(_ tab: BrowserTab, in space: Space, browser: Browser) {
