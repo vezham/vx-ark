@@ -13,6 +13,7 @@
       }
     },
     "test-swift": {
+      "dependsOn": ["build"],
       "executor": "nx:run-commands",
       "options": {
         "command": "swift test --scratch-path ../../dist/vx-updates-apple-tests",
