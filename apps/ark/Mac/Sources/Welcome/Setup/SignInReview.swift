@@ -161,7 +161,7 @@ struct SignInReviewView: View {
 
     var body: some View {
         @Bindable var review = library.signInReview
-        NavigationSplitView {
+        HSplitView {
             List(selection: $review.selection) {
                 Section("Profiles") {
                     ForEach(review.groups) { group in
@@ -174,13 +174,18 @@ struct SignInReviewView: View {
                         }.tag(group.id)
                     }
                 }
-            }.navigationSplitViewColumnWidth(min: 165, ideal: 198, max: 310)
-        } detail: {
-            if let group = review.groups.first(where: { $0.id == review.selection }) {
-                detail(group, review: review)
-            } else {
-                ContentUnavailableView("Choose a profile", systemImage: "person.crop.circle")
             }
+            .listStyle(.sidebar)
+            .frame(minWidth: 165, idealWidth: 198, maxWidth: 310, maxHeight: .infinity)
+
+            Group {
+                if let group = review.groups.first(where: { $0.id == review.selection }) {
+                    detail(group, review: review)
+                } else {
+                    ContentUnavailableView("Choose a profile", systemImage: "person.crop.circle")
+                }
+            }
+            .frame(minWidth: 490, maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 690, minHeight: 440)
         .toolbar {

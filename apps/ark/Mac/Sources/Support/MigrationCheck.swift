@@ -677,6 +677,30 @@ struct MigrationCheck {
         note("PASS \(phase) native sign-in fields, Ark capture suppressed in all 30 Spaces")
     }
 
+    /// An empty split view can expose its controls to accessibility while painting only the toolbar.
+    /// Sample the synthetic window below the toolbar, excluding the edges and the divider.
+    private func reviewHasContent(_ window: NSWindow) -> Bool {
+        guard let view = window.contentView, view.bounds.width >= 490, view.bounds.height > 170,
+              let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        view.cacheDisplay(in: view.bounds, to: image)
+        let scale = CGFloat(image.pixelsWide) / view.bounds.width
+        func hasContrast(_ columns: Range<Int>) -> Bool {
+            var low: CGFloat = 1, high: CGFloat = 0
+            for y in stride(from: Int(85 * scale), to: image.pixelsHigh - Int(85 * scale), by: 3) {
+                for x in stride(from: Int(CGFloat(columns.lowerBound) * scale),
+                                to: Int(CGFloat(columns.upperBound) * scale), by: 3) {
+                    guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                          color.alphaComponent > 0.5 else { continue }
+                    low = min(low, color.greenComponent)
+                    high = max(high, color.greenComponent)
+                    if high - low > 0.3 { return true }
+                }
+            }
+            return false
+        }
+        return hasContrast(20..<150) && hasContrast(320..<Int(view.bounds.width - 24))
+    }
+
     /// Run twice with the same isolated preference domain and a synthetic snapshot on stdin.
     /// The helper app has no network entitlement. It never reads a source browser or a cookie store.
     private func checkSignInReview(_ browser: Browser) async throws {
@@ -713,6 +737,13 @@ struct MigrationCheck {
             throw CheckFailure("Review window")
         }
         guard review.groups.count == profiles.count + 1 else { throw CheckFailure("Missing profile") }
+        var rendered = false
+        for _ in 0..<20 {
+            rendered = reviewHasContent(window)
+            if rendered { break }
+            await pause(0.1)
+        }
+        guard rendered else { throw CheckFailure("Blank review sidebar or checklist") }
         guard library.allTabs.map(\.id) == initial else { throw CheckFailure("Unexpected tab on passive launch") }
         let sites = review.groups.flatMap(\.sites)
         let empty = review.groups.count { $0.sites.isEmpty }

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.72 · Review Sign-Ins on Mac
+
+Fixed a blank window when opening Review Sign-Ins from Settings or Move to Ark. Your profiles, sites and saved progress now appear when you reopen the window.
+
 ## 1.1.71 · Review your sign-ins on Mac
 
 After importing, choose Help me sign in to my sites to open sites in the right profile. Check off each site as you go. Ark keeps your progress on this Mac. Sign-ins from your previous browser stay there.
