@@ -73,6 +73,7 @@ struct SetupMigrationPage: View {
     @State private var choosingPasswordFile = false
     @State private var details = false
     @State private var report = false
+    @State private var reviewSignIns = false
     @Environment(\.accessibilityReduceMotion) var reduce
     @Environment(\.colorScheme) var scheme
     var accent: Color { scheme == .dark ? .hex(0x5fe0be) : .hex(0x007560) }
@@ -117,6 +118,14 @@ struct SetupMigrationPage: View {
                     Text(issue).font(.callout).foregroundStyle(.red).lineLimit(3).help(issue).padding(.top, 8)
                 }
                 Spacer(minLength: 12)
+                if flow.phase == .summary, !flow.reviewProfiles.isEmpty {
+                    Toggle(isOn: $reviewSignIns) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Help me sign in to my sites").font(.headline)
+                            Text("Review sites one at a time. Sign-ins from your other browser stay there.").noteStyle()
+                        }
+                    }.toggleStyle(.checkbox).padding(.bottom, 8)
+                }
                 controls
             }.frame(maxWidth: 548, maxHeight: 564)
             SetupOrbit(flow: flow).frame(maxWidth: .infinity)
@@ -484,7 +493,7 @@ struct SetupMigrationPage: View {
             else { "Review permissions" }
         case .permissions:
             flow.extensions.previews.count == 1 ? "Add extension" : "Add \(flow.extensions.previews.count) extensions"
-        case .summary: "Continue"
+        case .summary: reviewSignIns ? "Review Sign-Ins" : "Continue"
         default: flow.loading ? "Reading…" : "Continue"
         }
     }
@@ -497,7 +506,11 @@ struct SetupMigrationPage: View {
         case .options: flow.start(in: library, reduced: reduce)
         case .extensions: flow.review(in: library)
         case .permissions: flow.approve(in: library)
-        case .summary: onFinish()
+        case .summary:
+            guard reviewSignIns, !flow.reviewProfiles.isEmpty else { onFinish(); return }
+            let profiles = flow.reviewProfiles
+            onFinish()
+            library.openSignInReview(profiles: profiles)
         default: flow.advance()
         }
     }
@@ -514,7 +527,10 @@ struct SetupMigrationPage: View {
                     }.buttonStyle(.plain).setupButtonPointer().accessibilityLabel("Back")
                 }
                 if flow.phase == .summary {
-                    Button("Import another browser") { flow.reset() }.buttonStyle(.plain).setupButtonPointer()
+                    Button("Import another browser") {
+                        reviewSignIns = false
+                        flow.reset()
+                    }.buttonStyle(.plain).setupButtonPointer()
                 }
                 Spacer()
                 if flow.phase == .extensions || flow.phase == .permissions {

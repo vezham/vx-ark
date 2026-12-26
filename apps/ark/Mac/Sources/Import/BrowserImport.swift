@@ -91,6 +91,7 @@ struct ImportOptions: Hashable, Sendable {
 
 /// What came over, for the card's counts.
 struct ImportResult: Equatable, Sendable {
+    var reviewProfiles = Set<String>()
     var bookmarks = 0
     var favourites = 0
     var history = 0
@@ -1064,6 +1065,7 @@ extension Library {
             let space = addSpace()
             space.name = name
             space.websiteProfileID = destinationProfile(imported.profileKey)
+            result.reviewProfiles.insert(FavoriteProfileKey.key(for: space.websiteProfileID))
             let window = activeWindow
             imported.populate(space, windowKey: window?.windowKey)
             window?.foldedTodayGroupIDs.formUnion(imported.foldedOpenGroupIDs)
@@ -1085,6 +1087,7 @@ extension Library {
             }
             let tree = data.bookmarkTree + extras
             if !tree.isEmpty {
+                result.reviewProfiles.insert(FavoriteProfileKey.key(for: importedProfile))
                 let candidates = bookmarkSpaces(for: importedProfile)
                 let destination: Space
                 if let space = candidates.first(where: { $0 === activeWindow?.currentSpace }) ?? candidates.first {

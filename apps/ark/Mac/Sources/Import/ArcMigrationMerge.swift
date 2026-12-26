@@ -49,6 +49,7 @@ final class ArcMigrationMerge {
     private var receipt = ArcReceipt()
     private var summary = ArcSummary()
     private var profileIDs: [String: UUID] = [:]
+    private(set) var reviewProfiles = Set<String>()
     private var recoveredSpaces: [String: UUID] = [:]
     // Read-only aliases for closures from an earlier, complete import batch.
     // Never use these to move tabs or switch profiles.
@@ -231,7 +232,11 @@ final class ArcMigrationMerge {
         recoverBindings(snapshot, ids: &ids)
         for profile in profiles {
             let key = ArcMigration.key(profile.folder)
-            guard !key.isEmpty else { summary[.profiles].existing += 1; continue }
+            guard !key.isEmpty else {
+                reviewProfiles.insert(FavoriteProfileKey.key(for: nil))
+                summary[.profiles].existing += 1
+                continue
+            }
             let name = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let label = String((name.isEmpty ? "Arc profile" : name).prefix(80))
             // A sidebar file carries directory identifiers only. It must never
@@ -250,6 +255,7 @@ final class ArcMigrationMerge {
                 profileIDs[key] = created.id
                 summary[.profiles].added += 1
             }
+            if let id = profileIDs[key] { reviewProfiles.insert(FavoriteProfileKey.key(for: id)) }
         }
         UserDefaults.standard.set(ids, forKey: map)
     }

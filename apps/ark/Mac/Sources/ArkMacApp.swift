@@ -55,6 +55,14 @@ struct ArkMacApp: App {
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        Window("Review Sign-Ins", id: SignInReview.windowID) {
+            SignInReviewView().environment(appDelegate.library)
+        }
+        .defaultSize(width: 820, height: 550)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             SettingsView()
                 .environment(appDelegate.library)
@@ -110,6 +118,7 @@ private struct WindowRoot: View {
             }
             library.openWindowAction = { [openWindow] in openWindow(id: "browser") }
             library.openSettingsAction = { [openSettings] in openSettings() }
+            library.openSignInReviewAction = { [openWindow] in openWindow(id: SignInReview.windowID) }
             if browser == nil {
                 let saved = UUID(uuidString: windowKey).flatMap { key in library.windows.contains { $0.windowKey == key } ? nil : key }
                 let mirror = library.takeMirroredWindowSession(sceneKey: saved)

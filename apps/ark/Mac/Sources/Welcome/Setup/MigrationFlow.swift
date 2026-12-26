@@ -16,6 +16,7 @@ import SwiftUI
     private(set) var estimates = MigrationCounts()
     private(set) var results = MigrationCounts()
     private(set) var arcReport: ArcSummary?
+    private(set) var reviewProfiles = Set<String>()
     private(set) var extensions = MigrationExtensions()
     private(set) var error: String?
     private(set) var needsAccess = false
@@ -233,6 +234,7 @@ import SwiftUI
     }
     func reset() {
         guard !busy else { return }
+        reviewProfiles.removeAll()
         preview?.cancel()
         extensions.cancelReview()
         extensions = MigrationExtensions()
@@ -312,6 +314,7 @@ import SwiftUI
 
     func start(in library: Library, reduced: Bool) {
         guard phase == .options, canProceed, let source else { return }
+        reviewProfiles.removeAll()
         preview?.cancel()
         let request = plan(for: source)
         phase = .moving
@@ -350,12 +353,18 @@ import SwiftUI
                 }
                 committing = true
                 if let arc {
-                    let report = await ArcMigrationMerge(into: library, options: request.arc).apply(arc)
+                    let merge = ArcMigrationMerge(into: library, options: request.arc)
+                    let report = await merge.apply(arc)
+                    if browsing.contains(where: { [.favourites, .pinned, .tabs, .bookmarks].contains($0) }) {
+                        reviewProfiles = merge.reviewProfiles
+                    }
                     arcReport = report
                     results.record(report)
                 } else {
                     for (data, options) in batches {
-                        results.record(await library.land(data, from: source, options: options))
+                        let result = await library.land(data, from: source, options: options)
+                        reviewProfiles.formUnion(result.reviewProfiles)
+                        results.record(result)
                     }
                 }
                 WelcomeProgress.shared.complete(.importing)

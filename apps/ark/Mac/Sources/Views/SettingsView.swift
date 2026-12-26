@@ -240,6 +240,7 @@ struct SettingsView: View {
         "Start with a fresh window": "startup launch session restore",
         "Confirm before quitting Ark": "exit quit",
         "Import from Another Browser…": "browser data bookmarks history Arc repair duplicate profiles spaces",
+        "Review Sign-Ins…": "import browser data help me sign in to my sites resume login profiles migration",
         "iCloud Passwords": "apple extension autofill website matching suggestions",
         "Default page zoom": "website scale text size",
         "Conserve power when on low power or running hot": "performance battery energy",
@@ -322,6 +323,7 @@ struct SettingsView: View {
                 "Start with a fresh window",
                 "Confirm before quitting Ark",
                 "Import from Another Browser…",
+                "Review Sign-Ins…",
             ], children: ArkUpdates.isEnabled ? [
                 Pane(id: ArkUpdates.settingsPane, title: "Software Update", symbol: "arrow.triangle.2.circlepath",
                      color: .gray, items: ["Check for Updates…"] + VxAutomaticUpdatesSection.searchItems + releaseNoteItems),

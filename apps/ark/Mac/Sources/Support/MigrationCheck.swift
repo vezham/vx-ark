@@ -25,7 +25,7 @@ struct MigrationCheck {
         guard let browser = delegate.browser else { note("no window"); exit(1) }
         let library = delegate.library
         note("sandboxed=\(AppFolders.isSandboxed) support=\(AppFolders.support.path)")
-        if ["arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-local-moves", "arc-recovery",
+        if ["review-seed", "review-verify", "arc-full", "arc-custom", "arc-repeat", "arc-changes", "arc-shared", "arc-local-moves", "arc-recovery",
             "arc-site-seed", "arc-site-verify", "arc-import", "arc-relaunch", "mirror-seed", "mirror-restore", "peek-capture"].contains(mode) {
             do { try await arcSession(browser) }
             catch { note("FAIL: " + String(describing: error)); exit(1) }
@@ -677,6 +677,101 @@ struct MigrationCheck {
         note("PASS \(phase) native sign-in fields, Ark capture suppressed in all 30 Spaces")
     }
 
+    /// Run twice with the same isolated preference domain and a synthetic snapshot on stdin.
+    /// The helper app has no network entitlement. It never reads a source browser or a cookie store.
+    private func checkSignInReview(_ browser: Browser) async throws {
+        let library = browser.library
+        guard AppFolders.isSandboxed, !library.syncCoordinator.isConfigured else { throw CheckFailure("Expected isolated app") }
+        let data = FileHandle.standardInput.readDataToEndOfFile()
+        let fixture = try JSONDecoder().decode(BrowserSnapshot.self, from: data)
+        guard !fixture.spaces.isEmpty, let profiles = fixture.settings?.websiteProfiles else { throw CheckFailure("Empty fixture") }
+        let review = library.signInReview
+        library.settings.websiteProfiles = profiles
+        library.spaces = fixture.spaces.map(Space.init)
+        library.favoritesByProfile = fixture.profileFavorites ?? [:]
+        let verifying = mode == "review-verify"
+        let privateSite = URL(string: "https://private.invalid/")!
+        library.spaces[0].today.append(BrowserTab(url: privateSite, isPrivate: true))
+        let agent = Space(name: "Agent", today: [BrowserTab(url: privateSite)])
+        Preferences.agentSpaceID = agent.id
+        library.spaces.append(agent)
+        guard SignInReview.Site.origin(URL(string: "https://user@site.invalid/")) == nil,
+              SignInReview.Site.origin(URL(string: "http://site.invalid/")) == nil,
+              SignInReview.Site.origin(URL(string: "https://SITE.invalid:443/a?x=1#end"))?.absoluteString == "https://site.invalid/",
+              SignInReview.Site.origin(URL(string: "https://site.invalid:8443/path"))?.absoluteString == "https://site.invalid:8443/"
+        else { throw CheckFailure("Origin filter") }
+        let initial = library.allTabs.map(\.id)
+        library.openSettings(pane: "general")
+        await pause(0.5)
+        library.openSignInReview()
+        var reviewWindow: NSWindow? {
+            NSApp.windows.first { $0.isVisible && $0.title == "Review Sign-Ins" }
+        }
+        for _ in 0..<50 where reviewWindow == nil { await pause(0.1) }
+        guard let window = reviewWindow else {
+            note("Visible scenes: " + NSApp.windows.filter(\.isVisible).map { $0.identifier?.rawValue ?? "-" }.joined(separator: ","))
+            throw CheckFailure("Review window")
+        }
+        guard review.groups.count == profiles.count + 1 else { throw CheckFailure("Missing profile") }
+        guard library.allTabs.map(\.id) == initial else { throw CheckFailure("Unexpected tab on passive launch") }
+        let sites = review.groups.flatMap(\.sites)
+        let empty = review.groups.count { $0.sites.isEmpty }
+        var drafts = 0
+        for group in review.groups {
+            let profile = UUID(uuidString: group.id)
+            let existing = library.regularSpaces.first { $0.id != agent.id && $0.websiteProfileID == profile }
+            if let site = group.sites.first, existing == nil {
+                let count = library.spaces.count
+                guard !review.open(site, in: library), review.offerSpace(for: group, in: library),
+                      browser.draftSpace?.websiteProfileID == site.profile else { throw CheckFailure("Missing Space draft") }
+                browser.dismissSpaceCreation()
+                guard browser.draftSpace == nil, library.spaces.count == count else { throw CheckFailure("Draft cancel") }
+                drafts += 1
+            }
+            // Exercise even empty profiles, only in the disposable fixture. Keep the original counts separate.
+            let target = existing ?? library.addSpace()
+            target.websiteProfileID = profile
+            if group.sites.isEmpty { target.today.append(BrowserTab(url: URL(string: "https://empty-profile.invalid/"))) }
+        }
+        guard sites.allSatisfy({ review.destination(for: $0, in: library) != nil })
+        else { throw CheckFailure("Missing destination after assigning Space") }
+        review.prepare(in: library)
+        let groups = review.groups
+        let first = groups.compactMap { $0.sites.first }
+        guard first.count == groups.count, Set(sites.map(\.id)).count == sites.count,
+              sites.allSatisfy({ $0.origin.host?.hasSuffix(".invalid") == true && $0.origin != privateSite
+                  && review.destination(for: $0, in: library) != nil }),
+              review.reviewed == (verifying ? Set(first.map(\.id)) : []),
+              !verifying || review.selection == groups.last?.id
+        else { throw CheckFailure("Isolation, deduplication, or resumed progress") }
+        for group in groups {
+            review.selection = group.id
+            await pause(0.12)
+            guard window.isVisible, review.selection == group.id else { throw CheckFailure("Lost selection") }
+            guard let site = group.sites.first else { continue }
+            guard FavoriteProfileKey.key(for: site.profile) == group.id, review.open(site, in: library)
+            else { throw CheckFailure("Site unavailable") }
+            guard browser.currentSpace.id == site.spaceID, browser.currentSpace.websiteProfileID == site.profile
+            else { throw CheckFailure("Wrong destination") }
+            guard browser.currentTab?.url == site.origin else { throw CheckFailure("Wrong URL") }
+            guard review.reviewed.contains(site.id) == verifying else { throw CheckFailure("Implicit completion") }
+            let count = library.allTabs.count
+            guard review.open(site, in: library), library.allTabs.count == count else { throw CheckFailure("Duplicate tab") }
+            if !verifying { review.mark(site, reviewed: true) }
+            window.makeKeyAndOrderFront(nil)
+        }
+        if verifying, let site = first.first {
+            review.prepare(in: library, profiles: [FavoriteProfileKey.key(for: site.profile)])
+            guard review.groups.count == 1, review.reviewed.contains(site.id) else { throw CheckFailure("Scoped review") }
+            review.mark(site, reviewed: false)
+            guard !review.reviewed.contains(site.id) else { throw CheckFailure("Undo") }
+            review.reset()
+            guard SignInReview().reviewed.isEmpty else { throw CheckFailure("Reset") }
+        }
+        UserDefaults.standard.synchronize()
+        note("PASS \(mode) profiles=\(groups.count) spaces=\(fixture.spaces.count) sites=\(sites.count) opened=\(first.count) empty=\(empty) drafts=\(drafts)")
+    }
+
     private func arcSession(_ browser: Browser) async throws {
         let env = ProcessInfo.processInfo.environment
         guard Bundle.main.bundleIdentifier?.hasPrefix("app.vezham.ark.qa.migration.") == true,
@@ -687,6 +782,10 @@ struct MigrationCheck {
         }
         let library = browser.library
         let home = URL(fileURLWithPath: root, isDirectory: true)
+        if mode == "review-seed" || mode == "review-verify" {
+            try await checkSignInReview(browser)
+            return
+        }
         if mode == "arc-site-seed" || mode == "arc-site-verify" {
             try await checkArcSiteContinuity(browser, base: base)
             return

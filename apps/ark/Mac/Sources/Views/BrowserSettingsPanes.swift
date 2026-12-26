@@ -44,9 +44,15 @@ struct GeneralSettings: View {
                 }.id("Start with a fresh window")
                 Toggle("Confirm before quitting Ark", isOn: $confirmQuit).id("Confirm before quitting Ark")
             }
-            Section("Browser data") {
+            Section("Import Browser Data") {
                 Button("Import from Another Browser…") { importing = true }.id("Import from Another Browser…")
                     .sheet(isPresented: $importing) { MoveToArkSheet().environment(browser) }
+                LabeledContent {
+                    Button("Review Sign-Ins…") { browser.openSignInReview() }
+                } label: {
+                    Text("Help me sign in to my sites")
+                    Text("Review sites by profile without importing again. Progress stays on this Mac.")
+                }.id("Review Sign-Ins…")
             }
             ArcRepairSection()
         }

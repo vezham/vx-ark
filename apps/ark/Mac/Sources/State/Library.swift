@@ -26,6 +26,7 @@ private struct DownloadHistoryEntry: Codable {
 /// Engine-neutral: pages come from `engine`, and nothing here knows it's WebKit.
 @MainActor @Observable
 final class Library {
+    @ObservationIgnored lazy var signInReview = SignInReview()
     /// Source snapshots stay in memory and are never included in persisted tab data.
     var pageSourceSnapshots: [UUID: PageSourceSnapshot] = [:]
     let pageTyping = PageTyping()
@@ -826,6 +827,7 @@ final class Library {
     @ObservationIgnored var openWindowAction: (() -> Void)?
     /// Opens (or brings forward) the Settings window. Set by the first browser window.
     @ObservationIgnored var openSettingsAction: (() -> Void)?
+    @ObservationIgnored var openSignInReviewAction: (() -> Void)?
 
     // An explicit request also exits a filtered search when the same pane is already selected.
     var requestedSettingsPane: String?

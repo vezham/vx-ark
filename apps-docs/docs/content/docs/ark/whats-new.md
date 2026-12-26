@@ -3,6 +3,12 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.71 · Review your sign-ins on Mac
+
+After importing, choose Help me sign in to my sites to open sites in the right profile. Check off each site as you go. Ark keeps your progress on this Mac. Sign-ins from your previous browser stay there.
+
+Already imported? Go to Settings → General → Import Browser Data → Review Sign-Ins to start or resume without importing again.
+
 ## 1.1.70 · Apple Passwords and passkeys on Mac
 
 In Settings → Passwords, add Apple’s iCloud Passwords extension to see matching accounts when you click a sign-in field. Review its permissions, then open Extensions → iCloud Passwords in the toolbar to verify with Apple. You may need to verify again after relaunching Ark.
