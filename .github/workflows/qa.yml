@@ -278,15 +278,27 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: 🟠 · 🧾 QA Summary
-        uses: vezham/vx-deployer/.github/actions/common/summary-qa@timeline
+      # Keep the job name stable. GitHub carries a result-named check forward
+      # on reruns even when the failed job subsequently passes.
+      - name: 🧾 Report QA results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          {
+            echo "### 🧾 QA results"
+            echo
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$RESULTS"
+            echo
+            echo "[Workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT) · Attempt $GITHUB_RUN_ATTEMPT"
+          } | tee summary.md >> "$GITHUB_STEP_SUMMARY"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS"
+
+      - name: 💬 Update QA summary on commit
+        if: always()
+        uses: vezham/vx-deployer/.github/actions/common/comment-ci-summary@timeline
         with:
-          actor: ${{ env.ACTOR }}
           token: ${{ secrets.GITHUB_TOKEN }}
-          audit_result: ${{ needs.audit.result }}
-          build_result: ${{ needs.build.result }}
-          types_result: ${{ needs.types.result }}
-          lint_result: ${{ needs.lint.result }}
-          format_result: ${{ needs.format.result }}
-          tests_result: ${{ needs.tests.result }}
-          e2e_result: ${{ needs.e2e.result }}
+          summary_path: summary.md
+          kind: qa
