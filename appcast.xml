@@ -3,6 +3,19 @@
     <channel>
         <title>Ark</title>
         <item>
+            <title>1.1.72</title>
+            <pubDate>Sat, 26 Dec 2026 20:01:00 +0530</pubDate>
+            <sparkle:version>1777</sparkle:version>
+            <sparkle:shortVersionString>1.1.72</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.72/Ark-1.1.72.zip" length="36300591" type="application/octet-stream" sparkle:edSignature="46HrNFwA3Gdv0lj/p4hW33abMQltvJBZ5adBWaY1QJql+7y/1fjhw1GHrh78SA/XIazFgp37z1q4VdFUP3uIBw=="/>
+            <sparkle:deltas>
+                <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.72/Ark1777-1770.delta" sparkle:deltaFrom="1770" length="3304914" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="da7Ov1bL84wpexvmpPgl7gR2/9D439D9w74B43EyuLt2qJkpsTJsetPrMkcgghXlhdQeWUfem7nGz8azn2QrAw=="/>
+                <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.72/Ark1777-1765.delta" sparkle:deltaFrom="1765" length="3502694" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="kak5UFuKsCJzjeh958OJ5hDCTsJxlkZnp6zH6+dmgU5FIljeiTgZ+6FeiXNqZPTCkHouRfZjZY5dVVe9Go17Bg=="/>
+                <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.72/Ark1777-1740.delta" sparkle:deltaFrom="1740" length="21005226" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="7lBdTlLEPASORPDi3vdUcz8aYqVj0XZHvmwCohFr7yqZ2i/FiVZ2strjYBtIEZxGzvqoKkNsZ5pcEf46TqAeBg=="/>
+            </sparkle:deltas>
+        </item>
+        <item>
             <title>1.1.67</title>
             <pubDate>Fri, 25 Dec 2026 21:16:32 +0530</pubDate>
             <sparkle:version>1770</sparkle:version>
@@ -26,18 +39,6 @@
                 <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.66/Ark1765-1740.delta" sparkle:deltaFrom="1740" length="20377058" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="QNp7T7U1DbJ5OoCfsrOAn2mezBK1gAuykdDRNEqvDgALF9lUIXusLUdm2BgF35UFw/0gIVg84EUzz6CTNNMUCw=="/>
                 <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.66/Ark1765-1737.delta" sparkle:deltaFrom="1737" length="20614390" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="/5wbizNTLxIqIGMYhnnisWH1/NSAdFXIrQntWVDJoMQvnCxw5WdIMQ1EYSocrMwSmBgnmxduIOZu/yy7uBaACw=="/>
                 <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.66/Ark1765-1732.delta" sparkle:deltaFrom="1732" length="20915218" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="8WNSiw/C5GiJ8UHG+AKdF7beYP6U4DOMCwAczlRteiGYXvpbU6SXPY5WKf5rNhf95XewxsrXmXUXTbZMZ1fjCg=="/>
-            </sparkle:deltas>
-        </item>
-        <item>
-            <title>1.1.58</title>
-            <pubDate>Tue, 22 Dec 2026 01:41:24 +0530</pubDate>
-            <sparkle:version>1740</sparkle:version>
-            <sparkle:shortVersionString>1.1.58</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.58/Ark-1.1.58.zip" length="26528901" type="application/octet-stream" sparkle:edSignature="a26oUeKdLpvD/TFlEEqZx79g/aGda01s7JNMgOfUKG+JJ98R/Pxzmb05+Eq/1peB35LDT8Sg9xNMbyWYIHS1AQ=="/>
-            <sparkle:deltas>
-                <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.58/Ark1740-1737.delta" sparkle:deltaFrom="1737" length="2408870" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="uXUXMT62kRH9tXTC2tA0ezBjOA6YW9hYcICWQMygwoTGabja4hYCiZvJ/hg2oFwu/cbjWWGO4vqFVQbVvuR8Aw=="/>
-                <enclosure url="https://github.com/vezham/vx-ark/releases/download/v1.1.58/Ark1740-1732.delta" sparkle:deltaFrom="1732" length="3166610" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="g0dKhiBIu/+JEe9ELnE4G8mCTgqzCCYIOcXSJgUMSCZzVpLQTzrmTE0hH9tzHq0HVf/3XbAUpvs5Tg3UlyAcDg=="/>
             </sparkle:deltas>
         </item>
     </channel>
