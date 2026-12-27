@@ -44,14 +44,23 @@ struct WebsiteDataStoreTests {
         try "<title>Saved article</title><p>Offline body</p>".write(to: source, atomically: true, encoding: .utf8)
         try "<title>After article</title>".write(to: after, atomically: true, encoding: .utf8)
         let engine = WebKitEngine()
-        let delegate = TestPageDelegate()
-        func waitForPage(_ page: WebKitPage, at url: URL, title: String) async throws {
-            for _ in 0..<160 {
-                if page.state.url == url, page.webView.title == title, !page.webView.isLoading { return }
+        let delegate = ArchivePageDelegate()
+        func waitForPage(_ page: WebKitPage, at url: URL, title: String, line: Int = #line) async throws {
+            // The source and its archive share a title. WebKit can briefly stop loading
+            // between cancelling the file request and committing the simulated response.
+            let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+            while ContinuousClock.now < deadline {
+                if delegate.finished == url, page.state.url == url,
+                   page.webView.title == title, !page.webView.isLoading {
+                    delegate.finished = nil
+                    return
+                }
                 try await Task.sleep(for: .milliseconds(50))
             }
+            let history = page.webView.backForwardList
+            let entries = [history.backItem, history.currentItem, history.forwardItem].map { $0?.url.lastPathComponent ?? "nil" }
             throw NSError(domain: "ArchiveNavigationTest", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "Expected " + url.lastPathComponent + ", got " + (page.state.url?.lastPathComponent ?? "nil")
+                NSLocalizedDescriptionKey: "Line \(line) expected \(url.lastPathComponent), finished \(delegate.finished?.lastPathComponent ?? "nil"), history \(entries), loading \(page.webView.isLoading)"
             ])
         }
 
@@ -299,6 +308,11 @@ struct WebsiteDataStoreTests {
         #expect(!retainedCookie)
         try? await WKWebsiteDataStore.remove(forIdentifier: id)
     }
+}
+
+private final class ArchivePageDelegate: EnginePageDelegate {
+    var finished: URL?
+    func page(_ page: any EnginePage, didFinish url: URL, title: String) { finished = url }
 }
 
 private final class TestPageDelegate: EnginePageDelegate {}
