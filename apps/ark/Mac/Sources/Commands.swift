@@ -524,7 +524,11 @@ struct BrowserCommands: Commands {
         }
 
         CommandGroup(replacing: .sidebar) { }
+        browserMenus
+    }
 
+    // SwiftUI in the macOS 26 SDK accepts up to ten entries per CommandsBuilder.
+    @CommandsBuilder private var browserMenus: some Commands {
         CommandMenu("Spaces") {
             Button("New Space…", systemImage: SpaceSymbolView.newSpaceIcon) {
                 if let browser { browser.presentSpaceCreation() }
