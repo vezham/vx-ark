@@ -62,7 +62,31 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html")
         self.end_headers()
         if self.path == "/media":
-            self.wfile.write(b'<video width="640" controls muted playsinline autoplay loop src="/movie"></video>')
+            # Exercise an HTML player's element fullscreen, not AVKit's native
+            # video presentation. The benchmark clicks the button in WebKit.
+            self.wfile.write(b"""<!doctype html>
+                <style>
+                  body { margin: 0 }
+                  #player { position: fixed; inset: 0; display: grid; place-items: center }
+                  video, button { grid-area: 1 / 1 }
+                  video { max-width: 100%; max-height: 100vh }
+                  button { z-index: 1; padding: 12px }
+                  #player:fullscreen button { display: none }
+                </style>
+                <div id="player">
+                  <video width="640" controls muted playsinline autoplay loop src="/movie"></video>
+                  <button>Enter fullscreen</button>
+                </div>
+                <script>
+                  document.title = 'ready';
+                  document.querySelector('button').onclick = async () => {
+                    document.title = 'clicked';
+                    try {
+                      await document.querySelector('#player').requestFullscreen();
+                      document.title = 'entered';
+                    } catch (error) { document.title = error.name + ': ' + error.message; }
+                  };
+                </script>""")
         else:
             self.wfile.write(b"<title>Local performance page</title>Local performance page")
 

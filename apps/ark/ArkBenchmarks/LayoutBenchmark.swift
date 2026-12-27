@@ -281,17 +281,31 @@ final class LayoutBenchmark {
             await measure(tab === root ? "root" : "nested") { browser.select(tab) }
             let begin = CACurrentMediaTime()
             browser.revealCurrentTab()
+            var visibleSince: CFTimeInterval?
+            var stableLatency: Double?
             for _ in 0..<100 {
                 await wait(30)
-                if let side, let frame = side.rowFrames[tab.id], frame.intersects(side.listFrame) { break }
+                guard let side, let frame = side.rowFrames[tab.id], frame.intersects(side.listFrame) else {
+                    visibleSince = nil
+                    continue
+                }
+                // A lazy stack can briefly show the correct row before the layout settles.
+                let now = CACurrentMediaTime()
+                if let start = visibleSince {
+                    if now - start >= 0.25 {
+                        stableLatency = (start - begin) * 1000
+                        break
+                    }
+                } else {
+                    visibleSince = now
+                }
             }
-            let latency = Int((CACurrentMediaTime() - begin) * 1000)
-            await wait(250)
-            guard let side, let frame = side.rowFrames[tab.id], frame.intersects(side.listFrame) else {
-                log("lost reveal \(tab === root ? "root" : "nested") rows \(side?.rowFrames.count ?? -1)"); return false
+            guard let latency = stableLatency, let side else {
+                log("lost reveal \(tab === root ? "root" : "nested") shown \(shown()) rows \(side?.rowFrames.count ?? -1) frame \(String(describing: side?.rowFrames[tab.id])) list \(String(describing: side?.listFrame))")
+                return false
             }
-            report.record(tab === root ? "root_visible" : "nested_visible", Double(latency))
-            log("visible \(tab === root ? "root" : "nested") \(latency) rows \(side.rowFrames.count)")
+            report.record(tab === root ? "root_visible" : "nested_visible", latency)
+            log("visible \(tab === root ? "root" : "nested") \(Int(latency)) rows \(side.rowFrames.count)")
         }
         if let side, let frame = side.rowFrames[root.id], let above = side.rowFrames[space.pinned[space.pinned.count - 3].id] {
             let point = CGPoint(x: frame.midX, y: frame.midY)

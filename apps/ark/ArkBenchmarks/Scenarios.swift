@@ -100,10 +100,28 @@ extension LayoutBenchmark {
               await evaluate("return String(document.querySelector('video')?.currentTime > 0)") == "true" else {
             log("video did not play"); return false
         }
+        guard view.window === window, window.isKeyWindow,
+              await evaluate("return document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.tagName") == "BUTTON" else {
+            log("player button not ready"); return false
+        }
+        // Send the fixture's click through the benchmark window. Calling the
+        // Fullscreen API from an injected script can lack transient activation.
+        let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
         let enter = Stopwatch()
-        _ = await evaluate("await document.querySelector('video').requestFullscreen(); return 'ok'")
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else {
+                log("could not create player click"); return false
+            }
+            window.sendEvent(event)
+        }
         for _ in 0..<80 where view.fullscreenState != .inFullscreen { await wait(100) }
-        guard view.fullscreenState == .inFullscreen else { log("fullscreen unavailable"); return false }
+        guard view.fullscreenState == .inFullscreen else {
+            let status = await evaluate("return [document.title, document.fullscreenEnabled, document.fullscreenElement?.id].join(' ')")
+            log("fullscreen unavailable: \(status ?? "no document"), WebKit state \(view.fullscreenState.rawValue)")
+            return false
+        }
         report.record("fullscreen", enter.milliseconds())
         let leave = Stopwatch()
         _ = await evaluate("await document.exitFullscreen(); return 'ok'")

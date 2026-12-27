@@ -389,7 +389,7 @@ struct SpaceTabs: View {
             .onScrollGeometryChange(for: [CGFloat].self) { g in
                 [g.contentOffset.y, max(0, g.contentSize.height - g.containerSize.height)]
             } action: { _, v in offset = v[0]; maxOffset = v[1] }
-            .onChange(of: browser.revealCurrentTabRequest, initial: true) {
+            .task(id: browser.revealCurrentTabRequest) { @MainActor in
                 guard browser.hasCurrentTabReveal, browser.currentSpace === space, let tab = browser.currentTab,
                       !dragging.isPinPanel || tab.isPinned else { return }
                 let request = browser.revealCurrentTabRequest
@@ -397,9 +397,19 @@ struct SpaceTabs: View {
                 let members = browser.sidebarSplitMembers(containing: tab, in: space.allTabs, space: space)
                 let target = rows.first { $0.id == tab.id } ?? rows.first { row in members.contains { $0.id == row.id } }
                 guard let target else { return }
-                // Lazy stacks can resolve the ForEach identifier before a row is mounted.
-                DispatchQueue.main.async {
-                    guard browser.hasCurrentTabReveal, browser.revealCurrentTabRequest == request else { return }
+                // Expanding a folder changes the height estimates of the lazy stacks.
+                // Re-anchor only if layout displaced the requested row. A new request,
+                // a user scroll or a drag takes precedence over any pending correction.
+                await Task.yield()
+                for delay in [0, 100, 200, 400, 800] {
+                    if delay > 0 {
+                        try? await Task.sleep(for: .milliseconds(delay))
+                        guard !scroll.isPositionedByUser else { return }
+                    }
+                    guard !Task.isCancelled, browser.hasCurrentTabReveal, browser.currentSpace === space,
+                          browser.revealCurrentTabRequest == request, dragging.lift == nil else { return }
+                    if delay > 0, let frame = dragging.rowFrames[target.id],
+                       dragging.listFrame.contains(CGPoint(x: frame.midX, y: frame.midY)) { continue }
                     proxy.scrollTo("tab-\(target.id)", anchor: .center)
                 }
             }
