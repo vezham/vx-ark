@@ -55,6 +55,8 @@ struct SpaceTabs: View {
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
     @State private var scroll = ScrollPosition()
+    @State private var manualScrollRequest: Int?
+    private static let rootPinListID = "sidebar-root-pin-list"
     @State private var listFrame: CGRect = .zero
     @State private var offset: CGFloat = 0
     @State private var maxOffset: CGFloat = 0
@@ -120,6 +122,7 @@ struct SpaceTabs: View {
         let allRootPins = collapsed || browser.isStandaloneWindow ? [] : (useRows ? space.rootPins : space.pinned)
         let pinnedSplit = useRows ? browser.sidebarSplitGroups(in: allRootPins, space: space) : []
         let rootPins = browser.sidebarRows(allRootPins, groups: pinnedSplit)
+        let squareLayout = !useRows || rootPins.contains { $0.pinAsRow == false }
         let listedToday = dragging.isPinPanel ? [] : browser.listedToday(in: space)
         let todaySplit = browser.sidebarSplitGroups(in: listedToday, space: space)
         let todayTabs = dragging.isPinPanel ? [] : browser.visibleSidebarTodayTabs(in: space)
@@ -313,16 +316,19 @@ struct SpaceTabs: View {
                     }
 
                     if !pinned.isEmpty {
-                        let squareLayout = !useRows || rootPins.contains { $0.pinAsRow == false }
                         let squareGap = !useRows || dragging.lift.flatMap { lift in rootPins.first { $0.id == lift.tabID } }?.pinAsRow == false
                         let pinRows = ForEach(pinned) { slot in
-                            row(slot, in: space, split: pinnedSplit)
-                                .layoutValue(key: SquarePin.self, value: slot.tab.map { !useRows || $0.pinAsRow == false } ?? squareGap)
+                            // Keep one layout child per slot, including the drag gap.
+                            VStack(alignment: .leading, spacing: 0) {
+                                row(slot, in: space, split: pinnedSplit)
+                            }
+                            .layoutValue(key: SquarePin.self, value: slot.tab.map { !useRows || $0.pinAsRow == false } ?? squareGap)
                         }
                         if squareLayout {
                             PinLayout() { pinRows }
                         } else {
                             LazyVStack(alignment: .leading, spacing: 2) { pinRows }
+                                .id(Self.rootPinListID)
                         }
                     }
 
@@ -386,6 +392,9 @@ struct SpaceTabs: View {
             }
             .scrollIndicators(.never)
             .scrollPosition($scroll)
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { manualScrollRequest = browser.revealCurrentTabRequest }
+            }
             .onScrollGeometryChange(for: [CGFloat].self) { g in
                 [g.contentOffset.y, max(0, g.contentSize.height - g.containerSize.height)]
             } action: { _, v in offset = v[0]; maxOffset = v[1] }
@@ -397,6 +406,11 @@ struct SpaceTabs: View {
                 let members = browser.sidebarSplitMembers(containing: tab, in: space.allTabs, space: space)
                 let target = rows.first { $0.id == tab.id } ?? rows.first { row in members.contains { $0.id == row.id } }
                 guard let target else { return }
+                // The lazy stack can estimate a distant child incorrectly after
+                // scrolling out of a different stack. Its own frame is available
+                // even with zero mounted rows. Uniform root rows map linearly
+                // between the top of the first and the bottom of the last.
+                let rootIndex = squareLayout ? nil : rootPins.firstIndex { $0.id == target.id }
                 // Expanding a folder changes the height estimates of the lazy stacks.
                 // Re-anchor only if layout displaced the requested row. A new request,
                 // a user scroll or a drag takes precedence over any pending correction.
@@ -404,13 +418,18 @@ struct SpaceTabs: View {
                 for delay in [0, 100, 200, 400, 800] {
                     if delay > 0 {
                         try? await Task.sleep(for: .milliseconds(delay))
-                        guard !scroll.isPositionedByUser else { return }
                     }
                     guard !Task.isCancelled, browser.hasCurrentTabReveal, browser.currentSpace === space,
-                          browser.revealCurrentTabRequest == request, dragging.lift == nil else { return }
+                          browser.revealCurrentTabRequest == request, manualScrollRequest != request,
+                          dragging.lift == nil else { return }
                     if delay > 0, let frame = dragging.rowFrames[target.id],
                        dragging.listFrame.contains(CGPoint(x: frame.midX, y: frame.midY)) { continue }
-                    proxy.scrollTo("tab-\(target.id)", anchor: .center)
+                    if let rootIndex, rootPins.count > 1 {
+                        let fraction = CGFloat(rootIndex) / CGFloat(rootPins.count - 1)
+                        proxy.scrollTo(Self.rootPinListID, anchor: UnitPoint(x: 0.5, y: fraction))
+                    } else {
+                        proxy.scrollTo("tab-\(target.id)", anchor: .center)
+                    }
                 }
             }
             .id(space.id)
@@ -656,6 +675,14 @@ private struct DraggableTabRow: View {
         return nil
     }
 
+    private func recordFrame(_ frame: CGRect) {
+        let rows = dragging.isPinPanel || UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil
+            || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
+        // A disappearing row can report its old frame after its replacement has appeared.
+        guard frame.height > 0, !tab.isPinned || flatPin != rows else { return }
+        dragging.rowFrames.record(frame, for: tab.id, owner: frameOwner)
+    }
+
     var body: some View {
         let split = paneCount > 1 ? browser.split(containing: tab.id, in: space) : nil
         let members = split.flatMap { browser.splitMembers(of: $0, in: space) } ?? []
@@ -682,16 +709,18 @@ private struct DraggableTabRow: View {
                 }
             }
             .frame(height: collapsed ? 0 : nil, alignment: .top)
-            // Measure after folding. A freshly moved row can first appear
-            // while lifted, then expand in the exact same position on release.
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDragging.coordinateSpace)) } action: {
-                let rows = dragging.isPinPanel || UserDefaults.standard.object(forKey: Preferences.showPinnedRowsKey) == nil
-                    || UserDefaults.standard.bool(forKey: Preferences.showPinnedRowsKey)
-                // A disappearing row can report its old frame after its replacement has appeared.
-                guard $0.height > 0, !tab.isPinned || flatPin != rows else { return }
-                dragging.rowFrames.record($0, for: tab.id, owner: frameOwner)
+            // Lazy rows can reappear at exactly their old position. Restore the
+            // frame removed on disappearance even if the geometry didn't change.
+            .background {
+                GeometryReader { geometry in
+                    let frame = geometry.frame(in: .named(SidebarDragging.coordinateSpace))
+                    Color.clear
+                        .onAppear { recordFrame(frame) }
+                        .onChange(of: frame) { _, next in recordFrame(next) }
+                        .onDisappear { dragging.rowFrames.remove(tab.id, owner: frameOwner) }
+                }
+                .allowsHitTesting(false)
             }
-            .onDisappear { dragging.rowFrames.remove(tab.id, owner: frameOwner) }
             .opacity(collapsed ? 0 : 1)
             .clipped()
             .overlay(alignment: insertionEdge == .bottom ? .bottom : .top) {

@@ -277,7 +277,8 @@ final class LayoutBenchmark {
             await measure("split-close") { browser.closeSidebarRow(split) }
             guard browser.activeSplit == nil else { return false }
         }
-        for tab in [nested, root] {
+        // Returning to the same offset must restore drag targets for reused rows.
+        for tab in [nested, root, nested, root] {
             await measure(tab === root ? "root" : "nested") { browser.select(tab) }
             let begin = CACurrentMediaTime()
             browser.revealCurrentTab()

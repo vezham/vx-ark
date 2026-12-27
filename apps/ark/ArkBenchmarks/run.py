@@ -127,7 +127,7 @@ def validate(report, layout, cycles, visit, scenario, tabs):
         expected.update(fullscreen=1, fullscreen_exit=1, pip=1, pip_exit=1)
     else:
         expected.update(same=2*cycles, cross=2*cycles, today=6, split=3, drag=1, favorite=1,
-                        root_visible=1, nested_visible=1)
+                        root_visible=2, nested_visible=2)
         expected.update({"pin-open": 3, "pin-close": 3, "split-close": 3})
         if layout.endswith("hover"):
             expected["reveal"] = 1
