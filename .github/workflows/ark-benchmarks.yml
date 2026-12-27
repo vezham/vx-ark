@@ -25,7 +25,7 @@ on:
       intel:
         type: boolean
         default: true
-        description: 'Use macOS 26 Intel. Uncheck for Apple silicon with Xcode 27.'
+        description: 'Use Intel for smoke or browsing. Core uses Apple silicon, web uses Intel, full requires both.'
   schedule:
     - cron: '30 19 * * *'
 
@@ -35,12 +35,18 @@ permissions:
 jobs:
   measure:
     if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline'
-    runs-on: ${{ (github.event_name == 'schedule' || inputs.intel) && 'macos-26-intel' || 'xcode-27' }}
+    # The Intel VM stalls during native fullscreen entry. The virtual M1
+    # sometimes never produces a MotionMark score. Keep both checks mandatory.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'full') && '["offline","web"]' || format('[{0}]', toJSON(inputs.suite))) }}
+    runs-on: ${{ (matrix.suite == 'web' || (inputs.intel && (matrix.suite == 'smoke' || matrix.suite == 'browsing'))) && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 90
     env:
       NX_NO_CLOUD: true
       ENFORCE_BUDGETS: ${{ vars.ARK_ENFORCE_PERFORMANCE_BUDGETS }}
-      SUITE: ${{ inputs.suite || 'full' }}
+      SUITE: ${{ matrix.suite }}
       EXPECTED_VERSION: ${{ inputs.version }}
     steps:
       - uses: vezham/vx-deployer/.github/actions/common/setup-checkout@timeline
@@ -96,6 +102,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ark-benchmarks-${{ github.sha }}-${{ github.run_attempt }}
+          name: ark-benchmarks-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ark-${{ github.run_id }}-${{ github.run_attempt }}.json
           retention-days: 30

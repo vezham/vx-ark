@@ -92,6 +92,10 @@ class Page(BaseHTTPRequestHandler):
 
 
 def plan(suite):
+    if suite == "offline":
+        yield from plan("core")
+        yield from plan("browsing")
+        return
     if suite == "smoke":
         for layout in LAYOUTS:
             yield "small-" + layout, layout, 4, 10, False, None
@@ -208,7 +212,7 @@ def machine():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", default=APP, type=Path)
-    parser.add_argument("--suite", choices=("smoke", "layouts", "browsing", "media", "core", "web", "full"), default="smoke")
+    parser.add_argument("--suite", choices=("smoke", "layouts", "browsing", "media", "core", "offline", "web", "full"), default="smoke")
     parser.add_argument("--case", action="append", help="Only run this named case from the suite. Repeat to select several.")
     parser.add_argument("--cycles", type=int, default=3, help="Four Space switches per cycle")
     parser.add_argument("--output", type=Path, default=ROOT / "dist/ark-benchmark/report.json")

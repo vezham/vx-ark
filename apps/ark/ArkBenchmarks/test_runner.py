@@ -22,6 +22,12 @@ class ReportTests(unittest.TestCase):
         self.assertFalse(any(case[5] in WEB for case in plan("core")))
         self.assertEqual([case[3] for case in plan("browsing")], [10, 50, 100, 200])
 
+    def test_hosted_jobs_cover_full_suite_once(self):
+        offline = list(plan("offline"))
+        self.assertEqual(offline, [*plan("core"), *plan("browsing")])
+        self.assertFalse(any(case[5] in WEB for case in offline))
+        self.assertCountEqual([*offline, *plan("web")], plan("full"))
+
     def test_budget_confirmation(self):
         def execute(ms):
             return dict(summary=dict(switch=summarize([ms])))

@@ -21,6 +21,7 @@ pnpm nx run ark:benchmark --suite=full --output=dist/ark-benchmark/full.json
 | `browsing` | Visit 10, 50, 100 and 200 loopback pages in separate runs. Check every page title, then visit all 20 Spaces |
 | `media` | Play Ark’s bundled video, enter and leave WebKit fullscreen, then enter and leave PiP via Ark |
 | `core` | Layouts and media, entirely local |
+| `offline` | Core and browsing, including native fullscreen and PiP |
 | `web` | [Speedometer 3.1](https://browserbench.org/Speedometer3.1/), [JetStream 3.0](https://browserbench.org/JetStream3.0/) and [MotionMark 1.3.2](https://browserbench.org/MotionMark1.3.2/) with their default options in separate Ark windows |
 | `full` | Core, browsing and web |
 
@@ -40,8 +41,9 @@ A failure, timeout or missing measurement makes the command fail. The report is 
 
 ### QA and release decisions
 
-- QA and scheduled benchmarks run on macOS 26 Intel. For manual benchmarks, clear **intel** to run on Apple silicon with Xcode 27. The Mac release workflow applies its **intel** choice to both benchmarks and package verification. Compare timings only on matching hardware and software. The benchmark builds for the runner's architecture. The signed Mac download remains universal.
-- [QA](../../../.github/workflows/qa.yml) checks the runner and Swift package, and runs smoke tests on pushes to `timeline`. The [benchmarks workflow](../../../.github/workflows/ark-benchmarks.yml) runs the full suite nightly and accepts manual runs on `timeline`. Each job runs the cases serially and keeps its JSON artifact for 30 days.
+- [QA](../../../.github/workflows/qa.yml) runs smoke tests on pushes to `timeline`. Smoke and standalone browsing jobs default to macOS 26 Intel. Clear **intel** to run those jobs on Apple silicon with Xcode 27.
+- The [benchmarks workflow](../../../.github/workflows/ark-benchmarks.yml) runs the full suite nightly and accepts manual runs on `timeline`. A hosted full run requires two jobs. Apple silicon runs all 22 offline cases because native fullscreen stalled on the Intel VM. Intel runs all three web suites because MotionMark timed out on the virtual M1. Each job runs its cases serially and keeps its own JSON report for 30 days. Compare timings only on matching hardware and software. For one baseline on a single Mac, run `--suite full` locally.
+- The release workflow runs core on Apple silicon. Its **intel** option selects the host for preflight and package verification. The signed Mac download remains universal.
 - The [Mac release workflow](../../../.github/workflows/ark-release-mac.yml) requires a successful `core` run with the requested version on the same checkout before signed draft verification or publication. Blank-version preflight stays read-only. The public web suites are separate so external outages cannot block release. The existing signing, notarization and update checks still apply.
 - The small workload flags median Space switches over 150 ms or tab selection over 100 ms. The large tests flag median Space switches over 250 ms at 100,000 pins and 400 ms at 200,000. To make repeated breaches fail, pass `--enforce-budgets` or set the GitHub Actions variable `ARK_ENFORCE_PERFORMANCE_BUDGETS=true` after calibrating the runner. Only the same metric missing its target twice fails this check.
 - For comparisons on the same machine, use `--baseline` with a successful JSON report. The default tolerance is 10% for median Space, tab, pin, split, page selection and post-visit tour timings, app RSS and web scores. Higher web scores are better. Different suite, OS version, CPU, memory, cycle count or case set invalidates the comparison. Keep power mode, window size and background activity constant.
