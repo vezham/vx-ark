@@ -41,7 +41,7 @@ A local Mac MV3 extension fixture verified pinned-tab creation, pin/unpin update
 
 On the QA Mac, Calendar Favorite’s Join action opened the matching Google Meet page from a saved event’s editor. Site Controls opened the NetNewsWire 7.3.1 share dialog for a test URL. Ark’s extension loader found a PluginKit-registered Safari web extension in an isolated user Applications folder. Its content script ran on a loopback page and read its manifest through `browser.runtime.getManifest()`.
 
-The Mac Space and folder menus can publish an ordered snapshot of web links to a self-hosted collection service. A loopback check verified read-only links, publisher authentication, updates, persistence across restart and revocation. A new publication after revocation received a different link. The native sharing sheet also published to the Neon QA deployment in Singapore. Fresh signed-out WebKit sessions rendered the snapshot before revocation and received HTTP 404 afterward.
+Ark can share a snapshot of Space or folder links as a JSON file or through CloudKit. The owner chooses when to refresh or revoke a link. The Go web viewer requires a configured CloudKit web token and hosting.
 
 GitHub Pull Requests Live Folder requests restrict cookie-bearing redirects to HTTPS GitHub and cap responses at 2 MB. Per-Space organization filters are available from the folder menu and operate on cached items. Mac menu checks verified hiding an organization or repository and restoring its cached rows. A signed-in Mac Space loaded a private PR from GitHub search and opened its exact URL from the Live Folder.
 

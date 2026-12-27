@@ -73,11 +73,7 @@ struct SpaceTabs: View {
     @State private var renamingSpace: Space?
     @State private var editingSpaceTheme: Space?
     @State private var editingSpaceIcon: Space?
-    private struct SharedCollection: Identifiable {
-        let id: UUID
-        let archive: SpaceLinkArchive
-    }
-    @State private var sharingCollection: SharedCollection?
+    @State private var sharingCollection: CollectionSnapshot?
 
 
     private func moveFolderToRoot(_ items: [String], in space: Space) -> Bool {
@@ -308,7 +304,7 @@ struct SpaceTabs: View {
                         },
                         deleteFolder: { browser.library.deletePinFolder($0, in: space) },
                         allowsCollectionSharing: space.id != Preferences.agentSpaceID,
-                        shareHostedFolder: { sharingCollection = SharedCollection(id: $0, archive: $1) },
+                        shareHostedFolder: { sharingCollection = CollectionSnapshot(id: $0, archive: $1) },
                         rootFeedRequest: $addingRootFeed
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)
@@ -449,7 +445,7 @@ struct SpaceTabs: View {
           }
         }
         .sheet(item: $sharingCollection) { collection in
-            HostedCollectionSheet(collectionID: collection.id, archive: collection.archive)
+            CollectionLinkSheet(collection)
         }
         .popover(item: $editingSpaceTheme) { space in
             SpaceThemeEditor(space: space) { browser.library.scheduleSave() }
@@ -532,7 +528,7 @@ struct SpaceTabs: View {
         if space.id != Preferences.agentSpaceID,
            let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.library.websiteProfileName(for: space)) {
             CollectionShareMenu("Share Space", archive: archive) {
-                sharingCollection = SharedCollection(id: space.id, archive: archive)
+                sharingCollection = CollectionSnapshot(id: space.id, archive: archive)
             }
             if browser.regularSpaces.count > 1 {
                 Menu("Export “\(space.name)” into Folder", systemImage: "folder.badge.plus") {

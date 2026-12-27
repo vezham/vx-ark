@@ -137,6 +137,22 @@ extension Browser {
         }
     }
 
+    func importSharedLink() {
+        guard canExportSpaceLinks, let window = nsWindow, window.attachedSheet == nil else { return }
+        let panel = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        let view = CollectionImportSheet(close: { [weak panel] in
+            if let panel { panel.sheetParent?.endSheet(panel) }
+        }) { [weak self] archive in
+            guard let self, canExportSpaceLinks else { return }
+            let space = archive.makeSpace(colorIndex: library.regularSpaces.count, windowKey: windowKey)
+            library.spaces.insert(space, at: library.regularSpaces.count)
+            library.scheduleSave()
+            showToast("Imported \(space.name)")
+        }
+        panel.contentViewController = NSHostingController(rootView: view)
+        window.beginSheet(panel)
+    }
+
     func importSpaceLinks() {
         guard let window = nsWindow, window.attachedSheet == nil else { return }
         let panel = NSOpenPanel()

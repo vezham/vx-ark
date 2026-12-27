@@ -1180,6 +1180,7 @@ private struct SpacesSettings: View {
 
 @MainActor
 private struct SpaceEditor: View {
+    @State private var sharing: CollectionSnapshot?
     @Environment(Library.self) private var browser
     @Bindable var space: Space
     @State private var websiteProfileDraft: WebsiteProfileDraft?
@@ -1213,9 +1214,10 @@ private struct SpaceEditor: View {
             if space.id != Preferences.agentSpaceID { profileMenu }
             if space.id != Preferences.agentSpaceID,
                let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.websiteProfileName(for: space)) {
-                Button { CollectionFileShare.show(archive) } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
+                CollectionShareMenu("Share", archive: archive) {
+                    sharing = CollectionSnapshot(id: space.id, archive: archive)
                 }
+                .sheet(item: $sharing) { CollectionLinkSheet($0) }
                 .controlSize(.small)
             }
             Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }

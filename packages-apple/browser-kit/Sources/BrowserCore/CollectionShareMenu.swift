@@ -16,9 +16,7 @@ public struct CollectionShareMenu: View {
 
     public var body: some View {
         Menu(title, systemImage: "square.and.arrow.up") {
-            // Keep publishing unavailable until it no longer requires a service URL and publisher key.
             Button("Share as Link…", systemImage: "link", action: shareLink)
-                .disabled(true)
             #if os(macOS)
             Button("Share as File…", systemImage: "doc") { CollectionFileShare.show(archive) }
             #else

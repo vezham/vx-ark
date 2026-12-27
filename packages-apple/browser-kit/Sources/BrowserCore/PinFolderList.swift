@@ -344,6 +344,7 @@ public struct PinFolderList<TabRow: View>: View {
     private let deleteFolder: ((UUID) -> Void)?
     @State private var folderToDelete: PinFolder?
     private let rootFeedRequest: Binding<Bool>?
+    @State private var linkCollection: CollectionSnapshot?
     private let shareHostedFolder: ((UUID, SpaceLinkArchive) -> Void)?
     private let allowsCollectionSharing: Bool
     private let tabRow: (BrowserTab, Int) -> TabRow
@@ -460,6 +461,7 @@ public struct PinFolderList<TabRow: View>: View {
                 }
                 if rootFeedRequest == nil { creationRows }
             }
+            .sheet(item: $linkCollection) { CollectionLinkSheet($0) }
             .onChange(of: rootFeedRequest?.wrappedValue, initial: true) { _, requested in
                 guard requested == true else { return }
                 rootFeedRequest?.wrappedValue = false
@@ -861,14 +863,9 @@ public struct PinFolderList<TabRow: View>: View {
             let tabs = space.pinnedTabs(inFolder: folder.id)
             let archive = allowsCollectionSharing ? SpaceLinkArchive(space: space, folderID: folder.id) : nil
             if let archive {
-                if let shareHostedFolder {
-                    CollectionShareMenu("Share Folder", archive: archive) {
-                        shareHostedFolder(folder.id, archive)
-                    }
-                } else {
-                    ShareLink(item: archive, preview: SharePreview(archive.name)) {
-                        Label("Share Folder…", systemImage: "square.and.arrow.up")
-                    }
+                CollectionShareMenu("Share Folder", archive: archive) {
+                    if let shareHostedFolder { shareHostedFolder(folder.id, archive) }
+                    else { linkCollection = CollectionSnapshot(id: folder.id, archive: archive) }
                 }
             }
             if space.canNestPinFolder(in: folder.id) {

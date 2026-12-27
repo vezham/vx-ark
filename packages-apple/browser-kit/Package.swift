@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "WebKitEngine", targets: ["WebKitEngine"]),
         .library(name: "Extensibility", targets: ["Extensibility"]),
     ],
+    dependencies: [.package(path: "../vx-share")],
     targets: [
         // Pure Swift + Foundation. No UIKit/WebKit so it can be unit-tested anywhere.
         .target(
@@ -24,6 +25,7 @@ let package = Package(
             name: "BrowserCore",
             dependencies: [
                 "Suggest",
+                .product(name: "VxShare", package: "vx-share"),
             ],
             resources: [
                 .copy("Resources/blocklist.json"),

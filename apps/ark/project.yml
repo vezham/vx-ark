@@ -57,7 +57,7 @@ targets:
         ArkFilterRulesURL: $(VX_FILTER_RULES_URL)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # vx-bot/NOTE: Only uses the system's HTTPS, which is exempt, so uploads skip the export compliance question.
+        # vx-bot/NOTE: Ark uses system HTTPS and CryptoKit for shared snapshots. Review export declarations before distribution.
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         # vx-bot/NOTE: Downloads land in Documents/Downloads and show up in the Files app.

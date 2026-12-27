@@ -8,6 +8,11 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
     private static let maximumBytes = 2 * 1024 * 1024
     private static let maximumLinks = 5_000
 
+    private struct Split: Codable, Sendable {
+        let indices: [Int]
+        let shares: [Double]
+    }
+    private var split: Split?
     public let version: Int
     public let name: String
     public let pinned: [Link]
@@ -106,6 +111,12 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
             pinFolders = space.pinFolders.isEmpty ? nil : space.pinFolders.map(Self.portableFolder)
             self.websiteProfileName = Self.portableProfileName(websiteProfileName)
         }
+        if let pair = space.splitPair {
+            let tabs = folderID.map { space.pinnedTabs(inFolder: $0) } ?? (space.pinned + space.today)
+            let ids = tabs.filter { Link($0, shareSavedPin: folderID != nil) != nil }.map(\.id)
+            let indices = pair.tabs.compactMap { ids.firstIndex(of: $0) }
+            if indices.count == pair.tabs.count { split = Split(indices: indices, shares: pair.shares) }
+        }
     }
 
     @MainActor
@@ -178,10 +189,11 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         self = try JSONDecoder().decode(Self.self, from: data)
     }
 
-    private enum CodingKeys: String, CodingKey { case version, name, pinned, today, pinFolders, websiteProfileName }
+    private enum CodingKeys: String, CodingKey { case version, name, pinned, today, pinFolders, websiteProfileName, split }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        split = try values.decodeIfPresent(Split.self, forKey: .split)
         version = try values.decode(Int.self, forKey: .version)
         name = try values.decode(String.self, forKey: .name)
         pinned = try values.decode([Link].self, forKey: .pinned)
@@ -272,6 +284,59 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
         return output
     }
 
+    // Never include profile labels, feed subscriptions or a second, unseen pin URL.
+    private struct Snapshot: Encodable {
+        let version: Int
+        let name: String
+        let pinned: [Page]
+        let today: [Page]
+        let pinFolders: [PinFolder]?
+        let split: Split?
+        struct Page: Encodable {
+            let title: String
+            let url: URL
+            let pinFolderID: UUID?
+            let todayGroup: TodayTabGroup?
+            init(_ link: Link) {
+                title = link.title
+                url = link.url
+                pinFolderID = link.pinFolderID
+                todayGroup = link.todayGroup
+            }
+        }
+    }
+
+    func sharedData() throws -> Data {
+        try validate()
+        guard !pinned.isEmpty || !today.isEmpty,
+              today.allSatisfy({ $0.pinFolderID == nil }) else { throw InvalidArchive.invalidLink }
+        var index: [UUID: PinFolder] = [:]
+        for folder in pinFolders ?? [] {
+            guard index.updateValue(folder, forKey: folder.id) == nil else { throw InvalidArchive.invalidLink }
+        }
+        for folder in index.values {
+            var cursor: UUID? = folder.id
+            var depth = 0
+            while let id = cursor {
+                guard let node = index[id], depth < PinFolder.maxDepth else { throw InvalidArchive.invalidLink }
+                cursor = node.parentID
+                depth += 1
+            }
+        }
+        for pin in pinned {
+            if let id = pin.pinFolderID, index[id] == nil { throw InvalidArchive.invalidLink }
+        }
+        let folders = pinFolders?.map { PinFolder(id: $0.id, name: $0.name, parentID: $0.parentID, isCollapsed: $0.isCollapsed) }
+        return try JSONEncoder().encode(Snapshot(version: version, name: name,
+            pinned: pinned.map(Snapshot.Page.init), today: today.map(Snapshot.Page.init),
+            pinFolders: folders, split: split))
+    }
+
+    init(sharedData: Data) throws {
+        let incoming = try Self(data: sharedData)
+        try self.init(data: incoming.sharedData())
+    }
+
     public func encoded() throws -> Data {
         try validate()
         let encoder = JSONEncoder()
@@ -282,6 +347,13 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
     }
 
     private func validate() throws {
+        if let split {
+            guard (2...TabSplitPair.maxPanes).contains(split.indices.count),
+                  split.shares.count == split.indices.count, Set(split.indices).count == split.indices.count,
+                  split.indices.allSatisfy({ $0 >= 0 && $0 < pinned.count + today.count }),
+                  split.shares.allSatisfy({ $0 > 0 && $0 < 1 }),
+                  abs(split.shares.reduce(0,+) - 1) < 0.001 else { throw InvalidArchive.invalidLink }
+        }
         guard version == 1 else { throw InvalidArchive.unsupportedVersion }
         guard pinned.count + today.count <= Self.maximumLinks, (pinFolders?.count ?? 0) <= Self.maximumLinks else {
             throw InvalidArchive.tooLarge
@@ -401,6 +473,16 @@ public struct SpaceLinkArchive: Codable, Sendable, Transferable {
                           today: today.map { tab(from: $0, pinned: false) })
         space.websiteProfileID = websiteProfileID
         space.restorePinFolders(folders)
+        if let split {
+            let tabs = space.pinned + space.today
+            let ids = split.indices.compactMap { tabs.indices.contains($0) ? tabs[$0].id : nil }
+            if ids.count == split.indices.count, ids.count >= 2 {
+                var pair = TabSplitPair(first: ids[0], second: ids[1])
+                pair.setTabs(ids)
+                pair.setShares(split.shares)
+                space.splitPair = pair
+            }
+        }
         return space
     }
 

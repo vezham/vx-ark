@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 import VxAbout
 
 struct SettingsView: View {
+    @State private var sharing: CollectionSnapshot?
+    @State private var importingLink = false
     @AppStorage(BrowserState.dimSleepingTabsPreference) private var dimSleepingTabs = false
     @AppStorage(BrowserCore.Space.freshLaunchPreference) private var startsFresh = false
     @AppStorage(GlobalPrivacyControl.preference) private var sendsPrivacySignal = true
@@ -198,6 +200,7 @@ struct SettingsView: View {
                         SpaceEditorRow(space: space)
                     }
                     Button("Add Space", systemImage: SpaceSymbolView.newSpaceIcon) { browser.addSpace() }
+                    Button("Import Shared Link…", systemImage: "link") { importingLink = true }
                     Button("Import Space Links or Bookmarks…", systemImage: "square.and.arrow.down") {
                         importingBackup = false
                         isImportingSpace = true
@@ -227,7 +230,9 @@ struct SettingsView: View {
                         ForEach(browser.regularSpaces) { space in
                             if let archive = SpaceLinkArchive(space: space,
                                                               websiteProfileName: browser.websiteProfileName(for: space)) {
-                                ShareLink(item: archive, preview: SharePreview(space.name)) { Text("Share \(space.name)") }
+                                CollectionShareMenu("\(space.name)", archive: archive) {
+                                    sharing = CollectionSnapshot(id: space.id, archive: archive)
+                                }
                             }
                         }
                     }
@@ -380,6 +385,13 @@ struct SettingsView: View {
             }
             .onAppear {
                 if case .brave(let key) = browser.settings.searchEngine { braveKey = key }
+            }
+            .sheet(item: $sharing) { CollectionLinkSheet($0) }
+            .sheet(isPresented: $importingLink) {
+                CollectionImportSheet { archive in
+                    let space = browser.importSpaceLinks(archive)
+                    spaceFileMessage = "Imported \(space.name)."
+                }
             }
             .fileImporter(isPresented: $isImportingSpace, allowedContentTypes: importingBackup ? [.json] : [.json, .html], onCompletion: importSpaceLinks)
             .fileImporter(isPresented: $isImportingArc, allowedContentTypes: [.json], onCompletion: importArcSidebar)

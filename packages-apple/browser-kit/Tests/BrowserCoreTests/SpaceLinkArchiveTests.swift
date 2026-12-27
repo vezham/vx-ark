@@ -189,3 +189,25 @@ import Testing
         #expect(SpaceLinkArchive(space: Space(name: "Private", isPrivate: true)) == nil)
     }
 }
+
+extension SpaceLinkArchiveTests {
+    @Test @MainActor func linkProjectionAndSplit() throws {
+        let sample = """
+        {"version":1,"name":"Plan","websiteProfileName":"private","pinFolders":[
+          {"id":"12345678-abcd-1234-abcd-123456789012","name":"Lab","isCollapsed":false},
+          {"id":"12345678-abcd-1234-abcd-123456789013","name":"Notes","isCollapsed":false,"parentID":"12345678-abcd-1234-abcd-123456789012"}],
+         "pinned":[{"title":"Sample","url":"https://example.org","pinnedHomeURL":"https://private.example.org","pinFolderID":"12345678-abcd-1234-abcd-123456789013"}],
+         "today":[{"title":"Demo","url":"https://example.com"}],"split":{"indices":[1,0],"shares":[0.4,0.6]}}
+        """
+        let archive = try SpaceLinkArchive(sharedData: Data(sample.utf8))
+        #expect(!String(decoding: try archive.sharedData(), as: UTF8.self).contains("private"))
+        let result = archive.makeSpace(colorIndex: 0, windowKey: UUID())
+        #expect(result.splitPair?.tabs == [result.today[0].id, result.pinned[0].id])
+        #expect(result.pinFolders.count == 2)
+        for bad in [sample.replacingOccurrences(of: "[1,0]", with: "[0,0]"),
+                    sample.replacingOccurrences(of: "https://example.com", with: "file:///tmp/demo"),
+                    sample.replacingOccurrences(of: "parentID\":\"12345678-abcd-1234-abcd-123456789012", with: "parentID\":\"12345678-abcd-1234-abcd-123456789013")] {
+            #expect(throws: SpaceLinkArchive.InvalidArchive.self) { try SpaceLinkArchive(sharedData: Data(bad.utf8)) }
+        }
+    }
+}

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.77 · Share a Space or folder as a link
+
+Preview the pages in a Space or folder before sharing an encrypted copy. Anyone with the complete link can open it and import it as a new Space. Choose Update Link to share later changes or Revoke to stop future access. People keep copies they already saved.
+
 ## 1.1.76 · Faster Space switching after revealing a tab on Mac
 
 After you use Reveal Current Tab, Ark stops looking for that tab when you switch Spaces. This keeps large Spaces responsive, especially with Bookmarks open.
