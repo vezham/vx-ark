@@ -116,7 +116,8 @@ const validateKeys = (
   allowed: readonly string[] = required
 ): void => {
   const missing = required.filter(key => !(key in value))
-  const extra = Object.keys(value).filter(key => !allowed.includes(key))
+  const allowedKeys = new Set(allowed)
+  const extra = Object.keys(value).filter(key => !allowedKeys.has(key))
   if (missing.length > 0) {
     throw new Error(
       `${file}: ${location} missing fields: ${missing.join(', ')}`

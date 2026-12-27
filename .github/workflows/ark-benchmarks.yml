@@ -51,6 +51,14 @@ jobs:
         with:
           HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
+      - name: Verify the pinned universal XcodeGen release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh release download 2.48.0 --repo yonaskolb/XcodeGen --pattern xcodegen.zip
+          echo '620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  xcodegen.zip' | shasum -a 256 -c -
+
       - name: Select Xcode and check prerequisites
         run: |
           if [ -d /Applications/Xcode_27.2.app ]; then
@@ -58,11 +66,7 @@ jobs:
             echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           fi
           xcodebuild -version
-          # Use the universal binary. Homebrew builds XcodeGen from source on Intel.
           cd "$RUNNER_TEMP"
-          curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o xcodegen.zip
-          echo '620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  xcodegen.zip' | shasum -a 256 -c -
           ditto -x -k xcodegen.zip .
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" version
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
