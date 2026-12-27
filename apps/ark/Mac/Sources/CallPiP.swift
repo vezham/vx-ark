@@ -408,7 +408,8 @@ final class CallPiPPanel: NSPanel {
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !visible, self.titleHost.alphaValue == 0 else { return }
-                hosts.forEach { $0.isHidden = true }
+                self.titleHost.isHidden = true
+                self.buttonsHost.isHidden = true
             }
         }
     }
