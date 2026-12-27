@@ -3,19 +3,56 @@ import AppKit
 import BrowserCore
 import Suggest
 import SwiftUI
+import VxBenchmark
 
 /// Exercise a real Mac window with an in-memory library. Use ARK_COLUMNS_CHECK
 /// with a fresh temporary home. The test server serves synthetic pages on loopback.
 @MainActor
-struct LayoutBenchmark {
+final class LayoutBenchmark {
+    var report: BenchmarkReport
+
+    init(window: NSWindow, browser: Browser, layout: String, floating: Bool) {
+        self.window = window
+        self.browser = browser
+        self.layout = layout
+        self.floating = floating
+        report = BenchmarkReport(name: layout + (floating ? "-hover" : "-docked"))
+    }
+
     #if ARK_LAYOUT_BENCHMARK
     static func start(_ delegate: AppDelegate) async {
-        for _ in 0..<80 where delegate.browser?.nsWindow == nil { try? await Task.sleep(for: .milliseconds(250)) }
+        for _ in 0..<1000 where delegate.browser?.nsWindow == nil { try? await Task.sleep(for: .milliseconds(20)) }
         guard let browser = delegate.browser, let window = browser.nsWindow,
               let mode = ProcessInfo.processInfo.environment["ARK_LAYOUT_BENCHMARK"],
               let edge = UserDefaults.standard.string(forKey: "ark.sidebar.position") else { exit(1) }
         let test = Self(window: window, browser: browser, layout: edge, floating: mode == "hover")
-        exit(await test.run { _ in !browser.horizontalTabDrag.frames.isEmpty } ? 0 : 1)
+        guard !browser.library.persistsSession, let home = test.env["ARK_COLUMNS_CHECK"],
+              home == test.env["CFFIXED_USER_HOME"], home == test.env["HOME"] else { exit(2) }
+        test.log("window-ready")
+        do {
+            try test.report.snapshot("window")
+            let passed: Bool
+            if let scenario = test.env["ARK_BENCH_SCENARIO"] {
+                if browser.intro != nil { browser.skipIntro() }
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+                browser.setSidebarDocked(false)
+                guard let content = window.contentView, let original = CGEvent(source: nil)?.location else { exit(1) }
+                defer { CGWarpMouseCursorPosition(original) }
+                test.move(content)
+                await test.wait(500)
+                passed = await test.runScenario(scenario)
+            } else {
+                passed = await test.run { _ in !browser.horizontalTabDrag.frames.isEmpty }
+            }
+            guard passed else { exit(1) }
+            try test.report.snapshot("end")
+            try test.report.write(to: URL(fileURLWithPath: home).appendingPathComponent("benchmark.json"))
+            exit(0)
+        } catch {
+            test.log("report failed: \(error)")
+            exit(1)
+        }
     }
     #endif
 
@@ -28,29 +65,31 @@ struct LayoutBenchmark {
     private let env = ProcessInfo.processInfo.environment
     private let port = UInt16(ProcessInfo.processInfo.environment["ARK_BENCH_PORT"] ?? "") ?? 39847
 
-    private func log(_ message: String) {
+    func log(_ message: String) {
         FileHandle.standardError.write(Data("[layout] \(message)\n".utf8))
     }
 
-    private func wait(_ ms: Int) async {
+    func wait(_ ms: Int) async {
         try? await Task.sleep(for: .milliseconds(ms))
     }
 
     /// Includes the synchronous model change, AppKit layout/display and a main loop turn.
     /// Network completion and the settling interval are deliberately excluded.
     private func measure(_ label: String, _ action: () -> Void) async {
-        let start = CACurrentMediaTime()
+        let timer = Stopwatch()
         action()
-        let model = CACurrentMediaTime()
+        let model = timer.milliseconds()
         window.contentView?.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         await wait(1)
-        let end = CACurrentMediaTime()
-        log("time \(label) \(Int((end - start) * 1000)) model \(Int((model - start) * 1000))")
+        let elapsed = timer.milliseconds()
+        report.record(label, elapsed)
+        report.record(label + "_model", model)
+        log("time \(label) \(Int(elapsed)) model \(Int(model))")
         await wait(120)
     }
 
-    private func page(_ path: String) -> URL {
+    func page(_ path: String) -> URL {
         URL(string: "http://127.0.0.1:\(port)/" + path)!
     }
 
@@ -121,8 +160,18 @@ struct LayoutBenchmark {
         }
         let p = window.convertPoint(toScreen: point)
         let target = CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - p.y)
-        CGWarpMouseCursorPosition(target)
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)?.postToPid(getpid())
+        let warp = CGWarpMouseCursorPosition(target)
+        // A cursor warp doesn't generate motion events on every macOS version.
+        // Queue a window-local move so AppKit resolves its real tracking areas.
+        if let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: window.windowNumber, context: nil,
+                                         eventNumber: 0, clickCount: 0, pressure: 0) {
+            NSApp.postEvent(event, atStart: false)
+        }
+        if offset == 3 {
+            log("pointer target \(point) actual \(window.mouseLocationOutsideOfEventStream) warp \(warp.rawValue) key \(window.isKeyWindow) active \(NSApp.isActive) visible \(window.occlusionState.contains(.visible))")
+        }
     }
 
     func run(barVisible: (NSView) -> Bool) async -> Bool {
@@ -131,7 +180,7 @@ struct LayoutBenchmark {
               let original = CGEvent(source: nil)?.location, horizontal == Preferences.usesHorizontalTabBar else { return false }
         let folders = Int(env["ARK_BENCH_FOLDERS"] ?? "") ?? 500
         let tabs = Int(env["ARK_BENCH_TABS"] ?? "") ?? 50
-        guard (4...1000).contains(folders), folders.isMultiple(of: 4), (10...100).contains(tabs) else { return false }
+        guard (4...1000).contains(folders), folders.isMultiple(of: 4), (10...200).contains(tabs) else { return false }
         if browser.intro != nil { browser.skipIntro() }
         window.acceptsMouseMovedEvents = true
         NSApp.activate(ignoringOtherApps: true)
@@ -152,6 +201,7 @@ struct LayoutBenchmark {
         let spaces = (0..<20).map { makeSpace($0, profile: keys[$0 / 2], folders: folders, tabs: tabs) }
         library.spaces = spaces
         browser.selectSpace(spaces[0])
+        report.record("setup", (CACurrentMediaTime() - start) * 1000)
         log("loaded \(layout) hover \(floating) spaces \(spaces.count) profiles \(keys.count) pins \(folders * 200) folders \(folders * 20) splits \(folders * 20) today \(tabs * 20) setup \(Int((CACurrentMediaTime() - start) * 1000))")
         await wait(700)
         if horizontal {
@@ -166,12 +216,15 @@ struct LayoutBenchmark {
             let before = CACurrentMediaTime()
             for n: CGFloat in [16, 8, 4, 3] { move(view, offset: n); await wait(35) }
             for _ in 0..<60 where !shown() { await wait(30) }
+            report.record("reveal", (CACurrentMediaTime() - before) * 1000)
             log("reveal \(Int((CACurrentMediaTime() - before) * 1000))")
             await wait(350)
         }
         guard shown(), side != nil else { log("missing sidebar"); return false }
         log("ready")
-        for i in [1, 18, 19, 0, 1, 18, 19, 0, 1, 18, 19, 0] {
+        let cycles = Int(env["ARK_BENCH_CYCLES"] ?? "") ?? 3
+        guard (1...250).contains(cycles) else { return false }
+        for i in Array(repeating: [1, 18, 19, 0], count: cycles).joined() {
             let same = browser.currentSpace.websiteProfileID == spaces[i].websiteProfileID
             await measure(same ? "same" : "cross") { browser.selectSpace(spaces[i]) }
             guard browser.currentSpace === spaces[i], browser.currentTab === spaces[i].today[0],
@@ -237,6 +290,7 @@ struct LayoutBenchmark {
             guard let side, let frame = side.rowFrames[tab.id], frame.intersects(side.listFrame) else {
                 log("lost reveal \(tab === root ? "root" : "nested") rows \(side?.rowFrames.count ?? -1)"); return false
             }
+            report.record(tab === root ? "root_visible" : "nested_visible", Double(latency))
             log("visible \(tab === root ? "root" : "nested") \(latency) rows \(side.rowFrames.count)")
         }
         if let side, let frame = side.rowFrames[root.id], let above = side.rowFrames[space.pinned[space.pinned.count - 3].id] {
@@ -267,17 +321,21 @@ struct LayoutBenchmark {
             }
             log("split session round trip passed")
             for tab in space.today {
+                let navigation = Stopwatch()
                 await measure("visit") { browser.select(tab) }
                 for _ in 0..<150 where tab.isLoading || tab.title != "Local performance page" { await wait(40) }
                 guard !tab.isLoading, tab.title == "Local performance page" else {
                     log("loopback page failed to load")
                     return false
                 }
+                report.record("load_with_settle", navigation.milliseconds())
             }
+            report.record("live_pages", Double(library.livePageTabs.count))
             log("visited \(tabs) pages live \(library.livePageTabs.count)")
-            for other in spaces {
+            // Start on Space 1 and wrap back to Space 0 so every sample switches.
+            for other in spaces.dropFirst() + [spaces[0]] {
                 await measure("tour") { browser.selectSpace(other) }
-                guard browser.currentSpace === other, browser.currentTab?.windowKey == browser.windowKey,
+                guard !browser.hasCurrentTabReveal, browser.currentSpace === other, browser.currentTab?.windowKey == browser.windowKey,
                       browser.sortedFavorites.first?.url == page("fav/\(keys.firstIndex(of: other.websiteProfileID)!)/0")
                 else { log("profile tour failed"); return false }
             }

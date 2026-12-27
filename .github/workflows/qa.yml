@@ -66,6 +66,10 @@ jobs:
         with:
           HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
+      - name: Check the benchmark runner
+        if: runner.os == 'Linux'
+        run: pnpm nx run ark:test-benchmark
+
       - name: 🔵 · 🏗️ Build web and tooling
         if: runner.os == 'Linux'
         run: pnpm nx run-many -t build --exclude=tag:platform:macos
@@ -272,9 +276,17 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
+  benchmarks:
+    if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline'
+    uses: ./.github/workflows/ark-benchmarks.yml
+    with:
+      suite: smoke
+    secrets:
+      HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
+
   summary:
     if: always()
-    needs: [audit, build, types, lint, format, tests, e2e]
+    needs: [audit, build, types, lint, format, tests, e2e, benchmarks]
     runs-on: ubuntu-latest
 
     steps:
@@ -293,7 +305,9 @@ jobs:
             echo
             echo "[Workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT) · Attempt $GITHUB_RUN_ATTEMPT"
           } | tee summary.md >> "$GITHUB_STEP_SUMMARY"
-          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS"
+          jq -e 'length > 0 and (to_entries | all(.[]; .value.result == "success" or
+            (.key == "benchmarks" and .value.result == "skipped" and
+              (env.GITHUB_REF != "refs/heads/timeline" or env.GITHUB_REPOSITORY != "vezham/vx-ark"))))' <<< "$RESULTS"
 
       - name: 💬 Update QA summary on commit
         if: always()

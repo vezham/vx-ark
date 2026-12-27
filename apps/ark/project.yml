@@ -21,6 +21,8 @@ packages:
     path: ../../packages-apple/vx-video-player
   BrowserKit:
     path: ../../packages-apple/browser-kit
+  VxBenchmark:
+    path: ../../packages-apple/vx-benchmark
   VxUpdates:
     path: ../../packages-apple/vx-updates
 targets:
@@ -118,6 +120,8 @@ targets:
       - Shared/ArkCreditsPage.swift
       - Shared/ArkReleaseNotes.swift
       - Mac/Sources
+      - path: ArkBenchmarks
+        includes: ['*.swift']
       - Mac/Resources
       - path: Shared/AppIcon.icon
         type: file
@@ -142,6 +146,7 @@ targets:
       - package: VxAbout
       - package: VxMembership
       - package: VxUpdates
+      - package: VxBenchmark
     info:
       path: Mac/Info.plist
       properties:

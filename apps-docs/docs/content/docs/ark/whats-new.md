@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.76 · Faster Space switching after revealing a tab on Mac
+
+After you use Reveal Current Tab, Ark stops looking for that tab when you switch Spaces. This keeps large Spaces responsive, especially with Bookmarks open.
+
 ## 1.1.75 · Faster navigation in large Spaces on Mac
 
 Switching Spaces with Bookmarks open is faster when the tab bar is at the top or bottom. Ark now loads tab controls as you scroll and keeps drag targets in place, even in Spaces with thousands of pins.

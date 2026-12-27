@@ -72,6 +72,10 @@ final class Browser {
     var foldedTodayGroupIDs: Set<UUID> = []
     /// Changes on every reveal request, including repeated requests for the same tab.
     var revealCurrentTabRequest = 0
+    // The sidebar can mount after the shortcut opens it. A later selection must
+    // invalidate that request even if the window returns to the same Space.
+    @ObservationIgnored private var revealSelectionGeneration: UInt?
+    var hasCurrentTabReveal: Bool { revealSelectionGeneration == shortcutSelectionGeneration }
     var newFolderSpaceID: UUID?
     var spacePendingDeletion: Space?
     var pendingProfileChange: SpaceProfileChange?
@@ -2314,6 +2318,7 @@ final class Browser {
             sidebarRevealHoldUntil = Date().addingTimeInterval(2)
             isSidebarPeeking = true
         }
+        revealSelectionGeneration = shortcutSelectionGeneration
         revealCurrentTabRequest &+= 1
     }
 

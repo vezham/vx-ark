@@ -9,7 +9,8 @@
     "vx-video-player-apple",
     "vx-membership-apple",
     "vx-about-apple",
-    "vx-updates-apple"
+    "vx-updates-apple",
+    "vx-benchmark-apple"
   ],
   "targets": {
     "metadata:generate": {
@@ -30,6 +31,21 @@
         "cwd": "apps/ark"
       },
       "cache": false
+    },
+    "test-benchmark": {
+      "command": "python3 -B -m unittest discover -s apps/ark/ArkBenchmarks -v",
+      "cache": false
+    },
+    "build-benchmark": {
+      "command": "bash apps/ark/ArkBenchmarks/build.sh",
+      "dependsOn": ["generate"],
+      "cache": false
+    },
+    "benchmark": {
+      "command": "python3 -B apps/ark/ArkBenchmarks/run.py",
+      "dependsOn": ["build-benchmark"],
+      "cache": false,
+      "parallelism": false
     },
     "build-mac": {
       "executor": "nx:run-commands",

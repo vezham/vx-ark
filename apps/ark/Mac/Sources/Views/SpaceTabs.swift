@@ -390,13 +390,18 @@ struct SpaceTabs: View {
                 [g.contentOffset.y, max(0, g.contentSize.height - g.containerSize.height)]
             } action: { _, v in offset = v[0]; maxOffset = v[1] }
             .onChange(of: browser.revealCurrentTabRequest, initial: true) {
-                guard browser.revealCurrentTabRequest != 0, let tab = browser.currentTab else { return }
+                guard browser.hasCurrentTabReveal, browser.currentSpace === space, let tab = browser.currentTab,
+                      !dragging.isPinPanel || tab.isPinned else { return }
+                let request = browser.revealCurrentTabRequest
                 let rows = browser.visibleSidebarPinnedTabs(in: space) + browser.visibleSidebarTodayTabs(in: space)
                 let members = browser.sidebarSplitMembers(containing: tab, in: space.allTabs, space: space)
                 let target = rows.first { $0.id == tab.id } ?? rows.first { row in members.contains { $0.id == row.id } }
                 guard let target else { return }
                 // Lazy stacks can resolve the ForEach identifier before a row is mounted.
-                DispatchQueue.main.async { proxy.scrollTo("tab-\(target.id)", anchor: .center) }
+                DispatchQueue.main.async {
+                    guard browser.hasCurrentTabReveal, browser.revealCurrentTabRequest == request else { return }
+                    proxy.scrollTo("tab-\(target.id)", anchor: .center)
+                }
             }
             .id(space.id)
             .transition(.identity)

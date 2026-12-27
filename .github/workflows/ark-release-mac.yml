@@ -45,7 +45,17 @@ jobs:
           preflight: 'true'
           publish: ${{ inputs.publish }}
 
+  benchmarks:
+    if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline' && inputs.version != ''
+    uses: ./.github/workflows/ark-benchmarks.yml
+    with:
+      suite: core
+      version: ${{ inputs.version }}
+    secrets:
+      HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
+
   release:
+    needs: benchmarks
     if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline' && inputs.version != ''
     permissions:
       contents: write

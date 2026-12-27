@@ -1,6 +1,51 @@
-# Mac layout benchmark
+# ArkBenchmarks for Mac
 
-Run on a Mac with an unlocked graphical session. Each case activates a test window, moves the pointer to test edge tracking and restores its position when the case finishes. Leave the pointer alone during the run. The runner uses a fresh temporary home, an in-memory library and a loopback HTTP server. It requires no import, credentials or external websites.
+Run on a Mac with an unlocked graphical session. Each case activates a test window, moves the pointer to test edge tracking and restores its position when the case finishes. Leave the pointer alone during the run. Use a dedicated test Mac. The runner creates a new temporary home and an in-memory library per case. Local pages and the onboarding video come from a loopback server. Only the `web` and `full` suites visit the public BrowserBench website. The tests need no personal data, imported profiles or credentials.
+
+## Release suites
+
+[ArkBenchmarks](../ArkBenchmarks/run.py) uses the [VxBenchmark](../../../packages-apple/vx-benchmark/README.md) Swift package and Python standard library. From the workspace root, with Xcode 27, XcodeGen, Python 3 and the workspace dependencies installed, run the following commands.
+
+```sh
+pnpm nx run vx-benchmark-apple:test-swift
+pnpm nx run browser-kit:test-swift
+pnpm nx run ark:test-benchmark
+pnpm nx run ark:benchmark --suite=smoke
+pnpm nx run ark:benchmark --suite=full --output=dist/ark-benchmark/full.json
+```
+
+| Suite | Scope |
+| --- | --- |
+| `smoke` | All eight edge and docking combinations, 20 Spaces with four folders, 40 pins and 10 tabs each |
+| `layouts` | Eight cases at 100,000 pins and eight at 200,000, plus a split restoration check and a 100-page tour |
+| `browsing` | Visit 10, 50, 100 and 200 loopback pages in separate runs. Check every page title, then visit all 20 Spaces |
+| `media` | Play Ark’s bundled video, enter and leave WebKit fullscreen, then enter and leave PiP via Ark |
+| `core` | Layouts and media, entirely local |
+| `web` | [Speedometer 3.1](https://browserbench.org/Speedometer3.1/), [JetStream 3.0](https://browserbench.org/JetStream3.0/) and [MotionMark 1.3.2](https://browserbench.org/MotionMark1.3.2/) with their default options in separate Ark windows |
+| `full` | Core, browsing and web |
+
+Only the dedicated benchmark bundle can run the Release suite. The build uses Release optimization and ad hoc signing by default. For Developer ID, set `SIGNING_IDENTITY` and `DEVELOPMENT_TEAM` before building. It uses system WebKit and excludes production startup, sync, CloudKit and Sparkle. No signing certificate is needed for the local ad hoc build.
+
+To retest a previously built bundle without rebuilding, use the runner directly. Its default app is in `dist/ark-benchmark/Build/Products/Release`. Set `--app` for a copy at another path.
+
+```sh
+python3 -B apps/ark/ArkBenchmarks/run.py --suite core --output dist/ark-benchmark/baseline.json
+python3 -B apps/ark/ArkBenchmarks/run.py --suite core --baseline dist/ark-benchmark/baseline.json --output dist/ark-benchmark/candidate.json
+python3 -B apps/ark/ArkBenchmarks/results.py dist/ark-benchmark/candidate.json
+```
+
+The default output is `dist/ark-benchmark/report.json`. It keeps raw timings, window and end-of-process diagnostics, and per-action summaries. The runner retries setup once if the web start button never becomes available or a hover reveal fails with the app inactive and the window unfocused. It records the reason as `startup_retry`. An active window missing its sidebar fails immediately. Web scores are never retried.
+
+A failure, timeout or missing measurement makes the command fail. The report is updated after each case. To investigate one case, run `python3 -B apps/ark/ArkBenchmarks/run.py --suite full --case 200000-bottom-hover --output dist/ark-benchmark/recheck.json`. Selected cases produce a separate report and cannot serve as the full suite baseline. Use `results.py --csv` for a compact export. It rejects incomplete runs.
+
+### QA and release decisions
+
+- [QA](../../../.github/workflows/qa.yml) checks the runner and Swift package, and runs smoke tests on pushes to `timeline`. The [benchmarks workflow](../../../.github/workflows/ark-benchmarks.yml) runs the full suite nightly and accepts manual runs on `timeline`. Each job runs the cases serially and keeps its JSON artifact for 30 days.
+- The [Mac release workflow](../../../.github/workflows/ark-release-mac.yml) requires a successful `core` run with the requested version on the same checkout before signed draft verification or publication. Blank-version preflight stays read-only. The public web suites are separate so external outages cannot block release. The existing signing, notarization and update checks still apply.
+- The small workload flags median Space switches over 150 ms or tab selection over 100 ms. The large tests flag median Space switches over 250 ms at 100,000 pins and 400 ms at 200,000. To make repeated breaches fail, pass `--enforce-budgets` or set the GitHub Actions variable `ARK_ENFORCE_PERFORMANCE_BUDGETS=true` after calibrating the runner. Only the same metric missing its target twice fails this check.
+- For comparisons on the same machine, use `--baseline` with a successful JSON report. The default tolerance is 10% for median Space, tab, pin, split, page selection and post-visit tour timings, app RSS and web scores. Higher web scores are better. Different suite, OS version, CPU, memory, cycle count or case set invalidates the comparison. Keep power mode, window size and background activity constant.
+
+`launch_ms` measures process launch to the test window becoming available. This excludes loading a real library. `peak_rss_mib` is the lifetime maximum for Ark alone. CPU seconds and thermal readings help diagnose outliers. They do not measure battery drain or WebKit subprocess memory. Each scenario starts in a new process. Open tabs are lazy, and Ark can unload pages during a tour. The tour’s `load_with_settle` includes the deliberate 120 ms settling delay and polling, so it is unsuitable for a network speed comparison. For 100 Space switches per case, pass `--cycles=25`. The report only calculates p95 for at least 100 samples.
 
 ## Quick check in Debug
 
@@ -18,34 +63,30 @@ python3 apps/ark/tools/benchmark-layouts.py --case left-docked --visit-all
 - Each run checks the active Space, tab and profile favourites, opens and closes pins and splits, reveals distant nested and root pins, drags the last root pin using measured row positions and checks the resulting order. Horizontal cases also reorder tabs, restore their order, and verify their frames when jumping between the first and last tab. It verifies the final counts, panel and docking state. A failed assertion or timeout yields a nonzero exit code.
 - `--visit-all` additionally round-trips the saved split data with two selected Spaces, loads every Today tab of one Space in turn, checks the page title and visits all 20 Spaces. Ark retains control of page unloading. The live count measures Ark's page list.
 
-## Signed Release benchmark
-
-The standard Mac build target uses Debug. To measure optimized code, generate the same Xcode project and build a separate app with the synthetic driver. This local configuration uses a dedicated bundle ID, skips normal startup and sync, and requires a benchmark invocation. The driver is excluded from regular Release builds. Set `SIGNING_IDENTITY` and `DEVELOPMENT_TEAM` to your local Developer ID Application identity and team ID.
-
-```sh
-pnpm nx run ark:generate
-bench="$(mktemp -d)"
-xcodebuild -project apps/ark/Ark.xcodeproj -scheme ArkMac -configuration Release \
-  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$bench" \
-  CODE_SIGN_STYLE=Manual CODE_SIGN_ENTITLEMENTS= CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" \
-  DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" OTHER_CODE_SIGN_FLAGS=--timestamp=none \
-  ARK_CLOUD_CONTAINER= PRODUCT_BUNDLE_IDENTIFIER=app.vezham.ark.layoutbench \
-  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) ARK_LAYOUT_BENCHMARK' \
-  SWIFT_COMPILATION_MODE=incremental build
-app="$bench/Build/Products/Release/Ark.app"
-python3 apps/ark/tools/benchmark-layouts.py --release-app "$app"
-python3 apps/ark/tools/benchmark-layouts.py --release-app "$app" --folders 1000 --tabs 100
-```
-
-The runner verifies the bundle ID and signature before launch. Run the matrix on an idle Mac and keep window size and display settings constant. On a very narrow strip, widen the window to show at least two tabs for the drag check.
-
 ## Interpreting results
 
-The log reports integer milliseconds. Each timed action includes the synchronous model operation, requested AppKit layout and display, and one main-loop turn. The model time is a subset. A separate settling delay, WebKit navigation and the time until pixels appear on the monitor are outside the action metric. Reveal timing ends when a measured row intersects its viewport, with a later stability check.
+The diagnostic log rounds down to whole milliseconds. The structured report keeps fractional milliseconds. Each timed action includes the synchronous model operation, requested AppKit layout and display, and one main-loop turn. The model time is a subset. A separate settling delay, WebKit navigation and the time until pixels appear on the monitor are outside the action metric. Reveal timing ends when a measured row intersects its viewport, with a later stability check.
 
-### Reading the [recorded results](benchmark-layouts.csv)
+### [M2 results](../ArkBenchmarks/mini-m2.csv)
 
-The [README table](../../../README.md#mac-performance) rounds the medians to the nearest millisecond. The CSV retains half milliseconds when the two middle samples differ. The measurements come from local builds based on 1.1.74 on an Apple M1 with 8 GB RAM, macOS 27.2 and Xcode 27.2. Both builds used Release optimization (`-O`), a local Developer ID signature, the same isolated library and synthetic pages. The benchmark driver bypasses ordinary profile startup and sync.
+On 27 December 2026, the Mac mini ran a Developer ID signed Ark 1.1.75 benchmark build using system WebKit on macOS 26.7.4. The eight smoke cases passed. The full run passed 24 of 25 cases. In `200000-bottom-hover`, the test window lost focus before the sidebar appeared. Its CSV row comes from a successful rerun of that case with the identical signed executable. The `started_utc` column identifies each run. All three BrowserBench scores are single runs with a 1908 × 948 CSS pixel viewport. The `fps` column holds MotionMark’s reported refresh rate.
+
+The README table uses the `switch_ms` medians for cases starting with `100000-` and `200000-`, rounded to whole milliseconds. The `small-` rows come from the smoke tests. Each run switches between four Spaces, with six selections within a profile and six across profiles. The columns `same_ms` and `cross_ms` separate them.
+
+The `tour` case uses 200,000 pins, the bottom bar revealed and Bookmarks open. After visiting 100 local pages in one Space, it switches through the other 19 Spaces and returns to the first. The `browse-` cases use 800 pins and a docked left sidebar. In both sets, `live_pages` counts pages Ark retained immediately before the tour, `visit_ms` measures tab selection, and `tour_ms` measures the median Space switch after the visits.
+
+To produce a new CSV, keep both reports from the same build and machine. Review the JSON for failures and budget warnings first.
+
+```sh
+pnpm nx run ark:build-benchmark
+python3 -B apps/ark/ArkBenchmarks/run.py --suite smoke --output dist/ark-benchmark/smoke.json
+python3 -B apps/ark/ArkBenchmarks/run.py --suite full --output dist/ark-benchmark/full.json
+python3 -B apps/ark/ArkBenchmarks/results.py --csv dist/ark-benchmark/smoke.json dist/ark-benchmark/full.json > dist/ark-benchmark/results.csv
+```
+
+### Previous [M1 results](benchmark-layouts.csv)
+
+The earlier CSV retains half milliseconds when the two middle samples differ. The measurements come from local builds based on 1.1.74 on an Apple M1 with 8 GB RAM, macOS 27.2 and Xcode 27.2. Both builds used Release optimization (`-O`), a local Developer ID signature, the same isolated library and synthetic pages. The benchmark driver bypasses ordinary profile startup and sync.
 
 - `before_ms` is the median for the horizontal strip with Bookmarks open before deferring out-of-view tab controls, looking up splits by tab ID and removing the panel's extra sizing pass. Only the horizontal cases were timed for this baseline. Blank cells indicate no baseline measurement.
 - `median_ms` and `max_ms` cover 12 Space switches per run. `same_ms` and `cross_ms` separate the two kinds of profile switch. The hover cases reveal the strip before timing. The switches cycle through four Spaces in two profiles. The other Spaces contribute to the library size.

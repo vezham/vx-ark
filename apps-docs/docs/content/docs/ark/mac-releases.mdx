@@ -219,7 +219,11 @@ Both runners use macOS 26 and run the same checks against the signed files.
    ZIP, referenced deltas, `appcast.xml` and `SHA256SUMS.txt`. Keep receipts, logs,
    keys, profiles and build archives local.
 4. In **Actions → Ark Mac release → Run workflow**, choose `timeline`, enter the same
-   version without the v prefix and leave **Publish** unchecked. The hosted Mac validates
+   version without the v prefix and leave **Publish** unchecked. Both versioned runs first
+   build an isolated copy from the workflow commit and run ArkBenchmarks' offline core suite.
+   A version mismatch or failing case stops the job before it touches the draft. Check
+   the job summary and JSON artifact for details. Leaving the version blank skips benchmarks
+   and runs the read-only preflight. After benchmarks pass, the hosted Mac validates
    the downloaded files, the two signed app copies, notarization, Gatekeeper, Sparkle
    signatures and update URLs.
 5. When cleared to distribute, run the same workflow with **Publish** checked.

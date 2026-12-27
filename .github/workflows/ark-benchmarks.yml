@@ -1,0 +1,83 @@
+name: Ark benchmarks
+
+on:
+  workflow_call:
+    inputs:
+      suite:
+        required: true
+        type: string
+      version:
+        type: string
+        default: ''
+    secrets:
+      HEROUI_AUTH_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      suite:
+        type: choice
+        options: [smoke, core, browsing, web, full]
+        default: smoke
+        description: 'Web and full contact BrowserBench.org'
+  schedule:
+    - cron: '30 19 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      NX_NO_CLOUD: true
+      ENFORCE_BUDGETS: ${{ vars.ARK_ENFORCE_PERFORMANCE_BUDGETS }}
+      SUITE: ${{ inputs.suite || 'full' }}
+      EXPECTED_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: vezham/vx-deployer/.github/actions/common/setup-checkout@timeline
+        with:
+          GIT_REPO: ${{ github.repository }}
+          GIT_BRANCH: ${{ github.sha }}
+      - uses: vezham/vx-deployer/.github/actions/common/setup-install@timeline
+        with:
+          HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
+
+      - name: Select Xcode and check prerequisites
+        run: |
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
+          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install xcodegen
+
+      - name: Test measurement and browser libraries
+        run: |
+          pnpm nx run ark:test-benchmark
+          pnpm nx run-many -p vx-benchmark-apple browser-kit -t test-swift --parallel=1
+
+      - name: Run isolated Release benchmark
+        run: |
+          pnpm nx run ark:build-benchmark
+          flags=()
+          if [[ "$ENFORCE_BUDGETS" == true ]]; then flags+=(--enforce-budgets); fi
+          python3 -B apps/ark/ArkBenchmarks/run.py "${flags[@]}" --suite "$SUITE" --expected-version "$EXPECTED_VERSION" \
+            --output "$RUNNER_TEMP/ark-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+
+      - name: Summarize completed cases
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/ark-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+          if [[ -f "$report" ]]; then
+            python3 -B apps/ark/ArkBenchmarks/results.py "$report" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Save measurements including partial results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ark-benchmarks-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ark-${{ github.run_id }}-${{ github.run_attempt }}.json
+          retention-days: 30

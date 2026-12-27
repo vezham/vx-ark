@@ -1,0 +1,141 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from run import LAYOUTS, WEB, check_case, collect, compare, main, plan, summarize, validate
+from results import rows
+
+
+class ReportTests(unittest.TestCase):
+    def test_matrix(self):
+        self.assertEqual([item[1] for item in plan("smoke")], LAYOUTS)
+        full = list(plan("full"))
+        self.assertEqual(len(full), len(set(case[0] for case in full)))
+        for size in (500, 1000):
+            self.assertEqual([case[1] for case in full if case[2] == size and not case[4]], LAYOUTS)
+        self.assertEqual([case[5] for case in full if case[5]], ["media", *WEB])
+        self.assertFalse(any(case[5] in WEB for case in plan("core")))
+        self.assertEqual([case[3] for case in plan("browsing")], [10, 50, 100, 200])
+
+    def test_budget_confirmation(self):
+        def execute(ms):
+            return dict(summary=dict(switch=summarize([ms])))
+        runs = iter([251, 248, 264, 252])
+        def measured():
+            return execute(next(runs))
+        self.assertNotIn("repeated", check_case("100000-left-hover", measured, True))
+        self.assertEqual(check_case("100000-left-hover", measured, True)["repeated"], ["switch"])
+        self.assertNotIn("confirmation", check_case("200000-left-hover", lambda: execute(400), True))
+        self.assertNotIn("confirmation", check_case("200000-left-hover", lambda: execute(401), False))
+
+    def test_statistics(self):
+        self.assertEqual(summarize([2, 4, 1, 3]), {"median": 2.5, "n": 4, "maximum": 4})
+        self.assertEqual(summarize(list(range(1, 101)))["p95"], 95)
+        for values in ([], [-1], [float("nan")], [float("inf")], [True]):
+            with self.assertRaises(ValueError):
+                summarize(values)
+
+    def test_web_retry_only_before_start(self):
+        startup = RuntimeError(f"app exit 1\n[layout] could not start {WEB[1]}")
+        run = Mock(side_effect=[startup, {"summary": {}}])
+        self.assertTrue(check_case(WEB[1], run, False)["startup_retry"])
+        for case, failure in [(WEB[1], RuntimeError("invalid score")), ("tour", startup)]:
+            run = Mock(side_effect=failure)
+            with self.assertRaises(RuntimeError):
+                check_case(case, run, False)
+            run.assert_called_once()
+        run = Mock(side_effect=startup)
+        with self.assertRaises(RuntimeError):
+            check_case(WEB[1], run, False)
+        self.assertEqual(run.call_count, 2)
+
+    def test_only_retry_missing_sidebar_if_window_was_inactive(self):
+        def missing(focus):
+            return RuntimeError(f"[layout] pointer target (1, 2) key {focus} active {focus} visible true\n"
+                                "[layout] missing sidebar")
+        run = Mock(side_effect=[missing("false"), {"summary": {}}])
+        self.assertIn("inactive window", check_case("tour", run, False)["startup_retry"])
+        run = Mock(side_effect=missing("true"))
+        with self.assertRaises(RuntimeError):
+            check_case("tour", run, False)
+        run.assert_called_once()
+
+    def test_unknown_case_is_fatal_before_launch(self):
+        with patch.object(sys, "argv", ["run.py", "--suite", "smoke", "--case", "tour"]), \
+                patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+            main()
+        self.assertEqual(error.exception.code, 2)
+
+    def test_baseline_requires_matching_workload(self):
+        def report(score, ms):
+            return dict(machine="M2", cycles=3, suite="full", schema=1,
+                        cases={"test": dict(summary=dict(score=summarize([score]), switch=summarize([ms])))})
+        metrics = {"switch": "lower", "score": "higher"}
+        baseline = report(100, 100)
+        self.assertEqual(compare(report(90, 110), baseline, metrics, .1), [])
+        self.assertEqual(len(compare(report(89, 111), baseline, metrics, .1)), 2)
+        for field in ("machine", "cycles", "suite", "schema", "cases", "failures"):
+            with self.assertRaises(ValueError):
+                compare(dict(baseline, **{field: {1: "different"}}), baseline, metrics, .1)
+
+    def test_missing_sample_is_fatal(self):
+        layout = "top-hover"
+        data = dict(name=layout, events=["[layout] PASS test"], samples=dict(launch_ms=[1], peak_rss_mib=[2], cpu_s=[3], same=[1]*6))
+        with self.assertRaisesRegex(ValueError, "cross"):
+            validate(data, layout, 3, False, None, 10)
+        data["samples"]["score"] = [0]
+        with self.assertRaisesRegex(ValueError, "Invalid web score"):
+            validate(data, layout, 3, False, WEB[0], 10)
+
+    def test_motionmark_requires_separate_refresh_rate(self):
+        samples = dict(launch_ms=[1], peak_rss_mib=[2], cpu_s=[3], score=[1000.5])
+        data = dict(name="left-hover", events=["[layout] PASS MotionMark1.3.2 1000.5"], samples=samples)
+        def check():
+            validate(data, "left-hover", 3, False, "MotionMark1.3.2", 10)
+        with self.assertRaisesRegex(ValueError, "fps"):
+            check()
+        samples["fps"] = [0]
+        with self.assertRaisesRegex(ValueError, "refresh rate"):
+            check()
+        samples["fps"] = [60]
+        check()
+        self.assertEqual(data["summary"]["score"]["median"], 1000.5)
+        self.assertEqual(data["summary"]["fps"]["median"], 60)
+
+    def test_rejects_installed_app_or_incorrect_version(self):
+        import plistlib
+        with tempfile.TemporaryDirectory() as root, patch("subprocess.run") as signing:
+            info = Path(root) / "Contents/Info.plist"
+            info.parent.mkdir()
+            for bundle in ("app.vezham.ark", "app.vezham.ark.layoutbench"):
+                info.write_bytes(plistlib.dumps({"CFBundleIdentifier": bundle, "CFBundleShortVersionString": "1.0"}))
+                with patch.object(sys, "argv", ["run.py", "--app", root, "--expected-version", "2.0"]), \
+                        patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, 2)
+            signing.assert_not_called()
+
+    def test_csv_keeps_app_rss_separate_from_web_score(self):
+        metrics = {"score": summarize([10]), "peak_rss_mib": summarize([55])}
+        report = dict(cases={WEB[0]: dict(summary=metrics)}, version="1", started="now",
+                      machine=dict(cpu="M2", memory=123, os="26"))
+        row = next(rows(report))
+        self.assertEqual((row["score"], row["peak_app_mib"], row["switch_ms"]), (10, 55, ""))
+
+    def test_launch_failure_and_timeout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            raw = dict(samples={}, resources=dict(end=dict(peakRSSBytes=1048576, cpuSeconds=1)))
+            (Path(directory) / "benchmark.json").write_text(json.dumps(raw))
+            def launch(body, timeout=5):
+                return collect([sys.executable, "-c", body], os.environ.copy(), directory, "READY", timeout)
+            self.assertEqual(launch("print('READY')")["samples"]["peak_rss_mib"], [1])
+            for script in ("pass", "print('READY');exit(1)", "print('READY');print('READY')"):
+                with self.assertRaises(RuntimeError):
+                    launch(script)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                launch("import time;time.sleep(30)", .2)
