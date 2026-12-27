@@ -413,7 +413,17 @@ extension Browser {
     var canAddSplitPane: Bool { currentTab.flatMap { availableAxis(for: $0) } != nil }
 
     var canChooseSplitPartner: Bool {
-        canAddSplitPane && (!splitCandidates.isEmpty || sortedFavorites.contains { $0.split == nil })
+        guard canAddSplitPane, let active = currentTab else { return false }
+        // Command validation only needs one candidate. Don't materialize the
+        // full picker or scan every pinned tab each time the menu bar updates.
+        if sortedFavorites.contains(where: { $0.split == nil }) { return true }
+        let space = currentSpace
+        let elsewhere = Set(library.windows.filter { $0 !== self }.flatMap(\.visibleTabIDs))
+        func eligible(_ tab: BrowserTab) -> Bool {
+            tab.id != active.id && !elsewhere.contains(tab.id) &&
+                split(containing: tab.id, in: space) == nil && canSplit(tab)
+        }
+        return space.today.contains(where: eligible) || space.pinned.contains(where: eligible)
     }
 
     var splitCandidates: [BrowserTab] {

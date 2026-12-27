@@ -2,6 +2,8 @@
 
 Vezham Ark is a browser for iPhone, iPad, and Mac inspired by Arc Browser. We’re building it in public to keep the parts we loved about Arc alive, with a few tweaks of our own. Our aim is to keep Ark open for the long haul, so anyone can follow along, contribute, or carry it forward.
 
+[Watch the 44-second tour](../../README.md#watch-the-44-second-tour) · [See Mac benchmark results](../../README.md#mac-performance)
+
 ## Development
 
 `App/` contains the mobile client, `Mac/` contains the desktop client, and [BrowserKit](../../packages-apple/browser-kit/Package.swift) holds their shared Swift modules.
@@ -31,5 +33,6 @@ done
 - See [Mac releases](../../apps-docs/docs/content/docs/ark/mac-releases.mdx) for signing, notarization, DMGs and Sparkle feeds. Configure Developer ID signing and Sparkle in `vx.deploy.yaml`. Ark's release commands call the [shared Apple release tools](../../vx/tools/release-apple/README.md). Local development builds leave Sparkle disabled.
 - Use [Ark Mac release](../../.github/workflows/ark-release-mac.yml) to verify a signed GitHub draft. Publication is opt-in. See [Publishing to GitHub](../../apps-docs/docs/content/docs/ark/mac-releases.mdx#publishing-to-github) for the release Mac commands.
 - Run [Ark CI](../../.github/workflows/ark.yml) from the Actions tab for native builds and BrowserKit tests.
+- Run the [Mac layout benchmark](tools/benchmark-layouts.md) to check Space switching, pins, split views and dragging with a large synthetic library.
 
 [Third-party notices](THIRD-PARTY-NOTICES.md)

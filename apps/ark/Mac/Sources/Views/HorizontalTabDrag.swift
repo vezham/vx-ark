@@ -10,6 +10,9 @@ final class HorizontalTabDrag {
     @ObservationIgnored weak var column: NSView?
     weak var pinPanel: SidebarDragging?
     @ObservationIgnored var frames: [UUID: CGRect] = [:]
+    #if ARK_LAYOUT_BENCHMARK
+    @ObservationIgnored var rendered: Set<UUID> = []
+    #endif
     @ObservationIgnored var viewport: CGRect = .zero
     @ObservationIgnored private var rows: [Browser.HorizontalTabRow] = []
     @ObservationIgnored private var grab = CGSize.zero
@@ -311,10 +314,5 @@ struct HorizontalTabReordering: ViewModifier {
             }
             .opacity(drag.moving.contains(rowID) ? 0 : 1)
             .offset(x: drag.offsets[rowID] ?? 0)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { drag.frames[rowID] = $0 }
-            .onDisappear {
-                drag.frames[rowID] = nil
-                if drag.source == rowID { drag.clear(in: browser) }
-            }
     }
 }

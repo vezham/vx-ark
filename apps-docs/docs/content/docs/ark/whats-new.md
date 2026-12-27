@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.75 · Faster navigation in large Spaces on Mac
+
+Switching Spaces with Bookmarks open is faster when the tab bar is at the top or bottom. Ark now loads tab controls as you scroll and keeps drag targets in place, even in Spaces with thousands of pins.
+
 ## 1.1.74 · Faster Space switching with Bookmarks on Mac
 
 Switching Spaces is faster with Bookmarks open and the tab bar at the top or bottom. You can drag a pin out of a folder and reorder it immediately. Switching Spaces during a drag cancels the move.

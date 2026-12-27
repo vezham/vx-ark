@@ -141,7 +141,7 @@ final class Browser {
     var isSiteStyleEditorPresented = false
     /// The AppKit window, for focusing and for matching key events to this browser.
     @ObservationIgnored weak var nsWindow: NSWindow?
-    #if DEBUG
+    #if DEBUG || ARK_LAYOUT_BENCHMARK
     @ObservationIgnored weak var sidebarDragging: SidebarDragging?
     #endif
     /// The window's own traffic lights, hidden while the sidebar shows its copies, and shown in the
@@ -1508,7 +1508,8 @@ final class Browser {
         let tabs = today(in: space)
         let ids = Set(tabs.map(\.id))
         var grouped: [UUID: (TabSplit, [BrowserTab])] = [:]
-        for split in splits(in: space) where split.tabs.allSatisfy(ids.contains) && canShowSplit(split, in: space) {
+        let groups = space.isPrivate ? splits(in: space) : splitBySpace[space.id]?.groups(intersecting: ids) ?? []
+        for split in groups where split.tabs.allSatisfy(ids.contains) && canShowSplit(split, in: space) {
             guard let members = splitMembers(of: split, in: space) else { continue }
             for member in members { grouped[member.id] = (split, members) }
         }
@@ -2023,9 +2024,14 @@ final class Browser {
     /// Closing a collapsed sidebar split row closes or unloads every pane it represents.
     func closeSidebarRow(_ tab: BrowserTab) {
         guard let space = space(containing: tab) else { return }
-        let siblings = tab.isPinned ? space.pinned.filter { $0.pinFolderID == tab.pinFolderID } : listedToday(in: space)
-        let members = sidebarSplitMembers(containing: tab, in: siblings, space: space)
-        guard !members.isEmpty, let split = split(containing: tab.id, in: space) else { close(tab); return }
+        // sidebarMembers already validates pin status and folder membership.
+        // Only Today needs the additional window-specific listing check.
+        guard let split = split(containing: tab.id, in: space),
+              let members = sidebarMembers(of: split, in: space) else { close(tab); return }
+        if !tab.isPinned {
+            let listed = listedToday(in: space)
+            guard members.allSatisfy({ member in listed.contains { $0.id == member.id } }) else { close(tab); return }
+        }
         closeSplitRow(split)
     }
 

@@ -28,9 +28,10 @@ struct Sidebar: View {
     nonisolated static let defaultWidth: CGFloat = 260
 
     var body: some View {
-        // AppKit keeps the collapsed column alive. Horizontal layouts use the
-        // Bookmarks panel and can still present a separate floating sidebar.
-        if isFloating || (sidebarPosition != "top" && sidebarPosition != "bottom") {
+        // AppKit retains collapsed columns. Keep the rows through the collapse
+        // animation, then let only the floating sidebar observe the library.
+        if isFloating || (sidebarPosition != "top" && sidebarPosition != "bottom" &&
+                          (browser.isSidebarDocked || browser.isSidebarMoving)) {
             sidebarContent
         }
     }
@@ -104,7 +105,7 @@ struct Sidebar: View {
         .modifier(SpaceDropTint())
         .environment(dragging)
         .environment(\.sidebarPreviewEdge, sidebarPosition == "right" ? .leading : .trailing)
-        #if DEBUG
+        #if DEBUG || ARK_LAYOUT_BENCHMARK
         .onAppear { browser.sidebarDragging = dragging }
         #endif
         #if SPIKE

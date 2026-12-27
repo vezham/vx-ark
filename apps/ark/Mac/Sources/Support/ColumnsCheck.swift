@@ -21,6 +21,10 @@ struct ColumnsCheck {
         while delegate.browser?.nsWindow == nil, waited < 20 { await pause(0.5); waited += 0.5 }
         guard let browser = delegate.browser, let window = browser.nsWindow else { note("no window"); exit(1) }
         let layout = UserDefaults.standard.string(forKey: "ark.sidebar.position") ?? "left"
+        if let mode = ProcessInfo.processInfo.environment["ARK_LAYOUT_BENCHMARK"] {
+            let bench = LayoutBenchmark(window: window, browser: browser, layout: layout, floating: mode == "hover")
+            exit(await bench.run { self.anchor("Change Space", in: $0) != nil } ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["ARK_CHECK_NAVIGATION"] == "1" {
             exit(await checkNavigation(window, browser: browser) ? 0 : 1)
         }

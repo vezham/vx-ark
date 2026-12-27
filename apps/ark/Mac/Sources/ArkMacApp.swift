@@ -16,8 +16,13 @@ struct ArkMacApp: App {
         Scrollbars.apply(UserDefaults.standard.bool(forKey: Scrollbars.preference))
         // (Ark's own WebKit, if any, was taken up before main(): PatchedWebKitStart.c.)
         // Before anything opens a store: bring data over from the old sandbox container, once.
+        #if ARK_LAYOUT_BENCHMARK
+        guard Bundle.main.bundleIdentifier == "app.vezham.ark.layoutbench",
+              ProcessInfo.processInfo.environment["ARK_LAYOUT_BENCHMARK"] != nil else { exit(2) }
+        #else
         SandboxMigration.runIfNeeded()
         ArcRepairStartup.runIfRequested()
+        #endif
     }
 
     var body: some Scene {
@@ -88,10 +93,6 @@ private struct WindowRoot: View {
     @SceneStorage("standaloneSpace") private var standaloneSpace = ""
     /// macOS does not always restore a scene after Quit. Keep the first window's state as a
     /// fallback for the next normal launch; restored scenes still use their own state.
-    private struct SplitSession: Codable {
-        let splits: [UUID: SpaceSplitGroups]
-        let space: UUID
-    }
     @AppStorage("ark.window.firstSplitSession") private var firstSplitSession = Data()
     @AppStorage("ark.window.foldedTodayGroups") private var firstWindowFoldedGroups = Data()
     @Environment(\.openWindow) private var openWindow
@@ -126,7 +127,7 @@ private struct WindowRoot: View {
                 windowKey = key.uuidString
                 let useBackup = saved == nil || (ArcRepairStartup.repaired && library.windows.isEmpty)
                 let fallback = useBackup && library.persistsSession && library.windows.isEmpty && !library.startedFresh
-                    ? try? JSONDecoder().decode(SplitSession.self, from: firstSplitSession) : nil
+                    ? try? JSONDecoder().decode(WindowSplitSession.self, from: firstSplitSession) : nil
                 let splits = useBackup ? fallback?.splits ?? [:]
                     : (try? JSONDecoder().decode([UUID: SpaceSplitGroups].self, from: savedSplits)) ?? [:]
                 let foldedData = saved != nil ? savedFoldedGroups
@@ -144,8 +145,9 @@ private struct WindowRoot: View {
             }
         }
         .onChange(of: browser?.splitBySpace) { _, splits in
-            savedSplits = (try? JSONEncoder().encode(splits ?? [:])) ?? Data()
-            saveFirstSplitSession()
+            guard let data = try? JSONEncoder().encode(splits ?? [:]) else { return }
+            savedSplits = data
+            saveFirstSplitSession(encodedSplits: data)
         }
         .onChange(of: browser?.foldedTodayGroupIDs) { _, _ in
             savedFoldedGroups = (try? JSONEncoder().encode(browser?.restorableFoldedTodayGroupIDs ?? [])) ?? Data()
@@ -154,17 +156,17 @@ private struct WindowRoot: View {
         .onChange(of: browser?.selectedSpaceID) { _, id in
             splitSpace = browser?.currentSpace.isPrivate == false ? id?.uuidString ?? "" : ""
             if browser?.isStandaloneWindow == true { standaloneSpace = id?.uuidString ?? "" }
-            saveFirstSplitSession()
+            saveFirstSplitSession(encodedSplits: savedSplits)
         }
         .onDisappear {
             if let browser { library.unregister(browser) }
         }
     }
 
-    private func saveFirstSplitSession() {
+    private func saveFirstSplitSession(encodedSplits: Data) {
         guard library.persistsSession, let browser, !browser.currentSpace.isPrivate, library.windowsByAge.first === browser else { return }
         firstSplitSession = browser.splitBySpace.isEmpty ? Data()
-            : (try? JSONEncoder().encode(SplitSession(splits: browser.splitBySpace, space: browser.selectedSpaceID))) ?? Data()
+            : WindowSplitSession.fallback(space: browser.selectedSpaceID, encodedSplits: encodedSplits)
     }
 
     private func showNotesAfterUpdateIfNeeded() {
@@ -211,6 +213,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static func makeLibrary() -> Library {
+        #if ARK_LAYOUT_BENCHMARK
+        return Library(engine: WebKitEngine(), history: HistoryStore(fileURL: nil), snapshotURL: nil)
+        #else
         #if SPIKE
         SpikeHarness.willMakeLibrary()
         #endif
@@ -246,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Leaving a call's tab floats the call in a small window that follows you; see CallPiP.
         CallPiP.install(in: library)
         return library
+        #endif
     }
     private var keyMonitor: Any?
     private var syncTimer: Timer?
@@ -342,6 +348,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if ARK_LAYOUT_BENCHMARK
+        Task { @MainActor in await LayoutBenchmark.start(self) }
+        #else
         DispatchQueue.main.async { ArcRepairStartup.showResult() }
         NotificationCenter.default.addObserver(self, selector: #selector(windowMenuItemAdded(_:)),
                                                name: NSMenu.didAddItemNotification, object: nil)
@@ -419,6 +428,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         Task { await library.updateExtensions() }
+        #endif
     }
 
     private func handle(_ event: NSEvent) -> Bool {

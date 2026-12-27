@@ -198,7 +198,7 @@ struct SpaceTabs: View {
                                 .frame(height: 28)
                                 .contentShape(.rect)
                                 .onTapGesture { browser.togglePinnedSection() }
-                            Menu { spaceMenu(for: space) } label: {
+                            Menu { DeferredMenuContent { spaceMenu(for: space) } } label: {
                                 Image(systemName: "ellipsis")
                                     .frame(width: 24, height: 24)
                                     .contentShape(.rect)
@@ -310,7 +310,6 @@ struct SpaceTabs: View {
                     ) { tab, paneCount in
                         DraggableTabRow(tab: tab, space: space, collapsed: dragging.isLifted(tab.id), paneCount: paneCount)
                     }
-                    .fixedSize(horizontal: false, vertical: dragging.isPinPanel)
                     }
 
                     if !pinned.isEmpty {
@@ -339,29 +338,35 @@ struct SpaceTabs: View {
                             }
                     }
 
-                    ForEach(today) { slot in
-                        if let tab = slot.tab, groupHeaders.contains(tab.id), let group = tab.todayGroup {
-                            let folded = browser.foldedTodayGroupIDs.contains(group.id)
-                            Button {
-                                if folded {
-                                    browser.foldedTodayGroupIDs.remove(group.id)
-                                } else {
-                                    browser.foldedTodayGroupIDs.insert(group.id)
-                                    browser.selectedSidebarTodayIDs.formIntersection(browser.visibleSidebarTodayTabs(in: space).map(\.id))
-                                }
-                            } label: {
-                                HStack {
-                                    Label(group.name, systemImage: folded ? "chevron.right" : "chevron.down")
-                                    if let number = hints[group.id] {
-                                        Text("\(number)").fontWeight(.semibold)
+                    if !today.isEmpty {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(today) { slot in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    if let tab = slot.tab, groupHeaders.contains(tab.id), let group = tab.todayGroup {
+                                        let folded = browser.foldedTodayGroupIDs.contains(group.id)
+                                        Button {
+                                            if folded {
+                                                browser.foldedTodayGroupIDs.remove(group.id)
+                                            } else {
+                                                browser.foldedTodayGroupIDs.insert(group.id)
+                                                browser.selectedSidebarTodayIDs.formIntersection(browser.visibleSidebarTodayTabs(in: space).map(\.id))
+                                            }
+                                        } label: {
+                                            HStack {
+                                                Label(group.name, systemImage: folded ? "chevron.right" : "chevron.down")
+                                                if let number = hints[group.id] {
+                                                    Text("\(number)").fontWeight(.semibold)
+                                                }
+                                            }.font(.caption).foregroundStyle(highContrastTabText ? Color.primary : Color.secondary)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("\(folded ? "Expand" : "Collapse") \(group.name)")
+                                        .disabled(dragging.lift != nil)
                                     }
-                                }.font(.caption).foregroundStyle(highContrastTabText ? Color.primary : Color.secondary)
+                                    row(slot, in: space, split: todaySplit)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(folded ? "Expand" : "Collapse") \(group.name)")
-                            .disabled(dragging.lift != nil)
                         }
-                        row(slot, in: space, split: todaySplit)
                     }
 
                     Spacer(minLength: 40)
@@ -375,7 +380,9 @@ struct SpaceTabs: View {
                 .padding(.horizontal, 10)
             }
             .contextMenu {
-                if !dragging.isPinPanel && !space.isPrivate && !browser.isStandaloneWindow { spaceMenu(for: space) }
+                if !dragging.isPinPanel && !space.isPrivate && !browser.isStandaloneWindow {
+                    DeferredMenuContent { spaceMenu(for: space) }
+                }
             }
             .scrollIndicators(.never)
             .scrollPosition($scroll)

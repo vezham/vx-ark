@@ -308,6 +308,18 @@ public extension Space {
     }
 }
 
+/// SwiftUI evaluates a menu's builder when constructing its parent. Keep
+/// expensive archive and destination lookups in the menu's own view body.
+public struct DeferredMenuContent<Content: View>: View {
+    private let content: () -> Content
+
+    public init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    public var body: some View { content() }
+}
+
 public struct PinFolderList<TabRow: View>: View {
     @Environment(\.sidebarDropColor) private var dropColor
     private let indent: CGFloat = 12
@@ -438,45 +450,13 @@ public struct PinFolderList<TabRow: View>: View {
                 if creatingInline && parentID == nil { newFolderRow }
                 #endif
                 ForEach(rows) { row in
-                    switch row {
-                    case .folder(let folder, let depth):
-                        // The heading sets the row height. Drop lanes fill its indentation
-                        // without taking any of the sidebar's spare vertical space.
-                        measuredFolderRow(folder)
-                            .padding(.leading, CGFloat(depth) * indent)
-                            .overlay(alignment: .leading) {
-                                if depth > 0 { outdentGutter(for: folder) }
-                            }
-                        #if os(macOS)
-                        .overlay(alignment: .bottom) {
-                            if let gutterTarget, gutterTarget.row == folder.id {
-                                FolderInsertionLine()
-                                    .padding(.leading, CGFloat(gutterTarget.level) * indent)
-                                    .offset(y: 4)
-                            }
-                        }
-                        #endif
-                        #if os(macOS)
-                        if creatingInline && parentID == folder.id {
-                            newFolderRow.padding(.leading, CGFloat(depth + 1) * indent)
-                        }
-                        #endif
-                    case .tab(let tab, let depth, let paneCount):
-                        pinnedTabRow(tab, depth: depth, paneCount: paneCount).padding(.vertical, 1)
-                            .id("reveal-\(tab.id)")
-                    case .article(_, let article, let depth):
-                        Button { openArticle?(article.url) } label: {
-                            Label(article.title, systemImage: "doc.text")
-                                .lineLimit(1)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .font(.callout)
-                        .padding(.leading, CGFloat(depth) * indent)
-                    }
+                    #if os(macOS)
+                    // One child per identifier lets the lazy stack skip offscreen
+                    // rows when jumping to a pin, including inline folder editors.
+                    VStack(alignment: .leading, spacing: 0) { folderEntry(row) }
+                    #else
+                    folderEntry(row)
+                    #endif
                 }
                 if rootFeedRequest == nil { creationRows }
             }
@@ -550,6 +530,48 @@ public struct PinFolderList<TabRow: View>: View {
                     try? await Task.sleep(for: .seconds(refreshInterval))
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func folderEntry(_ row: PinFolderSidebarRow) -> some View {
+        switch row {
+        case .folder(let folder, let depth):
+            // The heading sets the row height. Drop lanes fill its indentation
+            // without taking any of the sidebar's spare vertical space.
+            measuredFolderRow(folder)
+                .padding(.leading, CGFloat(depth) * indent)
+                .overlay(alignment: .leading) {
+                    if depth > 0 { outdentGutter(for: folder) }
+                }
+            #if os(macOS)
+            .overlay(alignment: .bottom) {
+                if let gutterTarget, gutterTarget.row == folder.id {
+                    FolderInsertionLine()
+                        .padding(.leading, CGFloat(gutterTarget.level) * indent)
+                        .offset(y: 4)
+                }
+            }
+            #endif
+            #if os(macOS)
+            if creatingInline && parentID == folder.id {
+                newFolderRow.padding(.leading, CGFloat(depth + 1) * indent)
+            }
+            #endif
+        case .tab(let tab, let depth, let paneCount):
+            pinnedTabRow(tab, depth: depth, paneCount: paneCount).padding(.vertical, 1)
+                .id("reveal-\(tab.id)")
+        case .article(_, let article, let depth):
+            Button { openArticle?(article.url) } label: {
+                Label(article.title, systemImage: "doc.text")
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .font(.callout)
+            .padding(.leading, CGFloat(depth) * indent)
         }
     }
 
@@ -831,7 +853,11 @@ public struct PinFolderList<TabRow: View>: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             if folderRowSizes[folder.id] != size { folderRowSizes[folder.id] = size }
         }
-        .contextMenu {
+        .contextMenu { DeferredMenuContent { folderMenu(folder) } }
+    }
+
+    @ViewBuilder private func folderMenu(_ folder: PinFolder) -> some View {
+        Group {
             let tabs = space.pinnedTabs(inFolder: folder.id)
             let archive = allowsCollectionSharing ? SpaceLinkArchive(space: space, folderID: folder.id) : nil
             if let archive {

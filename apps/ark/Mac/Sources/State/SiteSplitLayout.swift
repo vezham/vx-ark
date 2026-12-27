@@ -213,6 +213,23 @@ struct TabSplit: Codable, Equatable {
     }
 }
 
+/// The first window's quit/restore fallback. Keep the same JSON object used
+/// by scene recovery and Arc duplicate repair. Only the selected UUID changes
+/// on a Space switch, so reuse the scene's already encoded split dictionary.
+struct WindowSplitSession: Decodable {
+    let splits: [UUID: SpaceSplitGroups]
+    let space: UUID
+
+    static func fallback(space: UUID, encodedSplits: Data) -> Data {
+        guard !encodedSplits.isEmpty else { return Data() }
+        // Both fields come from Foundation encoders. No user text is interpolated.
+        var result = Data(#"{"space":"\#(space.uuidString)","splits":"#.utf8)
+        result.append(encodedSplits)
+        result.append(0x7D) // }
+        return result
+    }
+}
+
 /// A window's independent split groups in one Space. Older sessions stored one TabSplit here.
 struct SpaceSplitGroups: Codable, Equatable {
     let groups: [TabSplit]

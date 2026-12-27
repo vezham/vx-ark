@@ -487,17 +487,142 @@ private struct HorizontalAddressControls: View {
     }
 }
 
+/// Keep a real slot for every tab. Scrolling to a distant selection, dropping from
+/// Bookmarks and auto-scrolling a drag all rely on offscreen, variable-width frames.
+/// Only attach menus, previews, hover tracking and favicon work near the viewport.
+private struct HorizontalTabItem: View {
+    let row: Browser.HorizontalTabRow
+    let selected: Bool
+    let selection: Set<UUID>
+    let above: Bool
+    let tabWidthLimit: CGFloat?
+    let recentPages: Bool
+    let accountPreviews: Bool
+    let onPreviewVisibility: ((UUID, Bool) -> Void)?
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(Browser.self) private var browser
+    @State private var mounted = false
+    @State private var hovered = false
+
+    private struct Slot: Equatable {
+        let frame: CGRect
+        let nearby: Bool
+    }
+
+    var body: some View {
+        let drag = browser.horizontalTabDrag
+        HStack(spacing: 0) {
+            if mounted || selected || voiceOver {
+                controls
+                    .modifier(HorizontalTabReordering(rowID: row.id, draggedRows: selection.contains(row.id) ? selection : [row.id]))
+            } else {
+                // Same title, icon footprint and close-button reservation as the live row.
+                label(live: false)
+                    .padding(.trailing, 22)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: tabWidthLimit)
+                    .frame(height: 30)
+            }
+        }
+        .onGeometryChange(for: Slot.self) { proxy in
+            let frame = proxy.frame(in: .global)
+            // Preload a full tab beyond either edge, including after a resize.
+            let nearby = proxy.bounds(of: .scrollView)?.insetBy(dx: -220, dy: 0)
+                .intersects(CGRect(origin: .zero, size: proxy.size)) ?? true
+            return Slot(frame: frame, nearby: nearby)
+        } action: { slot in
+            drag.frames[row.id] = slot.frame
+            // Keep an editing popover or the source of an ongoing drag alive.
+            if slot.nearby && !mounted { mounted = true }
+        }
+        .onDisappear {
+            drag.frames[row.id] = nil
+            if drag.source == row.id { drag.clear(in: browser) }
+        }
+    }
+
+    private func label(live: Bool) -> some View {
+        HStack(spacing: 6) {
+            if let split = row.split {
+                Image(systemName: split.axis == .stacked ? "rectangle.split.1x2" : "rectangle.split.2x1")
+                    .accessibilityLabel("Split View, \(split.tabs.count) panes")
+            } else if live { TabIcon(tab: row.tab, size: 16) }
+            else { Color.clear.frame(width: 16, height: 16) }
+            Text(row.tab.displayTitle).lineLimit(1)
+        }
+        .frame(minWidth: 56, maxWidth: 168, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var controls: some View {
+        let split = row.split
+        let tab = row.tab
+        let bulkSelected = selection.contains(row.id)
+        let highlighted = selection.isEmpty ? selected : bulkSelected
+        let closeLabel = split == nil ? "Close " + tab.displayTitle : "Close Split View"
+        let drag = browser.horizontalTabDrag
+        let preview = split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, accountsEnabled: accountPreviews, includesFavorites: true) : nil
+        let suspended = drag.source != nil || drag.draggingFromPanel || browser.editingPinnedPage?.id == tab.id
+            || browser.commandBar != nil || browser.sidebarSiteMenu != nil
+        return HStack(spacing: 4) {
+            Button {
+                browser.clickSidebarTab(tab, modifiers: NSApp.currentEvent?.modifierFlags ?? [], horizontal: true, groupedSplit: split != nil)
+            } label: {
+                label(live: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(highlighted ? .isSelected : [])
+            .chromeHint(preview == nil && !suspended ? tab.hoverAddress : "")
+            Button {
+                if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 18, height: 18).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .opacity(hovered || selected ? 1 : 0)
+            .allowsHitTesting(hovered || selected)
+            .accessibilityLabel(closeLabel)
+            .chromeIconHint(split == nil ? "Close Tab" : "Close Split View",
+                            shortcut: selected && split == nil ? Shortcuts.shared.display(.close) : nil)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: tabWidthLimit)
+        .frame(height: 30)
+        #if ARK_LAYOUT_BENCHMARK
+        .onAppear { drag.rendered.insert(row.id) }
+        .onDisappear { drag.rendered.remove(row.id) }
+        #endif
+        .background {
+            if selected && highlighted {
+                Capsule().fill(SelectedFill())
+                    .overlay { Capsule().strokeBorder(.primary.opacity(0.18), lineWidth: 0.75) }
+            } else if bulkSelected {
+                Capsule().fill(Color.accentColor.opacity(0.14))
+                    .overlay { Capsule().strokeBorder(Color.accentColor.opacity(0.42), lineWidth: 1) }
+            } else if hovered { Capsule().fill(.primary.opacity(0.06)) }
+        }
+        .onHover { hovered = $0 }
+        .modifier(MacRecentPagesPreview(
+            source: preview, hovered: hovered, suspended: suspended,
+            arrowEdge: above ? .bottom : .top,
+            onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
+        ))
+        .modifier(HorizontalTabMenu(tab: tab, groupRow: split != nil))
+    }
+}
+
 private struct HorizontalBrowserTabs: View {
     static let height: CGFloat = 42
     @Environment(\.sidebarDropColor) private var dropColor
     let above: Bool
     var onPreviewVisibility: ((UUID, Bool) -> Void)?
-    @State private var hoveredTab: UUID?
+    @AppStorage(MacTabPreviewSettings.accountsKey) private var accountPreviews = true
+    @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
     @State private var tabWidthLimit: CGFloat?
     @State private var scroll = ScrollPosition()
     @Environment(Browser.self) private var browser
-    @AppStorage(MacTabPreviewSettings.accountsKey) private var accountPreviews = true
-    @AppStorage(MacTabPreviewSettings.recentPagesKey) private var recentPages = true
 
     var body: some View {
         // The sidebar omits favourite-backed Today tabs because they have their own tiles. A
@@ -506,7 +631,6 @@ private struct HorizontalBrowserTabs: View {
         let rows = browser.horizontalTabRows
         let drag = browser.horizontalTabDrag
         let selectedIDs = browser.selectedSidebarPinIDs.union(browser.selectedSidebarTodayIDs)
-        let hasBulkSelection = !selectedIDs.isEmpty
         let selectedRow = browser.currentTab.flatMap { current in rows.first { $0.contains(current.id) }?.id }
         HStack(spacing: 6) {
             if !browser.isFullScreen {
@@ -526,67 +650,10 @@ private struct HorizontalBrowserTabs: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: HorizontalTabDrag.spacing) {
                         ForEach(rows) { row in
-                            let split = row.split
-                            let tab = row.tab
-                            let bulkSelected = selectedIDs.contains(row.id)
-                            let closeLabel = split == nil ? "Close " + tab.displayTitle : "Close Split View"
-                            let selected = selectedRow == row.id
-                            let highlighted = hasBulkSelection ? bulkSelected : selected
-                            let preview = split == nil ? MacRecentPageSource.tab(tab, in: browser, recentPagesEnabled: recentPages, accountsEnabled: accountPreviews, includesFavorites: true) : nil
-                            let suspended = drag.source != nil || drag.draggingFromPanel || browser.editingPinnedPage?.id == tab.id
-                                || browser.commandBar != nil || browser.sidebarSiteMenu != nil
-                            HStack(spacing: 4) {
-                                Button {
-                                    browser.clickSidebarTab(tab, modifiers: NSApp.currentEvent?.modifierFlags ?? [], horizontal: true, groupedSplit: split != nil)
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        if let split {
-                                            Image(systemName: split.axis == .stacked ? "rectangle.split.1x2" : "rectangle.split.2x1")
-                                                .accessibilityLabel("Split View, \(split.tabs.count) panes")
-                                        } else { TabIcon(tab: tab, size: 16) }
-                                        Text(tab.displayTitle).lineLimit(1)
-                                    }
-                                    .frame(minWidth: 56, maxWidth: 168, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(highlighted ? .isSelected : [])
-                                .chromeHint(preview == nil && !suspended ? tab.hoverAddress : "")
-                                Button {
-                                    if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .frame(width: 18, height: 18).contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                                .opacity(hoveredTab == tab.id || selected ? 1 : 0)
-                                .allowsHitTesting(hoveredTab == tab.id || selected)
-                                .accessibilityLabel(closeLabel)
-                                .chromeIconHint(split == nil ? "Close Tab" : "Close Split View",
-                                                shortcut: selected && split == nil ? Shortcuts.shared.display(.close) : nil)
-                            }
-                            .padding(.horizontal, 10)
-                            .frame(maxWidth: tabWidthLimit)
-                            .frame(height: 30)
-                            .background {
-                                if selected && highlighted {
-                                    Capsule().fill(SelectedFill())
-                                        .overlay { Capsule().strokeBorder(.primary.opacity(0.18), lineWidth: 0.75) }
-                                } else if bulkSelected {
-                                    Capsule().fill(Color.accentColor.opacity(0.14))
-                                        .overlay { Capsule().strokeBorder(Color.accentColor.opacity(0.42), lineWidth: 1) }
-                                } else if hoveredTab == tab.id { Capsule().fill(.primary.opacity(0.06)) }
-                            }
-                            .onHover { if $0 { hoveredTab = tab.id } else if hoveredTab == tab.id { hoveredTab = nil } }
-                            .modifier(MacRecentPagesPreview(
-                                source: preview, hovered: hoveredTab == tab.id, suspended: suspended,
-                                arrowEdge: above ? .bottom : .top,
-                                onVisibilityChange: { visible in onPreviewVisibility?(tab.id, visible) }
-                            ))
-                            .modifier(HorizontalTabMenu(tab: tab, groupRow: split != nil))
-                            .modifier(HorizontalTabReordering(rowID: row.id, draggedRows: bulkSelected ? selectedIDs : [row.id]))
-                            .id(row.id)
+                            HorizontalTabItem(row: row, selected: selectedRow == row.id, selection: selectedIDs,
+                                              above: above, tabWidthLimit: tabWidthLimit, recentPages: recentPages,
+                                              accountPreviews: accountPreviews, onPreviewVisibility: onPreviewVisibility)
+                                .id(row.id)
                         }
                     }
                     .frame(height: 30)

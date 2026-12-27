@@ -3,6 +3,21 @@ import Testing
 @testable import BrowserCore
 import Suggest
 
+@Test @MainActor func resetPinIgnoresOnlyAnUnchangedAddressOrRootSlash() {
+    let home = URL(string: "https://example.com")!
+    let pin = BrowserTab(url: home, isPinned: true)
+    pin.pinnedHomeURL = home
+    #expect(!pin.canReturnToPinnedPage)
+    pin.url = URL(string: "https://example.com/")
+    #expect(!pin.canReturnToPinnedPage)
+    pin.url = URL(string: "https://example.com/?page=2")
+    #expect(pin.canReturnToPinnedPage)
+    pin.url = URL(string: "https://example.com/docs")
+    #expect(pin.canReturnToPinnedPage)
+    pin.isPinned = false
+    #expect(!pin.canReturnToPinnedPage)
+}
+
 @Test func recentHistoryCanLimitResultsToAnExactHost() async {
     let history = HistoryStore(fileURL: nil)
     let root = URL(string: "https://example.com/home")!

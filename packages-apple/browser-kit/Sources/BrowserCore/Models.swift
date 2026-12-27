@@ -131,7 +131,7 @@ public final class BrowserTab: Identifiable {
 
     /// Whether the pin has navigated away from its original address.
     public var canReturnToPinnedPage: Bool {
-        guard isPinned, let home = pinnedHomeURL, let url else { return false }
+        guard isPinned, let home = pinnedHomeURL, let url, home.absoluteString != url.absoluteString else { return false }
         func withNormalizedRoot(_ url: URL) -> String {
             guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
                 return url.absoluteString
