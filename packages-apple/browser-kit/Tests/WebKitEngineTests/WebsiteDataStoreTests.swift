@@ -92,6 +92,8 @@ struct WebsiteDataStoreTests {
         try await waitForPage(restored, at: after, title: "After article")
         restored.goBack()
         try await waitForPage(restored, at: archive, title: "Saved article")
+        #expect(restored.webView.backForwardList.backList.map(\.url) == [source])
+        #expect(restored.webView.backForwardList.forwardList.map(\.url) == [after])
         #expect(try await restored.webView.evaluateJavaScript("document.body.innerText") as? String == "Offline body")
     }
 

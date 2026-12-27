@@ -167,6 +167,7 @@ public final class WebKitPage: NSObject, EnginePage {
     private(set) var isClosed = false
     private var provisionalNavigation: WKNavigation?
     private var archiveToDisplay: (url: URL, bytes: Data)?
+    private var archiveHistoryRecovery: Task<Void, Never>?
     private var observations: [NSKeyValueObservation] = []
     private let audioWatch = WebKitAudioWatch()
     private var webKitPlayingAudio = false
@@ -611,6 +612,7 @@ public final class WebKitPage: NSObject, EnginePage {
     }
 
     public func load(_ url: URL) {
+        archiveHistoryRecovery?.cancel()
         awaitingRestore = false
         provisionalNavigation = nil
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
@@ -636,9 +638,41 @@ public final class WebKitPage: NSObject, EnginePage {
     }
 
     public func reloadFromOrigin() { provisionalNavigation = nil; BackgroundLoadTurns.shared.cancel(self); webView.reloadFromOrigin() }
-    public func stopLoading() { provisionalNavigation = nil; BackgroundLoadTurns.shared.cancel(self); webView.stopLoading() }
-    public func goBack() { provisionalNavigation = nil; BackgroundLoadTurns.shared.cancel(self); webView.goBack() }
-    public func goForward() { provisionalNavigation = nil; BackgroundLoadTurns.shared.cancel(self); webView.goForward() }
+    public func stopLoading() {
+        archiveHistoryRecovery?.cancel()
+        provisionalNavigation = nil
+        BackgroundLoadTurns.shared.cancel(self)
+        webView.stopLoading()
+    }
+
+    public func goBack() { navigateHistory(back: true) }
+    public func goForward() { navigateHistory(back: false) }
+
+    private func navigateHistory(back: Bool) {
+        archiveHistoryRecovery?.cancel()
+        provisionalNavigation = nil
+        BackgroundLoadTurns.shared.cancel(self)
+        let history = webView.backForwardList
+        let target = back ? history.backItem : history.forwardItem
+        let previous = webView.url
+        if back { webView.goBack() } else { webView.goForward() }
+
+        // WebKit 26 can select a restored archive in history but leave the old
+        // document on screen. Retry the file request once through WebKit's
+        // ordinary navigation policy, only while that exact entry is current.
+        guard let target, target.url.isFileURL, ["mht", "mhtml"].contains(target.url.pathExtension.lowercased()),
+              target.url != previous else { return }
+        archiveHistoryRecovery = Task { [weak self] in
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled, let self, !self.isClosed else { return }
+                guard !webView.isLoading else { continue }
+                guard webView.backForwardList.currentItem === target, webView.url == previous else { return }
+                webView.load(URLRequest(url: target.url))
+                return
+            }
+        }
+    }
 
     public var zoom: Double {
         get { webView.pageZoom }
@@ -782,6 +816,7 @@ public final class WebKitPage: NSObject, EnginePage {
         guard !isClosed else { return }
         handoffBackgroundPlayback()
         isClosed = true
+        archiveHistoryRecovery?.cancel()
         cancelShortcutObservation()
         provisionalNavigation = nil
         BackgroundLoadTurns.shared.cancel(self)
@@ -977,6 +1012,7 @@ extension WebKitPage: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        archiveHistoryRecovery?.cancel()
         if #available(macOS 26, iOS 26, *) { ArkPageTranslation.existing(webView)?.navigationCommitted() }
         finishDisplayCapture(0)
         awaitingRestore = false
