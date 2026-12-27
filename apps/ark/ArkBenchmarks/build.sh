@@ -9,4 +9,4 @@ xcodebuild -quiet -project Ark.xcodeproj -scheme ArkMac -configuration Release \
   DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM:-}" OTHER_CODE_SIGN_FLAGS=--timestamp=none \
   ARK_CLOUD_CONTAINER= PRODUCT_BUNDLE_IDENTIFIER=app.vezham.ark.layoutbench \
   'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) ARK_LAYOUT_BENCHMARK' \
-  SWIFT_COMPILATION_MODE=incremental build
+  ONLY_ACTIVE_ARCH=YES SWIFT_COMPILATION_MODE=incremental build

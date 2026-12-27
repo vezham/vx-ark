@@ -2502,7 +2502,9 @@ struct ColumnsCheck {
                 note("Expected one Settings item with its icon")
                 return nil
             }
+            #if compiler(>=6.4)
             if #available(macOS 27.0, *), item.preferredImageVisibility != .visible { return nil }
+            #endif
             return item
         }
         guard let item = settingsItem(), item.keyEquivalent == ",", item.keyEquivalentModifierMask == .command

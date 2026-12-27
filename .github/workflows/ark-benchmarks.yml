@@ -9,6 +9,9 @@ on:
       version:
         type: string
         default: ''
+      intel:
+        type: boolean
+        default: true
     secrets:
       HEROUI_AUTH_TOKEN:
         required: false
@@ -19,6 +22,10 @@ on:
         options: [smoke, core, browsing, web, full]
         default: smoke
         description: 'Web and full contact BrowserBench.org'
+      intel:
+        type: boolean
+        default: true
+        description: 'Use macOS 26 Intel. Uncheck for Apple silicon with Xcode 27.'
   schedule:
     - cron: '30 19 * * *'
 
@@ -28,7 +35,7 @@ permissions:
 jobs:
   measure:
     if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline'
-    runs-on: xcode-27
+    runs-on: ${{ (github.event_name == 'schedule' || inputs.intel) && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 90
     env:
       NX_NO_CLOUD: true

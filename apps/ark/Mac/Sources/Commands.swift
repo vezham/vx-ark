@@ -95,7 +95,9 @@ private final class SpaceMenuModel: NSObject, ObservableObject {
             let item = menu.items[first + 1 + index]
             item.title = space.name
             item.image = SpaceSymbolView(space.symbol).menuIcon
+            #if compiler(>=6.4)
             if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
+            #endif
             item.state = library?.activeWindow?.selectedSpaceID == space.id ? .on : .off
             Shortcuts.shared.applyKey(Shortcuts.shared.keys(for: .space(space.id), in: spaces).first, to: item)
         }

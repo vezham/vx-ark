@@ -51,6 +51,7 @@ jobs:
     with:
       suite: core
       version: ${{ inputs.version }}
+      intel: ${{ inputs.intel }}
     secrets:
       HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
