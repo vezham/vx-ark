@@ -448,7 +448,7 @@ enum ExtensionBridges {
                 reply(nil, error("This downloads.search filter is not supported yet"))
                 return
             }
-            var found = (host?.extensionDownloadItems ?? []).map { (key: downloadID(for: $0), item: $0) }.filter { id, item in
+            var found = (host?.extensionDownloadItems ?? []).map { (key: Self.downloadID(for: $0), item: $0) }.filter { id, item in
                 if let wanted = query["id"] as? Int, wanted != id { return false }
                 if let state = query["state"] as? String, state != downloadState(item) { return false }
                 let text = "\(item.filename) \(extensionDownloadURL(item))".lowercased()
