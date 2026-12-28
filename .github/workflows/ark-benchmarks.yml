@@ -47,7 +47,7 @@ jobs:
       ${{ matrix.suite == 'offline' && 'macos-26' ||
           (matrix.suite == 'web' || (inputs.intel && (matrix.suite == 'smoke' || matrix.suite == 'browsing'))) && 'macos-26-intel' ||
           'xcode-27' }}
-    timeout-minutes: ${{ matrix.suite == 'web' && 120 || 90 }}
+    timeout-minutes: ${{ matrix.suite == 'web' && 180 || 120 }}
     env:
       NX_NO_CLOUD: true
       npm_config_fetch_retries: '2'
@@ -93,6 +93,8 @@ jobs:
         env:
           PREVIOUS: ${{ steps.previous.outputs.baseline }}
         run: |
+          # Compile the same measurement driver into both isolated benchmark builds.
+          cp apps/ark/ArkBenchmarks/LayoutBenchmark.swift "$PREVIOUS/apps/ark/ArkBenchmarks/"
           (cd "$PREVIOUS/apps/ark" && xcodegen generate)
           ARK_BENCH_DERIVED="$RUNNER_TEMP/previous-derived" bash apps/ark/ArkBenchmarks/build.sh "$PREVIOUS/apps/ark"
           pnpm nx run ark:build-benchmark

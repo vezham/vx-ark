@@ -114,7 +114,7 @@ def plan(suite):
             yield site, "left-hover", 4, 10, False, site
 
 
-def validate(report, layout, cycles, visit, scenario, tabs):
+def validate(report, layout, cycles, visit, scenario, tabs, row_cycles=3):
     if report["name"] != layout:
         raise ValueError("Unexpected layout")
     samples = report["samples"]
@@ -126,9 +126,9 @@ def validate(report, layout, cycles, visit, scenario, tabs):
     elif scenario == "media":
         expected.update(fullscreen=1, fullscreen_exit=1, pip=1, pip_exit=1)
     else:
-        expected.update(same=2*cycles, cross=2*cycles, today=6, split=3, drag=1, favorite=1,
+        expected.update(same=2*cycles, cross=2*cycles, today=2*row_cycles, split=row_cycles, drag=1, favorite=1,
                         root_visible=2, nested_visible=2)
-        expected.update({"pin-open": 3, "pin-close": 3, "split-close": 3})
+        expected.update({"pin-open": row_cycles, "pin-close": row_cycles, "split-close": row_cycles})
         if layout.endswith("hover"):
             expected["reveal"] = 1
         if layout.startswith(("top", "bottom")):
@@ -149,20 +149,21 @@ def validate(report, layout, cycles, visit, scenario, tabs):
     report["summary"] = {key: summarize(values) for key, values in samples.items()}
 
 
-def run(app, port, layout, folders, tabs, visit, scenario, cycles):
+def run(app, port, layout, folders, tabs, visit, scenario, cycles, row_cycles=3):
     edge, mode = layout.split("-")
     with tempfile.TemporaryDirectory(prefix="ArkBenchmark-") as home:
         env = {k: v for k, v in os.environ.items() if not k.startswith("ARK_")}
         env.update(HOME=home, CFFIXED_USER_HOME=home, ARK_COLUMNS_CHECK=home, ARK_LAYOUT_BENCHMARK=mode,
                    ARK_BENCH_FOLDERS=str(folders), ARK_BENCH_TABS=str(tabs), ARK_BENCH_PORT=str(port),
-                   ARK_BENCH_VISIT_ALL=str(int(visit)), ARK_BENCH_CYCLES=str(cycles))
+                   ARK_BENCH_VISIT_ALL=str(int(visit)), ARK_BENCH_CYCLES=str(cycles),
+                   ARK_BENCH_ROW_CYCLES=str(row_cycles))
         if scenario:
             env["ARK_BENCH_SCENARIO"] = scenario
         command = [app / "Contents/MacOS/Ark", "-ark.sidebar.position", edge, "-ApplePersistenceIgnoreState", "YES",
                    "-hasSeenWelcome", "YES", "-ark.startFresh", "NO", "-SUEnableAutomaticChecks", "NO"]
         report = collect(command, env, home, "[layout] window-ready",
                          1200 if scenario in WEB else 240 + 4 * cycles, prefix="[layout] ")
-        validate(report, layout, cycles, visit, scenario, tabs)
+        validate(report, layout, cycles, visit, scenario, tabs, row_cycles)
         return report
 
 
@@ -260,7 +261,7 @@ def main():
     suite = args.suite if not args.case else args.suite + " (selected cases)"
     results = dict(schema=1, machine=machine(), version=version,
                    started=datetime.datetime.now(datetime.timezone.utc).isoformat(), suite=suite,
-                   cycles=args.cycles, cases={}, failures={}, complete=False)
+                   cycles=args.cycles, row_cycles=9 if args.baseline_app else 3, cases={}, failures={}, complete=False)
     if args.baseline_app:
         results.update(baseline_version=args.baseline_version, baseline_sha=args.baseline_sha,
                        candidate_sha=os.environ.get("GITHUB_SHA"), comparisons={}, regressions=[])
@@ -280,7 +281,7 @@ def main():
                 print("Running", case, flush=True)
                 try:
                     def measure(bundle, enforce=False):
-                        return check_case(case, lambda: run(bundle, server.server_port, *params, args.cycles), enforce)
+                        return check_case(case, lambda: run(bundle, server.server_port, *params, args.cycles, results["row_cycles"]), enforce)
 
                     if args.baseline_app:
                         comparison = paired_measurement(
@@ -291,7 +292,7 @@ def main():
                         results["comparisons"][case] = comparison
                         print("Paired", case, first["loss_percent"], "confirmations", len(more), flush=True)
                         for metric in comparison["confirmed"]:
-                            results["regressions"].append(f"{case} {metric}: over tolerance in all three pairs")
+                            results["regressions"].append(f"{case} {metric}: over tolerance in all four pairs")
                         for pair in more:
                             if pair["candidate"].get("repeated"):
                                 raise ValueError("Repeated absolute budget breach during confirmation")

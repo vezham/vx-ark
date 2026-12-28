@@ -174,10 +174,10 @@ class ComparisonTests(unittest.TestCase):
         def sample(name, ms, score):
             order.append(name)
             return dict(summary=dict(switch=summarize([ms]), score=summarize([score])))
-        values = iter(((111, 88), (109, 87), (112, 86)))
+        values = iter(((111, 88), (109, 87), (112, 86), (111, 89)))
         result = paired_measurement(lambda: sample("old", 100, 100), lambda: sample("new", *next(values)),
                                     {"switch": "lower", "score": "higher"})
-        self.assertEqual(order, ["old", "new", "new", "old", "old", "new"])
+        self.assertEqual(order, ["old", "new", "new", "old"] * 2)
         self.assertEqual(result["confirmed"], ["score"])
         self.assertEqual(result["pairs"][0]["loss_percent"], {"switch": 11, "score": 12})
 
@@ -204,7 +204,8 @@ class ComparisonTests(unittest.TestCase):
                 (bundle / "Contents").mkdir(parents=True)
                 (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps(
                     dict(CFBundleIdentifier="app.vezham.ark.layoutbench", CFBundleShortVersionString=version)))
-            def measure(app, *_):
+            def measure(app, *params):
+                self.assertEqual(params[-1], 9)
                 return dict(summary=dict(switch=summarize([100 if app == old.resolve() else 120]), today=summarize([80])))
             argv = ["run", "--suite", "smoke", "--case", "small-left-hover", "--app", str(new),
                     "--baseline-app", str(old), "--baseline-version", "1.0.0", "--output", str(output)]

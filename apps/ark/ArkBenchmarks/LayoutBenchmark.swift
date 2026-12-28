@@ -261,7 +261,9 @@ final class LayoutBenchmark {
         let root = space.pinned.last!
         let nested = space.pinned[folders * 8 - 1]
         let split = space.pinned[folders * 8 - 8]
-        for _ in 0..<3 {
+        let rowCycles = Int(env["ARK_BENCH_ROW_CYCLES"] ?? "") ?? 3
+        guard (1...30).contains(rowCycles) else { return false }
+        for _ in 0..<rowCycles {
             for i in [tabs - 1, 0] {
                 await measure("today") { browser.select(space.today[i]) }
                 guard browser.currentTab === space.today[i] else { return false }

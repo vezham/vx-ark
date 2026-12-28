@@ -80,7 +80,8 @@ def paired_measurement(baseline, candidate, metrics, tolerance=.10, *, candidate
     if not 0 <= tolerance < 1 or not metrics or set(metrics.values()) - {"lower", "higher"}:
         raise ValueError("Invalid paired measurement policy")
     pairs = []
-    for attempt in range(3):
+    # Balance both launch orders twice before confirming a regression.
+    for attempt in range(4):
         first = candidate_first ^ bool(attempt % 2)
         if first:
             new, old = candidate(), baseline()
