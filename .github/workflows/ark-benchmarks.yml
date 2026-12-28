@@ -41,7 +41,12 @@ jobs:
       fail-fast: false
       matrix:
         suite: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'full') && '["offline","web"]' || format('[{0}]', toJSON(inputs.suite))) }}
-    runs-on: ${{ (matrix.suite == 'web' || (inputs.intel && (matrix.suite == 'smoke' || matrix.suite == 'browsing'))) && 'macos-26-intel' || 'xcode-27' }}
+    # Use the standard Apple silicon pool for full runs. Keep the standalone
+    # core suite on Xcode 27 for release verification.
+    runs-on: >-
+      ${{ matrix.suite == 'offline' && 'macos-26' ||
+          (matrix.suite == 'web' || (inputs.intel && (matrix.suite == 'smoke' || matrix.suite == 'browsing'))) && 'macos-26-intel' ||
+          'xcode-27' }}
     timeout-minutes: 90
     env:
       NX_NO_CLOUD: true
