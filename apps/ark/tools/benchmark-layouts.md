@@ -25,7 +25,9 @@ pnpm nx run ark:benchmark --suite=full --output=dist/ark-benchmark/full.json
 | `web` | [Speedometer 3.1](https://browserbench.org/Speedometer3.1/), [JetStream 3.0](https://browserbench.org/JetStream3.0/) and [MotionMark 1.3.2](https://browserbench.org/MotionMark1.3.2/) with their default options in separate Ark windows |
 | `full` | Core, browsing and web |
 
-Only the dedicated benchmark bundle can run the Release suite. The build uses Release optimization and ad hoc signing by default. For Developer ID, set `SIGNING_IDENTITY` and `DEVELOPMENT_TEAM` before building. It uses system WebKit and excludes production startup, sync, CloudKit and Sparkle. No signing certificate is needed for the local ad hoc build.
+Only the dedicated benchmark bundle can run the Release suite. It uses system WebKit and skips production startup, sync, CloudKit and update checks. The default build uses Release optimization and ad hoc signing. Sparkle is still linked, and ad hoc signatures have no Team ID for library validation. Only the ad hoc benchmark disables hardened runtime. For a hardened Developer ID benchmark, set `SIGNING_IDENTITY` and `DEVELOPMENT_TEAM` before building.
+
+When running remotely, check the hover case’s `pointer target` event if the sidebar fails to appear. A nonzero `warp` with `key false active false` means the test window lacked focus. Bring the running benchmark window to the front on the unlocked test Mac and rerun the case before comparing timings.
 
 To retest a previously built bundle without rebuilding, use the runner directly. Its default app is in `dist/ark-benchmark/Build/Products/Release`. Set `--app` for a copy at another path.
 
@@ -70,11 +72,29 @@ python3 apps/ark/tools/benchmark-layouts.py --case left-docked --visit-all
 
 The diagnostic log rounds down to whole milliseconds. The structured report keeps fractional milliseconds. Each timed action includes the synchronous model operation, requested AppKit layout and display, and one main-loop turn. The model time is a subset. A separate settling delay, WebKit navigation and the time until pixels appear on the monitor are outside the action metric. Reveal timing ends when a measured row intersects its viewport, with a later stability check.
 
-### [M2 results](../ArkBenchmarks/mini-m2.csv)
+### Ark 1.1.76 on the M2 Mac mini
+
+On 28 December 2026, we reran the 11 large-library cases that exceeded their median Space switching targets in the [GitHub offline run](https://github.com/vezham/vx-ark/actions/runs/52175632371). The Mac mini had an Apple M2, 8 GB of memory and macOS 26.7.4. We used the 1.1.76 source at `47822d70` with the ad hoc benchmark signing fix and Release optimization. The test Mac brought each running benchmark window to the front before measurement. All six hover cases confirmed the pointer reached the target edge while the window was active.
+
+All 11 medians passed with no startup retries or budget confirmations in the final run. The [timing summary](../ArkBenchmarks/mini-m2-1.1.76/timings.csv) retains the original virtual M1 readings for context. Hardware and OS differences prevent a direct comparison of build performance. The [individual samples](../ArkBenchmarks/mini-m2-1.1.76/switches.csv) alternate between six same-profile and six cross-profile switches per case. The README rounds each workload’s lowest and highest case medians and slowest individual switch to whole milliseconds.
+
+To repeat this subset with a dedicated 1.1.76 benchmark build, run the following from the repository root.
+
+```sh
+python3 -B apps/ark/ArkBenchmarks/run.py --suite layouts --expected-version 1.1.76 \
+  --cycles 3 --enforce-budgets --output dist/ark-benchmark/large-library-recheck.json \
+  --case 100000-left-hover --case 100000-right-hover \
+  --case 100000-top-hover --case 100000-bottom-hover \
+  --case 100000-left-docked --case 100000-top-docked --case 100000-bottom-docked \
+  --case 200000-left-hover --case 200000-top-hover \
+  --case 200000-right-docked --case 200000-top-docked
+```
+
+### [Ark 1.1.75 on the M2 Mac mini](../ArkBenchmarks/mini-m2.csv)
 
 On 27 December 2026, the Mac mini ran a Developer ID signed Ark 1.1.75 benchmark build using system WebKit on macOS 26.7.4. The eight smoke cases passed. The full run passed 24 of 25 cases. In `200000-bottom-hover`, the test window lost focus before the sidebar appeared. Its CSV row comes from a successful rerun of that case with the identical signed executable. The `started_utc` column identifies each run. All three BrowserBench scores are single runs with a 1908 × 948 CSS pixel viewport. The `fps` column holds MotionMark’s reported refresh rate.
 
-The README table uses the `switch_ms` medians for cases starting with `100000-` and `200000-`, rounded to whole milliseconds. The `small-` rows come from the smoke tests. Each run switches between four Spaces, with six selections within a profile and six across profiles. The columns `same_ms` and `cross_ms` separate them.
+The earlier layout table in the README uses the `switch_ms` medians for cases starting with `100000-` and `200000-`, rounded to whole milliseconds. The `small-` rows come from the smoke tests. Each run switches between four Spaces, with six selections within a profile and six across profiles. The columns `same_ms` and `cross_ms` separate them.
 
 The `tour` case uses 200,000 pins, the bottom bar revealed and Bookmarks open. After visiting 100 local pages in one Space, it switches through the other 19 Spaces and returns to the first. The `browse-` cases use 800 pins and a docked left sidebar. In both sets, `live_pages` counts pages Ark retained immediately before the tour, `visit_ms` measures tab selection, and `tour_ms` measures the median Space switch after the visits.
 

@@ -26,7 +26,23 @@ Ark is a browser for Mac, iPhone and iPad. Group tabs into Spaces, keep work and
 
 ## Mac performance
 
-On an **Apple M2 Mac mini with 8 GB of memory**, switching Spaces took **100–107 ms** and switching tabs took **40–46 ms** with 800 pins and 200 open tabs. These ranges cover the medians for all four layouts, docked and hover-revealed.
+Ark 1.1.76 met its Space switching targets in **11 of 11 large-library tests** on an Apple M2 Mac mini with 8 GB of memory and macOS 26.7.4. We selected these cases for a rerun because their medians exceeded the targets on GitHub’s virtual M1 runner.
+
+|    Pins | Open tabs | Cases | Median per case | Median target | Slowest switch |
+| ------: | --------: | ----: | --------------: | ------------: | -------------: |
+| 100,000 |     1,000 |     7 |      172–214 ms |        250 ms |         259 ms |
+| 200,000 |     2,000 |     4 |      213–272 ms |        400 ms |         325 ms |
+
+Each case measured 12 switches in a synthetic library with 20 Spaces and 10 profiles. The rerun covered all four tab bar positions, with Bookmarks open for Top and Bottom. Hover timing began after the bar appeared. Timings include layout and display work and exclude page loading and monitor latency.
+
+At 100,000 pins, four of 84 individual switches took longer than 250 ms. Each was the first switch across profiles in a Top or Bottom case and took 255–259 ms.
+
+[Results by layout](apps/ark/ArkBenchmarks/mini-m2-1.1.76/timings.csv) · [All 132 switches](apps/ark/ArkBenchmarks/mini-m2-1.1.76/switches.csv) · [Run ArkBenchmarks](apps/ark/tools/benchmark-layouts.md)
+
+<details>
+<summary>Earlier results for all layouts and BrowserBench (Ark 1.1.75)</summary>
+
+On the same Mac mini, switching Spaces took **100–107 ms** and switching tabs took **40–46 ms** with 800 pins and 200 open tabs. These ranges cover the medians for all four layouts, docked and hover-revealed.
 
 The larger tests used 100,000 and 200,000 pins. Each cell shows the median of 12 Space switches in milliseconds. Top and bottom kept Bookmarks open. Hover timing starts once the bar is visible.
 
@@ -43,7 +59,9 @@ The tests used a signed Ark 1.1.75 benchmark build on macOS 26.7.4. Timings cove
 
 One run of each [BrowserBench](https://browserbench.org/) suite on the same Mac scored **36.6** in Speedometer 3.1, **296.69** in JetStream 3.0 and **7,919.82** in MotionMark 1.3.2 at 60 Hz. Scores vary with hardware, viewport and background activity.
 
-[M2 results](apps/ark/ArkBenchmarks/mini-m2.csv) · [Earlier M1 results](apps/ark/tools/benchmark-layouts.csv) · [Run ArkBenchmarks](apps/ark/tools/benchmark-layouts.md)
+[Full M2 results](apps/ark/ArkBenchmarks/mini-m2.csv) · [Earlier M1 results](apps/ark/tools/benchmark-layouts.csv)
+
+</details>
 
 ## Development
 

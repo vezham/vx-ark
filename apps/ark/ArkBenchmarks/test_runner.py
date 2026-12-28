@@ -11,6 +11,26 @@ from run import LAYOUTS, WEB, check_case, collect, compare, main, plan, summariz
 from results import rows
 
 
+class BuildTests(unittest.TestCase):
+    def test_runtime_is_disabled_only_for_ad_hoc_benchmark_builds(self):
+        with tempfile.TemporaryDirectory() as tools:
+            stub = Path(tools) / "xcodebuild"
+            stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+            stub.chmod(0o700)
+            for identity in (None, "-", "Developer ID Application: Test"):
+                with self.subTest(identity=identity):
+                    env = {"PATH": f"{tools}:/usr/bin:/bin"}
+                    if identity is not None:
+                        env["SIGNING_IDENTITY"] = identity
+                    args = subprocess.check_output(
+                        ["bash", Path(__file__).with_name("build.sh")], env=env, text=True
+                    ).splitlines()
+                    self.assertIn("PRODUCT_BUNDLE_IDENTIFIER=app.vezham.ark.layoutbench", args)
+                    self.assertIn(f"CODE_SIGN_IDENTITY={identity or '-'}", args)
+                    runtime = "NO" if identity in (None, "-") else "YES"
+                    self.assertIn(f"ENABLE_HARDENED_RUNTIME={runtime}", args)
+
+
 class ReportTests(unittest.TestCase):
     def test_matrix(self):
         self.assertEqual([item[1] for item in plan("smoke")], LAYOUTS)
