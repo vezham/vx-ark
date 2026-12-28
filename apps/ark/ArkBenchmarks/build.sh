@@ -1,7 +1,7 @@
 #!/bin/bash
 # Keep the synthetic driver out of distribution builds and use its own DerivedData.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "${1:-$(dirname "$0")/..}"
 derived="${ARK_BENCH_DERIVED:-../../dist/ark-benchmark}"
 identity="${SIGNING_IDENTITY:--}"
 # Ad hoc signatures have no Team ID for library validation against Sparkle.

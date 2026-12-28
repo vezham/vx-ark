@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "packages-apple/vx-benchmark/tools"))
-from vxbenchmark import collect, compare, summarize
+from vxbenchmark import collect, compare, paired_measurement, summarize
 
 APP = ROOT / "dist/ark-benchmark/Build/Products/Release/Ark.app"
 LAYOUTS = [f"{edge}-{mode}" for mode in ("hover", "docked") for edge in ("left", "right", "top", "bottom")]
@@ -217,7 +217,11 @@ def main():
     parser.add_argument("--cycles", type=int, default=3, help="Four Space switches per cycle")
     parser.add_argument("--output", type=Path, default=ROOT / "dist/ark-benchmark/report.json")
     parser.add_argument("--expected-version", help="Fail before launch if the built version differs")
-    parser.add_argument("--baseline", type=Path)
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument("--baseline", type=Path)
+    sources.add_argument("--baseline-app", type=Path)
+    parser.add_argument("--baseline-version")
+    parser.add_argument("--baseline-sha")
     parser.add_argument("--enforce-budgets", action="store_true",
                         help="Repeat over-budget cases and fail for a repeated breach on calibrated hardware")
     parser.add_argument("--tolerance", type=float, default=.10)
@@ -230,14 +234,23 @@ def main():
         if unknown:
             parser.error("Unknown case for this suite: " + ", ".join(sorted(unknown)))
         cases = [case for case in cases if case[0] in args.case]
+    def verify(app, expected):
+        with (app / "Contents/Info.plist").open("rb") as file:
+            info = plistlib.load(file)
+        if info.get("CFBundleIdentifier") != "app.vezham.ark.layoutbench":
+            parser.error("Use the dedicated benchmark bundle")
+        if expected and info["CFBundleShortVersionString"] != expected:
+            parser.error("Benchmark version differs from the release request")
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
+        return info["CFBundleShortVersionString"]
+
     app = args.app.resolve()
-    with (app / "Contents/Info.plist").open("rb") as file:
-        info = plistlib.load(file)
-    if info.get("CFBundleIdentifier") != "app.vezham.ark.layoutbench":
-        parser.error("Use the dedicated benchmark bundle")
-    if args.expected_version and info["CFBundleShortVersionString"] != args.expected_version:
-        parser.error("Benchmark version differs from the release request")
-    subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
+    version = verify(app, args.expected_version)
+    if args.baseline_app:
+        previous = args.baseline_app.resolve()
+        if previous == app or not args.baseline_version or args.baseline_version == version:
+            parser.error("Provide a separate app with a distinct baseline version")
+        verify(previous, args.baseline_version)
     baseline = None
     if args.baseline:
         if args.output.resolve() == args.baseline.resolve():
@@ -245,9 +258,13 @@ def main():
         baseline = json.loads(args.baseline.read_text())
     args.output.parent.mkdir(parents=True, exist_ok=True)
     suite = args.suite if not args.case else args.suite + " (selected cases)"
-    results = dict(schema=1, machine=machine(), version=info["CFBundleShortVersionString"],
+    results = dict(schema=1, machine=machine(), version=version,
                    started=datetime.datetime.now(datetime.timezone.utc).isoformat(), suite=suite,
                    cycles=args.cycles, cases={}, failures={}, complete=False)
+    if args.baseline_app:
+        results.update(baseline_version=args.baseline_version, baseline_sha=args.baseline_sha,
+                       candidate_sha=os.environ.get("GITHUB_SHA"), comparisons={}, regressions=[])
+
     def save():
         with tempfile.NamedTemporaryFile("w", dir=args.output.parent, delete=False) as temp:
             json.dump(results, temp, sort_keys=True, indent=2, allow_nan=False)
@@ -259,18 +276,35 @@ def main():
         server.movie = app / "Contents/Resources/ark-film.mp4"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            for case, *params in cases:
+            for index, (case, *params) in enumerate(cases):
                 print("Running", case, flush=True)
                 try:
-                    report = check_case(case, lambda: run(app, server.server_port, *params, args.cycles),
-                                        args.enforce_budgets)
+                    def measure(bundle, enforce=False):
+                        return check_case(case, lambda: run(bundle, server.server_port, *params, args.cycles), enforce)
+
+                    if args.baseline_app:
+                        comparison = paired_measurement(
+                            lambda: measure(previous), lambda: measure(app, args.enforce_budgets),
+                            METRICS, args.tolerance, candidate_first=bool(index % 2))
+                        first, *more = comparison["pairs"]
+                        report = first.pop("candidate")  # stored in cases for existing report readers
+                        results["comparisons"][case] = comparison
+                        print("Paired", case, first["loss_percent"], "confirmations", len(more), flush=True)
+                        for metric in comparison["confirmed"]:
+                            results["regressions"].append(f"{case} {metric}: over tolerance in all three pairs")
+                        for pair in more:
+                            if pair["candidate"].get("repeated"):
+                                raise ValueError("Repeated absolute budget breach during confirmation")
+                    else:
+                        report = measure(app, args.enforce_budgets)
                     results["cases"][case] = report
                     if report.get("over_budget_ms"):
                         print("Over budget (ms)", case, report["over_budget_ms"], flush=True)
                     if report.get("repeated"):
                         raise ValueError("Repeated budget breach: " + ", ".join(report["repeated"]))
                     metric = "score" if case in WEB else "pip" if case == "media" else "tour" if params[3] else "switch"
-                    print("PASS", case, metric, report["summary"][metric]["median"], flush=True)
+                    status = "REGRESSION" if args.baseline_app and comparison["confirmed"] else "PASS"
+                    print(status, case, metric, report["summary"][metric]["median"], flush=True)
                 except (OSError, subprocess.SubprocessError, ValueError, KeyError, RuntimeError) as error:
                     results["failures"][case] = str(error)
                     print("FAIL", case, error, flush=True)
@@ -283,8 +317,9 @@ def main():
             parser.error("Baseline must be a successful run")
         results["regressions"] = compare(results, baseline, METRICS, args.tolerance)
     save()
-    passed = len(results["cases"].keys() - results["failures"].keys())
-    print(f'{passed} passed, {len(results["failures"])} failed. Report: {args.output}')
+    regressed = {k for k, v in results.get("comparisons", {}).items() if v["confirmed"]}
+    passed = len(results["cases"].keys() - results["failures"].keys() - regressed)
+    print(f'{passed} passed, {len(results["failures"])} failed, {len(regressed)} regressed. Report: {args.output}')
     if results["failures"] or results.get("regressions"):
         raise SystemExit("\n".join(results.get("regressions", [])) or "Benchmark failed")
 

@@ -1,0 +1,25 @@
+name: Ark benchmark infrastructure recovery
+
+on:
+  workflow_run:
+    workflows: ['🧪 QA', 'Ark benchmarks']
+    types: [completed]
+    branches: [timeline]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  recover:
+    if: >-
+      github.repository == 'vezham/vx-ark' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt == 1 &&
+      contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Retry one lost runner without checking out any triggering code
+        uses: vezham/vx-deployer/.github/actions/apps-desktop/retry-benchmark-job@0b1b9d4931897b9d5f4f9c4fc13f45adee03c5f9

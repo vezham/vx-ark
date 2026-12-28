@@ -165,3 +165,53 @@ class ReportTests(unittest.TestCase):
                     launch(script)
             with self.assertRaises(subprocess.TimeoutExpired):
                 launch("import time;time.sleep(30)", .2)
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_paired_order_and_confirmation(self):
+        from vxbenchmark import paired_measurement
+        order = []
+        def sample(name, ms, score):
+            order.append(name)
+            return dict(summary=dict(switch=summarize([ms]), score=summarize([score])))
+        values = iter(((111, 88), (109, 87), (112, 86)))
+        result = paired_measurement(lambda: sample("old", 100, 100), lambda: sample("new", *next(values)),
+                                    {"switch": "lower", "score": "higher"})
+        self.assertEqual(order, ["old", "new", "new", "old", "old", "new"])
+        self.assertEqual(result["confirmed"], ["score"])
+        self.assertEqual(result["pairs"][0]["loss_percent"], {"switch": 11, "score": 12})
+
+    def test_transient_and_mismatch(self):
+        from vxbenchmark import paired_measurement
+        def sample(*scores):
+            return dict(summary=dict(score=summarize(scores)))
+        values = iter([86, 90])
+        result = paired_measurement(lambda: sample(100), lambda: sample(next(values)),
+                                    {"score": "higher"}, candidate_first=True)
+        self.assertEqual(result["confirmed"], [])
+        self.assertEqual(len(result["pairs"]), 2)
+        with self.assertRaises(ValueError):
+            paired_measurement(lambda: sample(100), lambda: sample(100, 100), {"score": "higher"})
+        with self.assertRaises(RuntimeError):
+            paired_measurement(lambda: sample(100), Mock(side_effect=RuntimeError("failed")), {"score": "higher"})
+
+    def test_paired_cli_gates_regression_and_keeps_both_versions(self):
+        import plistlib
+        from results import markdown
+        with tempfile.TemporaryDirectory() as root, patch("subprocess.run"), patch("run.machine", return_value={"cpu": "M1", "os": "26", "memory": 1}):
+            old, new, output = [Path(root) / name for name in ("old", "new", "report.json")]
+            for bundle, version in ((old, "1.0.0"), (new, "1.0.1")):
+                (bundle / "Contents").mkdir(parents=True)
+                (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps(
+                    dict(CFBundleIdentifier="app.vezham.ark.layoutbench", CFBundleShortVersionString=version)))
+            def measure(app, *_):
+                return dict(summary=dict(switch=summarize([100 if app == old.resolve() else 120]), today=summarize([80])))
+            argv = ["run", "--suite", "smoke", "--case", "small-left-hover", "--app", str(new),
+                    "--baseline-app", str(old), "--baseline-version", "1.0.0", "--output", str(output)]
+            with patch.object(sys, "argv", argv), patch("run.run", side_effect=measure), self.assertRaisesRegex(SystemExit, "over tolerance"):
+                main()
+            report = json.loads(output.read_text())
+            self.assertEqual(report["baseline_version"], "1.0.0")
+            self.assertEqual(report["version"], "1.0.1")
+            self.assertEqual(report["comparisons"]["small-left-hover"]["confirmed"], ["switch"])
+            markdown(report)

@@ -36,10 +36,24 @@ def markdown(report):
         status = "Over budget" if case.get("over_budget_ms") else "Passed"
         if case.get("startup_retry"):
             status = "Passed after startup retry"
+        if report.get("comparisons", {}).get(row["case"], {}).get("confirmed"):
+            status = "Regression"
         if row["case"] in report["failures"]:
             status = "Failed"
         print(f'| {row["case"]} | {row["switch_ms"]} | {row["tour_ms"]} | {row["tab_ms"]} | {row["peak_app_mib"]} | {row["score"]} | {status} |')
     print()
+    if "comparisons" in report:
+        print(f'Baseline {report["baseline_version"]} ({report["baseline_sha"]}) on this VM. Positive deltas mean slower or higher memory use.')
+        print()
+        print("| Case | First pair over tolerance | Pairs | Confirmed |")
+        print("| --- | --- | ---: | --- |")
+        for name, comparison in sorted(report["comparisons"].items()):
+            pairs = comparison["pairs"]
+            first = pairs[0]
+            flagged = ", ".join(f"{metric} {first['loss_percent'][metric]}%" for metric in first["over_tolerance"])
+            confirmed = ", ".join(comparison["confirmed"])
+            print(f"| {name} | {flagged or '—'} | {len(pairs)} | {confirmed or '—'} |")
+        print()
     if not report["complete"]:
         print("Incomplete run. See the job log and JSON artifact.")
     for case in report["failures"]:
@@ -55,7 +69,7 @@ def main():
     args = parser.parse_args()
     reports = [json.loads(path.read_text()) for path in args.reports]
     if args.csv:
-        if any(not report["complete"] or report["failures"] for report in reports):
+        if any(not report["complete"] or report["failures"] or report.get("regressions") for report in reports):
             parser.error("Only complete reports can be exported")
         data = [row for report in reports for row in rows(report)]
         writer = csv.DictWriter(sys.stdout, fieldnames=data[0].keys(), lineterminator="\n")

@@ -47,9 +47,12 @@ jobs:
       ${{ matrix.suite == 'offline' && 'macos-26' ||
           (matrix.suite == 'web' || (inputs.intel && (matrix.suite == 'smoke' || matrix.suite == 'browsing'))) && 'macos-26-intel' ||
           'xcode-27' }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.suite == 'web' && 120 || 90 }}
     env:
       NX_NO_CLOUD: true
+      npm_config_fetch_retries: '2'
+      npm_config_fetch_retry_mintimeout: '5000'
+      npm_config_fetch_retry_maxtimeout: '30000'
       ENFORCE_BUDGETS: ${{ vars.ARK_ENFORCE_PERFORMANCE_BUDGETS }}
       SUITE: ${{ matrix.suite }}
       EXPECTED_VERSION: ${{ inputs.version }}
@@ -62,37 +65,49 @@ jobs:
         with:
           HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
-      - name: Verify the pinned universal XcodeGen release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd "$RUNNER_TEMP"
-          gh release download 2.48.0 --repo yonaskolb/XcodeGen --pattern xcodegen.zip
-          echo '620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  xcodegen.zip' | shasum -a 256 -c -
-
-      - name: Select Xcode and check prerequisites
+      - name: Select Xcode and read the candidate version
+        id: candidate
         run: |
           if [ -d /Applications/Xcode_27.2.app ]; then
             export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
             echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           fi
           xcodebuild -version
-          cd "$RUNNER_TEMP"
-          ditto -x -k xcodegen.zip .
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" version
-          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          version=$(awk '$1 == "MARKETING_VERSION" {print $3; exit}' apps/ark/Config/Generated/macos.xcconfig)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ -z "$EXPECTED_VERSION" || "$version" == "$EXPECTED_VERSION" ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare previous published source and verified XcodeGen
+        id: previous
+        uses: vezham/vx-deployer/.github/actions/apps-desktop/setup-benchmark-mac@0b1b9d4931897b9d5f4f9c4fc13f45adee03c5f9
+        with:
+          version: ${{ steps.candidate.outputs.version }}
 
       - name: Test measurement and browser libraries
         run: |
           pnpm nx run ark:test-benchmark
           pnpm nx run-many -p vx-benchmark-apple browser-kit -t test-swift --parallel=1
 
-      - name: Run isolated Release benchmark
+      - name: Build both Release apps on this runner
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.baseline }}
         run: |
+          (cd "$PREVIOUS/apps/ark" && xcodegen generate)
+          ARK_BENCH_DERIVED="$RUNNER_TEMP/previous-derived" bash apps/ark/ArkBenchmarks/build.sh "$PREVIOUS/apps/ark"
           pnpm nx run ark:build-benchmark
+
+      - name: Compare both versions serially on this runner
+        env:
+          CANDIDATE: ${{ steps.candidate.outputs.version }}
+          PREVIOUS: ${{ steps.previous.outputs.version }}
+          BASE_SHA: ${{ steps.previous.outputs.sha }}
+        run: |
           flags=()
           if [[ "$ENFORCE_BUDGETS" == true ]]; then flags+=(--enforce-budgets); fi
-          python3 -B apps/ark/ArkBenchmarks/run.py "${flags[@]}" --suite "$SUITE" --expected-version "$EXPECTED_VERSION" \
+          python3 -B apps/ark/ArkBenchmarks/run.py "${flags[@]}" --suite "$SUITE" --expected-version "$CANDIDATE" \
+            --baseline-app "$RUNNER_TEMP/previous-derived/Build/Products/Release/Ark.app" \
+            --baseline-version "$PREVIOUS" --baseline-sha "$BASE_SHA" \
             --output "$RUNNER_TEMP/ark-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
 
       - name: Summarize completed cases

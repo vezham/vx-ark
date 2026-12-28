@@ -37,9 +37,17 @@ python3 -B apps/ark/ArkBenchmarks/run.py --suite core --baseline dist/ark-benchm
 python3 -B apps/ark/ArkBenchmarks/results.py dist/ark-benchmark/candidate.json
 ```
 
-The default output is `dist/ark-benchmark/report.json`. It keeps raw timings, window and end-of-process diagnostics, and per-action summaries. The runner retries setup once if the web start button never becomes available or a hover reveal fails with the app inactive and the window unfocused. It records the reason as `startup_retry`. An active window missing its sidebar fails immediately. Web scores are never retried.
+The default output is `dist/ark-benchmark/report.json`. It keeps raw timings, window and end-of-process diagnostics, and per-action summaries. The runner retries setup once if the web start button never becomes available or a hover reveal fails with the app inactive and the window unfocused. It records the reason as `startup_retry`. An active window missing its sidebar fails immediately. Invalid scores fail immediately. Valid scores may be measured again in a paired comparison.
 
 A failure, timeout or missing measurement makes the command fail. The report is updated after each case. To investigate one case, run `python3 -B apps/ark/ArkBenchmarks/run.py --suite full --case 200000-bottom-hover --output dist/ark-benchmark/recheck.json`. Selected cases produce a separate report and cannot serve as the full suite baseline. Use `results.py --csv` for a compact export. It rejects incomplete runs.
+
+### Comparing published source with the candidate
+
+Every hosted smoke, full and release-core job uses a fresh standard GitHub VM. No lab host is required. The pinned vx-deployer action finds the highest published numeric vX.Y.Z tag below the candidate (including a published pre-release), checks out its commit and verifies the cached XcodeGen archive. A missing baseline fails the job. Both versions use the candidate build script, separate Release build directories and the same Python driver. The compiled app scenarios come from each checkout. Review workload changes for compatibility before comparing.
+
+The runner alternates which build goes first. For a median more than 10% worse, it runs the case in reverse order, then once more if the same metric still misses. Three consecutive misses of one metric block the job. Failed assertions and invalid web scores are never averaged away. Reports include both commits, versions, raw samples, pair order and changes. The initial candidate sample is in `cases`, with the baseline and any confirmation pairs in `comparisons`. Use `--baseline-app PATH --baseline-version X.Y.Z --baseline-sha SHA` locally for the same check. Absolute budgets remain advisory by default.
+
+The web job allows 120 minutes for paired tests. Other suites allow 90. The dependency and XcodeGen downloads have bounded retries. [Infrastructure recovery](../../../.github/workflows/ark-benchmark-recovery.yml) only reruns one failed benchmark job and its dependents on the first GitHub runner loss at the current timeline tip. It listens to QA and standalone benchmarks only. Release jobs require explicit intervention if their runner is lost.
 
 ### QA and release decisions
 

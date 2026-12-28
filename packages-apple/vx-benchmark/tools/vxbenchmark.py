@@ -73,3 +73,40 @@ def compare(current, baseline, metrics, tolerance):
             if delta > tolerance * before:
                 failures.append(f"{case} {name}: {before} -> {after}")
     return failures
+
+
+def paired_measurement(baseline, candidate, metrics, tolerance=.10, *, candidate_first=False):
+    """Run callbacks on one host. Confirm only metrics missed in every pair."""
+    if not 0 <= tolerance < 1 or not metrics or set(metrics.values()) - {"lower", "higher"}:
+        raise ValueError("Invalid paired measurement policy")
+    pairs = []
+    for attempt in range(3):
+        first = candidate_first ^ bool(attempt % 2)
+        if first:
+            new, old = candidate(), baseline()
+        else:
+            old, new = baseline(), candidate()
+        before, after = old["summary"], new["summary"]
+        deltas, missed = {}, set()
+        for name, direction in metrics.items():
+            if name not in before and name not in after:
+                continue
+            if name not in before or name not in after or before[name]["n"] != after[name]["n"]:
+                raise ValueError(f"Incompatible samples for {name}")
+            a, b = before[name]["median"], after[name]["median"]
+            if not all(math.isfinite(v) and v >= 0 for v in (a, b)) or before[name]["n"] < 1:
+                raise ValueError(f"Invalid paired metric: {name}")
+            loss = (b - a) if direction == "lower" else (a - b)
+            deltas[name] = round(100 * loss / a, 3) if a else None
+            if loss > tolerance * a:
+                missed.add(name)
+        if not deltas:
+            raise ValueError("No comparable metrics")
+        if pairs and deltas.keys() != pairs[0]["loss_percent"].keys():
+            raise ValueError("Metrics changed during confirmation")
+        pairs.append(dict(baseline=old, candidate=new, candidate_first=first,
+                          loss_percent=deltas, over_tolerance=sorted(missed)))
+        pending = pending.intersection(missed) if attempt else missed
+        if not pending:
+            break
+    return dict(pairs=pairs, tolerance=tolerance, confirmed=sorted(pending))
