@@ -3,6 +3,9 @@ name: Ark benchmarks
 on:
   workflow_call:
     inputs:
+      cold:
+        type: boolean
+        default: false
       suite:
         required: true
         type: string

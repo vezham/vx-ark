@@ -12,6 +12,11 @@ on:
   schedule:
     - cron: '30 22 * * 2,5' # every Wed, Sat at 04:00 AM IST
   workflow_dispatch:
+    inputs:
+      cold:
+        description: Rebuild the previous Apple benchmark app
+        type: boolean
+        default: false
   push:
     branches:
       - timeline
@@ -281,6 +286,7 @@ jobs:
     uses: ./.github/workflows/ark-benchmarks.yml
     with:
       suite: smoke
+      cold: ${{ inputs.cold || false }}
     secrets:
       HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
