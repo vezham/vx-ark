@@ -238,7 +238,8 @@ class BaselineTests(unittest.TestCase):
         import plistlib
         from apple_baseline import verify
         for sdk in ("macosx", "iphonesimulator"):
-            with tempfile.TemporaryDirectory() as path, patch("apple_baseline.output") as output:
+            with tempfile.TemporaryDirectory() as path, patch("apple_baseline.output") as output, \
+                    patch("apple_baseline.subprocess.check_output", return_value="arm64\n") as lipo:
                 app = Path(path)
                 root = app / "Contents" if sdk == "macosx" else app
                 root.mkdir(exist_ok=True)
@@ -248,7 +249,9 @@ class BaselineTests(unittest.TestCase):
                 output.return_value = "Signature=adhoc"
                 verify(app, "1.0.1", "example.bench", sdk, "arm64")
                 binary = root / "MacOS/Demo" if sdk == "macosx" else root / "Demo"
-                output.assert_any_call("lipo", "-verify_arch", "arm64", str(binary))
+                lipo.assert_called_once_with(["xcrun", "lipo", "-archs", str(binary)], text=True)
+                with self.assertRaisesRegex(ValueError, "Expected x86_64"):
+                    verify(app, "1.0.1", "example.bench", sdk, "x86_64")
                 with self.assertRaises(ValueError):
                     verify(app, "1.0.2", "example.bench", sdk, "arm64")
                 output.return_value = "Authority=Developer ID"

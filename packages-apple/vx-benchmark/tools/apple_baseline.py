@@ -34,7 +34,9 @@ def verify(app, version, identifier, sdk, arch):
     if not executable or Path(executable).name != executable:
         raise ValueError("Invalid executable name")
     binary = (root / "MacOS" if sdk == "macosx" else root) / executable
-    output("lipo", "-verify_arch", arch, str(binary))
+    slices = subprocess.check_output(["xcrun", "lipo", "-archs", str(binary)], text=True).split()
+    if arch not in slices:
+        raise ValueError(f"Expected {arch} in {binary}, found {slices}")
     output("codesign", "--verify", "--deep", "--strict", str(app))
     if "Signature=adhoc" not in output("codesign", "-dv", str(app)).splitlines():
         raise ValueError("Only ad hoc benchmark bundles can be cached")
