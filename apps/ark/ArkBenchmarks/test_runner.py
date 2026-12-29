@@ -216,3 +216,41 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual(report["version"], "1.0.1")
             self.assertEqual(report["comparisons"]["small-left-hover"]["confirmed"], ["switch"])
             markdown(report)
+
+
+class BaselineTests(unittest.TestCase):
+    def test_identity_requires_matching_build(self):
+        from apple_baseline import key
+        fields = ["a" * 40, "1.0.1", "example.bench", "macosx", "arm64", "abcd", ["Xcode A"]]
+        expected = key(*fields)
+        for i, value in enumerate(["b" * 40, "1.0.2", "other.bench", "iphonesimulator",
+                                   "x86_64", "defg", ["Xcode B"]]):
+            changed = fields.copy()
+            changed[i] = value
+            self.assertNotEqual(key(*changed), expected)
+        for i, value in [(0, "HEAD"), (3, "iphoneos"), (5, "")]:
+            changed = fields.copy()
+            changed[i] = value
+            with self.assertRaises(ValueError):
+                key(*changed)
+
+    def test_validate_mac_and_simulator_layouts(self):
+        import plistlib
+        from apple_baseline import verify
+        for sdk in ("macosx", "iphonesimulator"):
+            with tempfile.TemporaryDirectory() as path, patch("apple_baseline.output") as output:
+                app = Path(path)
+                root = app / "Contents" if sdk == "macosx" else app
+                root.mkdir(exist_ok=True)
+                info = dict(CFBundleIdentifier="example.bench", CFBundleShortVersionString="1.0.1",
+                            DTPlatformName=sdk, CFBundleExecutable="Demo")
+                (root / "Info.plist").write_bytes(plistlib.dumps(info))
+                output.return_value = "Signature=adhoc"
+                verify(app, "1.0.1", "example.bench", sdk, "arm64")
+                binary = root / "MacOS/Demo" if sdk == "macosx" else root / "Demo"
+                output.assert_any_call("lipo", "-verify_arch", "arm64", str(binary))
+                with self.assertRaises(ValueError):
+                    verify(app, "1.0.2", "example.bench", sdk, "arm64")
+                output.return_value = "Authority=Developer ID"
+                with self.assertRaises(ValueError):
+                    verify(app, "1.0.1", "example.bench", sdk, "arm64")

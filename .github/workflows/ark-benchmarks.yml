@@ -17,6 +17,10 @@ on:
         required: false
   workflow_dispatch:
     inputs:
+      cold:
+        type: boolean
+        default: false
+        description: Rebuild the baseline even if a matching bundle exists
       suite:
         type: choice
         options: [smoke, core, browsing, web, full]
@@ -89,26 +93,33 @@ jobs:
           pnpm nx run ark:test-benchmark
           pnpm nx run-many -p vx-benchmark-apple browser-kit -t test-swift --parallel=1
 
-      - name: Build both Release apps on this runner
-        env:
-          PREVIOUS: ${{ steps.previous.outputs.baseline }}
-        run: |
-          # Compile the same measurement driver into both isolated benchmark builds.
-          cp apps/ark/ArkBenchmarks/LayoutBenchmark.swift "$PREVIOUS/apps/ark/ArkBenchmarks/"
-          (cd "$PREVIOUS/apps/ark" && xcodegen generate)
-          ARK_BENCH_DERIVED="$RUNNER_TEMP/previous-derived" bash apps/ark/ArkBenchmarks/build.sh "$PREVIOUS/apps/ark"
-          pnpm nx run ark:build-benchmark
+      - name: Prepare verified baseline app
+        id: baseline
+        uses: vezham/vx-deployer/.github/actions/apps-apple/cache-benchmark-baseline@a5ad2eefda1a028c9f3ecc0257355c73340a1389
+        with:
+          source: ${{ steps.previous.outputs.baseline }}
+          sha: ${{ steps.previous.outputs.sha }}
+          version: ${{ steps.previous.outputs.version }}
+          identifier: app.vezham.ark.layoutbench
+          sdk: macosx
+          build-script: apps/ark/ArkBenchmarks/build-baseline.sh
+          fingerprint: ${{ hashFiles('apps/ark/ArkBenchmarks/*.swift', 'apps/ark/ArkBenchmarks/build.sh', '.github/workflows/ark-benchmarks.yml') }}
+          cold: ${{ inputs.cold || false }}
+
+      - name: Build fresh Release candidate
+        run: pnpm nx run ark:build-benchmark
 
       - name: Compare both versions serially on this runner
         env:
           CANDIDATE: ${{ steps.candidate.outputs.version }}
           PREVIOUS: ${{ steps.previous.outputs.version }}
+          BASE_APP: ${{ steps.baseline.outputs.app }}
           BASE_SHA: ${{ steps.previous.outputs.sha }}
         run: |
           flags=()
           if [[ "$ENFORCE_BUDGETS" == true ]]; then flags+=(--enforce-budgets); fi
           python3 -B apps/ark/ArkBenchmarks/run.py "${flags[@]}" --suite "$SUITE" --expected-version "$CANDIDATE" \
-            --baseline-app "$RUNNER_TEMP/previous-derived/Build/Products/Release/Ark.app" \
+            --baseline-app "$BASE_APP" \
             --baseline-version "$PREVIOUS" --baseline-sha "$BASE_SHA" \
             --output "$RUNNER_TEMP/ark-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
 
