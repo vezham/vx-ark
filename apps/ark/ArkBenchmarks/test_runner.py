@@ -12,6 +12,26 @@ from results import rows
 
 
 class BuildTests(unittest.TestCase):
+    def test_ci_measure_arguments_with_and_without_budget_enforcement(self):
+        with tempfile.TemporaryDirectory() as tools:
+            stub = Path(tools) / "python3"
+            stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+            stub.chmod(0o700)
+            env = dict(PATH=f"{tools}:/usr/bin:/bin", VX_DRIVER="driver", VX_SUITE="offline",
+                       VX_VERSION="1.1.1", VX_BASE_APP="Previous Ark.app", VX_PREVIOUS="1.1.0",
+                       VX_BASE_SHA="abc", VX_REPORT="test report.json")
+            for enforce in ("false", "true"):
+                with self.subTest(enforce=enforce):
+                    args = subprocess.check_output(
+                        ["/bin/bash", Path(__file__).with_name("ci.sh"), "measure"],
+                        env=dict(env, VX_ENFORCE_BUDGETS=enforce), text=True
+                    ).splitlines()
+                    self.assertEqual(args, [
+                        "-B", "driver/run.py", "--suite", "offline", "--expected-version", "1.1.1",
+                        "--baseline-app", "Previous Ark.app", "--baseline-version", "1.1.0",
+                        "--baseline-sha", "abc", "--output", "test report.json",
+                    ] + (["--enforce-budgets"] if enforce == "true" else []))
+
     def test_runtime_is_disabled_only_for_ad_hoc_benchmark_builds(self):
         with tempfile.TemporaryDirectory() as tools:
             stub = Path(tools) / "xcodebuild"

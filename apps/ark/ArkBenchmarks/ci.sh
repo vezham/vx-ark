@@ -10,11 +10,14 @@ case "$1" in
     pnpm nx run ark:build-benchmark
     ;;
   measure)
-    flags=()
-    if [[ "${VX_ENFORCE_BUDGETS:-}" == true ]]; then flags+=(--enforce-budgets); fi
-    python3 -B "$VX_DRIVER/run.py" "${flags[@]}" --suite "$VX_SUITE" --expected-version "$VX_VERSION" \
-      --baseline-app "$VX_BASE_APP" --baseline-version "$VX_PREVIOUS" --baseline-sha "$VX_BASE_SHA" \
+    # macOS Bash 3.2 treats an empty array as unset under nounset.
+    args=(
+      --suite "$VX_SUITE" --expected-version "$VX_VERSION"
+      --baseline-app "$VX_BASE_APP" --baseline-version "$VX_PREVIOUS" --baseline-sha "$VX_BASE_SHA"
       --output "$VX_REPORT"
+    )
+    if [[ "${VX_ENFORCE_BUDGETS:-}" == true ]]; then args+=(--enforce-budgets); fi
+    python3 -B "$VX_DRIVER/run.py" "${args[@]}"
     ;;
   summary)
     python3 -B "$VX_DRIVER/results.py" "$VX_REPORT"
