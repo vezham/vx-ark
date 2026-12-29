@@ -1779,7 +1779,7 @@ final class Browser {
     var lastUsedTab: BrowserTab? {
         let space = currentSpace
         guard let id = lastUsedTabIDs[space.id], tabSelection[space.id] != id else { return nil }
-        guard let previous = space.allTabs.first(where: { $0.id == id && lists($0) }) else { return nil }
+        guard let previous = space.tab(id: id), lists(previous) else { return nil }
         if let owner = library.window(showing: previous), owner !== self { return nil }
         return previous
     }
@@ -2049,7 +2049,7 @@ final class Browser {
         guard library.approveClose(members), currentSpace === space,
               self.split(containing: displayed.first, in: space) == split,
               canShowSplit(split, in: space),
-              members.allSatisfy({ member in space.allTabs.contains { $0 === member } }) else { return }
+              members.allSatisfy({ space.tab(id: $0.id) === $0 }) else { return }
         let batchID = UUID()
         split.isOpen = true // Reopening an explicitly closed row focuses it.
         for member in members { closeAfterApproval(member, batchID: batchID, sidebarSplit: split) }

@@ -461,7 +461,13 @@ public struct PinFolderList<TabRow: View>: View {
                 }
                 if rootFeedRequest == nil { creationRows }
             }
-            .sheet(item: $linkCollection) { CollectionLinkSheet($0) }
+            .background {
+                // The Mac sidebar already presents its own sheet for shared folders.
+                if shareHostedFolder == nil && allowsCollectionSharing {
+                    Color.clear.allowsHitTesting(false)
+                        .sheet(item: $linkCollection) { CollectionLinkSheet($0) }
+                }
+            }
             .onChange(of: rootFeedRequest?.wrappedValue, initial: true) { _, requested in
                 guard requested == true else { return }
                 rootFeedRequest?.wrappedValue = false

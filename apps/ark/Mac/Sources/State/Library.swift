@@ -1545,7 +1545,8 @@ final class Library {
                 window.moveOff(tab, in: space, closing: true)
             }
         }
-        space.today.removeAll { $0.id == tab.id }
+        // A pinned split closes once per pane. Avoid invalidating Today for each pin.
+        if index != nil { space.today.removeAll { $0.id == tab.id } }
         if archiveOnClose, index != nil, !space.isPrivate {
             recordArchived([tab], spaceID: space.id, profileID: space.websiteProfileID)
         }
