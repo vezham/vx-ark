@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
       intel:
-        description: 'Use Intel for preflight and package checks. The core benchmark always uses Apple silicon.'
+        description: 'Use Intel for preflight and package checks. Full benchmarks use both architectures.'
         type: boolean
         default: false
       publish:
@@ -49,14 +49,13 @@ jobs:
     if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline' && inputs.version != ''
     uses: ./.github/workflows/ark-benchmarks.yml
     with:
-      suite: core
       version: ${{ inputs.version }}
     secrets:
       HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
   release:
     needs: benchmarks
-    if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline' && inputs.version != ''
+    if: needs.benchmarks.result == 'success' && github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline' && inputs.version != ''
     permissions:
       contents: write
     runs-on: ${{ inputs.intel && 'macos-26-intel' || 'macos-26' }}

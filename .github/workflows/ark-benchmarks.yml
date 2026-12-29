@@ -1,143 +1,53 @@
 name: Ark benchmarks
 
 on:
+  schedule:
+    - cron: '30 19 * * *'
   workflow_call:
     inputs:
-      cold:
-        type: boolean
-        default: false
-      suite:
-        required: true
-        type: string
       version:
         type: string
-        default: ''
-      intel:
-        type: boolean
-        default: true
+        required: true
     secrets:
       HEROUI_AUTH_TOKEN:
         required: false
   workflow_dispatch:
     inputs:
+      suite:
+        type: choice
+        options: [full, smoke, core, browsing, offline, web]
+        default: full
+        description: 'Full and web contact BrowserBench.org'
+      version:
+        type: string
+        default: ''
+        description: Optional release version to validate without signing or publishing (full only)
       cold:
         type: boolean
         default: false
         description: Rebuild the baseline even if a matching bundle exists
-      suite:
-        type: choice
-        options: [smoke, core, browsing, web, full]
-        default: smoke
-        description: 'Web and full contact BrowserBench.org'
       intel:
         type: boolean
         default: true
-        description: 'Use Intel for smoke or browsing. Core uses Apple silicon, web uses Intel, full requires both.'
-  schedule:
-    - cron: '30 19 * * *'
+        description: Use Intel for standalone smoke and browsing jobs
 
 permissions:
   contents: read
 
 jobs:
-  measure:
+  benchmarks:
     if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline'
-    # The Intel VM stalls during native fullscreen entry. The virtual M1
-    # sometimes never produces a MotionMark score. Keep both checks mandatory.
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'full') && '["offline","web"]' || format('[{0}]', toJSON(inputs.suite))) }}
-    # Use the standard Apple silicon pool for full runs. Keep the standalone
-    # core suite on Xcode 27 for release verification.
-    runs-on: >-
-      ${{ matrix.suite == 'offline' && 'macos-26' ||
-          (matrix.suite == 'web' || (inputs.intel && (matrix.suite == 'smoke' || matrix.suite == 'browsing'))) && 'macos-26-intel' ||
-          'xcode-27' }}
-    timeout-minutes: ${{ matrix.suite == 'web' && 180 || 120 }}
-    env:
-      NX_NO_CLOUD: true
-      npm_config_fetch_retries: '2'
-      npm_config_fetch_retry_mintimeout: '5000'
-      npm_config_fetch_retry_maxtimeout: '30000'
-      ENFORCE_BUDGETS: ${{ vars.ARK_ENFORCE_PERFORMANCE_BUDGETS }}
-      SUITE: ${{ matrix.suite }}
-      EXPECTED_VERSION: ${{ inputs.version }}
-    steps:
-      - uses: vezham/vx-deployer/.github/actions/common/setup-checkout@timeline
-        with:
-          GIT_REPO: ${{ github.repository }}
-          GIT_BRANCH: ${{ github.sha }}
-      - uses: vezham/vx-deployer/.github/actions/common/setup-install@timeline
-        with:
-          HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
-
-      - name: Select Xcode and read the candidate version
-        id: candidate
-        run: |
-          if [ -d /Applications/Xcode_27.2.app ]; then
-            export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
-            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-          fi
-          xcodebuild -version
-          version=$(awk '$1 == "MARKETING_VERSION" {print $3; exit}' apps/ark/Config/Generated/macos.xcconfig)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ -z "$EXPECTED_VERSION" || "$version" == "$EXPECTED_VERSION" ]]
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Prepare previous published source and verified XcodeGen
-        id: previous
-        uses: vezham/vx-deployer/.github/actions/apps-desktop/setup-benchmark-mac@0b1b9d4931897b9d5f4f9c4fc13f45adee03c5f9
-        with:
-          version: ${{ steps.candidate.outputs.version }}
-
-      - name: Test measurement and browser libraries
-        run: |
-          pnpm nx run ark:test-benchmark
-          pnpm nx run-many -p vx-benchmark-apple browser-kit -t test-swift --parallel=1
-
-      - name: Prepare verified baseline app
-        id: baseline
-        uses: vezham/vx-deployer/.github/actions/apps-apple/cache-benchmark-baseline@a5ad2eefda1a028c9f3ecc0257355c73340a1389
-        with:
-          source: ${{ steps.previous.outputs.baseline }}
-          sha: ${{ steps.previous.outputs.sha }}
-          version: ${{ steps.previous.outputs.version }}
-          identifier: app.vezham.ark.layoutbench
-          sdk: macosx
-          build-script: apps/ark/ArkBenchmarks/build-baseline.sh
-          fingerprint: ${{ hashFiles('apps/ark/ArkBenchmarks/*.swift', 'apps/ark/ArkBenchmarks/build.sh', '.github/workflows/ark-benchmarks.yml') }}
-          cold: ${{ inputs.cold || false }}
-
-      - name: Build fresh Release candidate
-        run: pnpm nx run ark:build-benchmark
-
-      - name: Compare both versions serially on this runner
-        env:
-          CANDIDATE: ${{ steps.candidate.outputs.version }}
-          PREVIOUS: ${{ steps.previous.outputs.version }}
-          BASE_APP: ${{ steps.baseline.outputs.app }}
-          BASE_SHA: ${{ steps.previous.outputs.sha }}
-        run: |
-          flags=()
-          if [[ "$ENFORCE_BUDGETS" == true ]]; then flags+=(--enforce-budgets); fi
-          python3 -B apps/ark/ArkBenchmarks/run.py "${flags[@]}" --suite "$SUITE" --expected-version "$CANDIDATE" \
-            --baseline-app "$BASE_APP" \
-            --baseline-version "$PREVIOUS" --baseline-sha "$BASE_SHA" \
-            --output "$RUNNER_TEMP/ark-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
-
-      - name: Summarize completed cases
-        if: always()
-        run: |
-          report="$RUNNER_TEMP/ark-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
-          if [[ -f "$report" ]]; then
-            python3 -B apps/ark/ArkBenchmarks/results.py "$report" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Save measurements including partial results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ark-benchmarks-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ark-${{ github.run_id }}-${{ github.run_attempt }}.json
-          retention-days: 30
+    uses: vezham/vx-deployer/.github/workflows/apple-benchmarks.yml@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
+    with:
+      app: ark
+      driver: apps/ark/ArkBenchmarks
+      identifier: app.vezham.ark.layoutbench
+      sdk: macosx
+      xcode: '27.2'
+      suite: ${{ inputs.suite || 'full' }}
+      version: ${{ inputs.version || '' }}
+      cold: ${{ inputs.cold || false }}
+      intel: ${{ inputs.intel || false }}
+      enforce-budgets: ${{ vars.ARK_ENFORCE_PERFORMANCE_BUDGETS == 'true' }}
+    secrets:
+      HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}

@@ -197,7 +197,8 @@ For a read-only preflight, run **Ark Mac release** on `timeline` with the versio
 This checks the committed settings and GitHub access and runs isolated tests. Signed packages are checked in the versioned run.
 
 The **intel** option selects a macOS 26 Intel runner for preflight and signed package checks.
-The core benchmark always runs on Apple silicon so WebKit can finish its native fullscreen transition.
+The offline benchmarks run on Apple silicon for native fullscreen and PiP. BrowserBench runs on Intel for MotionMark.
+Use **Ark benchmarks** with **full** and the expected version to test both jobs without invoking the release workflow.
 If GitHub cannot assign that runner, retry the job with the same version and pre-release selection.
 Leave **Publish** unchecked for verification.
 
@@ -221,7 +222,8 @@ Leave **Publish** unchecked for verification.
    keys, profiles and build archives local.
 4. In **Actions → Ark Mac release → Run workflow**, choose `timeline`, enter the same
    version without the v prefix and leave **Publish** unchecked. Both versioned runs first
-   build an isolated copy from the workflow commit and run ArkBenchmarks' offline core suite.
+   run all 22 offline and three web benchmarks against the previous published version on the same VM per suite.
+   Each job builds the candidate from the workflow commit. Both jobs must pass, including the public BrowserBench sites.
    A version mismatch or failing case stops the job before it touches the draft. Check
    the job summary and JSON artifact for details. Leaving the version blank skips benchmarks
    and runs the read-only preflight. After benchmarks pass, the hosted Mac validates

@@ -257,3 +257,44 @@ class BaselineTests(unittest.TestCase):
                 output.return_value = "Authority=Developer ID"
                 with self.assertRaises(ValueError):
                     verify(app, "1.0.1", "example.bench", sdk, "arm64")
+
+
+class AppleSuiteTests(unittest.TestCase):
+    def setUp(self):
+        self.config = json.loads(Path(__file__).with_name("benchmark.json").read_text())
+
+    def test_scheduled_manual_and_release_use_the_same_full_plan(self):
+        from apple_suite import plan as hosted
+        full = hosted(self.config, "full", "1.2.3")
+        self.assertEqual(full, hosted(self.config, "full", "1.2.3", scheduled=True, intel=False))
+        self.assertEqual(full, hosted(self.config, "full", "1.2.3", expected="1.2.3"))
+        self.assertCountEqual([case for job in full["include"] for case in plan(job["suite"])], plan("full"))
+        for name in self.config["suites"]:
+            job, = hosted(self.config, name, "1.2.3")["include"]
+            self.assertEqual(job["cases"], len(list(plan(name))))
+        self.assertEqual(hosted(self.config, "smoke", "1.2.3", intel=False)["include"][0]["runner"], "xcode-27")
+
+    def test_reject_partial_releases_bad_versions_and_empty_plans(self):
+        from apple_suite import plan as hosted
+        for suite, args in [("core", {"expected": "1.2.3"}), ("web", {"scheduled": True}),
+                            ("full", {"expected": "1.2.4"}), ("unknown", {})]:
+            with self.assertRaises(ValueError):
+                hosted(self.config, suite, "1.2.3", **args)
+        for names in ([], ["web", "web"]):
+            with self.assertRaises(ValueError):
+                hosted(dict(self.config, full=names), "full", "1.2.3")
+
+    def test_report_requires_matching_paired_cases_on_both_commits(self):
+        from apple_suite import check_report
+        spec = dict(suite="ipad", count=1, version="1.0.1", sha="new", baseline="1.0.0", baseline_sha="old")
+        report = dict(suite="ipad", version="1.0.1", candidate_sha="new", baseline_version="1.0.0",
+                      baseline_sha="old", complete=True, failures={}, regressions=[], cases={"test": {}},
+                      comparisons={"test": dict(confirmed=[], pairs=[{"baseline": {}}])})
+        check_report(report, **spec)
+        for changes in (dict(suite="iphone"), dict(version="1.0.2"), dict(candidate_sha="stale"),
+                        dict(baseline_sha="stale"), dict(baseline_version="1.0.1"), dict(complete=False),
+                        dict(regressions=["switch"]), dict(failures={"test": "failed"}), dict(cases={}),
+                        dict(comparisons={}), dict(comparisons={"test": dict(confirmed=["switch"], pairs=[{}])}),
+                        dict(comparisons={"test": dict(confirmed=[], pairs=[])})):
+            with self.assertRaises(ValueError):
+                check_report(dict(report, **changes), **spec)
