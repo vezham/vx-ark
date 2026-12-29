@@ -247,6 +247,19 @@ public enum PinFolderPreview {
 }
 
 public enum PinFolderSidebarRow: Identifiable {
+    /// Keep layout and scroll identity stable without formatting every UUID on Space changes.
+    public enum LayoutID: Hashable, Sendable {
+        case tab(UUID), folder(UUID), article(UUID, URL), gap
+    }
+
+    public var layoutID: LayoutID {
+        switch self {
+        case .folder(let folder, _): .folder(folder.id)
+        case .tab(let tab, _, _): .tab(tab.id)
+        case .article(let folderID, let article, _): .article(folderID, article.id)
+        }
+    }
+
     case folder(PinFolder, depth: Int)
     case tab(BrowserTab, depth: Int, paneCount: Int)
     case article(UUID, LiveFolderFeed.Article, depth: Int)
@@ -450,7 +463,7 @@ public struct PinFolderList<TabRow: View>: View {
                 #if os(macOS)
                 if creatingInline && parentID == nil { newFolderRow }
                 #endif
-                ForEach(rows) { row in
+                ForEach(rows, id: \.layoutID) { row in
                     #if os(macOS)
                     // One child per identifier lets the lazy stack skip offscreen
                     // rows when jumping to a pin, including inline folder editors.

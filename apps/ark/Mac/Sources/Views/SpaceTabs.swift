@@ -85,15 +85,15 @@ struct SpaceTabs: View {
 
     /// A row in a section: a tab, or the gap a dragged tab would land in.
     private struct Slot: Identifiable {
-        let id: String
+        let id: PinFolderSidebarRow.LayoutID
         /// Nil for the gap.
         let tab: BrowserTab?
         /// The tab being dragged, folded to nothing where it was. Its row has to stay in the view
         /// tree, or SwiftUI drops the drag gesture that's carrying it.
         var collapsed = false
-        static let gap = Slot(id: "gap", tab: nil)
+        static let gap = Slot(id: .gap, tab: nil)
         @MainActor static func tab(_ tab: BrowserTab, collapsed: Bool = false) -> Slot {
-            Slot(id: "tab-\(tab.id)", tab: tab, collapsed: collapsed)
+            Slot(id: .tab(tab.id), tab: tab, collapsed: collapsed)
         }
     }
 
@@ -424,7 +424,7 @@ struct SpaceTabs: View {
                         let fraction = CGFloat(rootIndex) / CGFloat(rootPins.count - 1)
                         proxy.scrollTo(Self.rootPinListID, anchor: UnitPoint(x: 0.5, y: fraction))
                     } else {
-                        proxy.scrollTo("tab-\(target.id)", anchor: .center)
+                        proxy.scrollTo(PinFolderSidebarRow.LayoutID.tab(target.id), anchor: .center)
                     }
                 }
             }

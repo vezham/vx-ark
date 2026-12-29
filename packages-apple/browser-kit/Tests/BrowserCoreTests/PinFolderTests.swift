@@ -3,6 +3,15 @@ import Testing
 @testable import BrowserCore
 
 struct PinFolderTests {
+    @Test @MainActor func layoutIdentitySurvivesNestingAndSplitChanges() {
+        let tab = BrowserTab(url: nil, isPinned: true)
+        let row = PinFolderSidebarRow.tab(tab, depth: 1, paneCount: 2)
+        #expect(row.layoutID == .tab(tab.id))
+        #expect(row.layoutID == PinFolderSidebarRow.tab(tab, depth: 2, paneCount: 1).layoutID)
+        #expect(row.layoutID != .folder(tab.id))
+        #expect(row.layoutID != .gap)
+    }
+
     @Test @MainActor func nestedFoldersRoundTripAndRemovalPreservesPins() throws {
         let first = BrowserTab(url: nil, title: "First", isPinned: true)
         let second = BrowserTab(url: nil, title: "Second", isPinned: true)
