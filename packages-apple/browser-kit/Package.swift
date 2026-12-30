@@ -11,7 +11,7 @@ let package = Package(
         .library(name: "WebKitEngine", targets: ["WebKitEngine"]),
         .library(name: "Extensibility", targets: ["Extensibility"]),
     ],
-    dependencies: [.package(path: "../vx-share")],
+    dependencies: [.package(path: "../../vendor/vx-apple-pkgs/packages-apple/vx-share")],
     targets: [
         // Pure Swift + Foundation. No UIKit/WebKit so it can be unit-tested anywhere.
         .target(

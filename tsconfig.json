@@ -9,9 +9,6 @@
       "path": "./packages/vx/react"
     },
     {
-      "path": "./packages-apple/config"
-    },
-    {
       "path": "./apps-docs/docs-e2e"
     },
     {

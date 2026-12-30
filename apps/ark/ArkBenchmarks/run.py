@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages-apple/vx-benchmark/tools"))
+sys.path.insert(0, str(ROOT / "vendor/vx-apple-pkgs/packages-apple/vx-benchmark/tools"))
 from vxbenchmark import collect, compare, paired_measurement, summarize
 
 APP = ROOT / "dist/ark-benchmark/Build/Products/Release/Ark.app"

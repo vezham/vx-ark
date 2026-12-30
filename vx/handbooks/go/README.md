@@ -4,7 +4,7 @@ Go gives Vezham apps a shared URL origin, `go.vezham.app`. Ark is the first adap
 
 - [Development checks and results](qa.md)
 - [Choosing a sharing model for another app](platforms.md)
-- [Swift package](../../../packages-apple/vx-share/README.md) and [Ark setup](../../../apps/ark/tools/collections/README.md)
+- [Swift package](https://github.com/vezham/vx-apple-pkgs/blob/timeline/packages-apple/vx-share/README.md) and [Ark setup](../../../apps/ark/tools/collections/README.md)
 - Web implementation in the separate `vx-go` repository under `apps/go`. See its `README.md` for preview configuration and `SHARING.md` for the managed access proposal.
 
 ## What the user sees
@@ -49,7 +49,7 @@ Ark uses `iCloud.app.vezham.ark`. The two CloudKit databases and the Apple Keych
 | Private CloudKit • `VxShareReceipt.link` | The 22-character ID only, or an empty string after revocation. The receipt name is `share-ark-<source UUID>`.                                                                                                                                  |
 | Apple Keychain                           | The owner key in a synchronizable generic password item under the signed app's access group. The service is scoped to the container. The account combines CloudKit user, receipt and snapshot record name. Access requires an unlocked device. |
 
-1. The [owner adapter](../../../packages-apple/vx-share/Sources/VxShare/CloudSnapshots.swift) checks iCloud availability and resolves the current user and receipt. It saves the new key in [Keychain](../../../packages-apple/vx-share/Sources/VxShare/OwnerKeychain.swift) before reserving the ID in the private database and writing the public payload.
+1. The [owner adapter](https://github.com/vezham/vx-apple-pkgs/blob/timeline/packages-apple/vx-share/Sources/VxShare/CloudSnapshots.swift) checks iCloud availability and resolves the current user and receipt. It saves the new key in [Keychain](https://github.com/vezham/vx-apple-pkgs/blob/timeline/packages-apple/vx-share/Sources/VxShare/OwnerKeychain.swift) before reserving the ID in the private database and writing the public payload.
 2. Reopening checks the receipt and public record, loads the matching key and authenticates the snapshot. The app reconstructs the URL locally. Keychain and CloudKit can arrive at different times. A successful receipt lookup alone proves only that the ID arrived.
 3. Updating checks the expected URL and authenticates the old data. The encryption operation generates a new nonce. CloudKit change tags protect against writes to a stale version. Reload after a conflict. A retry after an interrupted first publication uses the reserved key.
 4. Revocation verifies the expected ID, empties the public payload, deletes the owner's synchronizable key and clears the receipt. The empty record prevents stale saves from resurrecting it. Keep these records for real links. Delete only uniquely identified synthetic test records after the test has finished.

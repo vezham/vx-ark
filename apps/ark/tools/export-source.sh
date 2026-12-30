@@ -19,3 +19,17 @@ done
 
 mkdir -p "$destination"
 git -C "$workspace" archive "$commit" -- "${paths[@]}" | tar -x -C "$destination"
+
+# git archive omits submodule contents. Export the revision recorded by the
+# requested Ark commit, even when the current checkout uses a newer version.
+shared=vendor/vx-apple-pkgs
+if pin=$(git -C "$workspace" rev-parse --verify "$commit:$shared" 2>/dev/null); then
+  if [[ ! -e "$workspace/$shared/.git" ]]; then
+    git -C "$workspace" submodule update --init -- "$shared"
+  fi
+  if ! git -C "$workspace/$shared" cat-file -e "$pin^{commit}" 2>/dev/null; then
+    git -C "$workspace/$shared" fetch --no-tags origin "$pin"
+  fi
+  mkdir -p "$destination/$shared"
+  git -C "$workspace/$shared" archive "$pin" -- packages-apple | tar -x -C "$destination/$shared"
+fi

@@ -291,7 +291,7 @@ Sync the project targets **before** rolling out the release runner to another re
 
 1. Every project with `vx.app.yaml` needs an uncached `metadata:generate` target.
    Existing web apps can keep the empty target and the `nx.json` default.
-   For Apple apps, copy the Apple metadata CLI and override the target command
+   For Apple apps, initialize the pinned `vendor/vx-apple-pkgs` submodule and use its metadata CLI
    as in `apps/ark/project.json`. Keep XcodeGen in `generate`, which depends on
    `metadata:generate`. Update any shared Apple app templates the same way.
 2. Verify `pnpm nx run <app>:metadata:generate --args=--json`. Each generator

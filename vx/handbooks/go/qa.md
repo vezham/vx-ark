@@ -45,7 +45,7 @@ The immediate blocker was **device trust for iCloud Keychain**. After removing t
 
 This reproduces the blocker independently of Ark. It does not establish why each device failed to join the trusted set or whether every simulator has the same limitation. Cocoa error 4099 from the status tool is inconclusive. A restricted process on the working build Mac also received 4099.
 
-The [VxShare key store](../../../packages-apple/vx-share/Sources/VxShare/OwnerKeychain.swift) requests [synchronizable items](https://developer.apple.com/documentation/security/ksecattrsynchronizable) when saving, reading and removing. It uses `WhenUnlocked`, permits syncing and uses the [data protection Keychain](https://developer.apple.com/documentation/security/ksecusedataprotectionkeychain). The QA hosts reported the same [default access group](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps), `P9W66784XL.app.vezham.ark`. Changing entitlements or moving the key into the receipt would not establish device trust.
+The [VxShare key store](https://github.com/vezham/vx-apple-pkgs/blob/timeline/packages-apple/vx-share/Sources/VxShare/OwnerKeychain.swift) requests [synchronizable items](https://developer.apple.com/documentation/security/ksecattrsynchronizable) when saving, reading and removing. It uses `WhenUnlocked`, permits syncing and uses the [data protection Keychain](https://developer.apple.com/documentation/security/ksecusedataprotectionkeychain). The QA hosts reported the same [default access group](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps), `P9W66784XL.app.vezham.ark`. Changing entitlements or moving the key into the receipt would not establish device trust.
 
 To reproduce on the mini with one simulator running, run this after startup settles. This prints only selected state labels. Log wording can change between OS builds. An empty result is inconclusive.
 
@@ -85,7 +85,7 @@ After the run stop the preview. Unset the temporary variables, run `pnpm nx run 
 Run from the Ark repository root on the build Mac.
 
 ```sh
-swift test --package-path packages-apple/vx-share
+swift test --package-path vendor/vx-apple-pkgs/packages-apple/vx-share
 pnpm nx run browser-kit:test-swift --skipNxCache
 ```
 

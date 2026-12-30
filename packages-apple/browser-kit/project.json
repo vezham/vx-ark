@@ -10,5 +10,6 @@
         "cwd": "packages-apple/browser-kit"
       }
     }
-  }
+  },
+  "tags": ["platform:macos", "platform:ios"]
 }

@@ -71,7 +71,9 @@ jobs:
           HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
       - name: Check the benchmark runner
-        run: pnpm nx run ark:test-benchmark
+        run: |
+          git submodule update --init -- vendor/vx-apple-pkgs
+          pnpm nx run ark:test-benchmark
 
       - name: 🔵 · 🏗️ Build web and tooling
         run: pnpm nx run-many -t build --exclude=tag:platform:macos

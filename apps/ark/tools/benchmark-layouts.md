@@ -4,10 +4,10 @@ Run on a Mac with an unlocked graphical session. Each case activates a test wind
 
 ## Release suites
 
-[ArkBenchmarks](../ArkBenchmarks/run.py) uses the [VxBenchmark](../../../packages-apple/vx-benchmark/README.md) Swift package and Python standard library. From the workspace root, with Xcode 27, XcodeGen, Python 3 and the workspace dependencies installed, run the following commands.
+[ArkBenchmarks](../ArkBenchmarks/run.py) uses the [VxBenchmark](https://github.com/vezham/vx-apple-pkgs/blob/timeline/packages-apple/vx-benchmark/README.md) Swift package and Python standard library. From the workspace root, with Xcode 27, XcodeGen, Python 3 and the workspace dependencies installed, run the following commands.
 
 ```sh
-pnpm nx run vx-benchmark-apple:test-swift
+swift test --package-path vendor/vx-apple-pkgs/packages-apple/vx-benchmark
 pnpm nx run browser-kit:test-swift
 pnpm nx run ark:test-benchmark
 pnpm nx run ark:benchmark --suite=smoke
@@ -43,7 +43,7 @@ A failure, timeout or missing measurement makes the command fail. The report is 
 
 ### Comparing published source with the candidate
 
-Each comparison runs both versions on the same Apple silicon VM. No lab host is required. The pinned vx-deployer resolver finds the highest published numeric vX.Y.Z tag below the candidate (including a published pre-release), and resolves its commit. Both providers verify the pinned XcodeGen archive. A missing baseline fails the job. Both versions use the candidate build script, separate Release build directories and the same Python driver. Ark caches only the previous ad hoc Mac app using the [VxBenchmark cache contract](../../../packages-apple/vx-benchmark/README.md#reusing-an-apple-benchmark-baseline). The candidate always builds from source. For a cold measurement select **cold** on manual dispatch, then clear it for the warm measurement on the same commit. Check the verified hit in the job summary and compare the **Prepare verified baseline app** steps separately from overall job times. Review workload changes for compatibility before comparing.
+Each comparison runs both versions on the same Apple silicon VM. No lab host is required. The pinned vx-deployer resolver finds the highest published numeric vX.Y.Z tag below the candidate (including a published pre-release), and resolves its commit. Both providers verify the pinned XcodeGen archive. A missing baseline fails the job. Both versions use the candidate build script, separate Release build directories and the same Python driver. Ark caches only the previous ad hoc Mac app using the [VxBenchmark cache contract](https://github.com/vezham/vx-apple-pkgs/blob/timeline/packages-apple/vx-benchmark/README.md#reusing-an-apple-benchmark-baseline). The candidate always builds from source. For a cold measurement select **cold** on manual dispatch, then clear it for the warm measurement on the same commit. Check the verified hit in the job summary and compare the **Prepare verified baseline app** steps separately from overall job times. Review workload changes for compatibility before comparing.
 
 The runner alternates which build goes first. For a median more than 10% worse, it runs the case in reverse order, continuing while the same metric misses. Four consecutive misses block the job, with each build going first twice. GitHub compiles the current LayoutBenchmark.swift driver into both benchmark apps. Paired runs exercise pins and splits nine times per case and jump between tabs 18 times. Standalone runs keep the original three repetitions. Failed assertions and invalid web scores are never averaged away. Reports include both commits, versions, raw samples, pair order and changes. The initial candidate sample is in `cases`, with the baseline and any confirmation pairs in `comparisons`. Use `--baseline-app PATH --baseline-version X.Y.Z --baseline-sha SHA` locally for the same check. Absolute budgets remain advisory by default.
 

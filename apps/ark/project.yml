@@ -12,19 +12,19 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
   VxAbout:
-    path: ../../packages-apple/vx-about
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-about
   VxMembership:
-    path: ../../packages-apple/vx-membership
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-membership
   VxUI:
-    path: ../../packages-apple/vx-ui
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-ui
   VxVideoPlayer:
-    path: ../../packages-apple/vx-video-player
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-video-player
   BrowserKit:
     path: ../../packages-apple/browser-kit
   VxBenchmark:
-    path: ../../packages-apple/vx-benchmark
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-benchmark
   VxUpdates:
-    path: ../../packages-apple/vx-updates
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-updates
 targets:
   Ark:
     type: application

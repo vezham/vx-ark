@@ -117,6 +117,7 @@ testem.log
 
 # Browsa reference site and standalone fixtures
 /apps/ark/tools/
+/vendor/vx-apple-pkgs/
 
 # Audit tool output
 state/

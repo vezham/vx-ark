@@ -11,17 +11,19 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
   VxUI:
-    path: ../../packages-apple/vx-ui
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-ui
   VxVideoPlayer:
-    path: ../../packages-apple/vx-video-player
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-video-player
   BrowserKit:
     path: ../../packages-apple/browser-kit
   VxAbout:
-    path: ../../packages-apple/vx-about
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-about
   VxMembership:
-    path: ../../packages-apple/vx-membership
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-membership
   VxUpdates:
-    path: ../../packages-apple/vx-updates
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-updates
+  VxBenchmark:
+    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-benchmark
 targets:
   SpikeArk:
     type: application
@@ -36,6 +38,8 @@ targets:
           - GeneratedNavigation.swift
           - ResourceTimingReport.swift
       - ../ark/Mac/Sources
+      - path: ../ark/ArkBenchmarks
+        includes: ['*.swift']
       - ../ark/Mac/Resources
       - Sources
     dependencies:
@@ -54,6 +58,7 @@ targets:
       - package: VxAbout
       - package: VxMembership
       - package: VxUpdates
+      - package: VxBenchmark
     entitlements:
       path: Mac/SpikeArk.generated.entitlements
       properties:

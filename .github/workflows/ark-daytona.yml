@@ -50,6 +50,7 @@ jobs:
         if: steps.skip.outcome == 'skipped'
         with:
           persist-credentials: false
+          submodules: true
           fetch-depth: ${{ contains(fromJSON('["qa","native"]'), inputs.suite) && 1 || 0 }}
       - name: Check the requested suite and release version
         id: plan
@@ -59,7 +60,7 @@ jobs:
             [[ -z "$VX_EXPECTED" && "$GITHUB_EVENT_NAME" != schedule ]]
             export VX_SUITE=full
           fi
-          python3 -B packages-apple/vx-benchmark/tools/apple_suite.py plan
+          python3 -B vendor/vx-apple-pkgs/packages-apple/vx-benchmark/tools/apple_suite.py plan
       - name: Load the pinned vx-deployer baseline resolver
         if: steps.plan.outcome == 'success' && !inputs.github-only
         uses: actions/checkout@v4
@@ -113,5 +114,7 @@ jobs:
       - uses: vezham/vx-deployer/.github/actions/common/setup-install@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
         with:
           HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
-      - name: Build and test Apple libraries
-        run: pnpm nx run-many -t build test-swift --projects=tag:platform:macos --parallel=2
+      - name: Test BrowserKit with the pinned Apple packages
+        run: |
+          git submodule update --init -- vendor/vx-apple-pkgs
+          pnpm nx run browser-kit:test-swift

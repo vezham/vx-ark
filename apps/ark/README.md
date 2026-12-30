@@ -8,6 +8,10 @@ Vezham Ark is a browser for iPhone, iPad, and Mac inspired by Arc Browser. We’
 
 `App/` contains the mobile client, `Mac/` contains the desktop client, and [BrowserKit](../../packages-apple/browser-kit/Package.swift) holds their shared Swift modules.
 
+Clone with `git clone --recurse-submodules` or run `git submodule update --init -- vendor/vx-apple-pkgs` from the workspace root after checkout. The [Apple packages](https://github.com/vezham/vx-apple-pkgs) submodule pins the Swift libraries, metadata generator and benchmark tools together. Use the standalone manifests to keep BrowserKit's dependencies limited to VxShare. Run `pnpm install --frozen-lockfile` in this workspace. No second Node installation is required.
+
+To update the pin, check out a tested commit in `vendor/vx-apple-pkgs`, run Ark's generation, builds and tests, then stage the updated gitlink. Push the shared commit before publishing the Ark change.
+
 Edit `vx.app.yaml` for app identity and version, `vx.deploy.yaml` for platform build settings, and `vx.nav.yaml` for the mobile sidebar’s Settings item.
 
 From the workspace root, run `pnpm nx run ark:generate` to generate the Xcode project. Open `apps/ark/Ark.xcodeproj` and run the Ark scheme on an iOS simulator or ArkMac on your Mac. The corresponding CLI targets are `ark:build-ios` and `ark:build-mac`.

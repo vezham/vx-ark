@@ -10,7 +10,7 @@ Use the app's wrapper where available, or pass the app directory as the first ar
 
 These scripts expect workspace dependencies, XcodeGen, Xcode, and jq. The release command also uses the signed-in Xcode account, the Sparkle signing key and `dmgbuild==2.0.0`. Cloudflare credentials are supplied through Wrangler. App-specific export, optional WebKit bundling, and release validation hooks stay in the app's `tools/` folder.
 
-For in-app updates, follow the [VxUpdates integration guide](../../../packages-apple/vx-updates/README.md). Each app has its own Sparkle feed, public key and checks for work that must finish before relaunch.
+For in-app updates, follow the [VxUpdates integration guide](https://github.com/vezham/vx-apple-pkgs/blob/timeline/packages-apple/vx-updates/README.md). Each app has its own Sparkle feed, public key and checks for work that must finish before relaunch.
 
 ## Shared Mac installer
 

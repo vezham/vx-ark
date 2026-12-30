@@ -2,12 +2,11 @@
   "name": "school-os",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
-  "implicitDependencies": ["config-apple"],
   "tags": ["category:app"],
   "targets": {
     "metadata:generate": {
       "options": {
-        "command": "node --import tsx packages-apple/config/src/lib/metadata/cli.ts generate {projectRoot}"
+        "command": "node --import tsx vendor/vx-apple-pkgs/packages-apple/config/src/lib/metadata/cli.ts generate {projectRoot}"
       }
     },
     "generate": {

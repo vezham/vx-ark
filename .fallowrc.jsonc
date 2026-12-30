@@ -2,6 +2,7 @@
   "$schema": "./node_modules/fallow/schema.json",
   "ignorePatterns": [
     "**/node_modules/**",
+    "vendor/vx-apple-pkgs/**",
     "**/dist/**",
     "**/.output/**",
     "**/.next/**",
@@ -37,8 +38,7 @@
     "**/src/router.tsx",
     // vx-bot/NOTE: For TanStack Docs app
     "**/content/**/*.mdx",
-    // vx-bot/NOTE: Apple CLIs, Swift-loaded resources, and standalone Ark tools.
-    "packages-apple/config/src/lib/*/cli.ts",
+    // vx-bot/NOTE: Swift-loaded resources and standalone Ark tools.
     "packages-apple/browser-kit/Sources/BrowserCore/Resources/css-overview.js",
     "packages-apple/browser-kit/Sources/WebKitEngine/Resources/*.js",
     "apps/ark/Mac/Resources/Demo/supper.{css,js}",

@@ -55,6 +55,7 @@ jobs:
     with:
       app: ark
       driver: apps/ark/ArkBenchmarks
+      tools: apps/ark/ArkBenchmarks/tools
       identifier: app.vezham.ark.layoutbench
       sdk: macosx
       xcode: '27.2'
@@ -81,6 +82,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: true
           persist-credentials: false
       - uses: vezham/vx-deployer/.github/actions/apps-desktop/setup-benchmark-mac@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
         id: previous
@@ -94,7 +96,7 @@ jobs:
           VX_REPORT: ${{ runner.temp }}/ark-mobile.json
         run: |
           python3 -B apps/ark/ArkBenchmarks/mobile.py
-          python3 -B packages-apple/vx-benchmark/tools/apple_suite.py check
+          python3 -B vendor/vx-apple-pkgs/packages-apple/vx-benchmark/tools/apple_suite.py check
           python3 -B apps/ark/ArkBenchmarks/results.py "$VX_REPORT" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:

@@ -4,7 +4,7 @@
 set -euo pipefail
 umask 077
 export CI=true PYTHONUNBUFFERED=1 VX_DRIVER=apps/ark/ArkBenchmarks
-export VX_TOOLS=packages-apple/vx-benchmark/tools
+export VX_TOOLS=vendor/vx-apple-pkgs/packages-apple/vx-benchmark/tools
 [[ "$(uname -s -m)" == "Darwin arm64" && "$(stat -f%Su /dev/console)" == "$(whoami)" ]] || exit 75
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 echo "Reserved $(sysctl -n machdep.cpu.brand_string), $(sw_vers -productVersion), $VX_SUITE"
@@ -30,11 +30,14 @@ checkout() {
     cd "$dest"
     git remote add origin https://github.com/vezham/vx-ark.git
     git sparse-checkout init --cone
-    git sparse-checkout set apps/ark apps/ark-spike packages-apple apps-docs/docs/content/docs/ark
+    git sparse-checkout set apps/ark apps/ark-spike packages-apple vendor apps-docs/docs/content/docs/ark
     for delay in 0 3 8; do
       sleep "$delay"
       if git fetch -q --filter=blob:none --depth=1 origin "$sha" && git checkout -q --detach "$sha"; then
         [[ "$(git rev-parse HEAD)" == "$sha" ]]
+        if [[ -f .gitmodules ]]; then
+          git submodule update --init -- vendor/vx-apple-pkgs || exit 75
+        fi
         exit
       fi
     done
@@ -50,23 +53,7 @@ logged() {
 checkout "$GITHUB_SHA" candidate
 cd candidate
 if [[ "$VX_SUITE" == qa ]]; then
-  # These Swift-only Nx targets need neither node_modules nor registry credentials.
-  python3 - <<'PY'
-from pathlib import Path
-import json, subprocess
-for project in sorted(Path("packages-apple").glob("*/project.json")):
-    spec = json.loads(project.read_text())
-    if "platform:macos" in spec.get("tags", []):
-        for target in ("build", "test-swift"):
-            if target in spec["targets"]:
-                opts = spec["targets"][target]["options"]
-                print(spec["name"], target)
-                result = subprocess.run(["bash", "-ec", opts["command"]], cwd=opts["cwd"],
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                if result.returncode:
-                    print(result.stdout[-4000:])
-                    result.check_returncode()
-PY
+  (cd packages-apple/browser-kit && logged swift test --jobs 2)
   exit 0
 fi
 
@@ -112,7 +99,7 @@ if [[ "$requested" != mobile ]]; then
       exit(75)
     }'
   python3 -B -m unittest discover -s "$VX_DRIVER"
-  (cd packages-apple/vx-benchmark && logged swift test)
+  (cd vendor/vx-apple-pkgs/packages-apple/vx-benchmark && logged swift test)
   (cd packages-apple/browser-kit && logged swift test --jobs 2)
   export VX_IDENTIFIER=app.vezham.ark.layoutbench VX_SDK=macosx
   inputs=$(git rev-parse "HEAD:$VX_DRIVER")

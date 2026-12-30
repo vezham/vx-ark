@@ -1,0 +1,3 @@
+[submodule "vendor/vx-apple-pkgs"]
+	path = vendor/vx-apple-pkgs
+	url = https://github.com/vezham/vx-apple-pkgs.git

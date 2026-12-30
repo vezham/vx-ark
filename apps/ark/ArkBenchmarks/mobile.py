@@ -40,6 +40,8 @@ def run(command, timeout=900, cwd=None):
 
 
 def build(source, version, derived):
+    if (source / ".gitmodules").is_file():
+        run(["git", "submodule", "update", "--init", "--", "vendor/vx-apple-pkgs"], cwd=source)
     root = source / "apps/ark"
     print(f"Building simulator tests {version}", flush=True)
     # Only mutate the two disposable checkouts, never a developer's Xcode project.

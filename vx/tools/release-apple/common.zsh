@@ -34,7 +34,7 @@ export_project() {
 }
 
 project_config() {
-  (cd "$workspace" && node --import tsx packages-apple/config/src/lib/project-config/cli.ts "$@")
+  (cd "$workspace" && node --import tsx vendor/vx-apple-pkgs/packages-apple/config/src/lib/project-config/cli.ts "$@")
 }
 
 read_macos_config() {
