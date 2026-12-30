@@ -67,6 +67,8 @@ jobs:
       HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
   mobile:
+    # vx-deployer's recovery action matches measure (<suite>) on lost hosts.
+    name: measure (mobile)
     needs: reserved
     if: needs.reserved.outputs.provider == 'github' && (inputs.suite == 'mobile' || (inputs.suite || 'full') == 'full')
     runs-on: macos-26
