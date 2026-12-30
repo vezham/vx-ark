@@ -1,6 +1,7 @@
 import base64
 import datetime as dt
 import gzip
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -67,3 +68,15 @@ class ReservationTests(unittest.TestCase):
                          ["launch_ms"]["median"], 23)
         with self.assertRaises(ValueError):
             samples("ARK_READY_MS=123\n")
+
+    def test_mobile_summary_uses_first_pair_medians(self):
+        case = samples("ARK_READY_MS=21\nARK_READY_MS=22\nARK_READY_MS=25")
+        old = samples("ARK_READY_MS=24\nARK_READY_MS=23\nARK_READY_MS=21")
+        pair = dict(baseline=old, loss_percent={"launch_ms": -4}, over_tolerance=[])
+        report = dict(suite="mobile", version="1.2.3", baseline_version="1.2.2", baseline_sha="a" * 40,
+                      cases={"iOS": case}, comparisons={"iOS": dict(pairs=[pair], confirmed=[])},
+                      machine=dict(cpu="Apple", memory=1, os="26"), started="today", runtime="26.5",
+                      configuration="Debug UI test", failures={}, regressions=[], complete=True)
+        with patch("sys.stdout", new_callable=io.StringIO) as output:
+            daytona.markdown(report)
+        self.assertIn("| iOS | 23.0 | 22.0 | Passed |", output.getvalue())

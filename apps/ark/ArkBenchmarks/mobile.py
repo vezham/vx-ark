@@ -59,9 +59,15 @@ def build(source, version, derived):
     if plistlib.loads(info.read_bytes())["CFBundleShortVersionString"] != version:
         raise ValueError("Unexpected simulator build version")
 
+    # The generated manifest pins the exact products we just verified. Supplying
+    # the project again would resolve all Swift packages on every single launch.
+    manifest, = (derived / "Build/Products").glob("*.xctestrun")
+
     def measure(device):
-        output = run(command + ["-destination", "platform=iOS Simulator,id=" + device,
-                                "test-without-building"], timeout=600, cwd=root)
+        output = run(["xcodebuild", "-xctestrun", str(manifest),
+                      "-destination", "platform=iOS Simulator,id=" + device,
+                      "-only-testing:" + TEST, "-parallel-testing-enabled", "NO",
+                      "test-without-building"], timeout=600, cwd=derived)
         return samples(output)
     return measure
 

@@ -29,8 +29,15 @@ def rows(report):
 def markdown(report):
     print(f'### Ark {report["version"]} · {report["suite"]} · {report["machine"]["cpu"]}')
     print()
-    print("| Case | Space (ms) | After visits (ms) | Tab (ms) | Peak app MiB | Web score | Status |")
-    print("| --- | ---: | ---: | ---: | ---: | ---: | --- |")
+    mobile = report["suite"] == "mobile"
+    if mobile:
+        print(f'{report["configuration"]} · Simulator {report["runtime"]} · 10 tabs · 3 measured launches per build')
+        print()
+        print("| Platform | Previous (ms) | Current (ms) | Status |")
+        print("| --- | ---: | ---: | --- |")
+    else:
+        print("| Case | Space (ms) | After visits (ms) | Tab (ms) | Peak app MiB | Web score | Status |")
+        print("| --- | ---: | ---: | ---: | ---: | ---: | --- |")
     for row in rows(report):
         case = report["cases"][row["case"]]
         status = "Over budget" if case.get("over_budget_ms") else "Passed"
@@ -40,7 +47,12 @@ def markdown(report):
             status = "Regression"
         if row["case"] in report["failures"]:
             status = "Failed"
-        print(f'| {row["case"]} | {row["switch_ms"]} | {row["tour_ms"]} | {row["tab_ms"]} | {row["peak_app_mib"]} | {row["score"]} | {status} |')
+        if mobile:
+            first = report["comparisons"][row["case"]]["pairs"][0]
+            before = first["baseline"]["summary"]["launch_ms"]["median"]
+            print(f'| {row["case"]} | {before} | {row["launch_ms"]} | {status} |')
+        else:
+            print(f'| {row["case"]} | {row["switch_ms"]} | {row["tour_ms"]} | {row["tab_ms"]} | {row["peak_app_mib"]} | {row["score"]} | {status} |')
     print()
     if "comparisons" in report:
         print(f'Baseline {report["baseline_version"]} ({report["baseline_sha"]}) on this VM. Positive deltas mean slower or higher memory use.')
