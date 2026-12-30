@@ -9,13 +9,15 @@ on:
         type: string
         required: true
     secrets:
+      ARK_DAYTONA_EXEC:
+        required: false
       HEROUI_AUTH_TOKEN:
         required: false
   workflow_dispatch:
     inputs:
       suite:
         type: choice
-        options: [full, smoke, core, browsing, offline, web]
+        options: [full, smoke, core, browsing, offline, web, mobile]
         default: full
         description: 'Full and web contact BrowserBench.org'
       version:
@@ -26,17 +28,29 @@ on:
         type: boolean
         default: false
         description: Rebuild the baseline even if a matching bundle exists
-      intel:
+      github-only:
         type: boolean
-        default: true
-        description: Use Intel for standalone smoke and browsing jobs
+        default: false
+        description: Exercise the GitHub Apple silicon fallback directly
 
 permissions:
   contents: read
 
 jobs:
-  benchmarks:
+  reserved:
     if: github.repository == 'vezham/vx-ark' && github.ref == 'refs/heads/timeline'
+    uses: ./.github/workflows/ark-daytona.yml
+    with:
+      suite: ${{ inputs.suite || 'full' }}
+      version: ${{ inputs.version || '' }}
+      cold: ${{ inputs.cold || false }}
+      github-only: ${{ inputs.github-only || false }}
+    secrets:
+      ARK_DAYTONA_EXEC: ${{ secrets.ARK_DAYTONA_EXEC }}
+
+  benchmarks:
+    needs: reserved
+    if: needs.reserved.outputs.provider == 'github' && inputs.suite != 'mobile'
     uses: vezham/vx-deployer/.github/workflows/apple-benchmarks.yml@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
     with:
       app: ark
@@ -47,7 +61,42 @@ jobs:
       suite: ${{ inputs.suite || 'full' }}
       version: ${{ inputs.version || '' }}
       cold: ${{ inputs.cold || false }}
-      intel: ${{ inputs.intel || false }}
+      intel: false
       enforce-budgets: ${{ vars.ARK_ENFORCE_PERFORMANCE_BUDGETS == 'true' }}
     secrets:
       HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
+
+  mobile:
+    needs: reserved
+    if: needs.reserved.outputs.provider == 'github' && (inputs.suite == 'mobile' || (inputs.suite || 'full') == 'full')
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      VX_VERSION: ${{ needs.reserved.outputs.version }}
+      VX_CASES: '2'
+      VX_SUITE: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: vezham/vx-deployer/.github/actions/apps-desktop/setup-benchmark-mac@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
+        id: previous
+        with:
+          version: ${{ needs.reserved.outputs.version }}
+      - name: Compare iPhone and iPad launches on this VM
+        env:
+          VX_BASE_SHA: ${{ steps.previous.outputs.sha }}
+          VX_PREVIOUS: ${{ steps.previous.outputs.version }}
+          VX_SOURCE: ${{ steps.previous.outputs.baseline }}
+          VX_REPORT: ${{ runner.temp }}/ark-mobile.json
+        run: |
+          python3 -B apps/ark/ArkBenchmarks/mobile.py
+          python3 -B packages-apple/vx-benchmark/tools/apple_suite.py check
+          python3 -B apps/ark/ArkBenchmarks/results.py "$VX_REPORT" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ark-benchmarks-mobile-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ark-mobile.json
+          if-no-files-found: error
+          retention-days: 30

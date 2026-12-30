@@ -15,7 +15,16 @@ env:
   NX_NO_CLOUD: true
 
 jobs:
+  reserved:
+    uses: ./.github/workflows/ark-daytona.yml
+    with:
+      suite: native
+    secrets:
+      ARK_DAYTONA_EXEC: ${{ secrets.ARK_DAYTONA_EXEC }}
+
   native:
+    needs: reserved
+    if: needs.reserved.outputs.provider == 'github'
     name: Build and test Ark
     runs-on: xcode-27
     timeout-minutes: 30

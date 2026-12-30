@@ -43,12 +43,16 @@ env:
   HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
 jobs:
+  apple:
+    uses: ./.github/workflows/ark-daytona.yml
+    with:
+      suite: qa
+    secrets:
+      ARK_DAYTONA_EXEC: ${{ secrets.ARK_DAYTONA_EXEC }}
+      HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
+
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-latest, macos-26-intel]
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
 
     steps:
       - name: 🔵 · 🔎 Set short SHA
@@ -67,18 +71,10 @@ jobs:
           HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
       - name: Check the benchmark runner
-        if: runner.os == 'Linux'
         run: pnpm nx run ark:test-benchmark
 
       - name: 🔵 · 🏗️ Build web and tooling
-        if: runner.os == 'Linux'
         run: pnpm nx run-many -t build --exclude=tag:platform:macos
-
-      - name: 🔵 · 🏗️ Build and test Apple libraries
-        if: runner.os == 'macOS'
-        run: |
-          xcodebuild -version
-          pnpm nx run-many -t build test-swift --projects=tag:platform:macos --parallel=2
 
       - name: 🟠 · ⛭ NX • Post Ops
         if: always()
@@ -278,7 +274,7 @@ jobs:
 
   summary:
     if: always()
-    needs: [audit, build, types, lint, format, tests, e2e]
+    needs: [audit, apple, build, types, lint, format, tests, e2e]
     runs-on: ubuntu-latest
 
     steps:

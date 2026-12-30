@@ -1,0 +1,19 @@
+import XCTest
+
+// Copied into ArkUITests in disposable CI checkouts of both revisions.
+@MainActor
+final class MobileLaunch: XCTestCase {
+    func testRestoredTabs() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "10"]
+        for iteration in 0...3 {
+            let start = ProcessInfo.processInfo.systemUptime
+            app.launch()
+            XCTAssertTrue(app.webViews.firstMatch.staticTexts["Tab 10"].waitForExistence(timeout: 35))
+            let milliseconds = (ProcessInfo.processInfo.systemUptime - start) * 1000
+            if iteration > 0 { print("ARK_READY_MS=\(milliseconds)") }
+            app.terminate()
+        }
+    }
+}

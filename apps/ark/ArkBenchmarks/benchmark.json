@@ -3,14 +3,14 @@
   "full": ["offline", "web"],
   "suites": {
     "offline": { "runner": "macos-26", "cases": 22, "minutes": 180 },
-    "web": { "runner": "macos-26-intel", "cases": 3, "minutes": 180 },
+    "web": { "runner": "macos-26", "cases": 3, "minutes": 180 },
     "smoke": {
-      "runner": "macos-26-intel",
+      "runner": "macos-26",
       "alternate": "xcode-27",
       "cases": 8
     },
     "browsing": {
-      "runner": "macos-26-intel",
+      "runner": "macos-26",
       "alternate": "xcode-27",
       "cases": 4
     },

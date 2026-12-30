@@ -1,0 +1,117 @@
+name: Ark reserved Mac
+
+on:
+  workflow_call:
+    inputs:
+      suite:
+        type: string
+        required: true
+      version:
+        type: string
+        default: ''
+      cold:
+        type: boolean
+        default: false
+      github-only:
+        type: boolean
+        default: false
+    secrets:
+      HEROUI_AUTH_TOKEN:
+        required: false
+      ARK_DAYTONA_EXEC:
+        required: false
+    outputs:
+      provider:
+        value: ${{ jobs.route.outputs.provider }}
+      version:
+        value: ${{ jobs.route.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 285
+    outputs:
+      provider: ${{ steps.run.outputs.provider || steps.skip.outputs.provider }}
+      version: ${{ steps.plan.outputs.version }}
+    env:
+      VX_DRIVER: apps/ark/ArkBenchmarks
+      VX_SUITE: ${{ inputs.suite }}
+      VX_EXPECTED: ${{ inputs.version }}
+      VX_INTEL: 'false'
+    steps:
+      - name: Keep forks and other branches on GitHub
+        id: skip
+        if: github.repository != 'vezham/vx-ark' || github.ref != 'refs/heads/timeline'
+        run: echo provider=github >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.skip.outcome == 'skipped'
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ contains(fromJSON('["qa","native"]'), inputs.suite) && 1 || 0 }}
+      - name: Check the requested suite and release version
+        id: plan
+        if: steps.skip.outcome == 'skipped' && !contains(fromJSON('["qa","native"]'), inputs.suite)
+        run: |
+          if [[ "$VX_SUITE" == mobile ]]; then
+            [[ -z "$VX_EXPECTED" && "$GITHUB_EVENT_NAME" != schedule ]]
+            export VX_SUITE=full
+          fi
+          python3 -B packages-apple/vx-benchmark/tools/apple_suite.py plan
+      - name: Load the pinned vx-deployer baseline resolver
+        if: steps.plan.outcome == 'success' && !inputs.github-only
+        uses: actions/checkout@v4
+        with:
+          repository: vezham/vx-deployer
+          ref: f3df1fb6aac22281d64b2da9f533f4a9c0153b13
+          path: deployer
+          sparse-checkout: .github/actions/apps-desktop/setup-benchmark-mac
+          persist-credentials: false
+      - name: Resolve the previous published commit on GitHub
+        if: steps.plan.outcome == 'success' && !inputs.github-only
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG_PREFIX: v
+        run: python3 -B deployer/.github/actions/apps-desktop/setup-benchmark-mac/previous.py
+      - name: Try the reserved Apple silicon Mac
+        if: steps.skip.outcome == 'skipped'
+        id: run
+        env:
+          ARK_DAYTONA_EXEC: ${{ !inputs.github-only && secrets.ARK_DAYTONA_EXEC || '' }}
+          ARK_DAYTONA_TOOLBOX: ${{ vars.ARK_DAYTONA_TOOLBOX }}
+          ARK_DAYTONA_UNTIL: ${{ vars.ARK_DAYTONA_UNTIL }}
+          VX_BASE_SHA: ${{ steps.previous.outputs.sha }}
+          VX_PREVIOUS: ${{ steps.previous.outputs.version }}
+          VX_VERSION: ${{ steps.plan.outputs.version }}
+          VX_COLD: ${{ inputs.cold }}
+          VX_ENFORCE_BUDGETS: ${{ vars.ARK_ENFORCE_PERFORMANCE_BUDGETS == 'true' }}
+        run: python3 -B "$VX_DRIVER/daytona.py"
+      - name: Save the validated reports
+        if: steps.run.outputs.provider == 'daytona' && steps.plan.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ark-benchmarks-daytona-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ark-*.json
+          if-no-files-found: error
+          retention-days: 30
+
+  libraries:
+    needs: route
+    if: inputs.suite == 'qa' && needs.route.outputs.provider == 'github'
+    runs-on: macos-26
+    env:
+      NX_NO_CLOUD: true
+    steps:
+      - uses: vezham/vx-deployer/.github/actions/common/setup-checkout@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
+        with:
+          GIT_REPO: ${{ github.repository }}
+          GIT_BRANCH: ${{ github.sha }}
+      - uses: vezham/vx-deployer/.github/actions/common/setup-install@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
+        with:
+          HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
+      - name: Build and test Apple libraries
+        run: pnpm nx run-many -t build test-swift --projects=tag:platform:macos --parallel=2

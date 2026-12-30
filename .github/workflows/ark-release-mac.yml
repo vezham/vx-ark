@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
       intel:
-        description: 'Use Intel for preflight and package checks. Full benchmarks use both architectures.'
+        description: 'Use Intel for preflight and package checks. Benchmarks use Apple silicon.'
         type: boolean
         default: false
       publish:
@@ -51,6 +51,7 @@ jobs:
     with:
       version: ${{ inputs.version }}
     secrets:
+      ARK_DAYTONA_EXEC: ${{ secrets.ARK_DAYTONA_EXEC }}
       HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
   release:
