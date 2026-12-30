@@ -9,6 +9,11 @@ export VX_TOOLS=packages-apple/vx-benchmark/tools
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 echo "Reserved $(sysctl -n machdep.cpu.brand_string), $(sw_vers -productVersion), $VX_SUITE"
 xcodebuild -version || exit 75
+# A crashed simulator system app can leave a host crash dialog in front of
+# every subsequent benchmark. Keep the .ips files on this disposable CI Mac.
+if [[ "$VX_SUITE" == mobile || "$VX_SUITE" == full ]]; then
+  defaults write com.apple.CrashReporter DialogType -string none
+fi
 # A named Daytona process serializes the VM. Use fresh working trees each run.
 cache="$HOME/.ark-bench-cache"
 mkdir -p "$cache"
@@ -99,6 +104,13 @@ export VX_SOURCE="$RUNNER_TEMP/previous"
 checkout "$VX_BASE_SHA" "$VX_SOURCE"
 requested=$VX_SUITE
 if [[ "$requested" != mobile ]]; then
+  # Treat a blocked desktop as unavailable before measurement. Never dismiss
+  # arbitrary alerts or convert failed layout assertions to infrastructure skips.
+  swift -e 'import AppKit
+    if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.UserNotificationCenter" {
+      print("A host notification is blocking the benchmark desktop")
+      exit(75)
+    }'
   python3 -B -m unittest discover -s "$VX_DRIVER"
   (cd packages-apple/vx-benchmark && logged swift test)
   (cd packages-apple/browser-kit && logged swift test --jobs 2)
