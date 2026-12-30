@@ -22,4 +22,4 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Retry lost runners without checking out any triggering code
-        uses: vezham/vx-deployer/.github/actions/apps-desktop/retry-benchmark-job@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
+        uses: vezham/vx-deployer/.github/actions/apps-desktop/retry-benchmark-job@00eb246f6b6741ce7989d1b9406dc948580375c6
