@@ -23,8 +23,7 @@ struct WindowColumns: NSViewControllerRepresentable {
     }
 
     func updateNSViewController(_ controller: ColumnsController, context: Context) {
-        controller.setSidebar(docked: sidebarDocked)
-        controller.setPanel(open: panelOpen)
+        controller.setColumns(sidebarDocked: sidebarDocked, panelOpen: panelOpen)
     }
 }
 
@@ -36,6 +35,7 @@ final class ColumnsController: NSSplitViewController {
     private var startsDocked: Bool
     private var startsOpen: Bool
     private var placed = false
+    private var updateScheduled = false
     private let sidebarOnRight: Bool
 
     init(browser: Browser, sidebarDocked: Bool, panelOpen: Bool, sidebarOnRight: Bool = false) {
@@ -119,16 +119,20 @@ final class ColumnsController: NSSplitViewController {
         panelItem.isCollapsed = !startsOpen
     }
 
-    func setSidebar(docked: Bool) {
-        startsDocked = docked
-        guard placed else { return }
-        animate(sidebarItem, collapsed: !docked)
-    }
-
-    func setPanel(open: Bool) {
-        startsOpen = open
-        guard placed else { return }
-        animate(panelItem, collapsed: !open)
+    func setColumns(sidebarDocked: Bool, panelOpen: Bool) {
+        guard startsDocked != sidebarDocked || startsOpen != panelOpen else { return }
+        startsDocked = sidebarDocked
+        startsOpen = panelOpen
+        // Collapsing an NSSplitViewItem immediately lays out the hosted SwiftUI
+        // views. Let the representable finish rendering first, and coalesce
+        // changes to both columns into one resize using the latest state.
+        guard placed, !updateScheduled else { return }
+        updateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.updateScheduled = false
+            self.animateColumns()
+        }
     }
 
     /// An interrupted animation (another toggle, a layout pass) can leave a column where it was: put
@@ -157,14 +161,15 @@ final class ColumnsController: NSSplitViewController {
         item === sidebarItem ? !startsDocked : !startsOpen
     }
 
-    private func animate(_ item: NSSplitViewItem, collapsed: Bool) {
-        guard item.isCollapsed != collapsed else { return }
+    private func animateColumns() {
+        let changes = [sidebarItem, panelItem].filter { $0.isCollapsed != wantsCollapsed($0) }
+        guard !changes.isEmpty else { return }
         let webViews = (splitView as? ColumnsSplitView)?.beginLiveResize() ?? []
         NSAnimationContext.runAnimationGroup { context in
             context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Motion.dockDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             context.allowsImplicitAnimation = true
-            item.animator().isCollapsed = collapsed
+            for item in changes { item.animator().isCollapsed = wantsCollapsed(item) }
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
                 ColumnsSplitView.endLiveResize(webViews)

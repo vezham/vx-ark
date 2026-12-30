@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.78 · More reliable tab switching on Mac
+
+Fixed an issue that could make tabs stop responding to clicks or leave a blank page after switching tabs with the keyboard. The fix covers all four sidebar positions, including when you reveal the sidebar in fullscreen.
+
 ## 1.1.77 · Share a Space or folder as a link
 
 Preview the pages in a Space or folder before sharing an encrypted copy. Anyone with the complete link can open it and import it as a new Space. Choose Update Link to share later changes or Revoke to stop future access. People keep copies they already saved.

@@ -28,6 +28,9 @@ struct ColumnsCheck {
         if ProcessInfo.processInfo.environment["ARK_CHECK_NAVIGATION"] == "1" {
             exit(await checkNavigation(window, browser: browser) ? 0 : 1)
         }
+        if let raw = ProcessInfo.processInfo.environment["ARK_CHECK_TAB_PRESENTATION"], let port = UInt16(raw) {
+            exit(await checkTabPresentation(window, browser: browser, layout: layout, port: port) ? 0 : 1)
+        }
         if let mode = ProcessInfo.processInfo.environment["ARK_CHECK_RECOVERY"] {
             let passed = await checkRecovery(window, browser: browser, layout: layout, floating: mode == "floating")
             exit(passed ? 0 : 1)
@@ -1179,6 +1182,130 @@ struct ColumnsCheck {
             mouse(.leftMouseUp, end)
             await check.pause(0.45)
         }
+    }
+
+    /// Run with tools/check-tab-presentation.py. A loaded tab can still be detached
+    /// from the window, so check both view ownership and the composited pixels.
+    private func checkTabPresentation(_ window: NSWindow, browser: Browser, layout: String, port: UInt16) async -> Bool {
+        guard !browser.library.persistsSession, let screen = NSScreen.screens.first,
+              let content = window.contentView, let original = CGEvent(source: nil)?.location else { return false }
+        defer { CGWarpMouseCursorPosition(original) }
+        if browser.intro != nil { browser.skipIntro() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.acceptsMouseMovedEvents = true
+        await pause(0.5)
+        window.setFrame(screen.visibleFrame.insetBy(dx: 36, dy: 36), display: true)
+        let horizontal = layout == "top" || layout == "bottom"
+        let space = browser.library.addSpace()
+        browser.selectSpace(space)
+        let base = URL(string: "http://127.0.0.1:\(port)")!
+        let blue = browser.newTab(url: base.appending(path: "blue"), in: space)
+        let red = browser.newTab(url: base.appending(path: "red"), in: space)
+
+        func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+                event?.flags = flags
+                event?.postToPid(getpid())
+            }
+        }
+        func visible() -> Bool {
+            horizontal ? anchor("Change Space", in: content) != nil : browser.isSidebarDocked || browser.isSidebarPeeking
+        }
+        func painted(_ tab: BrowserTab, _ name: String) async -> Bool {
+            for _ in 0..<60 {
+                if browser.currentTab === tab, let web = browser.library.existingController(for: tab)?.page.view as? WKWebView,
+                   web.window === window, !web.isLoading, web.url == tab.url,
+                   !web.isHiddenOrHasHiddenAncestor, web.visibleRect.width > 300, web.visibleRect.height > 150 {
+                    let rect = web.convert(web.visibleRect, to: nil)
+                    let sample = CGRect(x: rect.midX - 4, y: rect.midY - 4, width: 8, height: 8)
+                    guard let image = await capturePreview(window.convertToScreen(sample), in: window, name: "sample",
+                                                          fullWindow: name),
+                          let color = NSBitmapImageRep(cgImage: image).colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB)
+                    else { return false }
+                    let delta = color.redComponent - color.blueComponent
+                    if (tab === red ? delta : -delta) > 0.45 { return true }
+                }
+                await pause(0.05)
+            }
+            note("FAIL \(name) selected=\(browser.currentTab === tab) attached=\(browser.library.existingController(for: tab)?.page.view.window === window)")
+            return false
+        }
+
+        // First launch can still be activating and creating the window's WebKit
+        // processes. Don't send a shortcut until the initial page is on screen.
+        guard await painted(red, "initial") else { return false }
+        for stage in ["window", "fullscreen", "returned"] {
+            let full = stage == "fullscreen"
+            if window.styleMask.contains(.fullScreen) != full {
+                window.toggleFullScreen(nil)
+                for _ in 0..<60 where window.styleMask.contains(.fullScreen) != full || browser.isFullScreen != full {
+                    await pause(0.15)
+                }
+                await pause(0.9)
+            }
+            guard browser.isFullScreen == full, window.styleMask.contains(.fullScreen) == full else { return false }
+            if !NSApp.isActive || !window.isKeyWindow {
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+                await pause(0.4)
+            }
+            let bounds = content.bounds
+            let pointer = CheckPointer(window: window, screen: screen, bounds: bounds, browser: browser, check: self)
+            let center = CGPoint(x: bounds.midX, y: bounds.midY)
+            for floating in [true, false] {
+                let name = "\(stage)-\(floating ? "hover" : "docked")"
+                pointer.mouse(.mouseMoved, center)
+                await pause(0.15)
+                if browser.isSidebarDocked == floating { key(1, .maskCommand) } // ⌘S
+                await pause(0.65)
+                guard browser.isSidebarDocked != floating, visible() != floating else {
+                    note("FAIL \(name) toggle docked=\(browser.isSidebarDocked) visible=\(visible()) key=\(window.isKeyWindow) active=\(NSApp.isActive)")
+                    save(window, "toggle-failure")
+                    return false
+                }
+                if floating {
+                    await browser.library.unloadForDebugCheck(blue.id)
+                    guard !blue.hasLiveMacPage else { note("FAIL \(name) click target still loaded"); return false }
+                    for offset: CGFloat in [16, 8, 4, 3] {
+                        let point = horizontal ? CGPoint(x: bounds.midX, y: layout == "top" ? offset : bounds.height - offset)
+                            : CGPoint(x: layout == "left" ? offset : bounds.width - offset, y: bounds.midY)
+                        pointer.mouse(.mouseMoved, point)
+                        await pause(0.04)
+                    }
+                    await pause(0.6)
+                }
+                guard visible(), browser.currentTab === red else { note("FAIL \(name) reveal"); return false }
+                let target: CGPoint
+                if horizontal, let row = browser.horizontalTabDrag.frames[blue.id],
+                   let column = browser.horizontalTabDrag.column {
+                    let origin = column.convert(column.bounds, to: nil)
+                    target = CGPoint(x: origin.minX + row.midX, y: origin.maxY - row.midY)
+                } else if !horizontal, let side = browser.sidebarDragging, let row = side.rowFrames[blue.id] {
+                    target = CGPoint(x: side.originInWindow.x + row.midX, y: bounds.maxY - side.originInWindow.y - row.midY)
+                } else { note("FAIL \(name) missing tab frame"); return false }
+                pointer.mouse(.mouseMoved, CGPoint(x: target.x, y: bounds.maxY - target.y))
+                await pause(0.12)
+                await Self.clickHoverAction(window, point: target)
+                guard await painted(blue, name + "-click") else { return false }
+                pointer.mouse(.mouseMoved, center)
+                await pause(0.12)
+                if !floating {
+                    await browser.library.unloadForDebugCheck(red.id)
+                    guard !red.hasLiveMacPage else { note("FAIL \(name) shortcut target still loaded"); return false }
+                }
+                key(126, [.maskCommand, .maskAlternate]) // Previous Tab
+                guard await painted(red, name + "-keyboard") else { return false }
+                // Repeat on live pages using the alternate Next/Previous Tab shortcuts.
+                key(30, [.maskCommand, .maskShift]) // ⌘⇧]
+                guard await painted(blue, name + "-next") else { return false }
+                key(33, [.maskCommand, .maskShift]) // ⌘⇧[
+                guard await painted(red, name + "-previous"), browser.isSidebarDocked != floating else { return false }
+                note("PASS \(layout) \(name) click, ⌘⌥↑, ⌘⇧] and ⌘⇧[ rendered")
+            }
+        }
+        return true
     }
 
     /// Exercise the native field and the split it belongs to, using an isolated profile.

@@ -211,15 +211,16 @@ struct DeferredTabPage: View {
     private struct PageKey: Equatable {
         let tabID: UUID
         let generation: Int
+        let live: Bool
     }
 
-    @State private var page: NSView?
-    @State private var loadedKey: PageKey?
-
     var body: some View {
-        let key = PageKey(tabID: tab.id, generation: browser.library.pageSwaps)
+        // Library publishes hasLiveMacPage after installing the controller.
+        // Use its current view directly so a live switch keeps the host mounted
+        // and an unload can't leave a closed web view cached in SwiftUI state.
+        let key = PageKey(tabID: tab.id, generation: browser.library.pageSwaps, live: tab.hasLiveMacPage)
         Group {
-            if loadedKey == key, let page {
+            if key.live, let page = browser.library.existingController(for: tab)?.page.view {
                 PageHost(view: page, focusesPage: focusesPage, holdsWidth: holdsWidth, onClick: onClick)
             } else {
                 Color.clear
@@ -228,10 +229,9 @@ struct DeferredTabPage: View {
         .task(id: key) {
             await Task.yield()
             guard !Task.isCancelled else { return }
-            let view = browser.controller(for: tab).page.view
-            guard !Task.isCancelled else { return }
-            page = view
-            loadedKey = key
+            // Restore a sleeping page outside the render pass, or update the
+            // library's recency order for an already live tab.
+            _ = browser.controller(for: tab)
         }
     }
 }
@@ -593,7 +593,12 @@ struct PageHost: NSViewRepresentable {
         private var webKitTracks: Bool { NSApp.isActive && window?.isKeyWindow == true }
 
         override func mouseMoved(with event: NSEvent) { forwardHover(event) }
-        override func mouseEntered(with event: NSEvent) { forwardHover(event) }
+        override func mouseEntered(with event: NSEvent) {
+            // AppKit only defines trackingArea for enter/exit events. Asking
+            // a regular mouseMoved event for it raises an Objective-C exception.
+            guard let hoverArea, event.trackingArea === hoverArea else { return }
+            forwardHover(event)
+        }
         override func mouseExited(with event: NSEvent) { hideLinkHint(); leaveHover() }
 
         /// Set while handing an event to the page. A web view that doesn't take an event passes it back up the
@@ -602,12 +607,12 @@ struct PageHost: NSViewRepresentable {
 
         /// Only moves are passed on: WebKit works out entering and leaving links from those itself.
         private func forwardHover(_ event: NSEvent) {
-            guard !isForwarding, event.trackingArea === hoverArea else { return }
+            guard !isForwarding, let window, event.window === window else { return }
             guard !webKitTracks else { hoveredPage = nil; return }
             // Only the page that's actually under the pointer, not one covered by the find bar or a panel.
             let page = pageUnderPointer(event)
             if hoveredPage !== page { leaveHover() }
-            guard let page, let moved = Self.moveEvent(like: event) else { return }
+            guard let page, page === wantedPage, let moved = Self.moveEvent(like: event) else { return }
             hoveredPage = page
             isForwarding = true
             defer { isForwarding = false }
