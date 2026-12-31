@@ -1,8 +1,8 @@
-// spike-record: records one window to a .mov with ScreenCaptureKit, even while other windows
-// cover it, so SpikeArk can be filmed without taking the screen.
-// Usage: spike-record <windowID> <seconds> <out.mov> [fps]
-//        spike-record shot <windowID> <out.png>   (the window plus its app's menus and popovers on top)
-// Built by `tools/spikectl record`; runs under the terminal's Screen Recording permission.
+// arklab-record: records one window to a .mov with ScreenCaptureKit, even while other windows
+// cover it, so Ark Lab can be filmed without taking the screen.
+// Usage: arklab-record <windowID> <seconds> <out.mov> [fps]
+//        arklab-record shot <windowID> <out.png>   (the window plus its app's menus and popovers on top)
+// Built by `tools/arklab record`; runs under the terminal's Screen Recording permission.
 import Foundation
 import ScreenCaptureKit
 import AVFoundation
@@ -46,7 +46,7 @@ if args.count == 4, args[1] == "shot", let windowID = UInt32(args[2]) {
 }
 
 guard args.count >= 4, let windowID = UInt32(args[1]), let seconds = Double(args[2]) else {
-    FileHandle.standardError.write(Data("usage: spike-record <windowID> <seconds> <out.mov> [fps]\n".utf8))
+    FileHandle.standardError.write(Data("usage: arklab-record <windowID> <seconds> <out.mov> [fps]\n".utf8))
     exit(2)
 }
 let outURL = URL(fileURLWithPath: args[3])
@@ -56,7 +56,7 @@ final class Recorder: NSObject, SCStreamOutput, @unchecked Sendable {
     let writer: AVAssetWriter
     let input: AVAssetWriterInput
     var started = false
-    let queue = DispatchQueue(label: "spike-record")
+    let queue = DispatchQueue(label: "arklab-record")
 
     init(url: URL, width: Int, height: Int) throws {
         try? FileManager.default.removeItem(at: url)

@@ -67,7 +67,7 @@ final class AgentBridge {
         // The debug checks run beside your everyday Ark, which holds the usual port.
         if let p = ProcessInfo.processInfo.environment["ARK_AGENT_PORT"].flatMap(UInt16.init) { return p }
         #endif
-        // SpikeArk sets its own in Info.plist, so it can run beside Ark too.
+        // Ark Lab sets its own in Info.plist, so it can run beside Ark too.
         if let p = (Bundle.main.object(forInfoDictionaryKey: "ArkAgentPort") as? NSNumber)?.uint16Value { return p }
         return 47915
     }()
@@ -99,7 +99,7 @@ final class AgentBridge {
     @ObservationIgnored private var lastCall: Date?
     @ObservationIgnored private var idleTimer: Timer?
 
-    /// The name agents know Ark by. SpikeArk uses its own, so it never replaces Ark's.
+    /// The name agents know Ark by. Ark Lab uses its own, so it never replaces Ark's.
     static let mcpName = Bundle.main.object(forInfoDictionaryKey: "ArkMCPName") as? String ?? "ark"
     var endpoint: String { "http://127.0.0.1:\(Self.port)/mcp" }
     /// Watch a Demo, in the Agents panel.

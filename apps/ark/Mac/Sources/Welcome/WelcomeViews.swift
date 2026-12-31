@@ -238,7 +238,7 @@ enum WelcomeLevel: Int, CaseIterable {
 
     func reset() {
         generation += 1
-        #if SPIKE
+        #if ARK_LAB
         WelcomeImport.shared.reset()
         #endif
         done = []
@@ -248,7 +248,7 @@ enum WelcomeLevel: Int, CaseIterable {
 
 // MARK: - The page
 
-/// Lets the spike harness put a card in focus without a real pointer.
+/// Lets the Ark Lab harness put a card in focus without a real pointer.
 @MainActor @Observable final class WelcomeDebug {
     static let shared = WelcomeDebug()
     var focus: WelcomeStop?
@@ -560,7 +560,7 @@ private struct GalleryCard: View {
     @State private var playTasks: [Task<Void, Never>] = []
     /// The browser, kit or agent picked in the instruction card.
     @State private var choice: String?
-    #if SPIKE
+    #if ARK_LAB
     @State private var importer = WelcomeImport.shared
     #else
     @State private var showingMigration = false
@@ -612,7 +612,7 @@ private struct GalleryCard: View {
         .shadow(color: .black.opacity(hovering ? 0.12 : 0.05), radius: hovering ? 16 : 6, y: hovering ? 8 : 3)
         .animation(.smooth(duration: 0.3), value: hovering)
         .onHover { hovering = $0 }
-        #if SPIKE
+        #if ARK_LAB
         .onChange(of: importer.phase) { _, phase in
             guard stop == .importing else { return }
             if case .done = phase { complete() }
@@ -737,7 +737,7 @@ private struct GalleryCard: View {
     private func act() {
         switch stop {
         case .importing:
-            #if SPIKE
+            #if ARK_LAB
             if let name = choice, let s = importer.sources.first(where: { $0.name == name }) { importer.pick(s) }
             Task { await importer.run(into: browser.library) }
             #else
@@ -758,7 +758,7 @@ private struct GalleryCard: View {
         Color.clear
             .overlay {
                 if stop == .importing {
-                    #if SPIKE
+                    #if ARK_LAB
                     ImportPanel().environment(\.colorScheme, scheme)
                     #else
                     VStack(spacing: 18) {
@@ -850,7 +850,7 @@ private struct GalleryCard: View {
                 HStack(spacing: 4) { BigKey(text: "⌘"); BigKey(text: t ? "T" : "K") }
             } below: { EmptyView() }
         case .importing:
-            #if SPIKE
+            #if ARK_LAB
             ImportLead(done: done, skip: complete)
             #else
             Instruction(kind: .choose, done: done, title: "Move to Ark") {

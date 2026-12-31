@@ -38,8 +38,8 @@ enum IntroPhase: Int, Comparable {
 
 extension Browser {
     var presentsSetup: Bool {
-        #if SPIKE
-        // The Spike harness drives the individual gallery cards.
+        #if ARK_LAB
+        // The Ark Lab harness drives the individual gallery cards.
         return false
         #else
         return !isPrivateWindow && activeSplit == nil && Welcome.isWelcome(currentTab?.url)
@@ -71,7 +71,7 @@ extension Browser {
             tab.title = "Welcome"
             select(tab)
         }
-        #if SPIKE
+        #if ARK_LAB
         if playingIntro { playIntro() }
         #else
         commandBar = nil

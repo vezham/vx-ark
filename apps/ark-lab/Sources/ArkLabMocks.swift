@@ -2,13 +2,13 @@ import Foundation
 import BrowserCore
 import Extensibility
 
-/// Everything SpikeArk fakes, in one place: the dev servers Radar finds, the pages they serve,
+/// Everything Ark Lab fakes, in one place: the dev servers Radar finds, the pages they serve,
 /// the notes pinned to them, and what a connected agent does.
 ///
 /// Ports live in the 479xx range so they never clash with real dev servers (3000, 8080…) or with
 /// the daily-driver Ark's agent endpoint (47913).
 @MainActor
-enum SpikeMocks {
+enum ArkLabMocks {
     // MARK: Radar
 
     static let servers: [RadarServer] = [

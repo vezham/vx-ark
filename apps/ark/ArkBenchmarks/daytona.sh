@@ -29,7 +29,7 @@ checkout() {
     cd "$dest"
     git remote add origin https://github.com/vezham/vx-ark.git
     git sparse-checkout init --cone
-    git sparse-checkout set apps/ark apps/ark-spike packages-apple apps-docs/docs/content/docs/ark
+    git sparse-checkout set apps/ark apps/ark-lab packages-apple apps-docs/docs/content/docs/ark
     for delay in 0 3 8; do
       sleep "$delay"
       if git fetch -q --filter=blob:none --depth=1 origin "$sha" && git checkout -q --detach "$sha"; then
@@ -77,9 +77,9 @@ if [[ "$VX_SUITE" == native ]]; then
     logged xcodebuild -quiet -project Ark.xcodeproj -scheme Ark -configuration Debug \
       -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios" \
       "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$flags" CODE_SIGNING_ALLOWED=NO build)
-  (cd apps/ark-spike && xcodegen generate
-    logged xcodebuild -quiet -project SpikeArk.xcodeproj -scheme SpikeArk -configuration Debug \
-      -derivedDataPath "$RUNNER_TEMP/spike" CODE_SIGN_IDENTITY=- build)
+  (cd apps/ark-lab && xcodegen generate
+    logged xcodebuild -quiet -project ArkLab.xcodeproj -scheme ArkLab -configuration Debug \
+      -derivedDataPath "$RUNNER_TEMP/ark-lab" CODE_SIGN_IDENTITY=- build)
   exit 0
 fi
 

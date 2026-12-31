@@ -50,5 +50,5 @@ jobs:
       - name: Test BrowserKit
         run: pnpm nx run browser-kit:test-swift
 
-      - name: Build Ark for Mac, iOS Simulator and Spike
-        run: pnpm nx run-many -p ark ark-spike -t build-mac build-ios --parallel=1
+      - name: Build Ark for Mac, iOS Simulator and Ark Lab
+        run: pnpm nx run-many -p ark ark-lab -t build-mac build-ios --parallel=1

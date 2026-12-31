@@ -1,14 +1,14 @@
 {
-  "name": "ark-spike",
+  "name": "ark-lab",
   "projectType": "application",
-  "sourceRoot": "apps/ark-spike/Sources",
+  "sourceRoot": "apps/ark-lab/Sources",
   "implicitDependencies": ["ark", "browser-kit"],
   "targets": {
     "generate": {
       "executor": "nx:run-commands",
       "options": {
         "command": "xcodegen generate",
-        "cwd": "apps/ark-spike"
+        "cwd": "apps/ark-lab"
       },
       "dependsOn": [
         {
@@ -21,8 +21,8 @@
     "build-mac": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "xcodebuild -quiet -project SpikeArk.xcodeproj -scheme SpikeArk -configuration Debug -derivedDataPath ../../dist/ark-spike CODE_SIGN_IDENTITY=- build",
-        "cwd": "apps/ark-spike"
+        "command": "xcodebuild -quiet -project ArkLab.xcodeproj -scheme ArkLab -configuration Debug -derivedDataPath ../../dist/ark-lab CODE_SIGN_IDENTITY=- build",
+        "cwd": "apps/ark-lab"
       },
       "dependsOn": ["generate"]
     }

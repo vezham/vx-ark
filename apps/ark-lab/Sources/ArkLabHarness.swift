@@ -3,43 +3,42 @@ import SwiftUI
 import BrowserCore
 import Extensibility
 
-/// SpikeArk: the real Ark Mac UI over mock data, with a control channel so Claude can drive
-/// it precisely. Compiled only into the SpikeArk target (the `SPIKE` flag); Ark never sees it.
+/// The ArkLab target compiles Ark’s Mac UI with the `ARK_LAB` flag, sample data
+/// and a local control channel.
 ///
-/// - Its own bundle ID (`app.vezham.ark.spike`), so its sandbox container, defaults, history
-///   and website data are separate from the daily driver's.
+/// - Its bundle ID (`app.vezham.ark.lab`) keeps defaults, history and website data separate.
 /// - Mock dev servers on 47940–47943 that Radar lists and that serve real pages.
 /// - Seeded Notes and a scripted agent that calls Ark's real MCP tools.
-/// - The control channel on `127.0.0.1:47930`; see the Ark Spike README and `tools/spikectl`.
+/// - The control channel on `127.0.0.1:47930` used by `tools/arklab`.
 @MainActor
-enum SpikeHarness {
-    static let controlPort = UInt16((Bundle.main.object(forInfoDictionaryKey: "SpikeControlPort") as? NSNumber)?.intValue ?? 47930)
+enum ArkLabHarness {
+    static let controlPort = UInt16((Bundle.main.object(forInfoDictionaryKey: "ArkLabControlPort") as? NSNumber)?.intValue ?? 47930)
 
-    private static var servers: [Int: SpikeHTTPServer] = [:]
-    private static var control: SpikeHTTPServer?
+    private static var servers: [Int: ArkLabHTTPServer] = [:]
+    private static var control: ArkLabHTTPServer?
     private weak static var delegate: AppDelegate?
     private static let defaults = UserDefaults.standard
 
     /// Before the library loads: honour a reset, swap in mock data, skip the intro.
     static func willMakeLibrary() {
         let env = ProcessInfo.processInfo.environment
-        if defaults.bool(forKey: "spikeResetOnLaunch") || env["SPIKE_RESET"] == "1" {
+        if defaults.bool(forKey: "arkLabResetOnLaunch") || env["ARK_LAB_RESET"] == "1" {
             if let id = Bundle.main.bundleIdentifier { defaults.removePersistentDomain(forName: id) }
             try? FileManager.default.removeItem(at: Library.defaultSnapshotURL().deletingLastPathComponent())
             try? FileManager.default.removeItem(at: HistoryStore.defaultFileURL())
         }
-        RadarSample.servers = SpikeMocks.servers
-        if env["SPIKE_WELCOME"] != "1" { Preferences.hasSeenWelcome = true }
+        RadarSample.servers = ArkLabMocks.servers
+        if env["ARK_LAB_WELCOME"] != "1" { Preferences.hasSeenWelcome = true }
         if defaults.object(forKey: "agentsEnabled") == nil { defaults.set(true, forKey: "agentsEnabled") }
     }
 
     static func start(delegate: AppDelegate) {
         self.delegate = delegate
-        for s in SpikeMocks.servers where s.isUp { startMock(s.port) }
-        SpikeInput.watchMenus()
-        let control = SpikeHTTPServer(port: controlPort) { request in
+        for s in ArkLabMocks.servers where s.isUp { startMock(s.port) }
+        ArkLabInput.watchMenus()
+        let control = ArkLabHTTPServer(port: controlPort) { request in
             // Driving the app must never take the screen from whatever you are using. If a click or
-            // a focused field makes SpikeArk active, hand activation straight back.
+            // a focused field makes Ark Lab active, hand activation straight back.
             let before = NSWorkspace.shared.frontmostApplication
             let wasActive = NSApp.isActive
             let response = await route(request)
@@ -54,15 +53,15 @@ enum SpikeHarness {
         }
         control.start()
         self.control = control
-        NSLog("SpikeArk: control channel on http://127.0.0.1:\(controlPort)")
+        NSLog("Ark Lab: control channel on http://127.0.0.1:\(controlPort)")
 
         Task {
             let library = delegate.library
             while library.windows.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
             fakeRestarts(library)
-            if !defaults.bool(forKey: "spikeSeeded") {
+            if !defaults.bool(forKey: "arkLabSeeded") {
                 seed(library)
-                defaults.set(true, forKey: "spikeSeeded")
+                defaults.set(true, forKey: "arkLabSeeded")
             }
             try? await Task.sleep(for: .seconds(2))
             _ = await runScenario("history", delay: 0)
@@ -71,9 +70,9 @@ enum SpikeHarness {
 
     private static func startMock(_ port: Int) {
         guard servers[port] == nil else { return }
-        let server = SpikeHTTPServer(port: UInt16(port)) { request in
+        let server = ArkLabHTTPServer(port: UInt16(port)) { request in
             if request.path == "/favicon.ico" { return HTTPResponse(status: 404, body: "") }
-            return .html(SpikeMocks.page(port: port, path: request.path))
+            return .html(ArkLabMocks.page(port: port, path: request.path))
         }
         server.start()
         servers[port] = server
@@ -97,14 +96,14 @@ enum SpikeHarness {
 
     /// First launch (and after a reset): tabs on the mock servers, notes on their pages.
     private static func seed(_ library: Library) {
-        for note in SpikeMocks.notes() { _ = library.margin.add(note) }
+        for note in ArkLabMocks.notes() { _ = library.margin.add(note) }
         let spaces = library.regularSpaces
         let personal = spaces[0]
-        _ = library.insertTab(url: SpikeMocks.url(47943), in: personal, source: .link)
-        _ = library.insertTab(url: SpikeMocks.url(47941), in: personal, source: .link)
-        let shop = library.insertTab(url: SpikeMocks.url(47940, "/checkout"), in: personal, source: .link)
+        _ = library.insertTab(url: ArkLabMocks.url(47943), in: personal, source: .link)
+        _ = library.insertTab(url: ArkLabMocks.url(47941), in: personal, source: .link)
+        let shop = library.insertTab(url: ArkLabMocks.url(47940, "/checkout"), in: personal, source: .link)
         if spaces.count > 1 {
-            _ = library.insertTab(url: SpikeMocks.url(47940, "/cart"), in: spaces[1], source: .link)
+            _ = library.insertTab(url: ArkLabMocks.url(47940, "/cart"), in: spaces[1], source: .link)
         }
         if let window = library.activeWindow {
             window.selectSpace(personal)
@@ -118,7 +117,7 @@ enum SpikeHarness {
     /// Runs a scripted agent session through Ark's real MCP toolbox.
     static func runScenario(_ name: String, delay: Double) async -> [String: Any] {
         guard let library = delegate?.library else { return ["ok": false, "error": "Not ready"] }
-        guard let (agent, steps) = SpikeMocks.scenario(name) else { return ["ok": false, "error": "No scenario \(name)"] }
+        guard let (agent, steps) = ArkLabMocks.scenario(name) else { return ["ok": false, "error": "No scenario \(name)"] }
         var results: [[String: Any]] = []
         for step in steps {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
@@ -129,7 +128,7 @@ enum SpikeHarness {
 
     static func callTool(_ tool: String, args: [String: Any], agent: String, library: Library) async -> [String: Any] {
         let toolbox = library.agents.toolbox
-        let session = "spike-" + agent
+        let session = "ark-lab-" + agent
         let initialize: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize",
                                          "params": ["protocolVersion": AgentToolbox.protocolVersion, "capabilities": [:] as [String: Any],
                                                     "clientInfo": ["name": agent, "version": "mock"]]]
@@ -148,7 +147,7 @@ enum SpikeHarness {
 
     // MARK: Control channel
 
-    private static func route(_ r: SpikeHTTPServer.Request) async -> HTTPResponse {
+    private static func route(_ r: ArkLabHTTPServer.Request) async -> HTTPResponse {
         // Pages can reach localhost, but always send an Origin; the CLI doesn't.
         if let origin = r.headers["origin"], !origin.hasPrefix("http://127.0.0.1"), !origin.hasPrefix("http://localhost:\(controlPort)") {
             return .error("Forbidden", status: 403)
@@ -157,58 +156,58 @@ enum SpikeHarness {
         let j = r.json
         func num(_ k: String) -> Double? { (j[k] as? NSNumber)?.doubleValue ?? r.query[k].flatMap(Double.init) }
         func str(_ k: String) -> String? { j[k] as? String ?? r.query[k] }
-        let mods = SpikeInput.flags(j["mods"] as? [String] ?? (str("mods")?.split(separator: ",").map(String.init) ?? []))
+        let mods = ArkLabInput.flags(j["mods"] as? [String] ?? (str("mods")?.split(separator: ",").map(String.init) ?? []))
 
         switch (r.method, r.path) {
         case ("GET", "/"), ("GET", "/health"):
-            return .json(["ok": true, "app": "SpikeArk", "routes": routes])
+            return .json(["ok": true, "app": "Ark Lab", "routes": routes])
         case ("GET", "/state"):
             return .json(state(library))
         case ("GET", "/window"):
             return .json(windowInfo() ?? ["error": "No window"])
         case ("GET", "/tree"):
-            SpikeInput.debugAttributes = r.query["debug"] == "1"
-            return .json(SpikeInput.tree(maxDepth: Int(num("depth") ?? 40)))
+            ArkLabInput.debugAttributes = r.query["debug"] == "1"
+            return .json(ArkLabInput.tree(maxDepth: Int(num("depth") ?? 40)))
         case ("GET", "/find"), ("POST", "/find"):
-            let found = SpikeInput.find(str("text") ?? "", role: str("role"))
+            let found = ArkLabInput.find(str("text") ?? "", role: str("role"))
             return .json(found.prefix(30).map { f in
-                ["label": SpikeInput.label(f.element) ?? "",
-                 "role": SpikeInput.role(f.element) ?? "",
+                ["label": ArkLabInput.label(f.element) ?? "",
+                 "role": ArkLabInput.role(f.element) ?? "",
                  "frame": [Int(f.frame.minX), Int(f.frame.minY), Int(f.frame.width), Int(f.frame.height)]] as [String: Any]
             })
         case ("POST", "/click"):
             guard let x = num("x"), let y = num("y") else { return .error("Give x and y in window points") }
-            await SpikeInput.click(x: x, y: y, count: Int(num("count") ?? 1), right: j["right"] as? Bool ?? false, flags: mods)
+            await ArkLabInput.click(x: x, y: y, count: Int(num("count") ?? 1), right: j["right"] as? Bool ?? false, flags: mods)
             return .ok
         case ("POST", "/press"):
             guard let text = str("text") else { return .error("Give text: a label, title or identifier") }
-            let found = SpikeInput.find(text, role: str("role"))
+            let found = ArkLabInput.find(text, role: str("role"))
             let index = Int(num("index") ?? 0)
             guard found.indices.contains(index) else { return .error("Nothing matches \"\(text)\" (\(found.count) found)", status: 404) }
-            let how = await SpikeInput.press(found[index])
+            let how = await ArkLabInput.press(found[index])
             let f = found[index].frame
             return .json(["ok": true, "how": how, "matches": found.count, "frame": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]])
         case ("POST", "/hover"):
             guard let x = num("x"), let y = num("y") else { return .error("Give x and y") }
-            SpikeInput.hover(x: x, y: y)
+            ArkLabInput.hover(x: x, y: y)
             return .ok
         case ("POST", "/drag"):
             guard let from = j["from"] as? [Double], let to = j["to"] as? [Double], from.count == 2, to.count == 2 else {
                 return .error("Give from: [x, y] and to: [x, y]")
             }
-            await SpikeInput.drag(from: (from[0], from[1]), to: (to[0], to[1]), steps: Int(num("steps") ?? 12), flags: mods)
+            await ArkLabInput.drag(from: (from[0], from[1]), to: (to[0], to[1]), steps: Int(num("steps") ?? 12), flags: mods)
             return .ok
         case ("POST", "/scroll"):
             guard let x = num("x"), let y = num("y") else { return .error("Give x and y") }
-            SpikeInput.scroll(x: x, y: y, dx: num("dx") ?? 0, dy: num("dy") ?? 0)
+            ArkLabInput.scroll(x: x, y: y, dx: num("dx") ?? 0, dy: num("dy") ?? 0)
             return .ok
         case ("POST", "/type"):
             guard let text = str("text") else { return .error("Give text") }
-            await SpikeInput.type(text)
+            await ArkLabInput.type(text)
             return .ok
         case ("POST", "/key"):
             guard let key = str("key") else { return .error("Give key, like \"k\", \"return\", \"escape\", \"left\"") }
-            SpikeInput.key(key, flags: mods)
+            ArkLabInput.key(key, flags: mods)
             return .ok
         case ("POST", "/do"):
             return await perform(str("action") ?? "", j, library: library)
@@ -224,7 +223,7 @@ enum SpikeHarness {
             guard let tool = str("tool") else { return .error("Give tool, and args") }
             return .json(await callTool(tool, args: j["args"] as? [String: Any] ?? [:], agent: str("agent") ?? "Claude Code", library: library))
         case ("POST", "/reset"):
-            defaults.set(true, forKey: "spikeResetOnLaunch")
+            defaults.set(true, forKey: "arkLabResetOnLaunch")
             defaults.synchronize()
             Task { try? await Task.sleep(for: .milliseconds(200)); exit(0) }
             return .json(["ok": true, "note": "Quitting; the next launch starts from fresh mock data"])
@@ -298,7 +297,7 @@ enum SpikeHarness {
         case "toggleSidebar":
             browser.toggleSidebar()
         case "toast":
-            browser.showToast(j["text"] as? String ?? "Hello from SpikeArk")
+            browser.showToast(j["text"] as? String ?? "Hello from Ark Lab")
         case "appearance":
             switch j["mode"] as? String {
             case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -306,15 +305,15 @@ enum SpikeHarness {
             default: NSApp.appearance = nil
             }
         case "resize":
-            guard let window = SpikeInput.window, let w = j["width"] as? Double, let h = j["height"] as? Double else { return .error("Give width and height") }
+            guard let window = ArkLabInput.window, let w = j["width"] as? Double, let h = j["height"] as? Double else { return .error("Give width and height") }
             var f = window.frame
             f.origin.y += f.height - h
             f.size = CGSize(width: w, height: h)
             window.setFrame(f, display: true, animate: false)
         case "front":
-            // The one action that's meant to bring SpikeArk forward.
+            // The one action that's meant to bring Ark Lab forward.
             NSApp.activate()
-            SpikeInput.window?.makeKeyAndOrderFront(nil)
+            ArkLabInput.window?.makeKeyAndOrderFront(nil)
         case "radarStop", "radarStart":
             guard let port = j["port"] as? Int, RadarStore.shared.servers.contains(where: { $0.port == port }) else {
                 return .error("Give port, one of \(RadarStore.shared.servers.map(\.port))")
@@ -324,9 +323,9 @@ enum SpikeHarness {
             withAnimation(Motion.spring) { RadarStore.shared.set(port: port, up: up, in: library) }
         case "radarAdd":
             // A server starting: the docs site on 47944.
-            guard !RadarStore.shared.servers.contains(where: { $0.port == SpikeMocks.extraServer.port }) else { return .ok }
-            startMock(SpikeMocks.extraServer.port)
-            withAnimation(Motion.spring) { RadarStore.shared.servers.append(SpikeMocks.extraServer) }
+            guard !RadarStore.shared.servers.contains(where: { $0.port == ArkLabMocks.extraServer.port }) else { return .ok }
+            startMock(ArkLabMocks.extraServer.port)
+            withAnimation(Motion.spring) { RadarStore.shared.servers.append(ArkLabMocks.extraServer) }
         case "radarRemove":
             guard let port = j["port"] as? Int else { return .error("Give port") }
             stopMock(port)
@@ -335,8 +334,8 @@ enum SpikeHarness {
             for s in RadarStore.shared.servers { stopMock(s.port) }
             withAnimation(Motion.spring) { RadarStore.shared.servers = [] }
         case "radarRestore":
-            for s in SpikeMocks.servers where s.isUp { startMock(s.port) }
-            withAnimation(Motion.spring) { RadarStore.shared.servers = SpikeMocks.servers }
+            for s in ArkLabMocks.servers where s.isUp { startMock(s.port) }
+            withAnimation(Motion.spring) { RadarStore.shared.servers = ArkLabMocks.servers }
         case "selectText":
             // Selects text on the page, as a person would by dragging over it.
             guard let text = j["text"] as? String, let tab = browser.currentTab else { return .error("Give text") }
@@ -352,9 +351,9 @@ enum SpikeHarness {
             if !found { return .error("\"\(text)\" isn't on the page", status: 404) }
         case "pageMouse":
             // Mouse events straight into the page's DOM at a window point. WebKit ignores posted clicks
-            // while SpikeArk is in the background, so the comment tool is driven this way.
+            // while Ark Lab is in the background, so the comment tool is driven this way.
             guard let x = j["x"] as? Double, let y = j["y"] as? Double, let tab = browser.currentTab,
-                  let window = SpikeInput.window else { return .error("Give x and y in window points") }
+                  let window = ArkLabInput.window else { return .error("Give x and y in window points") }
             let view = library.controller(for: tab).page.view
             var p = view.convert(NSPoint(x: x, y: window.frame.height - y), from: nil)
             if !view.isFlipped { p.y = view.bounds.height - p.y }
@@ -390,7 +389,7 @@ enum SpikeHarness {
             // Which Settings pane shows (general, spaces, privacy, extensions, agents, engine).
             defaults.set(j["tab"] as? String ?? "general", forKey: "settingsTab")
         case "closeMenus":
-            SpikeInput.closeMenus()
+            ArkLabInput.closeMenus()
         case "pauseAgents":
             (j["paused"] as? Bool ?? true) ? library.agents.stopAll() : library.agents.resume()
         case "clearActivity":
@@ -402,7 +401,7 @@ enum SpikeHarness {
     }
 
     private static func windowInfo() -> [String: Any]? {
-        guard let window = SpikeInput.window else { return nil }
+        guard let window = ArkLabInput.window else { return nil }
         let primary = NSScreen.screens.first?.frame.height ?? 0
         let f = window.frame
         return ["id": window.windowNumber, "isKey": window.isKeyWindow,
@@ -428,7 +427,7 @@ enum SpikeHarness {
             "panel": b?.panel ?? NSNull(),
             "sidebarDocked": b?.isSidebarDocked ?? false,
             "commandBarOpen": b?.commandBar != nil,
-            "menusOpen": SpikeInput.openMenus.map { $0.items.map(\.title) },
+            "menusOpen": ArkLabInput.openMenus.map { $0.items.map(\.title) },
             "toast": b?.toast ?? NSNull(),
             "prompt": b?.activePrompt.map { String(describing: $0) } ?? NSNull(),
             "notes": ["open": library.margin.notes.filter { $0.status == .open }.count, "total": library.margin.notes.count],

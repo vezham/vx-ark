@@ -1,20 +1,34 @@
 #!/bin/bash
-# spikectl: build, run and drive SpikeArk (see apps/ark-spike/README.md).
+# arklab: build, run and drive Ark Lab (see apps/ark-lab/README.md).
 # Coordinates are window points from the window's top-left; screenshots are 2x on Retina.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/../../dist/ark-spike/Build/Products/Debug/SpikeArk.app"
-C="http://127.0.0.1:${SPIKE_PORT:-47930}"
+APP="$ROOT/../../dist/ark-lab/Build/Products/Debug/Ark Lab.app"
+C="http://127.0.0.1:${ARK_LAB_PORT:-47930}"
 
 post() { curl -sS -X POST "$C$1" -H 'Content-Type: application/json' -d "${2:-{\}}"; echo; }
 get() { curl -sS "$C$1"; echo; }
 wid() { curl -sS "$C/window" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])'; }
 rect() { curl -sS "$C/window" | python3 -c 'import sys,json;print(",".join(map(str,json.load(sys.stdin)["screenRect"])))'; }
-up() { for _ in $(seq 1 60); do curl -s -o /dev/null "$C/health" && return 0; sleep 0.5; done; echo "SpikeArk didn't answer on $C" >&2; return 1; }
+up() {
+  local response
+  for _ in $(seq 1 60); do
+    if response=$(curl -fs --max-time 2 "$C/health"); then
+      if python3 -c 'import json,sys; data=json.load(sys.stdin); sys.exit(not (data.get("ok") and data.get("app") == "Ark Lab"))' <<<"$response" 2>/dev/null; then
+        return 0
+      fi
+      echo "Another app is answering on $C. Quit it before launching Ark Lab." >&2
+      return 1
+    fi
+    sleep 0.5
+  done
+  echo "Ark Lab didn't answer on $C" >&2
+  return 1
+}
 recorder() {
-  local rec="$ROOT/DerivedData/spike-record"
-  if [ ! -x "$rec" ] || [ "$ROOT/tools/spike-record.swift" -nt "$rec" ]; then
-    mkdir -p "$ROOT/DerivedData" && swiftc -O -o "$rec" "$ROOT/tools/spike-record.swift" >&2
+  local rec="$ROOT/DerivedData/arklab-record"
+  if [ ! -x "$rec" ] || [ "$ROOT/tools/arklab-record.swift" -nt "$rec" ]; then
+    mkdir -p "$ROOT/DerivedData" && swiftc -O -o "$rec" "$ROOT/tools/arklab-record.swift" >&2
   fi
   echo "$rec"
 }
@@ -23,11 +37,11 @@ json_str() { python3 -c 'import json,sys;print(json.dumps(sys.argv[1]))' "$1"; }
 cmd="${1:-help}"; shift || true
 case "$cmd" in
   build)
-    cd "$ROOT/../.." && pnpm nx run ark-spike:build-mac ;;
+    cd "$ROOT/../.." && pnpm nx run ark-lab:build-mac ;;
   launch)   # in the background, without taking focus
     open -g "$APP" && up && echo "up on $C" ;;
   quit)
-    osascript -e 'tell application id "app.vezham.ark.spike" to quit' 2>/dev/null || pkill -f "$APP/Contents/MacOS" || true ;;
+    osascript -e 'tell application id "app.vezham.ark.lab" to quit' 2>/dev/null || pkill -f "$APP/Contents/MacOS" || true ;;
   relaunch)
     "$0" quit; sleep 1; "$0" launch ;;
   reset)    # wipe to fresh mock data and relaunch
@@ -52,13 +66,13 @@ case "$cmd" in
   agent)    post /agent/run "{\"scenario\":\"${1:-fix-notes}\",\"delay\":${2:-1.2},\"wait\":false}" ;;
   call)     post /agent/call "{\"tool\":\"$1\",\"args\":${2:-{\}}}" ;;
   shot)     # shot out.png  (window only, no shadow; 2x points)
-    out="${1:-spike.png}"; screencapture -x -o -l"$(wid)" "$out" && echo "$out" ;;
+    out="${1:-ark-lab.png}"; screencapture -x -o -l"$(wid)" "$out" && echo "$out" ;;
   menushot) # menushot out.png  (the window plus open menus and popovers; window must be on screen, may be covered)
-    "$(recorder)" shot "$(wid)" "${1:-spike.png}" ;;
+    "$(recorder)" shot "$(wid)" "${1:-ark-lab.png}" ;;
   record)   # record seconds out.mov [fps]  (just the window, even while covered)
-    "$(recorder)" "$(wid)" "${1:-5}" "${2:-spike.mov}" "${3:-30}" ;;
+    "$(recorder)" "$(wid)" "${1:-5}" "${2:-ark-lab.mov}" "${3:-30}" ;;
   *)
-    sed -n '2,4p' "$0"; echo
+    echo "Usage: arklab <command> [arguments]"
     echo "build | launch | quit | relaunch | reset | state | window | tree [depth] | find <text>"
     echo "click x y [mods] | dblclick x y | rclick x y | press <label> [index] | hover x y | drag x1 y1 x2 y2 | scroll x y dy"
     echo "type <text> | key <key> [cmd,shift,option,ctrl] | do <action> [json] | agent [scenario] [delay] | call <tool> [json]"

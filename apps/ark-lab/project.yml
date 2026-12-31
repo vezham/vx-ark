@@ -1,6 +1,6 @@
-# vx-bot/NOTE: Generate this project with pnpm nx run ark-spike:generate from the workspace root.
+# vx-bot/NOTE: Generate this project with pnpm nx run ark-lab:generate from the workspace root.
 # vx-bot/NOTE: The .xcodeproj is git-ignored; this file is the source of truth.
-name: SpikeArk
+name: ArkLab
 options:
   bundleIdPrefix: app.vezham
   xcodeVersion: '27.2'
@@ -16,8 +16,9 @@ packages:
   BrowserKit:
     path: ../../packages-apple/browser-kit
 targets:
-  SpikeArk:
+  ArkLab:
     type: application
+    productName: Ark Lab
     platform: macOS
     configFiles:
       Debug: ../ark/Config/Generated/macos.xcconfig
@@ -55,7 +56,7 @@ targets:
           - VxUpdates
           - VxBenchmark
     entitlements:
-      path: Mac/SpikeArk.generated.entitlements
+      path: Mac/ArkLab.generated.entitlements
       properties:
         # vx-bot/NOTE: Like Ark itself: not sandboxed (one-click Add to Claude Code runs the claude command).
         # vx-bot/NOTE: Its files still live apart, under its own bundle ID.
@@ -64,24 +65,25 @@ targets:
     info:
       path: Mac/Info.plist
       properties:
-        CFBundleDisplayName: SpikeArk
-        CFBundleName: SpikeArk
+        CFBundleDisplayName: Ark Lab
+        CFBundleName: Ark Lab
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
         # vx-bot/NOTE: Not the daily driver's 47913, so both can run at once.
         ArkAgentPort: 47914
-        SpikeControlPort: 47930
+        ArkLabControlPort: 47930
         # vx-bot/NOTE: Adds itself to Claude Code under its own name, never replacing Ark's.
-        ArkMCPName: ark-spike
+        ArkMCPName: ark-lab
         # vx-bot/NOTE: Never updates itself.
         ArkUpdates: 'NO'
     settings:
       base:
-        PRODUCT_NAME: SpikeArk
-        PRODUCT_BUNDLE_IDENTIFIER: app.vezham.ark.spike
+        PRODUCT_NAME: Ark Lab
+        INFOPLIST_KEY_CFBundleDisplayName: Ark Lab
+        PRODUCT_BUNDLE_IDENTIFIER: app.vezham.ark.lab
         MARKETING_VERSION: $(VX_APP_VERSION)
         CURRENT_PROJECT_VERSION: '1'
         ENABLE_HARDENED_RUNTIME: true
         COMBINE_HIDPI_IMAGES: true
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) SPIKE
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) ARK_LAB

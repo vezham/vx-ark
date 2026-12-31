@@ -4,7 +4,7 @@ import Observation
 import BrowserCore
 
 /// Localhost Radar: the dev servers running on this Mac, in a sidebar card, the right panel, the
-/// address pill and a page for a tab whose server stopped. `RadarScanner` finds them; SpikeArk
+/// address pill and a page for a tab whose server stopped. `RadarScanner` finds them; Ark Lab
 /// sets `servers` to mock ones instead.
 struct RadarServer: Identifiable, Hashable {
     var id: Int { port }
@@ -39,7 +39,7 @@ final class RadarStore {
     private(set) var restarting: Set<Int> = []
     /// False inside the App Sandbox: Radar finds servers by port, without their branch or folder.
     private(set) var seesProcesses = true
-    /// Runs a server's dev script again. SpikeArk fakes it; the live scan sets its own.
+    /// Runs a server's dev script again. Ark Lab fakes it; the live scan sets its own.
     @ObservationIgnored var restartHandler: ((RadarServer) -> Void)?
 
     @ObservationIgnored private weak var library: Library?
@@ -59,7 +59,7 @@ final class RadarStore {
 
     var hasRunning: Bool { servers.contains(where: \.isUp) }
 
-    /// Live servers restart from what started them; SpikeArk's mocks always can.
+    /// Live servers restart from what started them; Ark Lab's mocks always can.
     func canRestart(_ s: RadarServer) -> Bool { restartHandler != nil && (scanTask == nil || s.launch != nil) }
 
     func restart(_ s: RadarServer, in browser: Browser) {
@@ -186,7 +186,7 @@ final class RadarStore {
 
 @MainActor
 enum RadarSample {
-    /// SpikeArk swaps in its own mock servers before the library loads.
+    /// Ark Lab swaps in its own mock servers before the library loads.
     static var servers: [RadarServer] {
         get { RadarStore.shared.servers }
         set { RadarStore.shared.servers = newValue }

@@ -108,7 +108,7 @@ struct Sidebar: View {
         #if DEBUG || ARK_LAYOUT_BENCHMARK
         .onAppear { browser.sidebarDragging = dragging }
         #endif
-        #if SPIKE
+        #if ARK_LAB
         .onAppear { SidebarDragging.latest = dragging }
         #endif
     }

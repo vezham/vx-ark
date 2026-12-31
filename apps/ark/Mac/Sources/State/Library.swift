@@ -379,8 +379,8 @@ final class Library {
         #else
         screenshotMonitor.watch(UserDefaults.standard.bool(forKey: ScreenshotMonitor.preferenceKey))
         #endif
-        #if !SPIKE
-        // SpikeArk sets mock servers instead. Radar only looks at this Mac's ports while it's on
+        #if !ARK_LAB
+        // Ark Lab sets mock servers instead. Radar only looks at this Mac's ports while it's on
         // (it's in the Agent Pack, off for new installs).
         if workbench.isEnabled("radar") { startRadar() }
         workbench.onEnabledChange = { [weak self] id, on in
@@ -390,7 +390,7 @@ final class Library {
         #endif
     }
 
-    #if !SPIKE
+    #if !ARK_LAB
     private func startRadar() {
         RadarStore.shared.startLive(library: self, ownPorts: [Int(AgentBridge.port)])
     }

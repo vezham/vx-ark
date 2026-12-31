@@ -1,10 +1,10 @@
 import Foundation
 import Network
 
-/// A tiny localhost HTTP server for SpikeArk: the control channel and the mock dev servers.
+/// A tiny localhost HTTP server for Ark Lab: the control channel and the mock dev servers.
 /// One request per connection, like `AgentServer`, and it reuses that file's `HTTPRequest`.
 @MainActor
-final class SpikeHTTPServer {
+final class ArkLabHTTPServer {
     struct Request {
         let method: String
         let path: String
@@ -42,7 +42,7 @@ final class SpikeHTTPServer {
                 MainActor.assumeIsolated {
                     if case .failed(let error) = state {
                         self?.problem = error.localizedDescription
-                        NSLog("SpikeArk: port \(port) failed: \(error)")
+                        NSLog("Ark Lab: port \(port) failed: \(error)")
                     }
                 }
             }

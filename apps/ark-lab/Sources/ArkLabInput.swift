@@ -7,7 +7,7 @@ import AppKit
 /// Coordinates are window points from the top-left of the window frame, the same frame
 /// `screencapture -l` shoots (a screenshot is 2× these on Retina).
 @MainActor
-enum SpikeInput {
+enum ArkLabInput {
     static var window: NSWindow? {
         NSApp.windows.first { $0.isVisible && $0.className.contains("AppKitWindow") && $0.isKeyWindow }
             ?? NSApp.windows.first { $0.isVisible && $0.className.contains("AppKitWindow") }
@@ -293,10 +293,10 @@ enum SpikeInput {
 @MainActor
 private final class MenuWatcher: NSObject {
     @objc func began(_ note: Notification) {
-        if let m = note.object as? NSMenu { SpikeInput.openMenus.append(m) }
+        if let m = note.object as? NSMenu { ArkLabInput.openMenus.append(m) }
     }
 
     @objc func ended(_ note: Notification) {
-        SpikeInput.openMenus.removeAll { $0 === (note.object as? NSMenu) }
+        ArkLabInput.openMenus.removeAll { $0 === (note.object as? NSMenu) }
     }
 }

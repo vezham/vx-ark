@@ -574,7 +574,7 @@ struct LibraryView: View {
 @MainActor
 final class LibraryKeys {
     private var monitor: Any?
-    /// The Library on screen, for SpikeArk's harness, which hands keys straight to the window
+    /// The Library on screen, for Ark Lab's harness, which hands keys straight to the window
     /// while it's in the background (past the monitor).
     private(set) static var current: ((NSEvent) -> Bool)?
 

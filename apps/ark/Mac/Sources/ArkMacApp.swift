@@ -217,8 +217,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if ARK_LAYOUT_BENCHMARK
         return Library(engine: WebKitEngine(), history: HistoryStore(fileURL: nil), snapshotURL: nil)
         #else
-        #if SPIKE
-        SpikeHarness.willMakeLibrary()
+        #if ARK_LAB
+        ArkLabHarness.willMakeLibrary()
         #endif
         #if DEBUG
         // Exercise snapshot persistence without reading or writing the user's library.
@@ -390,8 +390,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return handled ? nil : event
         }
-        #if SPIKE
-        SpikeHarness.start(delegate: self)
+        #if ARK_LAB
+        ArkLabHarness.start(delegate: self)
         #endif
         #if DEBUG
         if let dir = ProcessInfo.processInfo.environment["ARK_EXT_COMPAT_CHECK"] {

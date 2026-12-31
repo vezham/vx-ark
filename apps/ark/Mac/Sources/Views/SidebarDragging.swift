@@ -229,12 +229,12 @@ final class SidebarDragging {
     @ObservationIgnored var sidebarBounds: CGRect = .zero
     @ObservationIgnored var originInWindow: CGPoint = .zero
 
-    #if SPIKE
-    /// The most recently shown sidebar, for SpikeArk's drag hook.
+    #if ARK_LAB
+    /// The most recently shown sidebar, for Ark Lab's drag hook.
     static weak var latest: SidebarDragging?
 
     /// Drags the tab under `from` to `to` (window points) as a person would, over `duration`.
-    func spikeDrag(from: CGPoint, to: CGPoint, duration: Double, hold: Double = 0, browser: Browser) async -> Bool {
+    func arkLabDrag(from: CGPoint, to: CGPoint, duration: Double, hold: Double = 0, browser: Browser) async -> Bool {
         let a = CGPoint(x: from.x - originInWindow.x, y: from.y - originInWindow.y)
         let b = CGPoint(x: to.x - originInWindow.x, y: to.y - originInWindow.y)
         let space = browser.currentSpace

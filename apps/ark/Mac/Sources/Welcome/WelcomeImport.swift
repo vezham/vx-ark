@@ -4,7 +4,7 @@ import Combine
 import BrowserCore
 import Suggest
 
-#if DEBUG || SPIKE
+#if DEBUG || ARK_LAB
 /// The import card's state: which browsers are here, which one is picked, the options, and the
 /// import itself. Shared, so the card's instruction, its hero and the Configure sheet agree.
 @MainActor @Observable final class WelcomeImport {
@@ -165,7 +165,7 @@ extension ImportSource {
     }
 }
 
-#if SPIKE
+#if ARK_LAB
 // Legacy card for the standalone gallery harness.
 
 /// The left of the import card: what to do, in a line, under the Choose badge. The doing happens
@@ -391,7 +391,7 @@ private struct CountRow: View {
 
 #endif
 
-#if DEBUG || SPIKE
+#if DEBUG || ARK_LAB
 // Kept for MigrationCheck, whose fixture driver controls WelcomeImport.shared directly.
 // All interactive import entry points use SetupMigrationPage.
 
