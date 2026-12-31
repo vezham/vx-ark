@@ -174,7 +174,10 @@ public final class Space: Identifiable {
     /// "light" or "dark" keeps the space's whole window in that appearance. Nil follows Ark's setting.
     public var appearance: String?
     public var pinned: [BrowserTab] {
-        didSet { pinPositions = nil }
+        didSet {
+            pinPositions = nil
+            invalidatePinGrouping()
+        }
     }
     @ObservationIgnored private var pinPositions: [UUID: Int]?
     public internal(set) var pinFolders: [PinFolder] = []
@@ -211,6 +214,24 @@ public final class Space: Identifiable {
     }
 
     public var allTabs: [BrowserTab] { pinned + today }
+
+    // The root list and the nested list share a single pass over the pins.
+    // Observe membership even on a cache hit. Folder expansion, selection and
+    // page navigation don't change this grouping or the order within a folder.
+    @ObservationIgnored private var pinGrouping: [UUID?: [BrowserTab]]?
+
+    var pinsByFolder: [UUID?: [BrowserTab]] {
+        access(keyPath: \.pinsByFolder)
+        if let pinGrouping { return pinGrouping }
+        let groups = Dictionary(grouping: pinned, by: \.pinFolderID)
+        pinGrouping = groups
+        return groups
+    }
+
+    func invalidatePinGrouping() {
+        guard pinGrouping != nil else { return }
+        withMutation(keyPath: \.pinsByFolder) { pinGrouping = nil }
+    }
 
     /// Split panes and the selected tab are resolved many times per frame. Observe the
     /// array even on a cache hit so replacing or moving a pin still updates every view.

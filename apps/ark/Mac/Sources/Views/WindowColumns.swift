@@ -420,19 +420,22 @@ private struct HorizontalTabMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .popover(isPresented: $renaming) {
-                TextField("Tab Name", text: $name)
-                    .focused($nameFocused)
-                    .onAppear { nameFocused = true }
-                    .onSubmit {
-                        browser.renameSidebarTab(tab, from: original, to: name)
-                        renaming = false
-                    }
-                    .onExitCommand { renaming = false }
-                    .padding(8).frame(width: 200)
-            }
-            .popover(isPresented: Binding(get: { !iconTargets.isEmpty }, set: { if !$0 { iconTargets = [] } })) {
-                SidebarTabIconEditor(targets: $iconTargets)
+            .popover(isPresented: Binding(get: { renaming || !iconTargets.isEmpty }, set: { shown in
+                if !shown { renaming = false; iconTargets = [] }
+            })) {
+                if renaming {
+                    TextField("Tab Name", text: $name)
+                        .focused($nameFocused)
+                        .onAppear { nameFocused = true }
+                        .onSubmit {
+                            browser.renameSidebarTab(tab, from: original, to: name)
+                            renaming = false
+                        }
+                        .onExitCommand { renaming = false }
+                        .padding(8).frame(width: 200)
+                } else if !iconTargets.isEmpty {
+                    SidebarTabIconEditor(targets: $iconTargets)
+                }
             }
             .contextMenu { tabMenu }
     }
@@ -503,6 +506,8 @@ private struct HorizontalAddressControls: View {
 /// Bookmarks and auto-scrolling a drag all rely on offscreen, variable-width frames.
 /// Only attach menus, previews, hover tracking and favicon work near the viewport.
 private struct HorizontalTabItem: View {
+    // Label, horizontal padding, close button and its gap.
+    static let maxWidth: CGFloat = 168 + 20 + 18 + 4
     let row: Browser.HorizontalTabRow
     let selected: Bool
     let selection: Set<UUID>
@@ -513,7 +518,7 @@ private struct HorizontalTabItem: View {
     let onPreviewVisibility: ((UUID, Bool) -> Void)?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(Browser.self) private var browser
-    @State private var mounted = false
+    @State var mounted: Bool
     @State private var hovered = false
 
     private struct Slot: Equatable {
@@ -584,20 +589,23 @@ private struct HorizontalTabItem: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(highlighted ? .isSelected : [])
-            .chromeHint(preview == nil && !suspended ? tab.hoverAddress : "")
-            Button {
-                if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .frame(width: 18, height: 18).contentShape(.rect)
+            .chromeHint((hovered || voiceOver) && preview == nil && !suspended ? tab.hoverAddress : "")
+            if hovered || selected || voiceOver {
+                Button {
+                    if let split { browser.closeSplitRow(split) } else { browser.close(tab) }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .semibold))
+                        .frame(width: 18, height: 18).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(closeLabel)
+                .chromeIconHint(split == nil ? "Close Tab" : "Close Split View",
+                                shortcut: selected && split == nil ? Shortcuts.shared.display(.close) : nil)
+            } else {
+                // Keep the drag slot and label width unchanged when the close button appears.
+                Color.clear.frame(width: 18, height: 18)
             }
-            .buttonStyle(.plain)
-            .opacity(hovered || selected ? 1 : 0)
-            .allowsHitTesting(hovered || selected)
-            .accessibilityLabel(closeLabel)
-            .chromeIconHint(split == nil ? "Close Tab" : "Close Split View",
-                            shortcut: selected && split == nil ? Shortcuts.shared.display(.close) : nil)
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: tabWidthLimit)
@@ -643,7 +651,15 @@ private struct HorizontalBrowserTabs: View {
         let rows = browser.horizontalTabRows
         let drag = browser.horizontalTabDrag
         let selectedIDs = browser.selectedSidebarPinIDs.union(browser.selectedSidebarTodayIDs)
-        let selectedRow = browser.currentTab.flatMap { current in rows.first { $0.contains(current.id) }?.id }
+        let selectedIndex = browser.currentTab.flatMap { current in rows.firstIndex { $0.contains(current.id) } }
+        let selectedRow = selectedIndex.map { rows[$0].id }
+        // The scroll view centres the selection. Build its neighbours immediately
+        // instead of laying out placeholders and then replacing all of them.
+        // Geometry still mounts narrower rows and anything scrolled into view.
+        let stride = HorizontalTabItem.maxWidth + HorizontalTabDrag.spacing
+        let visible = min(rows.count, Int(ceil((tabWidthLimit ?? 0) / stride)) + 2)
+        let start = max(0, min((selectedIndex ?? 0) - visible / 2, rows.count - visible))
+        let initialRows = Set(rows[start..<(start + visible)].map(\.id))
         HStack(spacing: 6) {
             if !browser.isFullScreen {
                 // A temporary sidebar (for example, New Space) owns the controls while
@@ -664,7 +680,8 @@ private struct HorizontalBrowserTabs: View {
                         ForEach(rows) { row in
                             HorizontalTabItem(row: row, selected: selectedRow == row.id, selection: selectedIDs,
                                               above: above, tabWidthLimit: tabWidthLimit, recentPages: recentPages,
-                                              accountPreviews: accountPreviews, onPreviewVisibility: onPreviewVisibility)
+                                              accountPreviews: accountPreviews, onPreviewVisibility: onPreviewVisibility,
+                                              mounted: initialRows.contains(row.id))
                                 .id(row.id)
                         }
                     }

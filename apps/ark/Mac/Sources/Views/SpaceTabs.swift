@@ -811,6 +811,7 @@ private struct NewTabRow: View {
 
 /// One tab in the sidebar.
 struct TabRow: View {
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(Browser.self) private var browser
     @Environment(SidebarDragging.self) private var dragging
@@ -943,7 +944,7 @@ struct TabRow: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(member.displayTitle)
                                 .accessibilityAddTraits(browser.currentTab?.id == member.id ? .isSelected : [])
-                                .chromeHint(previewSuspended ? "" : member.hoverAddress)
+                                .chromeHint((hovering || voiceOver) && !previewSuspended ? member.hoverAddress : "")
                                 if !member.isPinned {
                                     tabActionButton(for: member, visible: selected || hovering)
                                 }
@@ -968,7 +969,10 @@ struct TabRow: View {
                 // Give the title the row's remaining width directly. A Spacer adds an HStack gap
                 // before itself, which needlessly shortens long titles before trailing badges/buttons.
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .chromeHint(paneMembers.count <= 1 && recentPageSource == nil && !offersThumbnail && !previewSuspended ? tab.hoverAddress : "")
+                // The row already tracks the pointer. Avoid installing an AppKit
+                // tooltip anchor for every title during a Space switch.
+                .chromeHint((hovering || voiceOver) && paneMembers.count <= 1 && recentPageSource == nil
+                            && !offersThumbnail && !previewSuspended ? tab.hoverAddress : "")
                 if tab.isPlayingAudio || tab.isAudioMuted {
                     TabAudioButton(tab: tab)
                 }
@@ -1075,25 +1079,12 @@ struct TabRow: View {
             pinPreviewShown = false
             pinPreview = nil
         }
-        .onChange(of: offersThumbnail) { _, enabled in
-            updatePinPreview(hovered: enabled && hovering)
-        }
-        .onChange(of: tab.url) { _, _ in updatePinPreview(hovered: false) }
-        .onChange(of: browser.selectedSpaceID) { _, _ in updatePinPreview(hovered: false) }
-        .onChange(of: browser.currentSpace.websiteProfileRevision) { _, _ in updatePinPreview(hovered: false) }
-        .popover(isPresented: $pinPreviewShown, arrowEdge: previewEdge) {
-            VStack(alignment: .leading, spacing: 8) {
-                if let pinPreview {
-                    Image(nsImage: pinPreview).resizable().scaledToFit()
-                        .frame(width: 240, height: 150).clipped()
-                }
-                Text(tab.displayTitle).font(.headline).lineLimit(2)
-                if tab.url != nil { Text(verbatim: tab.hoverAddress).font(.caption).foregroundStyle(.secondary) }
-                if let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
-                    Text("\(unread) unread").font(.caption).foregroundStyle(.secondary)
-                }
+        .background {
+            // Only live pins can produce a WebKit thumbnail. Ordinary Today
+            // tabs and sleeping pins need no snapshot observers or popover.
+            if pinPreviews && tab.isPinned && tab.hasLiveMacPage {
+                thumbnailAnchor
             }
-            .padding(12).frame(width: 264, alignment: .leading)
         }
         .modifier(MacRecentPagesPreview(source: recentPageSource, hovered: hovering, suspended: previewSuspended,
                                        fallbackHelp: square && !tab.canReturnToPinnedPage && !offersThumbnail ? tab.hoverAddress : nil))
@@ -1109,6 +1100,32 @@ struct TabRow: View {
             SidebarTabIconEditor(targets: $iconTargets)
         }
         .contextMenu { TabMenu(tab: tab, rename: startRename, editIcon: { iconTargets = $0 }, groupRow: paneCount > 1) }
+    }
+
+    private var thumbnailAnchor: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .onDisappear { updatePinPreview(hovered: false) }
+            .onChange(of: offersThumbnail, initial: true) { _, enabled in
+                if hovering { updatePinPreview(hovered: enabled) }
+            }
+            .onChange(of: tab.url) { _, _ in updatePinPreview(hovered: false) }
+            .onChange(of: browser.selectedSpaceID) { _, _ in updatePinPreview(hovered: false) }
+            .onChange(of: browser.currentSpace.websiteProfileRevision) { _, _ in updatePinPreview(hovered: false) }
+            .popover(isPresented: $pinPreviewShown, arrowEdge: previewEdge) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let pinPreview {
+                        Image(nsImage: pinPreview).resizable().scaledToFit()
+                            .frame(width: 240, height: 150).clipped()
+                    }
+                    Text(tab.displayTitle).font(.headline).lineLimit(2)
+                    if tab.url != nil { Text(verbatim: tab.hoverAddress).font(.caption).foregroundStyle(.secondary) }
+                    if let unread = Self.unreadCount(title: tab.title, host: tab.url?.host()) {
+                        Text("\(unread) unread").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(12).frame(width: 264, alignment: .leading)
+            }
     }
 
     private func shortcutNumber(_ number: Int) -> some View {

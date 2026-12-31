@@ -282,7 +282,7 @@ public extension Space {
     func sidebarFolderRows(includeArticles: Bool, revealedTabs: [UUID: Set<UUID>] = [:], splitGroups: ([BrowserTab]) -> [[BrowserTab]]) -> [PinFolderSidebarRow] {
         guard !pinFolders.isEmpty else { return [] }
         let children = Dictionary(grouping: pinFolders, by: \.parentID)
-        let pins = Dictionary(grouping: pinned, by: \.pinFolderID)
+        let pins = pinsByFolder
         var result: [PinFolderSidebarRow] = []
         func appendPinRows(_ tabs: [BrowserTab], depth: Int, showing returned: Set<UUID>? = nil) {
             guard !tabs.isEmpty else { return }

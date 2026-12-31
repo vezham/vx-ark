@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import BrowserCore
 
@@ -10,6 +11,53 @@ struct PinFolderTests {
         #expect(row.layoutID == PinFolderSidebarRow.tab(tab, depth: 2, paneCount: 1).layoutID)
         #expect(row.layoutID != .folder(tab.id))
         #expect(row.layoutID != .gap)
+    }
+
+    @Test @MainActor func cachedRootPinsNotifyOnInPlaceMovesAndReplacement() async throws {
+        let a = BrowserTab(url: nil, isPinned: true)
+        let b = BrowserTab(url: nil, isPinned: true)
+        let space = Space(name: "Work", pinned: [a, b])
+        let folder = try #require(space.addPinFolder(named: "Reading"))
+        #expect(space.rootPins.map(\.id) == [a.id, b.id])
+        await confirmation("Folder membership changed") { changed in
+            _ = withObservationTracking { space.rootPins } onChange: { changed() }
+            space.setPinFolder(folder.id, for: a)
+        }
+        #expect(space.rootPins.map(\.id) == [b.id])
+        #expect(space.pinnedTabs(inFolder: folder.id).map(\.id) == [a.id])
+        let replacement = BrowserTab(a.record)
+        await confirmation("Pin replaced") { changed in
+            _ = withObservationTracking { space.pinnedTabs(inFolder: folder.id) } onChange: { changed() }
+            space.pinned[0] = replacement
+        }
+        #expect(space.pinnedTabs(inFolder: folder.id).first === replacement)
+        space.setPinFolder(nil, for: replacement)
+        #expect(space.rootPins.map(\.id) == [a.id, b.id])
+    }
+
+    @Test @MainActor func cachedPinRowsFollowReorderFolderDeletionAndRestore() throws {
+        let a = BrowserTab(url: nil, isPinned: true)
+        let b = BrowserTab(url: nil, isPinned: true)
+        let space = Space(name: "Work", pinned: [a, b])
+        let parent = try #require(space.addPinFolder(named: "Reading"))
+        let child = try #require(space.addPinFolder(named: "Later", inside: parent.id))
+        space.setPinFolder(child.id, for: a)
+        space.setPinFolder(child.id, for: b)
+        func visiblePins() -> [UUID] {
+            space.sidebarFolderRows(includeArticles: false) { _ in [] }.compactMap {
+                if case .tab(let tab, _, _) = $0 { return tab.id }
+                return nil
+            }
+        }
+        #expect(visiblePins() == [a.id, b.id])
+        #expect(space.movePinnedTab(b.id, into: child.id, relativeTo: a.id))
+        #expect(visiblePins() == [b.id, a.id])
+        space.removePinFolder(child.id)
+        #expect(visiblePins() == [b.id, a.id])
+        #expect(space.rootPins.isEmpty)
+        space.restorePinFolders([])
+        #expect(space.rootPins.map(\.id) == [b.id, a.id])
+        #expect(visiblePins().isEmpty)
     }
 
     @Test @MainActor func nestedFoldersRoundTripAndRemovalPreservesPins() throws {

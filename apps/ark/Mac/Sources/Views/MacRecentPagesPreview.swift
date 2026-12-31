@@ -103,10 +103,34 @@ struct MacRecentPageSource: Equatable {
 
 /// Read the same profile-local history for a pinned page and its corresponding Favorite.
 struct MacRecentPagesPreview: ViewModifier {
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    let source: MacRecentPageSource?
+    let hovered: Bool
+    let suspended: Bool
+    var arrowEdge: Edge?
+    var fallbackHelp: String?
+    var onVisibilityChange: ((Bool) -> Void)?
+
+    // Most URLs have no preview provider. Keep those rows free of popover
+    // state, profile observers and history work when a Space first appears.
+    func body(content: Content) -> some View {
+        if let source {
+            content.modifier(RecentPagesPopover(source: source, hovered: hovered, suspended: suspended,
+                                                arrowEdge: arrowEdge, fallbackHelp: fallbackHelp,
+                                                onVisibilityChange: onVisibilityChange))
+        } else if let fallbackHelp, !suspended {
+            content.chromeHint(hovered || voiceOver ? fallbackHelp : "")
+        } else {
+            content
+        }
+    }
+}
+
+private struct RecentPagesPopover: ViewModifier {
     @Environment(Browser.self) private var browser
     @Environment(\.sidebarPreviewEdge) private var sidebarEdge
     @AppStorage(MacTabPreviewSettings.accountsKey) private var accountsEnabled = true
-    let source: MacRecentPageSource?
+    let source: MacRecentPageSource
     let hovered: Bool
     let suspended: Bool
     var arrowEdge: Edge?
@@ -134,7 +158,7 @@ struct MacRecentPagesPreview: ViewModifier {
     }
 
     private var request: Request? {
-        guard let source, !suspended, browser.draftSpace == nil else { return nil }
+        guard !suspended, browser.draftSpace == nil else { return nil }
         if source.accountProvider != nil && !accountsEnabled { return nil }
         let space = browser.currentSpace
         guard !space.isPrivate, space.id != Preferences.agentSpaceID, space.id == browser.selectedSpaceID else { return nil }
@@ -150,7 +174,7 @@ struct MacRecentPagesPreview: ViewModifier {
 
     func body(content: Content) -> some View {
         anchor(content)
-            .onChange(of: hovered) { _, hovered in
+            .onChange(of: hovered, initial: true) { _, hovered in
                 if hovered { load() } else { dismissAfterExit() }
             }
             .onChange(of: request) { _, _ in

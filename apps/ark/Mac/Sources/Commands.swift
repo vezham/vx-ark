@@ -69,7 +69,9 @@ private final class SpaceMenuModel: NSObject, ObservableObject {
                 self.observe()
             }
         }
-        spaces = visible
+        // Selection usually changes only the checkmark. Keep the command
+        // hierarchy intact unless the displayed list or its order changed.
+        if !spaces.elementsEqual(visible, by: { $0 === $1 }) { spaces = visible }
         DispatchQueue.main.async { [weak self] in
             if let menu = NSApp.mainMenu?.item(withTitle: "Spaces")?.submenu { self?.refresh(menu) }
         }

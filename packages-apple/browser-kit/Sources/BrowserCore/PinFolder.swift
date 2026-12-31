@@ -117,7 +117,7 @@ extension Space {
     func pinnedTabs(inFolder id: UUID) -> [BrowserTab] {
         guard !isPrivate, pinFolders.contains(where: { $0.id == id && $0.feed == nil }) else { return [] }
         let children = Dictionary(grouping: pinFolders, by: \.parentID)
-        let pins = Dictionary(grouping: pinned, by: \.pinFolderID)
+        let pins = pinsByFolder
         var tabs: [BrowserTab] = []
         var visited = Set<UUID>()
         func collect(_ folder: UUID) {
@@ -162,7 +162,7 @@ extension Space {
         pinFolders[index].hiddenGitHubRepositories = hidden.isEmpty ? nil : hidden.sorted()
     }
 
-    public var rootPins: [BrowserTab] { pinned.filter { $0.pinFolderID == nil } }
+    public var rootPins: [BrowserTab] { pinsByFolder[nil] ?? [] }
 
     public func pinFolderName(_ folder: PinFolder) -> String {
         var names = [folder.name]
@@ -289,6 +289,7 @@ extension Space {
             pinFolders[index].parentID = parent
         }
         for tab in pinned where tab.pinFolderID == id { tab.pinFolderID = parent }
+        invalidatePinGrouping()
     }
 
     /// Reorders a folder among its siblings or nests it in another folder.
@@ -491,7 +492,9 @@ extension Space {
     public func setPinFolder(_ id: UUID?, for tab: BrowserTab) {
         guard id == nil || (!isPrivate && pinned.contains(where: { $0 === tab })
                             && pinFolders.contains(where: { $0.id == id && $0.feed == nil })) else { return }
+        guard tab.pinFolderID != id else { return }
         tab.pinFolderID = id
+        invalidatePinGrouping()
     }
 
     /// Moves several pinned tabs as one sidebar operation, preserving their current sidebar order.
@@ -595,6 +598,7 @@ extension Space {
             if let id = tab.pinFolderID, !parents.keys.contains(id) { tab.pinFolderID = nil }
         }
         for tab in today { tab.pinFolderID = nil }
+        invalidatePinGrouping()
     }
 
     private static func validFolderName(_ input: String) -> String? {
