@@ -13,8 +13,10 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from benchmark_tools import tools
+
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "vendor/vx-apple-pkgs/packages-apple/vx-benchmark/tools"))
+sys.path.insert(0, str(tools()))
 from vxbenchmark import collect, compare, paired_measurement, summarize
 
 APP = ROOT / "dist/ark-benchmark/Build/Products/Release/Ark.app"

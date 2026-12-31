@@ -34,7 +34,7 @@ export_project() {
 }
 
 project_config() {
-  (cd "$workspace" && node --import tsx vendor/vx-apple-pkgs/packages-apple/config/src/lib/project-config/cli.ts "$@")
+  (cd "$workspace" && pnpm exec vezham-apple-project-config "$@")
 }
 
 read_macos_config() {

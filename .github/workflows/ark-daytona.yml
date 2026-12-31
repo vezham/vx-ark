@@ -50,8 +50,12 @@ jobs:
         if: steps.skip.outcome == 'skipped'
         with:
           persist-credentials: false
-          submodules: true
           fetch-depth: ${{ contains(fromJSON('["qa","native"]'), inputs.suite) && 1 || 0 }}
+      - name: Install verified Apple benchmark tools
+        if: steps.skip.outcome == 'skipped' && !contains(fromJSON('["qa","native"]'), inputs.suite)
+        uses: vezham/vx-deployer/.github/actions/apps-apple/setup-benchmark-tools@a683c2f1fe7134a5f1d41288829a1836bc228773
+        with:
+          lock: apps/ark/ArkBenchmarks/tools.lock.json
       - name: Check the requested suite and release version
         id: plan
         if: steps.skip.outcome == 'skipped' && !contains(fromJSON('["qa","native"]'), inputs.suite)
@@ -60,7 +64,7 @@ jobs:
             [[ -z "$VX_EXPECTED" && "$GITHUB_EVENT_NAME" != schedule ]]
             export VX_SUITE=full
           fi
-          python3 -B vendor/vx-apple-pkgs/packages-apple/vx-benchmark/tools/apple_suite.py plan
+          python3 -B "$VX_TOOLS/apple_suite.py" plan
       - name: Load the pinned vx-deployer baseline resolver
         if: steps.plan.outcome == 'success' && !inputs.github-only
         uses: actions/checkout@v4
@@ -116,6 +120,4 @@ jobs:
         with:
           HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
       - name: Test BrowserKit with the pinned Apple packages
-        run: |
-          git submodule update --init -- vendor/vx-apple-pkgs
-          pnpm nx run browser-kit:test-swift
+        run: pnpm nx run browser-kit:test-swift

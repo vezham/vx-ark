@@ -7,8 +7,27 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from benchmark_tools import tools as resolve_tools
 from run import LAYOUTS, WEB, check_case, collect, compare, main, plan, summarize, validate
 from results import rows
+
+
+class ToolTests(unittest.TestCase):
+    def test_ci_reuses_the_prepared_directory(self):
+        with patch.dict(os.environ, VX_TOOLS="/verified/tools"), patch("subprocess.run") as run:
+            self.assertEqual(resolve_tools(), Path("/verified/tools"))
+            run.assert_not_called()
+
+    def test_rejects_unverified_installer_before_execution(self):
+        def download(command, check):
+            Path(command[-2]).write_text("unexpected installer")
+
+        with tempfile.TemporaryDirectory() as cache, patch.dict(os.environ, VX_TOOLS="", VX_BENCHMARK_CACHE=cache):
+            with patch("subprocess.run", side_effect=download), patch("subprocess.check_output") as execute:
+                with self.assertRaisesRegex(ValueError, "installer checksum"):
+                    resolve_tools()
+                execute.assert_not_called()
+            self.assertEqual(list(Path(cache).iterdir()), [])
 
 
 class BuildTests(unittest.TestCase):

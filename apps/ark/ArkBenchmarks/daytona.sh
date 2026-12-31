@@ -4,7 +4,6 @@
 set -euo pipefail
 umask 077
 export CI=true PYTHONUNBUFFERED=1 VX_DRIVER=apps/ark/ArkBenchmarks
-export VX_TOOLS=vendor/vx-apple-pkgs/packages-apple/vx-benchmark/tools
 [[ "$(uname -s -m)" == "Darwin arm64" && "$(stat -f%Su /dev/console)" == "$(whoami)" ]] || exit 75
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 echo "Reserved $(sysctl -n machdep.cpu.brand_string), $(sw_vers -productVersion), $VX_SUITE"
@@ -30,14 +29,11 @@ checkout() {
     cd "$dest"
     git remote add origin https://github.com/vezham/vx-ark.git
     git sparse-checkout init --cone
-    git sparse-checkout set apps/ark apps/ark-spike packages-apple vendor apps-docs/docs/content/docs/ark
+    git sparse-checkout set apps/ark apps/ark-spike packages-apple apps-docs/docs/content/docs/ark
     for delay in 0 3 8; do
       sleep "$delay"
       if git fetch -q --filter=blob:none --depth=1 origin "$sha" && git checkout -q --detach "$sha"; then
         [[ "$(git rev-parse HEAD)" == "$sha" ]]
-        if [[ -f .gitmodules ]]; then
-          git submodule update --init -- vendor/vx-apple-pkgs || exit 75
-        fi
         exit
       fi
     done
@@ -87,6 +83,8 @@ if [[ "$VX_SUITE" == native ]]; then
   exit 0
 fi
 
+VX_TOOLS=$(python3 -B "$VX_DRIVER/benchmark_tools.py") || exit 75
+export VX_TOOLS
 export VX_SOURCE="$RUNNER_TEMP/previous"
 checkout "$VX_BASE_SHA" "$VX_SOURCE"
 requested=$VX_SUITE
@@ -99,7 +97,6 @@ if [[ "$requested" != mobile ]]; then
       exit(75)
     }'
   python3 -B -m unittest discover -s "$VX_DRIVER"
-  (cd vendor/vx-apple-pkgs/packages-apple/vx-benchmark && logged swift test)
   (cd packages-apple/browser-kit && logged swift test --jobs 2)
   export VX_IDENTIFIER=app.vezham.ark.layoutbench VX_SDK=macosx
   inputs=$(git rev-parse "HEAD:$VX_DRIVER")

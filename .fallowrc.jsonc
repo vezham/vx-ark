@@ -2,7 +2,6 @@
   "$schema": "./node_modules/fallow/schema.json",
   "ignorePatterns": [
     "**/node_modules/**",
-    "vendor/vx-apple-pkgs/**",
     "**/dist/**",
     "**/.output/**",
     "**/.next/**",

@@ -10,9 +10,13 @@ Vezham Ark is a browser for iPhone, iPad, and Mac inspired by Arc Browser. We’
 
 Swift Package Manager resolves the [Apple packages](https://github.com/vezham/vx-apple-pkgs) from GitHub. Ark and Spike select their app products in XcodeGen. BrowserKit depends only on the `VxShare` product. The shared package and Ark target macOS 26, iOS 26 and iPadOS 26 or later.
 
-The metadata generator and benchmark scripts still use the `vendor/vx-apple-pkgs` submodule. Clone with `git clone --recurse-submodules` or run `git submodule update --init -- vendor/vx-apple-pkgs` after checkout. Run `pnpm install --frozen-lockfile` at the workspace root. No second Node installation is required.
+Run `pnpm install --frozen-lockfile` at the workspace root after a normal clone. The [@vezham/config-apple](https://www.npmjs.com/package/@vezham/config-apple) CLI powers `pnpm nx run ark:metadata:generate` and the Apple release scripts. The [benchmark runner](tools/benchmark-layouts.md) downloads its verified Python helpers on first use.
 
-For an upgrade, use the same published version in [Ark](project.yml), [Spike](../ark-spike/project.yml) and [BrowserKit](../../packages-apple/browser-kit/Package.swift). Check out that tag in the tools submodule, regenerate the projects, then build both apps and run BrowserKit’s tests. Commit the version changes, BrowserKit’s `Package.resolved` and the updated submodule reference together.
+Upgrade Swift libraries, the CLI and the benchmark helpers independently.
+
+- For Swift, select the same published version in [Ark](project.yml), [Spike](../ark-spike/project.yml) and [BrowserKit](../../packages-apple/browser-kit/Package.swift). Regenerate the projects, build both apps, run BrowserKit’s tests and commit its updated `Package.resolved`.
+- For the CLI, update the catalog in `pnpm-workspace.yaml`, refresh `pnpm-lock.yaml` and check the generated Apple metadata.
+- For benchmark helpers, update the version and SHA-256 together in [tools.lock.json](ArkBenchmarks/tools.lock.json) and run the benchmark checks.
 
 Edit `vx.app.yaml` for app identity and version, `vx.deploy.yaml` for platform build settings, and `vx.nav.yaml` for the mobile sidebar’s Settings item.
 

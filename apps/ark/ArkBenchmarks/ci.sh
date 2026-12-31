@@ -3,10 +3,8 @@
 set -euo pipefail
 case "$1" in
   test)
-    git submodule update --init -- vendor/vx-apple-pkgs
     pnpm nx run ark:test-benchmark
     pnpm nx run browser-kit:test-swift
-    swift test --package-path vendor/vx-apple-pkgs/packages-apple/vx-benchmark
     ;;
   build)
     pnpm nx run ark:build-benchmark

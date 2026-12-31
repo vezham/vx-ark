@@ -108,6 +108,7 @@
     "@types/react-dom": "19.2.3",
     "@types/yargs": "^17.0.35",
     "@vezham/config": "catalog:",
+    "@vezham/config-apple": "catalog:",
     "@vezham/icons-react": "1.0.7",
     "@vezham/react-v2": "npm:@vx-oss/heroui-v2-react@2.9.0-beta.1",
     "@vezham/start": "catalog:",

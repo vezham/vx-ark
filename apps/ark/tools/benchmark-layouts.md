@@ -2,12 +2,17 @@
 
 Run on a Mac with an unlocked graphical session. Each case activates a test window, moves the pointer to test edge tracking and restores its position when the case finishes. Leave the pointer alone during the run. Use a dedicated test Mac. The runner creates a new temporary home and an in-memory library per case. Local pages and the onboarding video come from a loopback server. Only the `web` and `full` suites visit the public BrowserBench website. The tests need no personal data, imported profiles or credentials.
 
+## Shared tools
+
+The [tools lock](../ArkBenchmarks/tools.lock.json) selects the Python helpers from a [Vezham Apple packages release](https://github.com/vezham/vx-apple-pkgs/releases). Copy the version and the published ZIP’s SHA-256 into the lock when upgrading. GitHub Actions uses the `vx-deployer` setup action. Local and Daytona runs use Python 3 and curl to verify the pinned installer and the same archive. Neither needs a checkout of the shared repository.
+
+Run `python3 -B apps/ark/ArkBenchmarks/benchmark_tools.py` once with network access to prime the cache before working offline. It prints the resolved directory. Set `VX_BENCHMARK_CACHE` to choose a different cache, including an empty directory to verify a cold install. If verification fails, check the release and its checksum before retrying.
+
 ## Release suites
 
 [ArkBenchmarks](../ArkBenchmarks/run.py) uses the [VxBenchmark](https://github.com/vezham/vx-apple-pkgs/blob/timeline/packages-apple/vx-benchmark/README.md) Swift package and Python standard library. From the workspace root, with Xcode 27, XcodeGen, Python 3 and the workspace dependencies installed, run the following commands.
 
 ```sh
-swift test --package-path vendor/vx-apple-pkgs/packages-apple/vx-benchmark
 pnpm nx run browser-kit:test-swift
 pnpm nx run ark:test-benchmark
 pnpm nx run ark:benchmark --suite=smoke

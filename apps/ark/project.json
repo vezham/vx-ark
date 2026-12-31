@@ -6,7 +6,7 @@
   "targets": {
     "metadata:generate": {
       "options": {
-        "command": "node --import tsx vendor/vx-apple-pkgs/packages-apple/config/src/lib/metadata/cli.ts generate {projectRoot}"
+        "command": "vezham-apple-metadata generate {projectRoot}"
       }
     },
     "metadata:check": {

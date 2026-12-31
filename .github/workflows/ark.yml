@@ -48,9 +48,7 @@ jobs:
           command -v xcodegen >/dev/null || brew install xcodegen
 
       - name: Test BrowserKit
-        run: |
-          git submodule update --init -- vendor/vx-apple-pkgs
-          pnpm nx run browser-kit:test-swift
+        run: pnpm nx run browser-kit:test-swift
 
       - name: Build Ark for Mac, iOS Simulator and Spike
         run: pnpm nx run-many -p ark ark-spike -t build-mac build-ios --parallel=1

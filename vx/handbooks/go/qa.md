@@ -82,10 +82,9 @@ After the run stop the preview. Unset the temporary variables, run `pnpm nx run 
 
 ### Native regression suite
 
-Run from the Ark repository root on the build Mac.
+Run BrowserKit’s integration tests from the Ark repository root on the build Mac. The [shared package repository](https://github.com/vezham/vx-apple-pkgs) runs the VxShare unit tests.
 
 ```sh
-swift test --package-path vendor/vx-apple-pkgs/packages-apple/vx-share
 pnpm nx run browser-kit:test-swift --skipNxCache
 ```
 
