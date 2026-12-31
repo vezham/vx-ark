@@ -115,7 +115,7 @@ def main():
                 raise
             print("Daytona transport unavailable:", getattr(exc, "code", type(exc).__name__))
     if reports is None:
-        print("Use GitHub Apple silicon. No eligible free reservation, busy Mac or unavailable transport.")
+        print("Use a GitHub-hosted Mac. No eligible free reservation, busy Mac or unavailable transport.")
         provider = "github"
     else:
         validate(reports, env)

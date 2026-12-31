@@ -103,7 +103,8 @@ jobs:
   libraries:
     needs: route
     if: inputs.suite == 'qa' && needs.route.outputs.provider == 'github'
-    runs-on: macos-26
+    # BrowserKit supports Intel. Keep this fallback independent of the arm64 queue.
+    runs-on: macos-26-intel
     env:
       NX_NO_CLOUD: true
     steps:
