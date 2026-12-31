@@ -10,20 +10,11 @@ settings:
     SWIFT_VERSION: '6.0'
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
-  VxUI:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-ui
-  VxVideoPlayer:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-video-player
+  vx-apple-pkgs:
+    url: https://github.com/vezham/vx-apple-pkgs.git
+    exactVersion: 27.1.0
   BrowserKit:
     path: ../../packages-apple/browser-kit
-  VxAbout:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-about
-  VxMembership:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-membership
-  VxUpdates:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-updates
-  VxBenchmark:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-benchmark
 targets:
   SpikeArk:
     type: application
@@ -53,12 +44,14 @@ targets:
         product: WebKitEngine
       - package: BrowserKit
         product: Extensibility
-      - package: VxUI
-      - package: VxVideoPlayer
-      - package: VxAbout
-      - package: VxMembership
-      - package: VxUpdates
-      - package: VxBenchmark
+      - package: vx-apple-pkgs
+        products:
+          - VxUI
+          - VxVideoPlayer
+          - VxAbout
+          - VxMembership
+          - VxUpdates
+          - VxBenchmark
     entitlements:
       path: Mac/SpikeArk.generated.entitlements
       properties:

@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "BrowserKit",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [
         .library(name: "BrowserCore", targets: ["BrowserCore"]),
         .library(name: "Suggest", targets: ["Suggest"]),
@@ -11,7 +11,9 @@ let package = Package(
         .library(name: "WebKitEngine", targets: ["WebKitEngine"]),
         .library(name: "Extensibility", targets: ["Extensibility"]),
     ],
-    dependencies: [.package(path: "../../vendor/vx-apple-pkgs/packages-apple/vx-share")],
+    dependencies: [
+        .package(url: "https://github.com/vezham/vx-apple-pkgs.git", exact: "27.1.0"),
+    ],
     targets: [
         // Pure Swift + Foundation. No UIKit/WebKit so it can be unit-tested anywhere.
         .target(
@@ -25,7 +27,7 @@ let package = Package(
             name: "BrowserCore",
             dependencies: [
                 "Suggest",
-                .product(name: "VxShare", package: "vx-share"),
+                .product(name: "VxShare", package: "vx-apple-pkgs"),
             ],
             resources: [
                 .copy("Resources/blocklist.json"),

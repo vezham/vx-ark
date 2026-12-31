@@ -8,9 +8,11 @@ Vezham Ark is a browser for iPhone, iPad, and Mac inspired by Arc Browser. We’
 
 `App/` contains the mobile client, `Mac/` contains the desktop client, and [BrowserKit](../../packages-apple/browser-kit/Package.swift) holds their shared Swift modules.
 
-Clone with `git clone --recurse-submodules` or run `git submodule update --init -- vendor/vx-apple-pkgs` from the workspace root after checkout. The [Apple packages](https://github.com/vezham/vx-apple-pkgs) submodule pins the Swift libraries, metadata generator and benchmark tools together. Use the standalone manifests to keep BrowserKit's dependencies limited to VxShare. Run `pnpm install --frozen-lockfile` in this workspace. No second Node installation is required.
+Swift Package Manager resolves the [Apple packages](https://github.com/vezham/vx-apple-pkgs) from GitHub. Ark and Spike select their app products in XcodeGen. BrowserKit depends only on the `VxShare` product. The shared package and Ark target macOS 26, iOS 26 and iPadOS 26 or later.
 
-To update the pin, check out a tested commit in `vendor/vx-apple-pkgs`, run Ark's generation, builds and tests, then stage the updated gitlink. Push the shared commit before publishing the Ark change.
+The metadata generator and benchmark scripts still use the `vendor/vx-apple-pkgs` submodule. Clone with `git clone --recurse-submodules` or run `git submodule update --init -- vendor/vx-apple-pkgs` after checkout. Run `pnpm install --frozen-lockfile` at the workspace root. No second Node installation is required.
+
+For an upgrade, use the same published version in [Ark](project.yml), [Spike](../ark-spike/project.yml) and [BrowserKit](../../packages-apple/browser-kit/Package.swift). Check out that tag in the tools submodule, regenerate the projects, then build both apps and run BrowserKit’s tests. Commit the version changes, BrowserKit’s `Package.resolved` and the updated submodule reference together.
 
 Edit `vx.app.yaml` for app identity and version, `vx.deploy.yaml` for platform build settings, and `vx.nav.yaml` for the mobile sidebar’s Settings item.
 

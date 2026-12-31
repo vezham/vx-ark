@@ -11,20 +11,11 @@ settings:
     SWIFT_VERSION: '6.0'
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
-  VxAbout:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-about
-  VxMembership:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-membership
-  VxUI:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-ui
-  VxVideoPlayer:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-video-player
+  vx-apple-pkgs:
+    url: https://github.com/vezham/vx-apple-pkgs.git
+    exactVersion: 27.1.0
   BrowserKit:
     path: ../../packages-apple/browser-kit
-  VxBenchmark:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-benchmark
-  VxUpdates:
-    path: ../../vendor/vx-apple-pkgs/packages-apple/vx-updates
 targets:
   Ark:
     type: application
@@ -41,8 +32,8 @@ targets:
       - path: THIRD-PARTY-NOTICES.md
         buildPhase: resources
     dependencies:
-      - package: VxAbout
-      - package: VxMembership
+      - package: vx-apple-pkgs
+        products: [VxAbout, VxMembership]
       - package: BrowserKit
         product: BrowserCore
       - package: BrowserKit
@@ -141,12 +132,14 @@ targets:
         product: WebKitEngine
       - package: BrowserKit
         product: Extensibility
-      - package: VxUI
-      - package: VxVideoPlayer
-      - package: VxAbout
-      - package: VxMembership
-      - package: VxUpdates
-      - package: VxBenchmark
+      - package: vx-apple-pkgs
+        products:
+          - VxUI
+          - VxVideoPlayer
+          - VxAbout
+          - VxMembership
+          - VxUpdates
+          - VxBenchmark
     info:
       path: Mac/Info.plist
       properties:
