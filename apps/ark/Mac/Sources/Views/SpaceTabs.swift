@@ -679,13 +679,27 @@ private struct DraggableTabRow: View {
         dragging.rowFrames.record(frame, for: tab.id, owner: frameOwner)
     }
 
+    // Selection changes every time the user visits a tab. Only refresh the row
+    // content, leaving the drag gesture and frame tracking intact.
+    private struct RowContent: View {
+        @Environment(Browser.self) private var browser
+        let tab: BrowserTab
+        let space: Space
+        let paneCount: Int
+        let isLifted: Bool
+
+        var body: some View {
+            let split = paneCount > 1 ? browser.split(containing: tab.id, in: space) : nil
+            let members = split.flatMap { browser.splitMembers(of: $0, in: space) } ?? []
+            let selection = browser.selectedTabID(in: space)
+            TabRow(tab: tab, selected: selection == tab.id || members.contains { $0.id == selection },
+                   bulkSelected: browser.selectedSidebarPinIDs.contains(tab.id) || browser.selectedSidebarTodayIDs.contains(tab.id),
+                   paneMembers: members, isLifted: isLifted)
+        }
+    }
+
     var body: some View {
-        let split = paneCount > 1 ? browser.split(containing: tab.id, in: space) : nil
-        let members = split.flatMap { browser.splitMembers(of: $0, in: space) } ?? []
-        let selection = browser.selectedTabID(in: space)
-        TabRow(tab: tab, selected: selection == tab.id || members.contains { $0.id == selection },
-               bulkSelected: browser.selectedSidebarPinIDs.contains(tab.id) || browser.selectedSidebarTodayIDs.contains(tab.id),
-               paneMembers: members, isLifted: collapsed || nativeDragPreview)
+        RowContent(tab: tab, space: space, paneCount: paneCount, isLifted: collapsed || nativeDragPreview)
             .overlay { splitDropIndicator }
             .simultaneousGesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDragging.coordinateSpace))
                 .updating($held) { _, held, _ in held = true }
@@ -1125,7 +1139,20 @@ struct TabRow: View {
         return count > 99 ? "99+" : "\(count)\(more ? "+" : "")"
     }
 
+    @ViewBuilder
     private func tabActionButton(for target: BrowserTab, visible: Bool) -> some View {
+        if visible {
+            tabActionButton(for: target)
+                .onHover { hoveringClose = $0 }
+                .onDisappear { hoveringClose = false }
+        } else {
+            // Reserve the button's space without observing the active tab and
+            // split in every hidden close button on every selection change.
+            Color.clear.frame(width: 18, height: 18).allowsHitTesting(false)
+        }
+    }
+
+    private func tabActionButton(for target: BrowserTab) -> some View {
         let pins = target.isPinned ? (paneMembers.isEmpty ? [target] : paneMembers) : []
         let unload = pins.contains { $0.hasLiveMacPage || browser.isShowing($0.id) }
         let deletesPins = !pins.isEmpty && !unload
@@ -1150,11 +1177,6 @@ struct TabRow: View {
         .foregroundStyle(.secondary)
         .accessibilityLabel(Text(verbatim: title))
         .chromeIconHint(title, shortcut: browser.currentTab?.id == target.id && !deletesPins && pins.count <= 1 ? Shortcuts.shared.display(.close) : nil)
-        .onHover { hoveringClose = visible && $0 }
-        .onChange(of: visible) { if !$0 { hoveringClose = false } }
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
-        .accessibilityHidden(!visible)
     }
 
     private func updatePinPreview(hovered: Bool) {

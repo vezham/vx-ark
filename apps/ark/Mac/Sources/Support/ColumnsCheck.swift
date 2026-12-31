@@ -129,6 +129,9 @@ struct ColumnsCheck {
             exit(passed ? 0 : 1)
         }
         if ProcessInfo.processInfo.environment["ARK_CHECK_HOVER_CLOSE"] == "1" {
+            // Closing the last tab may close the entire window. Keep another
+            // tab open so we can verify the sidebar retracts after both clicks.
+            let control = browser.newTab(url: URL(string: "about:blank#control"))
             let first = browser.newTab(url: URL(string: "about:blank#first"))
             let second = browser.newTab(url: URL(string: "about:blank#second"))
             await pause(1)
@@ -156,7 +159,10 @@ struct ColumnsCheck {
                     note("\(layout) close selected Today tab after hovering its row: \(closed)")
                     return closed
                 }
-                if !passed { exit(1) }
+                guard passed, browser.currentSpace.today.contains(where: { $0 === control }) else {
+                    note("FAIL \(layout) hover dismissal or unrelated tab lost")
+                    exit(1)
+                }
             }
             exit(0)
         }

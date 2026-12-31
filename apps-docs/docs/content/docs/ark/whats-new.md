@@ -5,7 +5,7 @@ description: Ark beta candidate changes and features to try.
 
 ## 1.1.79 · Fewer disk writes and better memory use on Mac
 
-Ark skips unchanged session saves and groups rapid tab and Space switches into fewer writes. When memory runs low, Ark unloads idle pages sooner while keeping active tabs, drafts and playing media open. Certificate checks run off the main thread, and collapsing the sidebar keeps the page inset consistent.
+Ark skips unchanged session saves and groups rapid tab and Space switches into fewer writes. Switching tabs also avoids rebuilding hidden sidebar controls. When memory runs low, Ark unloads idle pages sooner while keeping active tabs, drafts and playing media open. Certificate checks run off the main thread, and collapsing the sidebar keeps the page inset consistent.
 
 ## 1.1.78 · More reliable tab switching on Mac
 
