@@ -16,8 +16,6 @@ on:
         type: boolean
         default: false
     secrets:
-      HEROUI_AUTH_TOKEN:
-        required: false
       ARK_DAYTONA_EXEC:
         required: false
     outputs:
@@ -109,15 +107,12 @@ jobs:
     if: inputs.suite == 'qa' && needs.route.outputs.provider == 'github'
     # BrowserKit supports Intel. Keep this fallback independent of the arm64 queue.
     runs-on: macos-26-intel
-    env:
-      NX_NO_CLOUD: true
     steps:
       - uses: vezham/vx-deployer/.github/actions/common/setup-checkout@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
         with:
           GIT_REPO: ${{ github.repository }}
           GIT_BRANCH: ${{ github.sha }}
-      - uses: vezham/vx-deployer/.github/actions/common/setup-install@f3df1fb6aac22281d64b2da9f533f4a9c0153b13
-        with:
-          HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
+      # Run the browser-kit:test-swift command without installing or caching web dependencies.
       - name: Test BrowserKit with the pinned Apple packages
-        run: pnpm nx run browser-kit:test-swift
+        working-directory: packages-apple/browser-kit
+        run: swift test --jobs 2 --scratch-path ../../dist/browser-kit-tests

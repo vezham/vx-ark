@@ -49,7 +49,6 @@ jobs:
       suite: qa
     secrets:
       ARK_DAYTONA_EXEC: ${{ secrets.ARK_DAYTONA_EXEC }}
-      HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
   build:
     runs-on: ubuntu-latest
