@@ -222,6 +222,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         // Exercise snapshot persistence without reading or writing the user's library.
         if let dir = ProcessInfo.processInfo.environment["ARK_COLUMNS_CHECK"],
+           ProcessInfo.processInfo.environment["ARK_CHECK_RESOURCES"] != nil {
+            let snapshot = URL(fileURLWithPath: dir).appending(path: "resources/state.json")
+            return Library(engine: WebKitEngine(), history: HistoryStore(fileURL: nil), snapshotURL: snapshot)
+        }
+        if let dir = ProcessInfo.processInfo.environment["ARK_COLUMNS_CHECK"],
            ProcessInfo.processInfo.environment["ARK_CHECK_BOOKMARK_TABS"] != nil || ProcessInfo.processInfo.environment["ARK_CHECK_STORAGE"] != nil {
             let fixture = ProcessInfo.processInfo.environment["ARK_CHECK_STORAGE"] != nil ? "storage-fixture" : "fixture-\(getpid())"
             let snapshot = URL(fileURLWithPath: dir).appending(path: "\(fixture)/state.json")

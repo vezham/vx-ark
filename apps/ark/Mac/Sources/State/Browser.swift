@@ -1219,7 +1219,7 @@ final class Browser {
         dismissFind()
         reader = nil
         library.existingController(for: tab)?.recoverIfNeeded()
-        scheduleSave()
+        library.scheduleSelectionSave()
     }
 
     func selectSpace(_ space: Space) { selectSpace(space, resolving: true) }
@@ -1263,7 +1263,7 @@ final class Browser {
         dismissFind()
         reader = nil
         toast = nil
-        scheduleSave()
+        library.scheduleSelectionSave()
     }
 
     private func documentPiPSwitched(from previous: BrowserTab?) {

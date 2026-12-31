@@ -189,8 +189,13 @@ final class ColumnsController: NSSplitViewController {
     // MARK: Split view delegate
 
 
-    /// Collapsed columns keep their divider: it's the gap between the page and the window edge.
-    override func splitView(_ splitView: NSSplitView, shouldHideDividerAt dividerIndex: Int) -> Bool { false }
+    // A divider outside a collapsed item conflicts with AppKit's safe-area
+    // constraints. PageColumn supplies the same inset at the exposed edge.
+    override func splitView(_ splitView: NSSplitView, shouldHideDividerAt dividerIndex: Int) -> Bool {
+        let neighbour = sidebarOnRight ? (dividerIndex == 0 ? panelItem : sidebarItem)
+                                       : (dividerIndex == 0 ? sidebarItem : panelItem)
+        return neighbour.isCollapsed
+    }
 
     /// A collapsed column's divider can't be dragged open; the buttons and shortcuts open it.
     override func splitView(_ splitView: NSSplitView, effectiveRect proposedEffectiveRect: NSRect,
@@ -331,6 +336,8 @@ private struct PageColumn: View {
             .padding(.vertical, PageCard.inset)
             if sidebarPosition == "bottom" && browser.isSidebarDocked { HorizontalBrowserTabs(above: false) }
         }
+        .padding(.leading, (sidebarPosition == "right" ? browser.panel == nil : horizontal || !browser.isSidebarDocked) ? PageCard.inset : 0)
+        .padding(.trailing, (sidebarPosition == "right" ? !browser.isSidebarDocked : browser.panel == nil) ? PageCard.inset : 0)
         .overlay(alignment: sidebarPosition == "top" ? .top : .bottom) {
             if horizontal && !browser.isSidebarDocked {
                 VStack(spacing: 0) {

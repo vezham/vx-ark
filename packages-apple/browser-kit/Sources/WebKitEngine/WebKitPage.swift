@@ -1079,17 +1079,24 @@ extension WebKitPage: WKNavigationDelegate {
         NSURLErrorServerCertificateNotYetValid,
     ]
 
-    private func serverTrust(_ challenge: URLAuthenticationChallenge) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-        let space = challenge.protectionSpace
-        guard let trust = space.serverTrust, let delegate,
+    // Copying the chain can synchronously evaluate trust. Keep that work off
+    // WebKit's UI delegate queue, including on first contact with a new host.
+    private nonisolated static func certificate(for space: URLProtectionSpace) -> ServerCertificate? {
+        guard let trust = space.serverTrust,
               let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first else {
-            return (.performDefaultHandling, nil)
+            return nil
         }
         let fingerprint = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
             .map { String(format: "%02x", $0) }.joined()
-        let certificate = ServerCertificate(host: space.host, port: space.port, fingerprint: fingerprint)
-        seenCertificates[certificate.site] = fingerprint
-        guard delegate.page(self, trusts: certificate) else { return (.performDefaultHandling, nil) }
+        return ServerCertificate(host: space.host, port: space.port, fingerprint: fingerprint)
+    }
+
+    private func serverTrust(_ challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let space = challenge.protectionSpace
+        let result = await Task.detached(priority: .userInitiated) { Self.certificate(for: space) }.value
+        guard !Task.isCancelled, let certificate = result, let delegate else { return (.performDefaultHandling, nil) }
+        seenCertificates[certificate.site] = certificate.fingerprint
+        guard delegate.page(self, trusts: certificate), let trust = space.serverTrust else { return (.performDefaultHandling, nil) }
         return (.useCredential, URLCredential(trust: trust))
     }
 
@@ -1101,7 +1108,7 @@ extension WebKitPage: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async
         -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         let method = challenge.protectionSpace.authenticationMethod
-        if method == NSURLAuthenticationMethodServerTrust { return serverTrust(challenge) }
+        if method == NSURLAuthenticationMethodServerTrust { return await serverTrust(challenge) }
         guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM].contains(method),
               let delegate else { return (.performDefaultHandling, nil) }
         guard challenge.previousFailureCount < 3 else { return (.cancelAuthenticationChallenge, nil) }

@@ -28,6 +28,9 @@ struct ColumnsCheck {
         if ProcessInfo.processInfo.environment["ARK_CHECK_NAVIGATION"] == "1" {
             exit(await checkNavigation(window, browser: browser) ? 0 : 1)
         }
+        if let raw = ProcessInfo.processInfo.environment["ARK_CHECK_RESOURCES"], let port = UInt16(raw) {
+            exit(await checkResources(browser, port: port) ? 0 : 1)
+        }
         if let raw = ProcessInfo.processInfo.environment["ARK_CHECK_TAB_PRESENTATION"], let port = UInt16(raw) {
             exit(await checkTabPresentation(window, browser: browser, layout: layout, port: port) ? 0 : 1)
         }
@@ -157,6 +160,8 @@ struct ColumnsCheck {
             }
             exit(0)
         }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
         let horizontal = layout == "top" || layout == "bottom"
         let sidebarIndex = right ? 2 : 0
         let panelIndex = right ? 0 : 2
@@ -276,7 +281,21 @@ struct ColumnsCheck {
         let width = browser.sidebarWidth
         let amount: CGFloat = width > 320 ? -32 : 32
         let edge = NSPoint(x: right ? floatFrame.minX + 2 : floatFrame.maxX - 2, y: floatFrame.midY)
-        await drag(window, split, from: split.convert(edge, from: nil), by: right ? -amount : amount, label: "floating sidebar")
+        // The floating handle receives ordinary down/drag/up events. Only a
+        // docked NSSplitView runs a nested tracking loop inside mouseDown.
+        let target = content.hitTest(content.superview?.convert(edge, from: nil) ?? edge)
+        note("Floating divider hit: \(target.map { String(describing: type(of: $0)) } ?? "none")")
+        for (step, type) in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseDragged, .leftMouseUp].enumerated() {
+            let dx = CGFloat(min(2, step)) * (right ? -amount : amount) / 2
+            let point = NSPoint(x: edge.x + dx, y: edge.y)
+            guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil,
+                                                 eventNumber: step, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+            else { exit(1) }
+            NSApp.postEvent(event, atStart: false)
+            await pause(0.09)
+        }
         await pause(0.4)
         guard abs(browser.sidebarWidth - width - amount) <= 1, abs(page.frame.width - hiddenPageWidth) <= 1 else {
             note("Floating resize failed: expected \(width + amount), got \(browser.sidebarWidth)"); exit(1)
@@ -1182,6 +1201,100 @@ struct ColumnsCheck {
             mouse(.leftMouseUp, end)
             await check.pause(0.45)
         }
+    }
+
+    /// Only used with the disposable library created by tools/check-tab-presentation.py.
+    private func checkResources(_ browser: Browser, port: UInt16) async -> Bool {
+        let library = browser.library
+        let file = directory.appending(path: "resources/state.json")
+        let pins = 5_000
+        let base = URL(string: "http://127.0.0.1:\(port)")!
+        if ProcessInfo.processInfo.environment["ARK_CHECK_RELAUNCH"] == "1" {
+            guard let stored = library.spaces.first(where: { $0.name == "Saved edit" }),
+                  stored.pinned.count == pins, stored.pinned.last?.customTitle == "Saved on quit"
+            else { note("FAIL saved session"); return false }
+            note("PASS restored \(pins) pins and final edit")
+            return true
+        }
+        guard library.persistsSession, !FileManager.default.fileExists(atPath: file.path),
+              let tls = ProcessInfo.processInfo.environment["ARK_CHECK_TLS_PORT"].flatMap(UInt16.init)
+        else { return false }
+        if browser.intro != nil { browser.skipIntro() }
+        let original = browser.currentSpace
+        let fixture = library.addSpace()
+        browser.selectSpace(original)
+        let padding = String(repeating: "a", count: 1180)
+        fixture.pinned = (0..<pins).map {
+            BrowserTab(url: base.appending(path: "pin-\($0)"), title: "\($0) \(padding)", isPinned: true)
+        }
+        guard library.saveNow(sync: false) else { return false }
+        func fileID() -> UInt64? {
+            let attrs = try? FileManager.default.attributesOfItem(atPath: file.path)
+            return (attrs?[.systemFileNumber] as? NSNumber)?.uint64Value
+        }
+        guard var previous = fileID() else { return false }
+        var redundant = 0
+        for _ in 0..<3 {
+            library.scheduleSave()
+            await pause(1.7)
+            guard let current = fileID() else { return false }
+            if current != previous { redundant += 1 }
+            previous = current
+        }
+        fixture.name = "Saved edit"
+        library.scheduleSave()
+        for _ in 0..<50 where fileID() == previous { await pause(0.1) }
+        guard let bytes = try? Data(contentsOf: file),
+              let snap = try? JSONDecoder().decode(BrowserSnapshot.self, from: bytes),
+              snap.spaces.contains(where: { $0.name == "Saved edit" && $0.pinned.count == pins })
+        else { note("FAIL changed autosave"); return false }
+        note("SNAPSHOT bytes=\(bytes.count) redundant=\(redundant) changed=1")
+        let invalid = browser.newTab(url: URL(string: "https://127.0.0.1:\(tls)/red")!)
+        for _ in 0..<100 where invalid.loadError == nil { await pause(0.1) }
+        guard invalid.loadError?.certificateFingerprint != nil else { note("FAIL TLS rejection"); return false }
+        note("PASS untrusted TLS rejected with certificate details")
+
+        func page(_ path: String) async -> BrowserTab? {
+            let tab = browser.newTab(url: base.appending(path: path))
+            for _ in 0..<80 {
+                if let view = library.existingController(for: tab)?.page.view as? WKWebView,
+                   view.window != nil, !view.isLoading, view.title == "Blue" { return tab }
+                await pause(0.1)
+            }
+            return nil
+        }
+        guard let idle = await page("blue"), let draft = await page("blue"),
+              let playing = await page("blue"), let active = await page("blue") else {
+            note("FAIL loading pressure fixture"); return false
+        }
+        let now = Date()
+        for tab in [idle, draft, playing, active] { tab.lastActive = now.addingTimeInterval(-120) }
+        library.existingController(for: draft)?.page.state.hasUnsavedInput = true
+        library.existingController(for: playing)?.page.state.isPlayingMedia = true
+        await library.handleMemoryPressure(.warning)
+        await pause(0.6)
+        note("PRESSURE idleReleased=\(!idle.hasLiveMacPage) visible=\(active.hasLiveMacPage) draft=\(draft.hasLiveMacPage) media=\(playing.hasLiveMacPage)")
+        await library.handleMemoryPressure(.critical)
+        await pause(0.6)
+        guard active.hasLiveMacPage, draft.hasLiveMacPage, !idle.hasLiveMacPage else {
+            note("FAIL critical pressure"); return false
+        }
+        note("CRITICAL media=\(playing.hasLiveMacPage)")
+        await library.handleMemoryPressure(.normal)
+        browser.select(idle)
+        for _ in 0..<80 {
+            if let web = library.existingController(for: idle)?.page.view as? WKWebView,
+               web.window != nil, !web.isLoading, web.title == "Blue" {
+                fixture.pinned.last?.customTitle = "Saved on quit"
+                library.scheduleSave()
+                guard library.saveNow(sync: false) else { return false }
+                note("PASS restored idle tab and flushed pending edit")
+                return true
+            }
+            await pause(0.1)
+        }
+        note("FAIL idle tab recovery")
+        return false
     }
 
     /// Run with tools/check-tab-presentation.py. A loaded tab can still be detached

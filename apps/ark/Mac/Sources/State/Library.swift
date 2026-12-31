@@ -271,6 +271,7 @@ final class Library {
     let syncCoordinator: BrowserSyncCoordinator
     @ObservationIgnored private var isApplyingSync = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var savePending = false
     /// All writes share one queue. A synchronous save (including quit and import)
     /// must finish after any already submitted autosave.
     @ObservationIgnored private let snapshotWriter = DispatchQueue(label: "app.vezham.ark.session-writer", qos: .utility)
@@ -278,6 +279,8 @@ final class Library {
     @ObservationIgnored private var blockingTask: Task<Void, Never>?
     @ObservationIgnored private var idlePageTask: Task<Void, Never>?
     @ObservationIgnored private var memoryPressureSource: DispatchSourceMemoryPressure?
+    @ObservationIgnored private var pressureIdleInterval: TimeInterval?
+    @ObservationIgnored private var idleUnloads: Set<UUID> = []
     @ObservationIgnored private var unloadCompletions: [UUID: [@MainActor () -> Void]] = [:]
     /// The same local Saved list represented in the iPhone and iPad snapshot format.
     private(set) var savedSites: [SavedSite] = []
@@ -551,18 +554,32 @@ final class Library {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 guard let self else { return }
-                await self.unloadIdlePages()
+                await self.unloadIdlePages(after: self.pressureIdleInterval)
             }
         }
-        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
         source.setEventHandler { [weak self] in
             guard let self else { return }
             let pressure = self.memoryPressureSource?.data ?? []
-            let idle = pressure.contains(.critical) ? 0.0 : 5.0 * 60
-            Task { @MainActor [weak self] in await self?.unloadIdlePages(after: idle) }
+            Task { @MainActor [weak self] in await self?.handleMemoryPressure(pressure) }
         }
         memoryPressureSource = source
         source.resume()
+    }
+
+    /// WebKit may discard suspended processes before another warning arrives.
+    /// Recheck aging background pages on the normal timer until pressure clears.
+    func handleMemoryPressure(_ event: DispatchSource.MemoryPressureEvent) async {
+        if event.contains(.normal) { pressureIdleInterval = nil; return }
+        guard event.contains(.warning) || event.contains(.critical) else { return }
+        let interval: TimeInterval = event.contains(.critical) ? 0 : 60
+        pressureIdleInterval = interval
+        await unloadIdlePages(after: interval)
+    }
+
+    private func canUnloadIdle(_ controller: TabController) -> Bool {
+        !controller.tab.isPrivate && !downloads.contains { $0.status == .running }
+            && canEvict(controller, visible: Set(windows.flatMap(\.visibleTabIDs)))
     }
 
     /// Release inactive WebViews without interrupting work the user expects to continue.
@@ -572,20 +589,10 @@ final class Library {
         guard override != nil || configured > 0 else { return }
         let idleInterval = Motion.savingPower ? min(configured, 10 * 60) : configured
         let wait = max(0, override ?? idleInterval)
-        let visible = Set(windows.flatMap(\.visibleTabIDs))
-        let activeDownload = downloads.contains { $0.status == .running }
-        let candidates = lru.sorted { id1, id2 in
-            (tab(id: id1)?.lastActive ?? .distantFuture) < (tab(id: id2)?.lastActive ?? .distantFuture)
-        }
+        let candidates = lru.sorted { (controllers[$0]?.tab.lastActive ?? .distantFuture) < (controllers[$1]?.tab.lastActive ?? .distantFuture) }
         for id in candidates {
-            guard let tab = tab(id: id), !tab.isPrivate, tab.call == nil,
-                  now.timeIntervalSince(tab.lastActive) >= wait,
-                  !visible.contains(id), videoMiniPlayer.tabID != id,
-                  !videoPictureInPicture.isFloating(id), !agents.isInAgentSpace(tab),
-                  !activeDownload,
-                  !windows.contains(where: { $0.activePrompt?.tabID == id }),
-                  let controller = controllers[id], controller.engineID == engine.info.id,
-                  !controller.page.state.isLoading, !controller.page.state.isBusy else { continue }
+            guard unloadCompletions[id] == nil, let controller = controllers[id],
+                  now.timeIntervalSince(controller.tab.lastActive) >= wait, canUnloadIdle(controller) else { continue }
 
             // Sound, form state, calls, and loads are represented in PageState. This also
             // protects muted video, WebKit PiP, and audio elements WebKit doesn't report as audible.
@@ -596,11 +603,10 @@ final class Library {
                         || media.webkitPresentationMode === 'picture-in-picture');
                 """, inWorld: "ark.idle-page-check") as? Bool, !mediaActive else { continue }
 
-            guard controllers[id] === controller, !settings.keepsAwake(tab),
-                  now.timeIntervalSince(tab.lastActive) >= wait,
-                  !windows.flatMap(\.visibleTabIDs).contains(id),
-                  !controller.page.state.isLoading, !controller.page.state.isBusy else { continue }
-            unload(id)
+            guard controllers[id] === controller, unloadCompletions[id] == nil,
+                  now.timeIntervalSince(controller.tab.lastActive) >= wait, canUnloadIdle(controller) else { continue }
+            idleUnloads.insert(id)
+            unload(id) { [weak self] in self?.idleUnloads.remove(id) }
         }
     }
 
@@ -1304,6 +1310,8 @@ final class Library {
         let tab = controller.tab
         return !visible.contains(tab.id) && tab.call == nil && videoMiniPlayer.tabID != tab.id
             && !videoPictureInPicture.isFloating(tab.id) && !settings.keepsAwake(tab)
+            && !controller.page.state.isPlayingMedia && !agents.isInAgentSpace(tab)
+            && !windows.contains(where: { $0.activePrompt?.tabID == tab.id })
             && !controller.page.state.isLoading && !controller.page.state.isBusy && controller.engineID == engine.info.id
     }
 
@@ -1352,10 +1360,14 @@ final class Library {
 
     private func finishUnload(_ id: UUID) async {
         if let c = controllers[id] {
+            if idleUnloads.contains(id), !canUnloadIdle(c) { return }
             guard !closedTabUnloads.contains(id) || space(containing: c.tab) == nil else { return }
             guard !pinnedCloseUnloads.contains(id) || !windows.contains(where: { $0.visibleTabIDs.contains(id) }) else { return }
             let scrollState = await c.captureInnerScroll()
             guard controllers[id] === c else { return }
+            // A foreground selection, call or draft can arrive while WebKit
+            // is returning the scroll position.
+            if idleUnloads.contains(id), !canUnloadIdle(c) { return }
             guard !closedTabUnloads.contains(id) || space(containing: c.tab) == nil else { return }
             guard !pinnedCloseUnloads.contains(id) || !windows.contains(where: { $0.visibleTabIDs.contains(id) }) else { return }
             if capacityUnloads.contains(id) {
@@ -2506,11 +2518,25 @@ final class Library {
     // MARK: Persistence
 
     func scheduleSave() {
+        scheduleSave(after: .seconds(1))
+    }
+
+    /// Moving between existing tabs only changes which page to reopen. Batch
+    /// those updates without postponing an edit, or starving a continuous run
+    /// of selections. Explicit saves and quit still flush immediately.
+    func scheduleSelectionSave() {
+        guard !savePending else { return }
+        scheduleSave(after: .seconds(5))
+    }
+
+    private func scheduleSave(after delay: Duration) {
         guard let snapshotURL else { return }
         saveTask?.cancel()
+        savePending = true
         saveTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
+            savePending = false
             let snapshot = sessionSnapshot()
             let saved = await withCheckedContinuation { continuation in
                 snapshotWriter.async {
@@ -2525,6 +2551,7 @@ final class Library {
     func saveNow(sync: Bool = true) -> Bool {
         guard let snapshotURL else { return true }
         saveTask?.cancel()
+        savePending = false
         let snapshot = sessionSnapshot()
         guard snapshotWriter.sync(execute: { Self.write(snapshot, to: snapshotURL) }) else { return false }
         didSave(sync: sync)
@@ -2557,7 +2584,14 @@ final class Library {
 
     private nonisolated static func write(_ snapshot: BrowserSnapshot, to snapshotURL: URL) -> Bool {
         do {
-            let data = try JSONEncoder().encode(snapshot)
+            // Compare on the serial writer, against what's actually on disk.
+            // Recreate a missing file even when the last in-memory save matched.
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let data = try encoder.encode(snapshot)
+            if let previous = try? Data(contentsOf: snapshotURL, options: .mappedIfSafe), previous == data {
+                return true
+            }
             try FileManager.default.createDirectory(at: snapshotURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: snapshotURL, options: .atomic)
             return true
