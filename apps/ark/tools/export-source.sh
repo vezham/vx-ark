@@ -19,3 +19,4 @@ done
 
 mkdir -p "$destination"
 git -C "$workspace" archive "$commit" -- "${paths[@]}" | tar -x -C "$destination"
+bash "$workspace/apps/ark/tools/export-legacy-packages.sh" "$workspace" "$commit" "$destination"

@@ -13,6 +13,39 @@ from results import rows
 
 
 class ToolTests(unittest.TestCase):
+    def test_legacy_package_export_uses_recorded_revision_only(self):
+        script = Path(__file__).resolve().parents[1] / "tools/export-legacy-packages.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spec = root / "apps/ark/project.yml"
+            spec.parent.mkdir(parents=True)
+            spec.write_text("url: https://github.com/vezham/vx-apple-pkgs.git\n")
+            subprocess.run(["bash", script, root, "HEAD", root], check=True)
+            self.assertFalse((root / "vendor").exists())
+
+            def git(cwd, *args):
+                return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
+
+            git(root, "init", "-q")
+            shared = "vendor/vx-apple-pkgs"
+            spec.write_text(f"path: ../../{shared}/packages-apple/vx-ui\n")
+            cache = root / "packages"
+            objects = root / ".git/modules" / shared
+            objects.parent.mkdir(parents=True)
+            git(root, "init", "-q", "--separate-git-dir", str(objects), str(cache))
+            manifest = Path("packages-apple/vx-ui/Package.swift")
+            (cache / manifest).parent.mkdir(parents=True)
+            for version in ("pinned", "newer"):
+                (cache / manifest).write_text(version)
+                git(cache, "add", str(manifest))
+                git(cache, "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                    "commit", "-qm", version, "--no-gpg-sign")
+                if version == "pinned":
+                    git(root, "update-index", "--add", "--cacheinfo", "160000", git(cache, "rev-parse", "HEAD"), shared)
+            subprocess.run(["bash", script, root, git(root, "write-tree"), root], check=True)
+            self.assertEqual((root / shared / manifest).read_text(), "pinned")
+            self.assertFalse((root / shared / ".git").exists())
+
     def test_distribution_uses_its_own_lock_and_cache(self):
         from apple_tools import tools, LOCKS
         self.assertEqual(LOCKS["distribution"].name, "distribution.lock.json")

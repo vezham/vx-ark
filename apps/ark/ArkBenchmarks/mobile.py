@@ -83,7 +83,9 @@ def main():
                   machine=machine(), runtime=runtime["version"], configuration="Debug UI test",
                   started=datetime.datetime.now(datetime.timezone.utc).isoformat(),
                   comparisons={}, cases={}, regressions=[], failures={}, complete=False)
-    previous = build(Path(env["VX_SOURCE"]), report["baseline_version"], scratch / "mobile-base")
+    source = Path(env["VX_SOURCE"])
+    run(["bash", str(DRIVER.parent / "tools/export-legacy-packages.sh"), str(source), "HEAD", str(source)])
+    previous = build(source, report["baseline_version"], scratch / "mobile-base")
     candidate = build(DRIVER.parents[2], report["version"], scratch / "mobile-current")
     for platform, model in DEVICES.items():
         print(f"Testing {platform} on {model} {runtime['version']}", flush=True)
