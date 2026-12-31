@@ -13,9 +13,10 @@
 # then not read them. The network cache is per version and needs nothing. Cookies are CFNetwork's, not WebKit's.
 # Backups go to ~/Developer/Ark/backups/daily-<time> as APFS clones (no extra disk until files change).
 set -euo pipefail
+source "${0:A:h}/distribution.zsh"
 
 repo="${0:A:h:h}"
-source "$repo/../../vx/tools/release-apple/common.zsh"
+source "$VX_DISTRIBUTION_TOOLS/common.zsh"
 setup_project "$repo"
 read_macos_config "$repo"
 product=$(require_mac_setting '.release.productName')

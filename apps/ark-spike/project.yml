@@ -12,7 +12,7 @@ settings:
 packages:
   vx-apple-pkgs:
     url: https://github.com/vezham/vx-apple-pkgs.git
-    exactVersion: 27.1.0
+    exactVersion: 27.3.0
   BrowserKit:
     path: ../../packages-apple/browser-kit
 targets:
@@ -47,6 +47,8 @@ targets:
       - package: vx-apple-pkgs
         products:
           - VxUI
+          - VxSettings
+          - VxShortcuts
           - VxVideoPlayer
           - VxAbout
           - VxMembership

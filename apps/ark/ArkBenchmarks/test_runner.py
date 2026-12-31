@@ -13,6 +13,17 @@ from results import rows
 
 
 class ToolTests(unittest.TestCase):
+    def test_distribution_uses_its_own_lock_and_cache(self):
+        from apple_tools import tools, LOCKS
+        self.assertEqual(LOCKS["distribution"].name, "distribution.lock.json")
+        with tempfile.TemporaryDirectory() as cache, patch.dict(os.environ, VX_TOOLS="/benchmark",
+                VX_DISTRIBUTION_TOOLS="", VX_DISTRIBUTION_CACHE=cache):
+            with patch("subprocess.run") as download, patch("subprocess.check_output") as execute:
+                download.side_effect = lambda cmd, check: Path(cmd[-2]).write_text("changed")
+                with self.assertRaisesRegex(ValueError, "Distribution installer checksum"):
+                    tools("distribution")
+                execute.assert_not_called()
+
     def test_ci_reuses_the_prepared_directory(self):
         with patch.dict(os.environ, VX_TOOLS="/verified/tools"), patch("subprocess.run") as run:
             self.assertEqual(resolve_tools(), Path("/verified/tools"))

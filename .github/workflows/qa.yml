@@ -71,7 +71,7 @@ jobs:
           HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
 
       - name: Install verified Apple benchmark tools
-        uses: vezham/vx-deployer/.github/actions/apps-apple/setup-benchmark-tools@a683c2f1fe7134a5f1d41288829a1836bc228773
+        uses: vezham/vx-deployer/.github/actions/apps-apple/setup-benchmark-tools@82c34dce64291710dc81b776dbfbae71a510ef64
         with:
           lock: apps/ark/ArkBenchmarks/tools.lock.json
       - name: Check the benchmark runner

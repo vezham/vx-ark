@@ -53,7 +53,7 @@ jobs:
           fetch-depth: ${{ contains(fromJSON('["qa","native"]'), inputs.suite) && 1 || 0 }}
       - name: Install verified Apple benchmark tools
         if: steps.skip.outcome == 'skipped' && !contains(fromJSON('["qa","native"]'), inputs.suite)
-        uses: vezham/vx-deployer/.github/actions/apps-apple/setup-benchmark-tools@a683c2f1fe7134a5f1d41288829a1836bc228773
+        uses: vezham/vx-deployer/.github/actions/apps-apple/setup-benchmark-tools@82c34dce64291710dc81b776dbfbae71a510ef64
         with:
           lock: apps/ark/ArkBenchmarks/tools.lock.json
       - name: Check the requested suite and release version

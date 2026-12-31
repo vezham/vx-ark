@@ -1,3 +1,5 @@
+import VxUI
+import VxShortcuts
 import SwiftUI
 import QuickLook
 import UniformTypeIdentifiers

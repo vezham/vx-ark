@@ -1,4 +1,6 @@
 #if DEBUG
+import VxUI
+import VxShortcuts
 import AppKit
 import BrowserCore
 import BrowserEngine

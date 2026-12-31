@@ -1,3 +1,4 @@
+import VxShortcuts
 import AppKit
 import BrowserCore
 import BrowserEngine

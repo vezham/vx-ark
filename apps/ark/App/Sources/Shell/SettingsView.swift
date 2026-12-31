@@ -1,3 +1,4 @@
+import VxUI
 import SwiftUI
 import BrowserCore
 import Suggest
@@ -588,7 +589,7 @@ private struct SpaceEditorRow: View {
         }
         .sheet(isPresented: $showsGradient) {
             NavigationStack {
-                Form { SpaceGradientEditor(gradient: $space.gradient, save: browser.scheduleSave) }
+                Form { VxGradientEditor(gradient: $space.gradient, save: browser.scheduleSave) }
                     .navigationTitle(space.name)
                     .toolbar { Button("Done") { showsGradient = false } }
             }.presentationDetents([.medium, .large])

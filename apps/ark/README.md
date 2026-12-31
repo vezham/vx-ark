@@ -8,7 +8,7 @@ Vezham Ark is a browser for iPhone, iPad, and Mac inspired by Arc Browser. We’
 
 `App/` contains the mobile client, `Mac/` contains the desktop client, and [BrowserKit](../../packages-apple/browser-kit/Package.swift) holds their shared Swift modules.
 
-Swift Package Manager resolves the [Apple packages](https://github.com/vezham/vx-apple-pkgs) from GitHub. Ark and Spike select their app products in XcodeGen. BrowserKit depends only on the `VxShare` product. The shared package and Ark target macOS 26, iOS 26 and iPadOS 26 or later.
+Ark and Spike use the [Apple packages](https://github.com/vezham/vx-apple-pkgs) through Swift Package Manager. The Swift packages, metadata CLI and verified benchmark and distribution tools use [version 27.3.0](https://github.com/vezham/vx-apple-pkgs/releases/tag/27.3.0). BrowserKit uses VxUI and VxShare. Ark uses VxAbout for release history, VxUI for common controls, and VxSettings and VxShortcuts for macOS settings navigation and shortcut capture. The app owns command mappings, app routes and user defaults. The minimum system version is 26 on macOS, iOS and iPadOS.
 
 Run `pnpm install --frozen-lockfile` at the workspace root after a normal clone. The [@vezham/config-apple](https://www.npmjs.com/package/@vezham/config-apple) CLI powers `pnpm nx run ark:metadata:generate` and the Apple release scripts. The [benchmark runner](tools/benchmark-layouts.md) downloads its verified Python helpers on first use.
 
@@ -40,7 +40,7 @@ done
 - Run `pnpm nx run ark-spike:build-mac` to build the [Spike harness](../ark-spike/README.md) with mock browser data.
 - See [CallAudio](tools/call-audio/README.md) for the audio experiments and [WebKit bundling](tools/call-audio/webkit/BUNDLING.md) for building and installing the optional custom engine. The default build uses system WebKit.
 - See the [filter rule builder](tools/filter-rules/README.md) to build and host rules. Ark uses bundled starter rules by default. Set `filterRulesUrl` in `vx.deploy.yaml` to enable downloads from your HTTPS rule endpoint.
-- See [Mac releases](../../apps-docs/docs/content/docs/ark/mac-releases.mdx) for signing, notarization, DMGs and Sparkle feeds. Configure Developer ID signing and Sparkle in `vx.deploy.yaml`. Ark's release commands call the [shared Apple release tools](../../vx/tools/release-apple/README.md). Local development builds leave Sparkle disabled.
+- See [Mac releases](../../apps-docs/docs/content/docs/ark/mac-releases.mdx) for signing, notarization, DMGs and Sparkle feeds. Configure Developer ID signing and Sparkle in `vx.deploy.yaml`. Ark's release commands call the [shared Apple release tools](https://github.com/vezham/vx-apple-pkgs/tree/27.3.0/vx/tools/release-apple). Local development builds leave Sparkle disabled.
 - Use [Ark Mac release](../../.github/workflows/ark-release-mac.yml) to verify a signed GitHub draft. Publication is opt-in. See [Publishing to GitHub](../../apps-docs/docs/content/docs/ark/mac-releases.mdx#publishing-to-github) for the release Mac commands.
 - Run [Ark CI](../../.github/workflows/ark.yml) from the Actions tab for native builds and BrowserKit tests.
 - Run [ArkBenchmarks](tools/benchmark-layouts.md) with `pnpm nx run ark:benchmark --suite=smoke`. The nightly suite adds large libraries, page visits, media and BrowserBench. Versioned Mac releases require the full suite. [GitHub Actions](../../.github/workflows/ark-benchmarks.yml) also runs it on demand, independently of development QA.

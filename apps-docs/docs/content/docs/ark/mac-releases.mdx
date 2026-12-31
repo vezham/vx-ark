@@ -16,7 +16,9 @@ Membership adds `VxMembershipCard` with a single encrypted data field, `card`. I
 Stop if the preview contains unexpected changes. After the owner deploys the schema, verify the fields in Production and test sync with the signed build before publishing.
 With browser sync off, rename a test card and change its design on separate devices. Confirm both edits and the earliest issued date appear on both devices.
 
-The shared scripts in `vx/tools/release-apple/` read these settings from the Git ref being packaged. Keep Apple credentials and the Sparkle private key on the release Mac. The GitHub action only needs its repository token.
+The shared [vx-apple-pkgs distribution tools](https://github.com/vezham/vx-apple-pkgs/tree/27.3.0/vx/tools/release-apple) read these settings from the Git ref being packaged. Keep Apple credentials and the Sparkle private key on the release Mac. The GitHub action only needs its repository token.
+
+Ark pins the shared tools in `apps/ark/tools/distribution.lock.json`. Both local packaging and the GitHub release action check the published archive’s SHA-256 before running it. Local packaging uses Python 3 and curl to download the pinned installer and verify its checksum. To test a local tools checkout, set `VX_DISTRIBUTION_TOOLS` to its `vx/tools/release-apple` directory.
 
 ## Making a release
 
@@ -38,7 +40,7 @@ The script builds a clean export of the ref and performs the following steps.
 3. Waits for notarisation, staples the ticket and checks Gatekeeper accepts the app.
 4. Zips it into `~/Developer/Ark/releases/mac` (or `ARK_RELEASES_DIR`) for Sparkle.
 5. Uses `dmgbuild` on the release Mac to create the **Vezham Ark** disk image. Its Finder window shows **Ark**, an arrow and the Applications shortcut.
-   The shared template in `vx/tools/release-apple/dmg/` uses the full name from `vx.app.yaml`, the app's own icon and one background for both appearances.
+   The shared installer template in vx-apple-pkgs uses the full name from `vx.app.yaml`, the app's own icon and one background for both appearances.
    The script checks the mounted app, signs the disk image with Vezham's local Developer ID, submits it separately for notarization, staples the ticket and checks Gatekeeper.
 6. Runs Sparkle's `generate_appcast` on a staged copy of the feed to sign the ZIP and make delta updates
    from previous ZIPs. The release script checks each ZIP and delta against its target version and

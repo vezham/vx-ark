@@ -25,9 +25,10 @@ projects, including the Apple configuration CLI. Both jobs count towards QA.
 The Todo Swift smoke test runs with the Linux test suite using a disposable
 loopback API unless `TODO_TEST_API` is set.
 
-QA also runs `pnpm nx run @vx:test:release`. Keep Apple-specific tests with
-their helpers in `vx/tools/release-apple/` so web-only workspaces can continue
-to sync `vx/tools/release/` independently.
+QA also runs `pnpm nx run @vx:test:release`. The Apple distribution helpers
+and their tests live in `vx-apple-pkgs` under `vx/tools/release-apple/`.
+Ark selects the published archive in `apps/ark/tools/distribution.lock.json`.
+Web-only workspaces can continue to sync `vx/tools/release/` independently.
 
 ## Release summary
 

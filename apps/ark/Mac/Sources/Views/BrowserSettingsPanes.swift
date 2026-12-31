@@ -1,3 +1,4 @@
+import VxShortcuts
 import SwiftUI
 import VxAbout
 import AppKit

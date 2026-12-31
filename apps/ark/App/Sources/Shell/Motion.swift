@@ -1,34 +1,18 @@
+import VxUI
 import SwiftUI
 import UIKit
 import BrowserCore
 
-/// Shared motion vocabulary so every surface moves the same way.
-///
-/// With Reduce Motion on, every spring becomes a short cross-fade-friendly ease and slides
-/// become fades, the way system apps behave. Values are computed so toggling the setting
-/// applies immediately.
+@MainActor
 enum Motion {
-    static var reduced: Bool { UIAccessibility.isReduceMotionEnabled }
-    private static let calm = Animation.easeInOut(duration: 0.2)
-
-    /// Default for state changes (sidebar dock/hide, sheet content changes).
-    static var spring: Animation { reduced ? calm : .interpolatingSpring(mass: 1, stiffness: 320, damping: 30) }
-    /// Spring that starts at the finger's speed (velocity in units per second).
-    static func spring(initialVelocity v: Double) -> Animation {
-        reduced ? calm : .interpolatingSpring(mass: 1, stiffness: 320, damping: 30, initialVelocity: v)
-    }
-    /// Tab switches and pill swaps: quicker, no overshoot.
-    static var snappy: Animation { reduced ? calm : .snappy(duration: 0.28) }
-    /// Small UI feedback (favourite star, chips).
-    static var bouncy: Animation { reduced ? calm : .bouncy(duration: 0.35, extraBounce: 0.08) }
-    /// Bottom bar collapsing to the small pill on scroll.
-    static var collapse: Animation { reduced ? calm : .interpolatingSpring(mass: 1, stiffness: 300, damping: 26) }
-
-    /// Page/label slide when swiping between tabs; a fade with Reduce Motion.
-    static func tabPush(forward: Bool?) -> AnyTransition {
-        guard let forward, !reduced else { return .opacity }
-        return .push(from: forward ? .trailing : .leading)
-    }
+    private static var current: VxMotion { .system() }
+    static var reduced: Bool { current.reduced }
+    static var spring: Animation { current.spring }
+    static var snappy: Animation { current.snappy }
+    static var bouncy: Animation { current.bouncy }
+    static var collapse: Animation { current.collapse }
+    static func spring(initialVelocity: Double) -> Animation { current.spring(initialVelocity: initialVelocity) }
+    static func tabPush(forward: Bool?) -> AnyTransition { current.push(forward: forward) }
 }
 
 // MARK: - Space switch cascade
@@ -63,7 +47,7 @@ private struct SpaceCascade: ViewModifier {
 
 /// The outgoing list leaves toward the side away from the new space.
 extension AnyTransition {
-    static func spaceListChange(forward: Bool) -> AnyTransition {
+    @MainActor static func spaceListChange(forward: Bool) -> AnyTransition {
         guard !Motion.reduced else { return .opacity }
         return .asymmetric(insertion: .identity,
                            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))

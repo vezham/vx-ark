@@ -1,3 +1,4 @@
+import VxUI
 import SwiftUI
 import VxVideoPlayer
 

@@ -1,3 +1,5 @@
+import VxShortcuts
+import VxSettings
 import SwiftUI
 import VxUpdates
 import VxAbout
@@ -30,7 +32,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        let results = matches
+        let results = Self.searchIndex.matches(page.query)
         let scoped = results.filter { page.scope == nil || page.scope == $0.category }
         NavigationSplitView {
             sidebar(matches: results, firstResult: scoped.first)
@@ -41,7 +43,10 @@ struct SettingsView: View {
         } detail: {
             Group {
                 if page.showingResults {
-                    searchResults(scoped)
+                    SettingsSearchResults(
+                        navigation: $navigation, results: scoped,
+                        title: page.scope.flatMap { id in Self.panes.first { $0.id == id }?.title } ?? "All Settings"
+                    )
                 } else {
                     ScrollViewReader { proxy in
                         paneView(page.pane)
@@ -60,16 +65,7 @@ struct SettingsView: View {
             .toolbarBackground(.visible, for: .windowToolbar)
             .navigationTitle(page.showingResults ? "Search" : Self.panes.first { $0.id == page.pane }?.title ?? "General")
             .toolbar {
-                ToolbarItemGroup(placement: .navigation) {
-                    Button { navigation.back() } label: { Label("Back", systemImage: "chevron.left") }
-                        .disabled(!navigation.canGoBack)
-                        .keyboardShortcut("[", modifiers: .command)
-                        .help("Back")
-                    Button { navigation.forward() } label: { Label("Forward", systemImage: "chevron.right") }
-                        .disabled(!navigation.canGoForward)
-                        .keyboardShortcut("]", modifiers: .command)
-                        .help("Forward")
-                }
+                SettingsHistoryControls(navigation: $navigation)
             }
         }
         .frame(minWidth: 880, idealWidth: 900,
@@ -90,7 +86,7 @@ struct SettingsView: View {
         navigation.open(pane)
     }
 
-    private func sidebar(matches: [SearchHit], firstResult: SearchHit?) -> some View {
+    private func sidebar(matches: [SettingsSearchIndex.Hit], firstResult: SettingsSearchIndex.Hit?) -> some View {
         let matching = Set(matches.map(\.category))
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
@@ -182,56 +178,10 @@ struct SettingsView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private struct SearchHit: Identifiable {
-        let pane: String
-        let category: String
-        let path: String
-        let title: String
-        var id: String { pane + "/" + title }
-    }
-
-    private var matches: [SearchHit] {
-        guard page.searching else { return [] }
-        let terms = page.query.split(whereSeparator: \.isWhitespace)
-        return Self.panes.flatMap { pane in
-            let parent = Self.parent(of: pane.id)
-            let path = [parent?.title, pane.title].compactMap { $0 }.joined(separator: " › ")
-            return ([pane.title] + pane.items).compactMap { title -> SearchHit? in
-                let text = [path, title, Self.searchAliases[title] ?? ""].joined(separator: " ")
-                guard terms.allSatisfy({ text.localizedCaseInsensitiveContains(String($0)) }) else { return nil }
-                return SearchHit(pane: pane.id, category: parent?.id ?? pane.id, path: path, title: title)
-            }
-        }
-    }
-
-    @ViewBuilder private func searchResults(_ results: [SearchHit]) -> some View {
-        if results.isEmpty {
-            ContentUnavailableView.search(text: page.query)
-        } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    Text(page.scope.flatMap { id in Self.panes.first { $0.id == id }?.title } ?? "All Settings")
-                        .font(.headline)
-                    Text(results.count == 1 ? "1 result" : "\(results.count) results")
-                        .font(.caption).foregroundStyle(.secondary).padding(.bottom, 12)
-                    ForEach(results) { hit in
-                        Button {
-                            navigation.showResult(in: hit.pane, target: hit.title)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(hit.path).font(.caption).foregroundStyle(.secondary)
-                                Text(hit.title)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 7)
-                            .contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                        Divider()
-                    }
-                }.padding(20)
-            }.accessibilityLabel("Settings search results")
-        }
-    }
+    private static let searchIndex = SettingsSearchIndex(
+        categories: categories, id: \.id, title: \.title, items: \.items,
+        children: \.children, aliases: searchAliases
+    )
 
     private static let searchAliases = [
         "Other agents": "MCP URL bearer token",

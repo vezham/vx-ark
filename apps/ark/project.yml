@@ -13,7 +13,7 @@ settings:
 packages:
   vx-apple-pkgs:
     url: https://github.com/vezham/vx-apple-pkgs.git
-    exactVersion: 27.1.0
+    exactVersion: 27.3.0
   BrowserKit:
     path: ../../packages-apple/browser-kit
 targets:
@@ -33,7 +33,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: vx-apple-pkgs
-        products: [VxAbout, VxMembership]
+        products: [VxAbout, VxMembership, VxUI]
       - package: BrowserKit
         product: BrowserCore
       - package: BrowserKit
@@ -100,7 +100,6 @@ targets:
       - Shared/CustomSearchEditor.swift
       - Shared/WebpageHandoff.swift
       - Shared/PageTranslationSheet.swift
-      - Shared/SpaceGradientEditor.swift
       - Shared/ReaderAppearanceMenu.swift
       - Shared/TodayGroupMenu.swift
       - Shared/SyncOptionsView.swift
@@ -135,6 +134,8 @@ targets:
       - package: vx-apple-pkgs
         products:
           - VxUI
+          - VxSettings
+          - VxShortcuts
           - VxVideoPlayer
           - VxAbout
           - VxMembership

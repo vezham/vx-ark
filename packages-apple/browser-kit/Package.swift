@@ -12,7 +12,7 @@ let package = Package(
         .library(name: "Extensibility", targets: ["Extensibility"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/vezham/vx-apple-pkgs.git", exact: "27.1.0"),
+        .package(url: "https://github.com/vezham/vx-apple-pkgs.git", exact: "27.3.0"),
     ],
     targets: [
         // Pure Swift + Foundation. No UIKit/WebKit so it can be unit-tested anywhere.
@@ -27,6 +27,7 @@ let package = Package(
             name: "BrowserCore",
             dependencies: [
                 "Suggest",
+                .product(name: "VxUI", package: "vx-apple-pkgs"),
                 .product(name: "VxShare", package: "vx-apple-pkgs"),
             ],
             resources: [

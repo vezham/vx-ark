@@ -1,4 +1,5 @@
 #if DEBUG
+import VxShortcuts
 import AppKit
 import SwiftUI
 import BrowserCore

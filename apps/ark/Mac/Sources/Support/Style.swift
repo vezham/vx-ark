@@ -1,3 +1,4 @@
+import VxUI
 import SwiftUI
 import VxAbout
 import AppKit
@@ -126,20 +127,14 @@ enum Motion {
     @MainActor static var instant = UserDefaults.standard.bool(forKey: instantKey)
     @MainActor static var conserve = UserDefaults.standard.object(forKey: conserveKey) as? Bool ?? true
     @MainActor static var savingPower: Bool { conserve && ProcessInfo.processInfo.isLowPowerModeEnabled }
-    @MainActor static var reduced: Bool {
-        instant || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || savingPower
-            || (conserve && ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue)
-    }
-    @MainActor private static var calm: Animation { .easeInOut(duration: instant ? 0 : 0.18) }
-
-    @MainActor static var spring: Animation { reduced ? calm : .interpolatingSpring(mass: 1, stiffness: 320, damping: 30) }
-    @MainActor static var snappy: Animation { reduced ? calm : .snappy(duration: 0.26) }
-    @MainActor static var bouncy: Animation { reduced ? calm : .bouncy(duration: 0.35, extraBounce: 0.08) }
-    /// The sidebar docking or hiding. No overshoot: the page edge follows it and must not bounce.
-    @MainActor static var dockDuration: Double { instant ? 0 : reduced ? 0.18 : 0.3 }
-    @MainActor static var dock: Animation { reduced ? calm : .smooth(duration: dockDuration) }
-    /// The undocked sidebar sliding over the page.
-    @MainActor static var peek: Animation { reduced ? calm : .interpolatingSpring(mass: 1, stiffness: 380, damping: 34) }
+    @MainActor private static var current: VxMotion { .system(instant: instant, conserve: conserve) }
+    @MainActor static var reduced: Bool { current.reduced }
+    @MainActor static var spring: Animation { current.spring }
+    @MainActor static var snappy: Animation { current.snappy }
+    @MainActor static var bouncy: Animation { current.bouncy }
+    @MainActor static var dockDuration: Double { current.dockDuration }
+    @MainActor static var dock: Animation { current.dock }
+    @MainActor static var peek: Animation { current.peek }
 }
 
 /// Ark's own appearance: Auto (follows the Mac), Light or Dark. A space set to Light or Dark keeps

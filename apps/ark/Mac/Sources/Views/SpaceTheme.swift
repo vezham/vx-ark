@@ -1,3 +1,4 @@
+import VxUI
 import SwiftUI
 import AppKit
 import BrowserCore
@@ -39,7 +40,7 @@ struct SpaceThemeEditor: View {
                     set: { space.gradient = nil; space.themeHue = $0 }), save: save)
             }
 
-            SpaceGradientEditor(gradient: $space.gradient, save: save)
+            VxGradientEditor(gradient: $space.gradient, save: save)
             VStack(alignment: .leading, spacing: 6) {
                 label("Shade")
                 Slider(value: Binding(

@@ -171,8 +171,8 @@ catalogs:
       specifier: 27.0.0
       version: 27.0.0
     '@vezham/config-apple':
-      specifier: 27.2.0
-      version: 27.2.0
+      specifier: 27.3.0
+      version: 27.3.0
     '@vezham/devtools':
       specifier: 27.0.0
       version: 27.0.0
@@ -506,7 +506,7 @@ importers:
         version: 27.0.0
       '@vezham/config-apple':
         specifier: 'catalog:'
-        version: 27.2.0
+        version: 27.3.0
       '@vezham/icons-react':
         specifier: 1.0.7
         version: 1.0.7(react@19.2.7)
@@ -6109,8 +6109,8 @@ packages:
     resolution: {integrity: sha512-LTV6/Kcr8pS//iDjDitfYi1bp0AlKBUuvNoHAbI8tMnj0PLOUtRWJxId5FwuE+z3oNBeDLeOWPoXVtqKjl277Q==}
     engines: {node: '>=18'}
 
-  '@vezham/config-apple@27.2.0':
-    resolution: {integrity: sha512-UQAMpO10eTKHwKibTZhAiBHO2SCydXfYFdBB0oQxKucb2rehRbYqHH5oEzZX6TQNXmCM1uwzFvmzY8qANjTvZA==}
+  '@vezham/config-apple@27.3.0':
+    resolution: {integrity: sha512-aBKrwqyAPNmmDi6832iw7MQHolMFW0W72zxfWdwT21IfBJl/cZKVmOXwkxhyOgJN7TFchdEH8brd+6Yvd2YDYg==}
     hasBin: true
 
   '@vezham/config@27.0.0':
@@ -18923,7 +18923,7 @@ snapshots:
       lodash: 4.18.1
       minimatch: 7.4.9
 
-  '@vezham/config-apple@27.2.0':
+  '@vezham/config-apple@27.3.0':
     dependencies:
       yaml: 2.9.1
 
