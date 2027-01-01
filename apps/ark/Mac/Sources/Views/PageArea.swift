@@ -122,10 +122,11 @@ struct PageArea: View {
                 }
             }
             .padding(10)
-            .padding(.bottom, bottomBarOverlap)
-            // Even a leading sidebar can cover the stack in a narrow window.
-            .padding(sidebarOnRight ? .trailing : .leading,
-                     browser.isSidebarPeeking ? browser.floatingSidebarWidth : 0)
+            .workspaceNoticeClearance(
+                bottom: bottomBarOverlap,
+                sidebar: browser.isSidebarPeeking ? browser.floatingSidebarWidth : 0,
+                onRight: sidebarOnRight
+            )
             .animation(Motion.peek, value: browser.isSidebarPeeking)
         }
         .overlay {

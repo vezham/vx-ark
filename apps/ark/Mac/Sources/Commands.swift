@@ -118,6 +118,11 @@ private final class SpaceMenuModel: NSObject, ObservableObject {
 struct BrowserCommands: Commands {
     let library: Library
     let updates: VxUpdater
+    #if DEBUG
+    private let unavailableUpdates = VxUpdateMenuItems.Unavailable.openSettings
+    #else
+    private let unavailableUpdates = VxUpdateMenuItems.Unavailable.hidden
+    #endif
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @FocusedValue(\.browser) private var focused
@@ -184,8 +189,8 @@ struct BrowserCommands: Commands {
             Button("Show All") { NSApp.unhideAllApplications(nil) }
         }
         CommandGroup(replacing: .appInfo) {
-            Button("About Ark") { openWindow(id: AboutArk.windowID) }
-            VxUpdateMenuItems(updates: updates) {
+            Button(AboutArk.product.aboutTitle) { openWindow(id: AboutArk.windowID) }
+            VxUpdateMenuItems(updates: updates, unavailable: unavailableUpdates) {
                 browser?.nsWindow?.isKeyWindow == true ? browser?.windowKey : nil
             }
         }

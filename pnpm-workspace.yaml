@@ -22,7 +22,7 @@ catalog:
   '@vezham/utils': 27.0.0
   '@vezham/devtools': 27.0.0
   '@vezham/config': 27.0.0
-  '@vezham/config-apple': 27.5.0
+  '@vezham/config-apple': 27.6.0
   # vx-bot/NOTE: Reserve the hooks catalog version for future direct workspace consumers.
   # fallow-ignore-next-line unused-catalog-entry
   '@vezham/hooks': 27.0.0

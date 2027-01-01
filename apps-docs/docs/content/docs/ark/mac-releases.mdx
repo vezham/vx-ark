@@ -16,7 +16,7 @@ Membership adds `VxMembershipCard` with a single encrypted data field, `card`. I
 Stop if the preview contains unexpected changes. After the owner deploys the schema, verify the fields in Production and test sync with the signed build before publishing.
 With browser sync off, rename a test card and change its design on separate devices. Confirm both edits and the earliest issued date appear on both devices.
 
-The shared [vx-apple-pkgs distribution tools](https://github.com/vezham/vx-apple-pkgs/tree/27.5.0/vx/tools/release-apple) read these settings from the Git ref being packaged. Keep Apple credentials and the Sparkle private key on the release Mac. The GitHub action only needs its repository token.
+The shared [vx-apple-pkgs distribution tools](https://github.com/vezham/vx-apple-pkgs/tree/27.6.0/vx/tools/release-apple) read these settings from the Git ref being packaged. Keep Apple credentials and the Sparkle private key on the release Mac. The GitHub action only needs its repository token.
 
 Ark pins the shared tools in `apps/ark/tools/distribution.lock.json`. Both local packaging and the GitHub release action check the published archive’s SHA-256 before running it. Local packaging uses Python 3 and curl to download the pinned installer and verify its checksum. To test a local tools checkout, set `VX_DISTRIBUTION_TOOLS` to its `vx/tools/release-apple` directory.
 

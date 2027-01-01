@@ -499,6 +499,9 @@ private actor BrowserSyncFolderWorker {
             },
             understands: { key, value in
                 guard options.allows(key) else { return false }
+                // vx-bot/NOTE: Only the publishing device can withdraw its tab list. A peer's
+                // missing key is normal because each snapshot contains only this device's tabs.
+                if key.hasPrefix("deviceTabs:"), key != ownDeviceTabsKey { return false }
                 if key.hasPrefix("visit:") {
                     guard hasHistoryStore, let visit = SyncedVisit.decode(value, key: key) else { return false }
                     return profiles.contains(visit.profile)

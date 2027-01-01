@@ -4,6 +4,7 @@ import BrowserCore
 import Suggest
 import UniformTypeIdentifiers
 import VxAbout
+import VxSettings
 
 struct SettingsView: View {
     @State private var sharing: CollectionSnapshot?
@@ -249,16 +250,11 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    LabeledContent("Folder", value: browser.syncCoordinator.folderName ?? "Not configured")
-                    LabeledContent("Status", value: syncStatus)
-                    if let lastSyncedAt = browser.syncCoordinator.lastSyncedAt {
-                        LabeledContent("Last synced", value: lastSyncedAt.formatted(.relative(presentation: .named)))
-                    }
-                    Button("Choose Shared Folder…", systemImage: "folder") { isChoosingSyncFolder = true }
-                    Button("Sync Now", systemImage: "arrow.triangle.2.circlepath") {
-                        Task { await browser.syncNow() }
-                    }
-                    .disabled(!browser.syncCoordinator.isConfigured || isSyncing)
+                    SettingsSyncRows(folder: browser.syncCoordinator.folderName, status: syncStatus,
+                                     lastSynced: browser.syncCoordinator.lastSyncedAt,
+                                     canSync: browser.syncCoordinator.isConfigured && !isSyncing,
+                                     choose: { isChoosingSyncFolder = true },
+                                     sync: { Task { await browser.syncNow() } })
                     if BrowserCloudBridge.containerIdentifier != nil {
                         Button(browser.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync with private iCloud…") {
                             if browser.syncCoordinator.usesCloud {
@@ -346,15 +342,12 @@ struct SettingsView: View {
                     }
 
                 Section("About") {
-                    NavigationLink("My Ark") {
-                        ScrollView {
-                            ArkMembershipCard()
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 24)
-                        }
-                        .navigationTitle("My Ark")
-                        .navigationBarTitleDisplayMode(.inline)
-                    }
+                    NavigationLink(AboutArk.product.settingsTitle) {
+                        SettingsMobileAppPage(AboutArk.product.short) { ArkMembershipCard() } icon: {
+                            (AboutArk.icon ?? Image(systemName: "app.fill")).resizable().scaledToFit()
+                                .clipShape(.rect(cornerRadius: 9))
+                        } history: { ArkReleaseHistoryPage() } about: { AboutArk() }
+                    }.accessibilityIdentifier("ark.settings.myapp")
                     ArkSignupLink()
                     Link("Ark Website", destination: URL(string: "https://ark.vezham.com")!)
                     NavigationLink {
@@ -365,7 +358,7 @@ struct SettingsView: View {
                                 return .handled
                             })
                     } label: {
-                        LabeledContent("About Ark", value: VxAppVersion().display)
+                        LabeledContent(AboutArk.product.aboutTitle, value: VxAppVersion().display)
                     }
                     .accessibilityIdentifier("ark.settings.about")
                 }

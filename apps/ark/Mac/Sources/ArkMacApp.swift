@@ -1,3 +1,4 @@
+import VxAbout
 import VxShortcuts
 import SwiftUI
 import AppKit
@@ -50,16 +51,11 @@ struct ArkMacApp: App {
         .handlesExternalEvents(matching: [])
         .commands { BrowserCommands(library: appDelegate.library, updates: appDelegate.updates) }
 
-        Window("About Ark", id: AboutArk.windowID) {
+        Window(AboutArk.product.aboutTitle, id: AboutArk.windowID) {
             AboutArk()
                 .environment(appDelegate.library)
         }
-        .windowStyle(.hiddenTitleBar)
-        .windowResizability(.contentSize)
-        .windowBackgroundDragBehavior(.enabled)
-        .defaultPosition(.center)
-        .restorationBehavior(.disabled)
-        .commandsRemoved()
+        .vxAboutWindowStyle()
 
         Window("Review Sign-Ins", id: SignInReview.windowID) {
             SignInReviewView().environment(appDelegate.library)
@@ -172,15 +168,7 @@ private struct WindowRoot: View {
 
     private func showNotesAfterUpdateIfNeeded() {
         guard library.persistsSession else { return }
-        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-              !version.isEmpty else { return }
-        let defaults = UserDefaults.standard
-        let key = "ark.releaseNotes.lastSeenVersion"
-        let previous = defaults.string(forKey: key)
-        guard previous != version else { return }
-        defaults.set(version, forKey: key)
-        let enabled = defaults.object(forKey: "ark.releaseNotes.showAfterUpdates") as? Bool ?? true
-        if previous != nil && enabled { showingUpdateNotes = true }
+        if VxReleaseHistory.shouldPresentAfterUpdate(prefix: "ark.releaseNotes") { showingUpdateNotes = true }
     }
 }
 
@@ -231,6 +219,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            ProcessInfo.processInfo.environment["ARK_CHECK_BOOKMARK_TABS"] != nil || ProcessInfo.processInfo.environment["ARK_CHECK_STORAGE"] != nil {
             let fixture = ProcessInfo.processInfo.environment["ARK_CHECK_STORAGE"] != nil ? "storage-fixture" : "fixture-\(getpid())"
             let snapshot = URL(fileURLWithPath: dir).appending(path: "\(fixture)/state.json")
+            return Library(engine: WebKitEngine(), history: HistoryStore(fileURL: nil), snapshotURL: snapshot)
+        }
+        if let dir = ProcessInfo.processInfo.environment["ARK_SNAPSHOT"],
+           ProcessInfo.processInfo.environment["ARK_FOLDER_SYNC_CHECK"] != nil {
+            let snapshot = URL(fileURLWithPath: dir).appending(path: "folder-check/state.json")
             return Library(engine: WebKitEngine(), history: HistoryStore(fileURL: nil), snapshotURL: snapshot)
         }
         // The snapshot tour starts from a fresh state and leaves the real one alone.

@@ -509,26 +509,18 @@ struct CommandBar: View {
             // Use the same rows to choose Return's default and show it as selected.
             let target = model.toolHighlighted != nil ? nil : (model.highlighted ?? model.implicitTarget(in: rows))
             Divider().opacity(0.6)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 2) {
-                        if !model.isTyping {
-                            sectionLabel(mode == .commands ? "Commands" : first.kind == .favorite ? "Favourites" : "Jump back in")
-                        }
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
-                            SuggestionRow(suggestion: row, highlighted: target == i,
-                                          inSearch: model.isTyping, symbol: commandSymbol(row), hint: commandHint(row))
-                                .id(i)
-                                .onTapGesture { perform(row.action) }
-                                .onHover { if $0 { model.highlight(i) } }
-                                .contextMenu {
-                                    if let url = row.url { PreviewLinkButton(url: url, tab: sourceTab(for: row.action)) }
-                                }
-                        }
-                    }
-                    .padding(8)
+            WorkspaceCommandResults(rows, highlighted: model.highlighted) {
+                if !model.isTyping {
+                    sectionLabel(mode == .commands ? "Commands" : first.kind == .favorite ? "Favourites" : "Jump back in")
                 }
-                .onChange(of: model.highlighted) { _, i in if let i { proxy.scrollTo(i) } }
+            } row: { i, row in
+                SuggestionRow(suggestion: row, highlighted: target == i,
+                              inSearch: model.isTyping, symbol: commandSymbol(row), hint: commandHint(row))
+                    .onTapGesture { perform(row.action) }
+                    .onHover { if $0 { model.highlight(i) } }
+                    .contextMenu {
+                        if let url = row.url { PreviewLinkButton(url: url, tab: sourceTab(for: row.action)) }
+                    }
             }
             .scrollIndicators(.never)
             .frame(maxHeight: maxHeight)

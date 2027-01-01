@@ -8,7 +8,7 @@ Vezham Ark is a browser for iPhone, iPad, and Mac inspired by Arc Browser. We’
 
 `App/` contains the mobile client, `Mac/` contains the desktop client, and [BrowserKit](../../packages-apple/browser-kit/Package.swift) holds their shared Swift modules.
 
-Ark, Ark Lab and BrowserKit use [vx-apple-pkgs](https://github.com/vezham/vx-apple-pkgs) through Swift Package Manager. All three pin version `27.5.0` from GitHub. Update both XcodeGen specs, the BrowserKit manifest and its SwiftPM lockfile together. The minimum system version is 26 on macOS, iOS and iPadOS.
+Ark, Ark Lab and BrowserKit use [vx-apple-pkgs](https://github.com/vezham/vx-apple-pkgs) through Swift Package Manager. All three pin version `27.6.0` from GitHub. Update both XcodeGen specs, the BrowserKit manifest and its SwiftPM lockfile together. The minimum system version is 26 on macOS, iOS and iPadOS.
 
 - VxWorkspace and VxUI supply desktop layouts, mobile sidebar adaptation, split panes, navigation, drag geometry, themes and motion. Ark supplies tab content, drag eligibility, browser data and display posture.
 - VxSettings, VxShortcuts, VxAbout, VxMembership and VxUpdates supply reusable preferences, bindings, credits, cards and updates. Ark retains its preference keys, website conflicts, feeds and branding.
@@ -17,7 +17,7 @@ Ark, Ark Lab and BrowserKit use [vx-apple-pkgs](https://github.com/vezham/vx-app
 - VxSync provides the folder transport, private CloudKit bridge and keyed merge. BrowserSyncSchema in BrowserKit preserves Ark's namespaces, identifiers, exclusions and merge policy. VxShare supplies snapshot sheets. Ark supplies previews and controls acceptance.
 - VxAgents supplies the loopback server, permission views and client setup. Ark owns tools and grants. Only [Ark Lab](../ark-lab/README.md) links VxLab. Benchmark builds use VxBenchmark.
 
-To test local benchmark tools, set `VX_TOOLS` to the absolute path of `packages-apple/vx-benchmark/tools` in the shared checkout. The metadata CLI, benchmark helpers and distribution tools remain pinned to [version 27.5.0](https://github.com/vezham/vx-apple-pkgs/releases/tag/27.5.0) for CI and release builds.
+To test local benchmark tools, set `VX_TOOLS` to the absolute path of `packages-apple/vx-benchmark/tools` in the shared checkout. The metadata CLI, benchmark helpers and distribution tools use [version 27.6.0](https://github.com/vezham/vx-apple-pkgs/releases/tag/27.6.0) for CI and release builds.
 
 After `pnpm nx run ark:build-mac`, run `python3 apps/ark/tools/check-workspace.py --extended` on a Mac with an active desktop. It moves the pointer, uses disposable homes and writes screenshots and logs to the printed temporary directory. Omit `--extended` for just the eight split and drag scenarios. Use `--app /path/to/Debug/Ark.app` to repeat them with a previous Debug build.
 
@@ -52,7 +52,7 @@ done
 - Run `pnpm nx run ark-lab:build-mac` to build the [Ark Lab harness](../ark-lab/README.md) with mock browser data.
 - See [CallAudio](tools/call-audio/README.md) for the audio experiments and [WebKit bundling](tools/call-audio/webkit/BUNDLING.md) for building and installing the optional custom engine. The default build uses system WebKit.
 - See the [filter rule builder](tools/filter-rules/README.md) to build and host rules. Ark uses bundled starter rules by default. Set `filterRulesUrl` in `vx.deploy.yaml` to enable downloads from your HTTPS rule endpoint.
-- See [Mac releases](../../apps-docs/docs/content/docs/ark/mac-releases.mdx) for signing, notarization, DMGs and Sparkle feeds. Configure Developer ID signing and Sparkle in `vx.deploy.yaml`. Ark's release commands call the [shared Apple release tools](https://github.com/vezham/vx-apple-pkgs/tree/27.5.0/vx/tools/release-apple). Local development builds leave Sparkle disabled.
+- See [Mac releases](../../apps-docs/docs/content/docs/ark/mac-releases.mdx) for signing, notarization, DMGs and Sparkle feeds. Configure Developer ID signing and Sparkle in `vx.deploy.yaml`. Ark's release commands call the [shared Apple release tools](https://github.com/vezham/vx-apple-pkgs/tree/27.6.0/vx/tools/release-apple). Local development builds leave Sparkle disabled.
 - Use [Ark Mac release](../../.github/workflows/ark-release-mac.yml) to verify a signed GitHub draft. Publication is opt-in. See [Publishing to GitHub](../../apps-docs/docs/content/docs/ark/mac-releases.mdx#publishing-to-github) for the release Mac commands.
 - Run [Ark CI](../../.github/workflows/ark.yml) from the Actions tab for native builds and BrowserKit tests.
 - Run [ArkBenchmarks](tools/benchmark-layouts.md) with `pnpm nx run ark:benchmark --suite=smoke`. The nightly suite adds large libraries, page visits, media and BrowserBench. Versioned Mac releases require the full suite. [GitHub Actions](../../.github/workflows/ark-benchmarks.yml) also runs it on demand, independently of development QA.

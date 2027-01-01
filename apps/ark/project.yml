@@ -13,7 +13,7 @@ settings:
 packages:
   vx-apple-pkgs:
     url: https://github.com/vezham/vx-apple-pkgs.git
-    exactVersion: 27.5.0
+    exactVersion: 27.6.0
   BrowserKit:
     path: ../../packages-apple/browser-kit
 targets:
@@ -33,7 +33,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: vx-apple-pkgs
-        products: [VxAbout, VxMembership, VxUI, VxWorkspace]
+        products: [VxAbout, VxMembership, VxUI, VxWorkspace, VxSettings]
       - package: BrowserKit
         product: BrowserCore
       - package: BrowserKit
@@ -197,7 +197,7 @@ targets:
         # vx-bot/NOTE: Only Release builds use it: that's the copy in ~/Applications (tools/install-mac.sh),
         # vx-bot/NOTE: whose data (~/Library/Application Support/app.vezham.ark, ~/Library/WebKit and
         # vx-bot/NOTE: ~/Library/HTTPStorages under the same ID) holds your real sign-ins, tabs and extensions.
-        # Use the same short app name as iOS in the menu bar, Dock and About.
+        # Keep the short name in the menu bar and Dock. About shows the full name and build badge.
         ARK_APP_NAME: $(INFOPLIST_KEY_CFBundleDisplayName)
         VX_SPARKLE_UPDATES: 'NO'
         # vx-bot/NOTE: Overridden only by the update test (Apple Docs under /docs/ark/mac-releases), which serves its own feed.
@@ -215,7 +215,6 @@ targets:
           DEVELOPMENT_TEAM: ''
           ARK_CLOUD_CONTAINER: ''
           PRODUCT_BUNDLE_IDENTIFIER: $(VX_APP_BUNDLE_IDENTIFIER).dev
-          ARK_APP_NAME: $(INFOPLIST_KEY_CFBundleDisplayName) Dev
           INFOPLIST_FILE: Mac/Info.dev.generated.plist
         Release:
           CODE_SIGN_STYLE: Automatic

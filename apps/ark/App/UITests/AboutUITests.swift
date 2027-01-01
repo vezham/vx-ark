@@ -35,14 +35,47 @@ final class AboutUITests: XCTestCase {
             form.swipeUp(velocity: .fast)
         }
         XCTAssertTrue(about.isHittable)
+        capture("Settings", in: app)
         about.tap()
         XCTAssertTrue(app.navigationBars["About Ark"].waitForExistence(timeout: 8))
         return app
     }
 
+    private func captureAppearances(_ name: String, in app: XCUIApplication) {
+        let device = XCUIDevice.shared
+        let original = device.appearance
+        defer { device.appearance = original }
+        for style in [XCUIDevice.Appearance.light, .dark] {
+            device.appearance = style
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+            // The system appearance crossfade continues after the app reports foreground.
+            Thread.sleep(forTimeInterval: 1.0)
+            capture(name + (style == .dark ? "Dark" : "Light"), in: app)
+        }
+    }
+
+    func testMyAppAndReleaseHistory() throws {
+        let app = try openAbout()
+        let link = app.descendants(matching: .any)["ark.settings.myapp"].firstMatch
+        goBack(in: app, to: link)
+        if !link.isHittable { app.collectionViews["ark.settings.form"].firstMatch.swipeDown() }
+        link.tap()
+        let history = app.buttons["workspace.history"].firstMatch
+        for _ in 0..<3 {
+            if history.waitForExistence(timeout: 2), history.isHittable { break }
+            app.swipeUp()
+        }
+        captureAppearances("MyApp", in: app)
+        XCTAssertTrue(history.isHittable)
+        history.tap()
+        XCTAssertTrue(app.staticTexts["What’s New"].firstMatch.waitForExistence(timeout: 8))
+        captureAppearances("History", in: app)
+    }
+
     func testAboutAndOfflinePages() throws {
         let app = try openAbout()
         let items = app.descendants(matching: .any)
+        XCTAssertTrue(items.matching(NSPredicate(format: "label BEGINSWITH 'Vezham Ark'")).firstMatch.exists)
         XCTAssertTrue(items["GitHub"].firstMatch.exists)
         XCTAssertTrue(items.matching(NSPredicate(format: "label CONTAINS 'WebKit'")).firstMatch.exists)
         XCTAssertTrue(items.matching(NSPredicate(format: "label CONTAINS 'Vezham ©'")).firstMatch.exists)
@@ -55,7 +88,7 @@ final class AboutUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [confirmed], timeout: 6), .completed, copy.debugDescription)
 
         app.buttons["What’s New"].tap()
-        XCTAssertTrue(app.staticTexts["What’s New in Ark"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["What’s New"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.staticTexts["Release notes are unavailable in this build."].exists)
         let credits = app.buttons["Credits"]
         goBack(in: app, to: credits)
@@ -104,7 +137,7 @@ final class AboutUITests: XCTestCase {
         let credits = app.buttons["Credits"].firstMatch
         let licence = app.descendants(matching: .any)["Browsa"].firstMatch
         let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Joshua Orr'")).firstMatch
-        let notes = app.staticTexts["What’s New in Ark"].firstMatch
+        let notes = app.staticTexts["What’s New"].firstMatch
 
         func move(to degrees: Int, showing element: XCUIElement) async throws {
             let radians = Double(degrees) * .pi / 180

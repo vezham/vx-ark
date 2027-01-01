@@ -12,7 +12,7 @@ let package = Package(
         .library(name: "Extensibility", targets: ["Extensibility"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/vezham/vx-apple-pkgs.git", exact: "27.5.0"),
+        .package(url: "https://github.com/vezham/vx-apple-pkgs.git", exact: "27.6.0"),
     ],
     targets: [
         // Pure Swift + Foundation. No UIKit/WebKit so it can be unit-tested anywhere.

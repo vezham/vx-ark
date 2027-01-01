@@ -27,7 +27,7 @@ struct UnfoldedWideLayout: View {
     @Environment(\.duoToolbarVerticalEdge) private var verticalBarEdge
 
     /// Put the sidebar on the edge opposite the system vertical bar so they never stack.
-    private var sidebarEdge: HorizontalEdge { verticalBarEdge == .leading ? .trailing : .leading }
+    private var sidebarEdge: HorizontalEdge { WorkspaceMobileLayout.sidebarEdge(opposite: verticalBarEdge) }
     /// The status bar alone, for the page when the docked sidebar sits under the window's controls.
     @State private var statusInset: CGFloat = 0
     @State private var topInset: CGFloat = 0

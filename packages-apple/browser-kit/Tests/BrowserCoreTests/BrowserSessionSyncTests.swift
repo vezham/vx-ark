@@ -419,3 +419,81 @@ private func sample(_ id: UUID, tabs: [TabRecord] = []) -> BrowserSnapshot {
     #expect(second.archive.count == count - 3)
     #expect(second.archive.allSatisfy { $0.archiveInfo?.origin == .littleArk && $0.archiveInfo?.needsProfile == false })
 }
+
+@Test @MainActor func remoteTabsSurviveRepeatedReadsRelaunchAndWithdrawal() async throws {
+    let pair = try Pair(.init(today: .otherDevices))
+    defer { pair.cleanup() }
+    let a = sample(pair.space, tabs: [page("a")])
+    let b = sample(pair.space, tabs: [page("b")])
+    _ = try #require(await pair.a.synchronize(a))
+    _ = try #require(await pair.b.synchronize(b))
+    let reader = BrowserSyncCoordinator(configurationURL: pair.root.appending(path: "b.json"))
+    for client in [pair.b, reader] {
+        let local = try #require(await client.synchronize(b))
+        #expect(client.otherDevices.flatMap(\.spaces).flatMap(\.tabs).map(\.title) == ["a"])
+        #expect(local.spaces.first?.today.map(\.title) == ["b"])
+    }
+    let writer = BrowserSyncCoordinator(configurationURL: pair.root.appending(path: "a.json"))
+    _ = try #require(await writer.synchronize(a))
+    #expect(writer.otherDevices.flatMap(\.spaces).flatMap(\.tabs).map(\.title) == ["b"])
+    writer.setSharingOpenTabs(false)
+    _ = try #require(await writer.synchronize(a))
+    _ = try #require(await reader.synchronize(b))
+    #expect(reader.otherDevices.isEmpty)
+}
+
+@Test @MainActor func movedPinKeepsLocalIdentityAndDropsOldProfileState() async throws {
+    let pair = try Pair(.init(today: .otherDevices))
+    defer { pair.cleanup() }
+    let profile = try #require(WebsiteProfile(name: "Fixture"))
+    var a = sample(pair.space)
+    a.settings?.websiteProfiles = [profile]
+    a.spaces[0].websiteProfileID = profile.id
+    a.spaces.append(sample(UUID()).spaces[0])
+    var pin = page("pin")
+    pin.isPinned = true
+    pin.syncPinID = UUID()
+    pin.interactionState = Data([1, 2, 3])
+    pin.websiteSessionProfileID = profile.id
+    a.spaces[0].pinned = [pin]
+    _ = try #require(await pair.a.synchronize(a))
+    var b = try #require(await pair.b.synchronize(sample(pair.space)))
+    let original = try #require(b.spaces.firstIndex { $0.id == pair.space })
+    let destination = try #require(b.spaces.firstIndex { $0.id == a.spaces[1].id })
+    var moved = try #require(b.spaces[original].pinned.first)
+    b.spaces[original].pinned = []
+    moved.websiteSessionProfileID = nil
+    b.spaces[destination].pinned = [moved]
+    _ = try #require(await pair.b.synchronize(b))
+    let relaunched = BrowserSyncCoordinator(configurationURL: pair.root.appending(path: "a.json"))
+    for client in [pair.a, relaunched] {
+        a = try #require(await client.synchronize(a))
+        #expect(a.spaces.flatMap(\.pinned).count == 1)
+        let restored = try #require(a.spaces.first { $0.id == b.spaces[destination].id }?.pinned.first)
+        #expect(restored.id == pin.id)
+        #expect(restored.syncPinID == pin.syncPinID)
+        #expect(restored.interactionState == nil)
+        #expect(restored.websiteSessionProfileID == nil)
+    }
+}
+
+@Test func conflictingPinMovesKeepSeparateLocalIdentities() throws {
+    var local = sample(UUID())
+    local.spaces.append(sample(UUID()).spaces[0])
+    let shared = UUID()
+    for index in local.spaces.indices {
+        var pin = page("site")
+        pin.isPinned = true
+        pin.syncPinID = shared
+        pin.interactionState = Data([UInt8(index)])
+        local.spaces[index].pinned = [pin]
+    }
+    let values = BrowserSyncItems.values(from: local)
+    let restored = BrowserSyncItems.applying(values, to: local)
+    let again = BrowserSyncItems.applying(values, to: restored)
+    for snapshot in [restored, again] {
+        let pins = snapshot.spaces.flatMap(\.pinned)
+        #expect(pins.map(\.id) == local.spaces.flatMap(\.pinned).map(\.id))
+        #expect(pins.map(\.interactionState) == [Data([0]), Data([1])])
+    }
+}

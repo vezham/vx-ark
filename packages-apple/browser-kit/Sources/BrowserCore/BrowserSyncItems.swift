@@ -227,7 +227,16 @@ public enum BrowserSyncItems {
         guard !syncedSpaces.isEmpty else { return snapshot }
 
         let localSpaces = Dictionary(uniqueKeysWithValues: snapshot.spaces.map { ($0.id, $0) })
-        let localTodayIDs = Set(snapshot.spaces.flatMap { $0.today.map(\.id) })
+        // vx-bot/NOTE: A pin can change Spaces while keeping a device-specific live tab ID.
+        // Keep that ID so the host can reset its WebView when the destination profile changes.
+        var localPins: [UUID: [(space: UUID, tab: TabRecord, profile: UUID?)]] = [:]
+        var usedIDs = Set(snapshot.spaces.flatMap { $0.today.map(\.id) })
+        for space in snapshot.spaces {
+            for pin in space.pinned {
+                guard isShareable(pin.url) else { usedIDs.insert(pin.id); continue }
+                localPins[pin.syncPinID ?? pin.id, default: []].append((space.id, pin, space.websiteProfileID))
+            }
+        }
         let order = (decodeStrings(values["spaces:order"]) ?? []).compactMap(UUID.init(uuidString:))
         let orderedSpaceIDs = ordered(Set(syncedSpaces.keys), by: order, fallback: snapshot.spaces.map(\.id))
         var spaces = orderedSpaceIDs.compactMap { id -> SpaceRecord? in
@@ -239,17 +248,28 @@ public enum BrowserSyncItems {
             let localOnlyPins = (local?.pinned ?? []).filter { !isShareable($0.url) }
             let sharedPins = ordered(Set(pinsByID.keys), by: pinOrder, fallback: local?.pinned.map { $0.syncPinID ?? $0.id } ?? [])
                 .compactMap { pinID -> TabRecord? in
-                    guard let pin = pinsByID[pinID], isShareable(pin.url) else { return nil }
-                    let previous = local?.pinned.first { ($0.syncPinID ?? $0.id) == pinID }
-                    let samePage = previous?.url == pin.url
-                    let localID = previous?.id ?? (localTodayIDs.contains(pin.id) ? UUID() : pin.id)
+                    guard let pin = pinsByID[pinID], pin.id == pinID, isShareable(pin.url) else { return nil }
+                    // Concurrent moves can leave two records with the same shared ID. Match
+                    // the original Space first and never borrow a live page from a surviving pin.
+                    let candidates = localPins[pinID] ?? []
+                    let source = candidates.first { $0.space == id } ?? candidates.first { candidate in
+                        candidates.count == 1 && !usedIDs.contains(candidate.tab.id)
+                            && values["pin:\(candidate.space.uuidString):\(pinID.uuidString)"] == nil
+                    }
+                    let previous = source?.tab
+                    let samePage = previous?.url == pin.url && source?.profile == metadata.websiteProfileID
+                    var localID = previous?.id ?? (candidates.isEmpty ? pin.id : UUID())
+                    if !usedIDs.insert(localID).inserted {
+                        localID = UUID()
+                        usedIDs.insert(localID)
+                    }
                     return TabRecord(id: localID, url: pin.url, title: pin.title, isPinned: true,
                                      lastActive: previous?.lastActive ?? .distantPast,
                                      interactionState: samePage ? previous?.interactionState : nil,
                                      archiveTimerStartedAt: previous?.archiveTimerStartedAt, favoriteID: pin.favoriteID,
                                      pinnedHomeURL: pin.homeURL.flatMap(safeWebURL) ?? previous?.pinnedHomeURL,
                                      pinAsRow: pin.pinAsRow, windowKey: nil, customTitle: pin.customTitle, customIcon: pin.customIcon, pinFolderID: pin.folderID,
-                                     websiteSessionProfileID: pin.websiteProfileID,
+                                     websiteSessionProfileID: pin.websiteProfileID == metadata.websiteProfileID ? pin.websiteProfileID : nil,
                                      syncPinID: localID == pin.id ? nil : pin.id)
                 }
             let pins = sharedPins + localOnlyPins

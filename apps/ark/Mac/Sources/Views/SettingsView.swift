@@ -22,66 +22,15 @@ struct SettingsView: View {
     @State private var navigation: SettingsNavigation
     @FocusState private var searchFocused: Bool
     private var page: SettingsNavigation.Page { navigation.page }
-    private var selectedCategory: String? {
-        page.showingResults ? page.scope : Self.parent(of: page.pane)?.id ?? page.pane
-    }
-
     init() {
-        let saved = Preferences.settingsTab
-        let pane = Self.panes.contains { $0.id == saved } ? saved : "general"
-        _navigation = State(initialValue: SettingsNavigation(pane: pane, parent: Self.parent(of: pane)?.id))
+        _navigation = State(initialValue: Self.catalog.navigation(restoring: Preferences.settingsTab, fallback: "general"))
     }
 
     var body: some View {
-        let results = Self.searchIndex.matches(page.query)
-        let scoped = results.filter { page.scope == nil || page.scope == $0.category }
-        NavigationSplitView {
-            SettingsSidebar(navigation: $navigation, searchFocus: $searchFocused, groups: Self.groups,
-                            selectedCategory: selectedCategory, matches: results) { pane, selected in
-                    if pane.id == "app" {
-                        VxAppIcon().frame(width: 32, height: 32)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(pane.title).fontWeight(.semibold)
-                            Text(AppInfoSettings.appName).font(.caption).foregroundStyle(.secondary)
-                        }
-                    } else {
-                        pane.icon
-                        Text(pane.title).fontWeight(selected ? .semibold : .regular)
-                    }
-                }
-                .background(settingsTint)
-                .frame(width: 215)
-                .navigationSplitViewColumnWidth(215)
-                .toolbar(removing: .sidebarToggle)
-        } detail: {
-            Group {
-                if page.showingResults {
-                    SettingsSearchResults(
-                        navigation: $navigation, results: scoped,
-                        title: page.scope.flatMap { id in Self.panes.first { $0.id == id }?.title } ?? "All Settings"
-                    )
-                } else {
-                    ScrollViewReader { proxy in
-                        paneView(page.pane)
-                            .id(page.pane)
-                            .task(id: page.target) {
-                                guard let target = page.target else { return }
-                                await Task.yield()
-                                guard !Task.isCancelled else { return }
-                                proxy.scrollTo(target, anchor: .center)
-                            }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(settingsTint)
-            .toolbarBackground(.visible, for: .windowToolbar)
-            .navigationTitle(page.showingResults ? "Search" : Self.panes.first { $0.id == page.pane }?.title ?? "General")
-            .toolbar {
-                SettingsHistoryControls(navigation: $navigation)
-            }
+        SettingsWindow(navigation: $navigation, searchFocus: $searchFocused, catalog: Self.catalog,
+                       icon: { VxAppIcon() }, background: { settingsTint }) { id in
+            paneView(id)
         }
-        .settingsWindowSize()
         .background(WindowAccessor { window in
             if window.toolbarStyle != .unified { window.toolbarStyle = .unified }
         })
@@ -98,10 +47,8 @@ struct SettingsView: View {
         navigation.open(pane)
     }
 
-    private static let searchIndex = SettingsSearchIndex(
-        categories: categories, id: \.id, title: \.title, items: \.items,
-        children: \.children, aliases: searchAliases
-    )
+    static let features = WorkspaceSettings(customizableTabs: true)
+    private static let catalog = WorkspaceSettings.catalog(groups, aliases: searchAliases)
 
     private static let searchAliases = [
         "Other agents": "MCP URL bearer token",
@@ -127,17 +74,7 @@ struct SettingsView: View {
         "Unload idle pages after": "memory sleep sleeping tabs",
         "Float videos when switching tabs or apps": "pip picture in picture",
         "Ark Audio Engine": "microphone calls noise echo cancellation",
-        "Show divider handles": "customize panes split",
         "Show developer controls on local sites": "developer mode localhost",
-        "Software Update": "updates sparkle install on quit relaunch now when idle",
-        "Check for Updates…": "check now last checked",
-        "Check frequency": "hourly daily weekly schedule",
-        "Membership card": "issued anniversary stamps",
-        "Tab layout": "toolbar sidebar above below left right top bottom",
-        "Sidebar behavior": "toolbar always show hover",
-        "Customize tabs": "toolbar",
-        "Color scheme": "appearance colour light dark auto",
-        "Interface style": "classic glass",
         "Ctrl-Tab switches to recently used tabs": "keyboard shortcuts",
         "Keep window open after last tab closes": "closing tabs private window incognito",
         "Return to the previous tab on close": "closing a tab goes back private window incognito",
@@ -153,53 +90,25 @@ struct SettingsView: View {
         #endif
     }
 
-    struct Pane: SettingsDestination {
-        let id: String
-        let title: String
-        let symbol: String
-        let color: Color
-        let items: [String]
-        var children: [Pane] = []
-    }
-
-    private static let releaseNoteItems = ["Show what’s new after updates", "What’s New…"]
+    typealias Pane = SettingsPane
 
     // Sidebar order, group breaks and search destinations share the same catalog.
     private static let groups: [[Pane]] = [
         [
-            Pane(id: "app", title: "My Ark", symbol: "app", color: .gray, items: [
-                "Version",
-                "Build",
-                "Browser Profile",
-                "Current profile",
-                "Manage Profiles…",
-                "Sync Settings…",
-                "About Ark",
-                "Membership card",
-            ] + (ArkUpdates.isEnabled ? [] : releaseNoteItems)),
+            WorkspaceSettings.app(title: AboutArk.product.settingsTitle,
+                                  details: ["Browser Profile", "Current profile", "Manage Profiles…", "Sync Settings…"]),
         ],
         [
-            Pane(id: "general", title: "General", symbol: "gearshape.fill", color: .gray, items: [
+            WorkspaceSettings.general(items: [
                 "Make Default",
                 "Default browser",
                 "Start with a fresh window",
                 "Confirm before quitting Ark",
                 "Import from Another Browser…",
                 "Review Sign-Ins…",
-            ], children: ArkUpdates.isEnabled ? [
-                Pane(id: ArkUpdates.settingsPane, title: "Software Update", symbol: "arrow.triangle.2.circlepath",
-                     color: .gray, items: ["Check for Updates…"] + VxAutomaticUpdatesSection.searchItems + releaseNoteItems),
-            ] : []),
-            Pane(id: "spaces", title: "Spaces", symbol: "square.stack.fill", color: .purple, items: [
-                "Use Command-1–9 for Spaces and Control-1–9 for tabs",
-                "Add Space",
-            ]),
-            Pane(id: "sync", title: "Sync", symbol: "arrow.triangle.2.circlepath", color: .cyan, items: [
-                "Folder",
-                "Status",
-                "Last synced",
-                "Choose Shared Folder…",
-                "Sync Now",
+            ], children: [.softwareUpdate(id: ArkUpdates.settingsPane)]),
+            features.spaces(),
+            WorkspaceSettings.sync(extra: [
                 "Delete browser data from iCloud…",
                 "Spaces, folders and pins",
                 "Favorites",
@@ -210,20 +119,7 @@ struct SettingsView: View {
             ]),
         ],
         [
-            Pane(id: "interface", title: "Interface", symbol: "macwindow", color: .blue, items: [
-                "Appearance",
-                "Color scheme",
-                "Interface style",
-                "Tint with Space theme",
-                "Use glass for pane headers",
-                "Toolbar",
-                "Tab layout",
-                "Sidebar behavior",
-                "Customize tabs",
-                "Panes",
-                "Pane style",
-                "Pane header behavior",
-                "Show divider handles",
+            features.interface(extra: [
                 "Bookmarks",
                 "Show bookmarks bar above the page",
                 "Show bookmarks in the sidebar",
@@ -401,11 +297,7 @@ struct SettingsView: View {
     ]
 
     private static let categories = groups.flatMap { $0 }
-    static let panes = categories.flatMap { [$0] + $0.children }
-
-    private static func parent(of id: String) -> Pane? {
-        categories.first { category in category.children.contains { $0.id == id } }
-    }
+    static let panes = catalog.panes
 
     private var settingsTint: Color {
         guard tintEnabled, let space = library.activeWindow?.currentSpace else { return .clear }
@@ -416,7 +308,7 @@ struct SettingsView: View {
         let links = SettingsLinks(pages: Self.categories.first { $0.id == id }?.children ?? [], open: open)
         switch id {
         case "app": AppInfoSettings(navigate: open)
-        case ArkUpdates.settingsPane where ArkUpdates.isEnabled: SoftwareUpdateSettings()
+        case ArkUpdates.settingsPane: VxSoftwareUpdatePage { ReleaseNoteSettings() }
         case "interface": InterfaceSettings { navigation.open("tabs", target: "Sidebar tabs") }
         case "tabs": TabSettings(links: links)
         case "newTab": NewTabSettings()
@@ -439,22 +331,13 @@ struct SettingsView: View {
 
 typealias SettingsLinks = SettingsLinkSection<SettingsView.Pane>
 
-private struct SoftwareUpdateSettings: View {
-    var body: some View {
-        SettingsUpdates { VxUpdateSettingsRow() } automatic: {
-            VxAutomaticUpdatesSection()
-        } notes: { ReleaseNoteSettings() }
-    }
-}
-
 private struct ReleaseNoteSettings: View {
     @Environment(Library.self) private var library
     @State private var showingReleaseNotes = false
     @AppStorage("ark.releaseNotes.showAfterUpdates") private var showNotesAfterUpdates = true
 
     var body: some View {
-        Toggle("Show what’s new after updates", isOn: $showNotesAfterUpdates).id("Show what’s new after updates")
-        Button("What’s New…") { showingReleaseNotes = true }.id("What’s New…")
+        SettingsReleaseNotes(automatic: $showNotesAfterUpdates) { showingReleaseNotes = true }
             .sheet(isPresented: $showingReleaseNotes) {
                 ArkReleaseNotes { library.showInfoPage(.releaseNotes) }
             }
@@ -462,6 +345,7 @@ private struct ReleaseNoteSettings: View {
 }
 
 private struct AppInfoSettings: View {
+    @Environment(\.openWindow) private var openWindow
     @Environment(Library.self) private var library
     let navigate: (String) -> Void
 
@@ -470,36 +354,13 @@ private struct AppInfoSettings: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ArkMembershipCard().id("Membership card")
-                .padding(.leading, 20).padding(.top, 20)
-            if #available(macOS 26.0, *) {
-                appDetails.scrollContentBackground(.hidden).scrollEdgeEffectHidden(true, for: .top)
-            } else {
-                appDetails.scrollContentBackground(.hidden)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
-    }
-
-    private var appDetails: some View {
-        Form {
-            Section {
-                if !ArkUpdates.isEnabled {
-                    HStack(spacing: 12) {
-                        VxAppIcon().frame(width: 40, height: 40)
-                        VStack(alignment: .leading) {
-                            Text(Self.appName).font(.headline)
-                            Text("Installed on this Mac").foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                SettingsVersionRows()
-                if ArkUpdates.isEnabled {
-                    VxUpdateStatusLink { navigate(ArkUpdates.settingsPane) }
-                }
-            }
+        SettingsAppPage {
+            ArkMembershipCard()
+        } updates: {
+            VxUpdateStatusLink { navigate(ArkUpdates.settingsPane) }
+        } about: {
+            SettingsAppDetails(Self.appName) { openWindow(id: AboutArk.windowID) }
+        } details: {
             Section("Browser Profile") {
                 if let space = library.activeWindow?.currentSpace {
                     LabeledContent("Current profile", value: space.isPrivate ? "Private" : library.websiteProfileName(for: space) ?? "Default").id("Current profile")
@@ -507,12 +368,7 @@ private struct AppInfoSettings: View {
                 Button("Manage Profiles…") { navigate("spaces") }.id("Manage Profiles…")
                 Button("Sync Settings…") { navigate("sync") }.id("Sync Settings…")
             }.id("Browser Profile")
-            Section("About Ark") {
-                if !ArkUpdates.isEnabled { ReleaseNoteSettings() }
-                ArkSignupLink()
-            }.id("About Ark")
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -535,75 +391,17 @@ private struct InterfaceSettings: View {
     let customizeTabs: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
-                VStack(alignment: .leading, spacing: 9) {
-                    heading("Appearance").id("Appearance")
-                    VStack(alignment: .leading, spacing: 0) {
-                        SettingsAppearance(appearance: $appearance, glass: $glass) { ArkAppearance.apply($0) }
-                        Divider()
-                        switchRow("Tint with Space theme", isOn: $spaceTint).id("Tint with Space theme")
-                        Divider()
-                        switchRow("Use glass for pane headers", isOn: $glassHeaders).id("Use glass for pane headers")
-                    }
-                    .modifier(InterfaceCard())
-                    Label("Auto follows your Mac. A Space can use its own appearance.", systemImage: "info.circle")
-                        .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10)
-                }
-                VStack(alignment: .leading, spacing: 9) {
-                    heading("Toolbar").id("Toolbar")
-                    VStack(spacing: 0) {
-                        settingRow("Tab layout") {
-                            SettingsSegments("Tab layout", selection: $sidebarPosition, options: [
-                                ("top", "Above", "rectangle.topthird.inset.filled"),
-                                ("left", "Left", "sidebar.left"), ("right", "Right", "sidebar.right"),
-                                ("bottom", "Below", "rectangle.bottomthird.inset.filled"),
-                            ])
-                        }.frame(minHeight: 44).id("Tab layout")
-                        Divider()
-                        settingRow("Sidebar behavior") {
-                            Picker("Sidebar behavior", selection: Binding(get: {
+        SettingsInterfacePage(features: SettingsView.features, appearance: $appearance, position: $sidebarPosition,
+                              docked: Binding(get: {
                                 library.activeWindow?.isSidebarDocked ?? Preferences.sidebarDocked
                             }, set: { docked in
                                 if let window = library.activeWindow {
                                     window.setSidebarDocked(docked)
                                 } else { Preferences.sidebarDocked = docked }
-                            })) {
-                                Text("Always show").tag(true)
-                                Text("Reveal on hover").tag(false)
-                            }.labelsHidden().menuStyle(.borderlessButton).fixedSize()
-                        }.frame(minHeight: 38).id("Sidebar behavior")
-                        Divider()
-                        Button(action: customizeTabs) {
-                            settingRow("Customize tabs") {
-                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                            }
-                            .frame(minHeight: 38)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .id("Customize tabs")
-                    }.modifier(InterfaceCard())
-                }
-                VStack(alignment: .leading, spacing: 9) {
-                    heading("Panes").id("Panes")
-                    VStack(spacing: 0) {
-                        settingRow("Pane style") {
-                            SettingsSegments("Pane style", selection: $compact, options: [
-                                (false, "Comfortable", "rectangle.grid.2x2"), (true, "Compact", "square.grid.2x2"),
-                            ])
-                        }.frame(minHeight: 44).id("Pane style")
-                        Divider()
-                        settingRow("Pane header behavior") {
-                            Picker("Pane header behavior", selection: $focusedHeaderOnly) {
-                                Text("Always show").tag(false)
-                                Text("Focused pane only").tag(true)
-                            }.labelsHidden().menuStyle(.borderlessButton).fixedSize()
-                        }.frame(minHeight: 38).id("Pane header behavior")
-                        Divider()
-                        switchRow("Show divider handles", isOn: $dividerGrip).id("Show divider handles")
-                    }.modifier(InterfaceCard())
-                }
+                            }),
+                              glass: $glass, glassHeaders: $glassHeaders, tint: $spaceTint,
+                              compact: $compact, focusedHeaderOnly: $focusedHeaderOnly, dividerGrip: $dividerGrip,
+                              apply: { ArkAppearance.apply($0) }, customizeTabs: customizeTabs) {
                 VStack(alignment: .leading, spacing: 9) {
                     heading("Bookmarks").id("Bookmarks")
                     VStack(spacing: 0) {
@@ -619,10 +417,7 @@ private struct InterfaceSettings: View {
                         }
                     }.modifier(InterfaceCard())
                 }
-            }
-            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 20)
         }
-        .toggleStyle(.switch)
     }
 
     private func settingRow<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
@@ -651,98 +446,12 @@ private struct InterfaceSettings: View {
         }
     }
 
-    private func styleChoice(_ title: String, translucent: Bool) -> some View {
-        choice(title, selected: glass == translucent, action: { glass = translucent }) {
-            Circle().fill(.white.opacity(translucent ? 0.86 : 1)).frame(width: 40, height: 40)
-        }
-    }
-
-    private func appearanceChoice(_ title: String, value: String) -> some View {
-        choice(title, selected: appearance == value, action: {
-            appearance = value
-            ArkAppearance.apply(value)
-        }) { appearancePreview(value) }
-    }
-
-    private func choice<Preview: View>(_ title: String, selected: Bool, action: @escaping () -> Void,
-                                       @ViewBuilder preview: () -> Preview) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                ZStack {
-                    LinearGradient(colors: [.cyan, .blue, Color(red: 0.02, green: 0.24, blue: 0.66)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Rectangle().fill(.white.opacity(0.11)).rotationEffect(.degrees(32)).offset(x: -55)
-                    Rectangle().fill(.black.opacity(0.10)).rotationEffect(.degrees(45)).offset(x: 75)
-                    preview()
-                }
-                    .frame(minWidth: 75, maxWidth: 109)
-                    .frame(height: 84)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 15)
-                            .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2)
-                            .padding(-4)
-                    }
-                Text(title).font(.callout.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? .primary : .secondary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title) appearance")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func appearancePreview(_ value: String) -> some View {
-        miniatureWindow(dark: value == "dark")
-            .overlay {
-                if value.isEmpty {
-                    miniatureWindow(dark: true)
-                        .mask(alignment: .trailing) {
-                            Path { path in
-                                path.move(to: CGPoint(x: 27, y: 0))
-                                path.addLine(to: CGPoint(x: 44, y: 0))
-                                path.addLine(to: CGPoint(x: 44, y: 41))
-                                path.addLine(to: CGPoint(x: 14, y: 41))
-                                path.closeSubpath()
-                            }
-                        }
-                }
-            }
-            .accessibilityHidden(true)
-    }
-
-    private func miniatureWindow(dark: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 2) {
-                ForEach([Color.red, .yellow, .green], id: \.self) { color in
-                    Circle().fill(color).frame(width: 4, height: 4)
-                }
-            }
-            RoundedRectangle(cornerRadius: 3).fill(dark ? Color.black.opacity(0.65) : Color.white.opacity(0.8))
-                .frame(height: 14)
-            HStack(spacing: 3) {
-                RoundedRectangle(cornerRadius: 3).fill(dark ? Color.black.opacity(0.5) : Color.white.opacity(0.6))
-                RoundedRectangle(cornerRadius: 3).fill(dark ? Color.black.opacity(0.5) : Color.white.opacity(0.6))
-            }.frame(height: 10)
-        }
-        .padding(4)
-        .frame(width: 44, height: 41)
-        .background(dark ? Color(red: 0.12, green: 0.16, blue: 0.26) : Color(red: 0.77, green: 0.88, blue: 0.97),
-                    in: RoundedRectangle(cornerRadius: 6))
-        .overlay {
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(.black.opacity(0.18), lineWidth: 0.5)
-        }
-    }
 }
 
 private struct SyncSettings: View {
     @Environment(Library.self) private var library
     @State private var confirmCloudSync = false
     @State private var confirmCloudErase = false
-    @State private var choosingFolder = false
-    @State private var errorMessage: String?
 
     private var isSyncing: Bool {
         if case .syncing = library.syncCoordinator.state { return true }
@@ -760,12 +469,12 @@ private struct SyncSettings: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                SettingsSyncRows(folder: library.syncCoordinator.folderName, status: status,
-                                 lastSynced: library.syncCoordinator.lastSyncedAt,
-                                 canSync: library.syncCoordinator.isConfigured && !isSyncing,
-                                 choose: { choosingFolder = true }, sync: { Task { await library.syncNow() } })
+        SettingsSyncPage(name: "Ark", folder: library.syncCoordinator.folderName, status: status,
+                         lastSynced: library.syncCoordinator.lastSyncedAt,
+                         configured: library.syncCoordinator.isConfigured, busy: isSyncing,
+                         select: { try library.syncCoordinator.selectFolder($0) },
+                         sync: { Task { await library.syncNow() } },
+                         disconnect: { library.syncCoordinator.disconnect() }) {
                 if BrowserCloudBridge.containerIdentifier != nil {
                     Button(library.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync with private iCloud…") {
                         if library.syncCoordinator.usesCloud {
@@ -794,10 +503,7 @@ private struct SyncSettings: View {
                             }
                     }
                 }
-                if library.syncCoordinator.isConfigured {
-                    Button("Disconnect", role: .destructive) { library.syncCoordinator.disconnect() }
-                }
-            }
+        } details: {
             SyncOptionsView(coordinator: library.syncCoordinator, sync: { await library.syncNow() })
             Section("Tabs from other devices") {
                 if library.syncCoordinator.otherDevices.isEmpty {
@@ -831,21 +537,6 @@ private struct SyncSettings: View {
                 }
             }.id("Tabs from other devices")
         }
-        .formStyle(.grouped)
-        .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
-            if case .failure(let error) = result, error is CancellationError { return }
-            do {
-                try library.syncCoordinator.selectFolder(result.get())
-                Task { await library.syncNow() }
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
-        .alert("Ark Sync", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
-        }
     }
 
     private func open(_ url: URL, from spaceID: UUID) {
@@ -860,39 +551,19 @@ private struct SyncSettings: View {
 private struct SpacesSettings: View {
     @Environment(Library.self) private var browser
     @State private var spacePendingDeletion: Space?
-    @State private var scrollPosition = ScrollPosition()
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
+
     var body: some View {
-        // Reordering is by the handle only, so a click in the name field focuses it straight away (a List
-        // makes the whole row draggable and holds every click while it decides). The dragged row lifts and
-        // follows the pointer; the rows it passes slide out of its way.
-        let spaces = browser.regularSpaces
-        ScrollView {
-            VStack(spacing: 14) {
-                Toggle("Use Command-1–9 for Spaces and Control-1–9 for tabs", isOn: $spacesOnCommand).id("Use Command-1–9 for Spaces and Control-1–9 for tabs")
-                    .onChange(of: spacesOnCommand) { _, _ in
-                        DispatchQueue.main.async { NumberedShortcuts.refreshMenus() }
-                    }
-                SettingsReorderList(spaces, animation: Motion.snappy, move: {
-                    browser.moveSpaces(fromOffsets: $0, toOffset: $1)
-                }) { space, drag, drop in
-                    SpaceEditor(space: space, onDelete: { spacePendingDeletion = space }, onDrag: drag, onDrop: drop)
+        SettingsSpacesPage(browser.regularSpaces, symbol: SpaceSymbolView.newSpaceIcon,
+                           animation: Motion.snappy,
+                           move: { browser.moveSpaces(fromOffsets: $0, toOffset: $1) },
+                           add: { browser.addSpace() }) {
+            SettingsSpaceShortcuts(enabled: $spacesOnCommand)
+                .onChange(of: spacesOnCommand) { _, _ in
+                    DispatchQueue.main.async { NumberedShortcuts.refreshMenus() }
                 }
-            }
-            .padding(20)
-        }
-        .scrollPosition($scrollPosition)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    browser.addSpace()
-                    scrollPosition.scrollTo(edge: .bottom)
-                } label: {
-                    Label("Add Space", systemImage: SpaceSymbolView.newSpaceIcon)
-                        .labelStyle(.titleAndIcon)
-                }
-                .id("Add Space")
-            }
+        } row: { space, drag, drop in
+            SpaceEditor(space: space, onDelete: { spacePendingDeletion = space }, onDrag: drag, onDrop: drop)
         }
         .confirmSpaceDeletion($spacePendingDeletion, in: browser)
     }

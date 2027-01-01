@@ -1,3 +1,4 @@
+import VxWorkspace
 import VxUI
 import SwiftUI
 import VxAbout
@@ -339,25 +340,4 @@ struct TabIcon: View {
 // MARK: - AppKit bridges
 
 /// Reaches the hosting NSWindow, to set it up and hide the traffic lights with the sidebar.
-struct WindowAccessor: NSViewRepresentable {
-    let configure: @MainActor (NSWindow) -> Void
-
-    func makeNSView(context: Context) -> Probe {
-        let v = Probe()
-        v.configure = configure
-        return v
-    }
-
-    func updateNSView(_ v: Probe, context: Context) {
-        v.configure = configure
-        if let w = v.window { configure(w) }
-    }
-
-    final class Probe: NSView {
-        var configure: (@MainActor (NSWindow) -> Void)?
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let window { configure?(window) }
-        }
-    }
-}
+typealias WindowAccessor = WorkspaceWindowAnchor

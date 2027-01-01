@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.81 · My Ark and folder sync on Mac
+
+Open About Ark directly below Software Update in My Ark. Settings search now takes you to the relevant controls for Spaces and split panes. Folder sync keeps remote tabs visible after relaunch and preserves a pin when you move it between profiles.
+
 ## 1.1.80 · Window controls and full-screen tabs on Mac
 
 When you reveal the top or bottom tab bar, the window controls now line up with their docked position. In full screen, the top tab bar hides again when you move the pointer back onto the page.

@@ -3,6 +3,7 @@ import VxAbout
 import WebKit
 
 struct AboutArk: View {
+    static let product = VxAppName("Ark")
     @State private var showingNotes = false
     #if os(macOS)
     static let windowID = "about-ark"
@@ -13,7 +14,7 @@ struct AboutArk: View {
     #endif
 
     var body: some View {
-        VxAboutView(appName: "Ark", icon: Self.icon, badge: Self.badge, detail: Self.engine,
+        VxAboutView(appName: Self.product.short, icon: Self.icon, badge: Self.badge, detail: Self.engine,
                     repository: URL(string: "https://github.com/vezham/vx-ark"),
                     whatsNew: { showingNotes = true }, credits: showCredits)
             #if os(macOS)
@@ -33,14 +34,14 @@ struct AboutArk: View {
             }
             .sheet(isPresented: $showingNotes) { ArkReleaseNotes { library.showInfoPage(.releaseNotes) } }
             #else
-            .navigationTitle("About Ark")
+            .navigationTitle(Self.product.aboutTitle)
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $showingNotes) { ArkReleaseHistoryPage() }
             .navigationDestination(isPresented: $showingCredits) { ArkCreditsPage() }
             #endif
     }
 
-    private static var icon: Image? {
+    static var icon: Image? {
         #if os(iOS)
         // CFBundleIconFiles only supplies the light compatibility PNG.
         Image(.aboutAppIcon)

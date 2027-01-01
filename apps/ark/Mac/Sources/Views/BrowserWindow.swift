@@ -31,8 +31,9 @@ struct BrowserWindow: View {
         .modifier(WebpageHandoff(tab: browser.currentTab, space: browser.currentSpace))
         .background(windowBackground.ignoresSafeArea())
         .containerBackground(.clear, for: .window)
-        .overlay(SidebarPeekOverlay(edge: WorkspaceEdge(preference: sidebarPosition)),
-                 alignment: sidebarPosition == "right" ? .trailing : .leading)
+        .workspaceSidebarOverlay(edge: WorkspaceEdge(preference: sidebarPosition)) {
+            SidebarPeekOverlay(edge: WorkspaceEdge(preference: sidebarPosition))
+        }
         // Render the lift once across both AppKit columns so it can follow
         // the cursor from the pin panel to the page or horizontal tab strip.
         .overlay(alignment: .topLeading) {

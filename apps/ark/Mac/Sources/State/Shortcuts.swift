@@ -443,7 +443,8 @@ final class Shortcuts {
 
     private(set) var preset: ShortcutPreset
     /// Your changes, by action. An empty list means no shortcut.
-    private(set) var overrides: [String: [KeyCombo]]
+    private var configuration: ShortcutConfiguration
+    var overrides: [String: [KeyCombo]] { configuration.overrides }
     /// Stored separately from key bindings so changing a conflict preference never remaps keys.
     private(set) var conflictPreferences: [String: String]
     /// Invalidates in-flight shortcuts when settings change and then change back.
@@ -473,7 +474,7 @@ final class Shortcuts {
             if !priorities.isEmpty { d.set(priorities, forKey: Self.conflictsKey) }
             d.set(true, forKey: migrationKey)
         }
-        overrides = loaded
+        configuration = ShortcutConfiguration(overrides: loaded)
         conflictPreferences = priorities
     }
 
@@ -495,7 +496,7 @@ final class Shortcuts {
     func forgetSpace(_ id: UUID) {
         let key = ShortcutTarget.space(id).id
         guard overrides[key] != nil || conflictPreferences[key] != nil else { return }
-        overrides[key] = nil
+        configuration.remove(key)
         setConflictPreference(nil, for: .space(id))
         save()
     }
@@ -540,10 +541,7 @@ final class Shortcuts {
     }
 
     func keys(for target: ShortcutTarget, in spaces: [Space]) -> [KeyCombo] {
-        if let custom = overrides[target.id] { return custom }
-        return target.defaults(in: spaces, preset: preset).filter { key in
-            !overrides.values.contains { $0.contains(key) }
-        }
+        configuration.keys(for: target.id, defaults: target.defaults(in: spaces, preset: preset))
     }
 
     func target(for event: NSEvent, in spaces: [Space]) -> ShortcutTarget? {
@@ -641,7 +639,7 @@ final class Shortcuts {
 
     func usePreset(_ p: ShortcutPreset) {
         preset = p
-        overrides = [:]
+        configuration = ShortcutConfiguration()
         save()
     }
 
@@ -658,18 +656,13 @@ final class Shortcuts {
     func set(_ target: ShortcutTarget, to combo: KeyCombo?, in spaces: [Space]) -> ShortcutTarget? {
         let commands = ShortcutAction.allCases.map(ShortcutTarget.command)
         let targets = commands + spaces.map { ShortcutTarget.space($0.id) }
-        let lookup = Dictionary(targets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let followsDefaults: Bool
         if case .command = target { followsDefaults = true } else { followsDefaults = false }
-        var updated = overrides
-        let owner: String? = ShortcutBindings.assign(
-            combo, to: target.id, among: targets.map(\.id), defaults: target.defaults(in: spaces, preset: preset),
-            followsDefaults: followsDefaults, keys: { id in
-                guard let item = lookup[id] else { return [] }
-                return self.keys(for: item, in: spaces)
-            }, overrides: &updated)
-        overrides = updated
-        let taken = owner.flatMap { lookup[$0] }
+        let selectedPreset = preset
+        let taken = configuration.assign(combo, to: target, among: targets, id: \.id,
+                                         followsDefaults: followsDefaults) {
+            $0.defaults(in: spaces, preset: selectedPreset)
+        }
         save()
         return taken
     }
@@ -678,12 +671,12 @@ final class Shortcuts {
 
     func reset(_ target: ShortcutTarget, in spaces: [Space]) {
         let defaults = target.defaults(in: spaces, preset: preset)
-        ShortcutBindings.reset(target.id, defaults: defaults, overrides: &overrides)
+        configuration.reset(target.id, defaults: defaults)
         save()
     }
 
     func resetAll() {
-        overrides = [:]
+        configuration = ShortcutConfiguration()
         save()
     }
 

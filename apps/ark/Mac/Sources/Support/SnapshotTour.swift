@@ -34,6 +34,12 @@ struct SnapshotTour {
             return
         }
         note("tour started after \(waited)s")
+        if let phase = ProcessInfo.processInfo.environment["ARK_FOLDER_SYNC_CHECK"] {
+            do { try await checkFolderRelaunch(browser.library, phase: phase) }
+            catch { note("folder check failed: \(error)") }
+            NSApp.terminate(nil)
+            return
+        }
         if ProcessInfo.processInfo.environment["ARK_SYNC_CHECK"] == "1" {
             await checkSessionSync(browser)
             NSApp.terminate(nil)
@@ -3977,6 +3983,82 @@ struct SnapshotTour {
         NSEvent.mouseEvent(with: type, location: picker.convert(point, to: nil),
                            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
                            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+    }
+
+    /// Run seed, return, withdraw and final as separate processes in one disposable ARK_SNAPSHOT.
+    private func checkFolderRelaunch(_ library: Library, phase: String) async throws {
+        let folder = directory.appending(path: "shared", directoryHint: .isDirectory)
+        let identity = directory.appending(path: "pin-id")
+        let peer = BrowserSyncCoordinator(configurationURL: directory.appending(path: "peer.json"))
+        let sync = library.syncCoordinator
+        let remoteURL = URL(string: "https://peer.invalid/review")!
+        let pinURL = URL(string: "https://pin.invalid/")!
+        let localURL = URL(string: "https://local.invalid/")!
+        if phase == "seed" {
+            guard !sync.isConfigured, !peer.isConfigured, let profile = WebsiteProfile(name: "Folder QA")
+            else { note("folder check requires a clean fixture"); return }
+            let source = library.regularSpaces[0]
+            if library.regularSpaces.count < 2 { _ = library.addSpace() }
+            library.settings.websiteProfiles.append(profile)
+            library.assignWebsiteProfile(profile.id, to: source)
+            let pin = BrowserTab(url: pinURL, title: "QA pin")
+            source.today.append(pin)
+            library.togglePinned(pin)
+            pin.syncPinID = UUID()
+            source.today.append(BrowserTab(url: localURL, title: "Local Today"))
+            try Data(pin.id.uuidString.utf8).write(to: identity)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try sync.selectFolder(folder)
+            try peer.selectFolder(folder)
+            sync.setSharingOpenTabs(true)
+            peer.setSharingOpenTabs(true)
+        }
+        await library.syncNow()
+        let spaces = library.regularSpaces
+        guard sync.isConfigured, peer.isConfigured, spaces.count >= 2, spaces[0].websiteProfileID != nil,
+              let pin = spaces.flatMap(\.pinned).first(where: { $0.url == pinURL }),
+              pin.id.uuidString == (try String(contentsOf: identity, encoding: .utf8))
+        else { note("folder check lost state or pin identity"); return }
+        var remote = BrowserSnapshot(spaces: spaces.map(\.record), selectedSpaceID: spaces[0].id,
+                                     favorites: library.favorites(for: nil), archive: [], settings: library.settings,
+                                     saved: nil, profileFavorites: library.favoritesByProfile)
+        for i in remote.spaces.indices { remote.spaces[i].today = [] }
+        remote.spaces[0].today = [BrowserTab(url: remoteURL, title: "Remote review").record]
+        if phase == "seed" {
+            _ = await peer.synchronize(remote)
+            await library.syncNow()
+        }
+        func validTabs(_ shared: Bool) -> Bool {
+            let urls = sync.otherDevices.flatMap(\.spaces).flatMap(\.tabs).map(\.url)
+            let today = library.regularSpaces.flatMap(\.today).map(\.url)
+            return urls.filter { $0 == remoteURL }.count == (shared ? 1 : 0)
+                && !today.contains(remoteURL) && today.filter { $0 == localURL }.count == 1
+        }
+        func validPin(_ index: Int) -> Bool {
+            let all = library.regularSpaces.flatMap(\.pinned).filter { $0.url == pinURL }
+            guard all.count == 1, all.first === pin, library.space(containing: pin) === spaces[index],
+                  let view = library.controller(for: pin).page.view as? WKWebView else { return false }
+            return view.configuration.websiteDataStore.identifier == spaces[index].websiteProfileID
+        }
+        await library.syncNow()
+        let from = phase == "return" ? 1 : 0
+        note("\(phase) restored peer visibility, local Today and correct pin store: \(validTabs(phase != "final") && validPin(from))")
+        if phase == "seed" || phase == "return" {
+            let original = library.controller(for: pin)
+            guard let i = remote.spaces[from].pinned.firstIndex(where: { $0.id == pin.id }) else { return }
+            let moved = remote.spaces[from].pinned.remove(at: i)
+            remote.spaces[1 - from].pinned.append(moved)
+            _ = await peer.synchronize(remote)
+            await library.syncNow()
+            await pause(0.5)
+            note("\(phase) moved one pin, replaced WebView and kept peer visible: \(validPin(1 - from) && library.controller(for: pin) !== original && pin.interactionState == nil && validTabs(true))")
+        } else if phase == "withdraw" {
+            peer.setSharingOpenTabs(false)
+            _ = await peer.synchronize(remote)
+            await library.syncNow()
+            note("withdraw cleared only the peer listing: \(validTabs(false) && validPin(0))")
+        }
+        note("\(phase) persisted: \(library.saveNow(sync: false))")
     }
 
     private func settingsPreviews(_ browser: Browser, window: NSWindow) async {
