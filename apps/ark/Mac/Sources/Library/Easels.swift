@@ -5,66 +5,11 @@ import BrowserCore
 import UniformTypeIdentifiers
 import ImageIO
 
-/// Ark's local freeform boards. Data and captures stay on this Mac for now.
-struct EaselCard: Codable, Equatable, Identifiable, Sendable {
-    enum Kind: String, Codable, Sendable { case page, note, image, drawing }
-    let id: UUID
-    var kind: Kind
-    var x: Double
-    var y: Double
-    var title: String
-    var text: String
-    var url: URL?
-    var imageName: String?
-    var strokes: [[EaselPoint]]?
-    var width: Double?
-    var height: Double?
-    var noteColor: String?
+import VxCanvas
 
-    enum NoteColor: String, CaseIterable, Identifiable {
-        case yellow, pink, blue, green
-        var id: String { rawValue }
-        var label: String { rawValue.capitalized }
-        var tint: Color {
-            switch self { case .yellow: .yellow; case .pink: .pink; case .blue: .blue; case .green: .green }
-        }
-        var html: String {
-            switch self { case .yellow: "#fff8cc"; case .pink: "#ffe3ee"; case .blue: "#e1edff"; case .green: "#e4f5e2" }
-        }
-    }
-    var resolvedNoteColor: NoteColor { noteColor.flatMap(NoteColor.init(rawValue:)) ?? .yellow }
-
-    var cardWidth: Double {
-        let standard = kind == .image || kind == .drawing ? 320.0 : 260.0
-        guard let width, width.isFinite else { return standard }
-        return min(1000, max(180, width))
-    }
-    var cardHeight: Double {
-        let standard = kind == .image || kind == .drawing ? 230.0 : 190.0
-        guard let height, height.isFinite else { return standard }
-        return min(800, max(140, height))
-    }
-
-    init(id: UUID = UUID(), kind: Kind, x: Double, y: Double, title: String, text: String = "", url: URL? = nil,
-         imageName: String? = nil, strokes: [[EaselPoint]]? = nil) {
-        self.id = id; self.kind = kind; self.x = x; self.y = y
-        self.title = title; self.text = text; self.url = url; self.imageName = imageName; self.strokes = strokes
-    }
-}
-
-struct EaselPoint: Codable, Equatable, Sendable {
-    var x: Double
-    var y: Double
-}
-
-struct EaselBoard: Codable, Equatable, Identifiable, Sendable {
-    let id: UUID
-    var name: String
-    var cards: [EaselCard]
-    init(id: UUID = UUID(), name: String, cards: [EaselCard] = []) {
-        self.id = id; self.name = name; self.cards = cards
-    }
-}
+typealias EaselCard = CanvasCard
+typealias EaselPoint = CanvasPoint
+typealias EaselBoard = CanvasBoard
 
 @MainActor @Observable
 final class EaselStore {
@@ -272,20 +217,12 @@ final class EaselStore {
     }
 
     func move(_ cardID: UUID, in boardID: UUID, by delta: CGSize) {
-        update(cardID, in: boardID) {
-            $0.x = min(2400 - $0.cardWidth / 2, max($0.cardWidth / 2, $0.x + delta.width))
-            $0.y = min(1800 - $0.cardHeight / 2, max($0.cardHeight / 2, $0.y + delta.height))
-        }
+        update(cardID, in: boardID) { $0.move(by: delta) }
     }
 
     func resize(_ cardID: UUID, in boardID: UUID, by delta: CGSize) {
         guard delta.width.isFinite, delta.height.isFinite else { return }
-        update(cardID, in: boardID) {
-            $0.width = min(1000, max(180, $0.cardWidth + delta.width))
-            $0.height = min(800, max(140, $0.cardHeight + delta.height))
-            $0.x = min(2400 - $0.cardWidth / 2, max($0.cardWidth / 2, $0.x))
-            $0.y = min(1800 - $0.cardHeight / 2, max($0.cardHeight / 2, $0.y))
-        }
+        update(cardID, in: boardID) { $0.resize(by: delta) }
     }
 
     @discardableResult func duplicate(_ cardID: UUID, in boardID: UUID) -> Bool {
@@ -456,7 +393,7 @@ final class EaselStore {
 
     private func pngData(for boardID: UUID) -> Data? {
         guard let board = boards.first(where: { $0.id == boardID }) else { return nil }
-        let renderer = ImageRenderer(content: EaselExportCanvas(board: board, store: self))
+        let renderer = ImageRenderer(content: CanvasExportCanvas(board: board, imageURL: imageURL(named:)))
         renderer.scale = 1
         guard let image = renderer.nsImage,
               let tiff = image.tiffRepresentation,
@@ -548,7 +485,7 @@ struct EaselView: View {
             if let board {
                 ScrollView([.horizontal, .vertical]) {
                     ZStack(alignment: .topLeading) {
-                        EaselGrid()
+                        CanvasGrid()
                         ForEach(board.cards) { card in
                             EaselCardView(card: card, boardID: board.id, store: store) { url in browser.newTab(url: url) }
                                 .position(x: card.x, y: card.y)
@@ -696,107 +633,6 @@ struct EaselView: View {
             Text("Add a note, doodle, or image. On a web page, use its context menu to add a link or capture to an Easel.")
                 .font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 390)
         }.padding(28).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)).allowsHitTesting(false)
-    }
-}
-
-/// Static, interaction-free rendering used for a lossless single-board PNG export.
-private struct EaselExportCanvas: View {
-    let board: EaselBoard
-    let store: EaselStore
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            Color(nsColor: .underPageBackgroundColor)
-            EaselGrid()
-            ForEach(board.cards) { card in
-                EaselExportCard(card: card, imageURL: store.imageURL(named: card.imageName))
-                    .position(x: card.x, y: card.y)
-            }
-        }
-        .frame(width: 2400, height: 1800)
-        .clipped()
-    }
-}
-
-private struct EaselExportCard: View {
-    let card: EaselCard
-    let imageURL: URL?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(card.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-            switch card.kind {
-            case .page:
-                Text(card.url?.absoluteString ?? "").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-            case .note:
-                Text(card.text).font(.system(size: 13)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            case .image:
-                if let imageURL, let image = NSImage(contentsOf: imageURL) {
-                    Image(nsImage: image).resizable().scaledToFit()
-                        .overlay { EaselImageStrokes(strokes: card.strokes ?? []).allowsHitTesting(false) }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            case .drawing:
-                EaselDoodle(strokes: card.strokes ?? [])
-            }
-        }
-        .padding(12)
-        .frame(width: card.cardWidth, height: card.cardHeight)
-        .background(card.kind == .note ? card.resolvedNoteColor.tint.opacity(0.2) : Color(nsColor: .textBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
-    }
-}
-
-private struct EaselDoodle: View {
-    let strokes: [[EaselPoint]]
-
-    var body: some View {
-        Canvas { context, _ in
-            for stroke in strokes {
-                guard let first = stroke.first else { continue }
-                if stroke.count == 1 {
-                    let dot = CGRect(x: first.x - 1.5, y: first.y - 1.5, width: 3, height: 3)
-                    context.fill(Path(ellipseIn: dot), with: .color(.primary))
-                    continue
-                }
-                var path = Path()
-                path.move(to: CGPoint(x: first.x, y: first.y))
-                for point in stroke.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
-                context.stroke(path, with: .color(.primary), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            }
-        }
-    }
-}
-
-private struct EaselGrid: View {
-    var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            for x in stride(from: 0.0, through: size.width, by: 28) {
-                for y in stride(from: 0.0, through: size.height, by: 28) {
-                    path.addEllipse(in: CGRect(x: x, y: y, width: 1.3, height: 1.3))
-                }
-            }
-            context.fill(path, with: .color(.primary.opacity(0.09)))
-        }.allowsHitTesting(false)
-    }
-}
-
-/// Image annotation coordinates are normalized so they follow the card in exports.
-private struct EaselImageStrokes: View {
-    let strokes: [[EaselPoint]]
-    var body: some View {
-        Canvas { context, size in
-            for stroke in strokes {
-                guard let first = stroke.first else { continue }
-                var path = Path()
-                path.move(to: CGPoint(x: first.x * size.width, y: first.y * size.height))
-                if stroke.count == 1 { path.addLine(to: CGPoint(x: first.x * size.width, y: first.y * size.height)) }
-                for point in stroke.dropFirst() { path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height)) }
-                context.stroke(path, with: .color(.red), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            }
-        }
     }
 }
 
@@ -963,7 +799,7 @@ private struct EaselCardView: View {
                     .overlay {
                         GeometryReader { geometry in
                             Rectangle().fill(Color.clear)
-                                .overlay { EaselImageStrokes(strokes: strokes + (draftStroke.isEmpty ? [] : [draftStroke])).allowsHitTesting(false) }
+                                .overlay { CanvasImageStrokes(strokes: strokes + (draftStroke.isEmpty ? [] : [draftStroke])).allowsHitTesting(false) }
                                 .contentShape(Rectangle())
                                 .allowsHitTesting(annotating)
                                 .gesture(DragGesture(minimumDistance: 0)
@@ -991,7 +827,7 @@ private struct EaselCardView: View {
                 ContentUnavailableView("Image Missing", systemImage: "photo", description: Text("This capture is no longer on this Mac."))
             }
         case .drawing:
-            EaselDoodle(strokes: strokes + (draftStroke.isEmpty ? [] : [draftStroke]))
+            CanvasDoodle(strokes: strokes + (draftStroke.isEmpty ? [] : [draftStroke]))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { value in

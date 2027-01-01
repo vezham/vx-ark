@@ -1,3 +1,4 @@
+import VxOnboarding
 import SwiftUI
 import VxVideoPlayer
 

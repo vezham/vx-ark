@@ -1,3 +1,4 @@
+import VxCommands
 import AppKit
 import SwiftUI
 import WebKit

@@ -1,3 +1,4 @@
+import VxUI
 import VxShortcuts
 import SwiftUI
 import VxAbout
@@ -241,15 +242,15 @@ struct NewTabSettings: View {
                 }.id("Blank-tab background")
                 if homeTheme == "solid" || homeTheme == "gradient" {
                     ColorPicker("Colour", selection: Binding(
-                        get: { Color(nsColor: HomeWallpaper.color(hex: homeTheme == "solid" && !homeSolidColor.isEmpty ? homeSolidColor : homeColor) ?? NSColor(calibratedHue: homeHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
-                        set: { if let hex = HomeWallpaper.hex($0) { if homeTheme == "solid" { homeSolidColor = hex } else { homeColor = hex } } }), supportsOpacity: false).id("Colour")
+                        get: { Color(nsColor: WallpaperImage.color(hex: homeTheme == "solid" && !homeSolidColor.isEmpty ? homeSolidColor : homeColor) ?? NSColor(calibratedHue: homeHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
+                        set: { if let hex = WallpaperImage.hex($0) { if homeTheme == "solid" { homeSolidColor = hex } else { homeColor = hex } } }), supportsOpacity: false).id("Colour")
                 }
                 if homeTheme == "solid" {
                     HStack {
                         Text("Presets")
                         ForEach(["E8DFD0", "F3D9CF", "D9E4D3", "D3DFEA", "E4D8EC", "2B2B2E"], id: \.self) { hex in
                             Button { homeSolidColor = hex } label: {
-                                Circle().fill(Color(nsColor: HomeWallpaper.color(hex: hex) ?? .gray)).frame(width: 22, height: 22)
+                                Circle().fill(Color(nsColor: WallpaperImage.color(hex: hex) ?? .gray)).frame(width: 22, height: 22)
                                     .overlay(Circle().strokeBorder(.primary.opacity(homeSolidColor == hex ? 0.8 : 0.15), lineWidth: homeSolidColor == hex ? 2 : 1))
                             }.buttonStyle(.plain).accessibilityLabel("Colour \(hex)")
                         }
@@ -257,24 +258,24 @@ struct NewTabSettings: View {
                 }
                 if homeTheme == "gradient" {
                     Menu("Gradient Presets") {
-                        ForEach(HomeGradientPreset.allCases) { preset in
+                        ForEach(WallpaperPreset.allCases) { preset in
                             Button(preset.rawValue.capitalized) {
                                 (homeColor, homeSecondColor, homeAngle) = preset.colors
                             }
                         }
                     }
                     ColorPicker("Second colour", selection: Binding(
-                        get: { Color(nsColor: HomeWallpaper.color(hex: homeSecondColor) ?? NSColor(calibratedHue: homeSecondHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
-                        set: { if let hex = HomeWallpaper.hex($0) { homeSecondColor = hex } }), supportsOpacity: false).id("Second colour")
+                        get: { Color(nsColor: WallpaperImage.color(hex: homeSecondColor) ?? NSColor(calibratedHue: homeSecondHue, saturation: 0.38, brightness: 0.92, alpha: 1)) },
+                        set: { if let hex = WallpaperImage.hex($0) { homeSecondColor = hex } }), supportsOpacity: false).id("Second colour")
                     LabeledContent("Gradient angle") { Slider(value: $homeAngle, in: 0...360).frame(width: 180) }.id("Gradient angle")
                 }
                 if homeTheme == "image" {
                     Button("Choose Background Image…") {
-                        if HomeWallpaper.choose() { homeImageVersion += 1; wallpaperError = "" }
+                        if WallpaperImage.choose(copyingTo: HomeBackground.imageURL) { homeImageVersion += 1; wallpaperError = "" }
                     }.id("Choose Background Image…")
-                    if FileManager.default.fileExists(atPath: HomeWallpaper.url.path) {
+                    if FileManager.default.fileExists(atPath: HomeBackground.imageURL.path) {
                         Button("Remove Background Image") {
-                            do { try FileManager.default.removeItem(at: HomeWallpaper.url); homeImageVersion += 1; homeTheme = "off"; wallpaperError = "" }
+                            do { try FileManager.default.removeItem(at: HomeBackground.imageURL); homeImageVersion += 1; homeTheme = "off"; wallpaperError = "" }
                             catch { wallpaperError = "Couldn’t remove the background image." }
                         }.id("Remove Background Image")
                     }

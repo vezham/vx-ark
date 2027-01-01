@@ -1,3 +1,4 @@
+import VxOnboarding
 import SwiftUI
 import BrowserCore
 
@@ -127,67 +128,19 @@ struct ArcMigrationOptionsView: View {
 
 struct ArcMigrationSummaryView: View {
     let summary: ArcSummary
-    private func reasons(_ counts: [String: Int]) -> some View {
-        ForEach(counts.keys.sorted(), id: \.self) { reason in
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(reason).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Text(counts[reason, default: 0].formatted())
-                    .monospacedDigit().foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
 
     var body: some View {
-        Section {
-            Grid(alignment: .trailing, horizontalSpacing: 15, verticalSpacing: 9) {
-                GridRow {
-                    Text("Data").gridColumnAlignment(.leading)
-                    Text("Imported")
-                    Text("Updated")
-                    Text("Already present")
-                    Text("Skipped")
-                }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                Divider()
-                ForEach(ArcSummary.Kind.allCases, id: \.self) { kind in
-                    let row = summary[kind]
-                    if row.total > 0 {
-                        GridRow {
-                            Text(kind.rawValue)
-                            Text(row.added.formatted())
-                            Text(row.updated.formatted())
-                            Text(row.existing.formatted())
-                            Text(row.skipped.formatted())
-                        }
-                    }
-                }
-            }
-            .monospacedDigit()
-            .frame(maxWidth: .infinity)
-        } footer: {
-            if summary[.history].total > 0 || summary.hiddenHistory > 0 {
-                Text("History counts distinct pages per profile. Repeated entries merged: \(summary.mergedHistory.formatted()). Hidden by Arc: \(summary.hiddenHistory.formatted()).")
-            }
+        let rows = ArcSummary.Kind.allCases.map { kind in
+            let counts = summary[kind]
+            return ImportSummary.Row(title: kind.rawValue, added: counts.added, updated: counts.updated,
+                                     existing: counts.existing, skipped: counts.skipped, skipReasons: counts.skipReasons)
         }
-        if summary.skipped > 0 {
-            Section("Skipped · \(summary.skipped.formatted())") {
-                ForEach(ArcSummary.Kind.allCases, id: \.self) { kind in
-                    let row = summary[kind]
-                    if row.skipped > 0 {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(kind.rawValue).fontWeight(.medium)
-                            reasons(row.skipReasons)
-                        }
-                    }
-                }
-            }
-        }
+        ImportSummary(rows: rows, footer: historyNote)
         if !summary.arcOnly.isEmpty {
-            Section("Arc-only items") { reasons(summary.arcOnly) }
+            Section("Arc-only items") { ImportSummary.reasons(summary.arcOnly) }
         }
         if !summary.layouts.isEmpty {
-            Section("Split layout changes") { reasons(summary.layouts) }
+            Section("Split layout changes") { ImportSummary.reasons(summary.layouts) }
         }
         if !summary.notes.isEmpty {
             Section("Details") {
@@ -198,5 +151,10 @@ struct ArcMigrationSummaryView: View {
             ArcSignInNotice()
             Text("Sign in again on sites you used only in Arc.").foregroundStyle(.secondary)
         }
+    }
+
+    private var historyNote: String? {
+        guard summary[.history].total > 0 || summary.hiddenHistory > 0 else { return nil }
+        return "History counts distinct pages per profile. Repeated entries merged: \(summary.mergedHistory.formatted()). Hidden by Arc: \(summary.hiddenHistory.formatted())."
     }
 }

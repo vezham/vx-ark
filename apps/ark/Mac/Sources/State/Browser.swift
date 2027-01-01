@@ -1,3 +1,5 @@
+import VxWorkspace
+import VxCommands
 import AppKit
 import Observation
 import BrowserCore
@@ -1694,26 +1696,14 @@ final class Browser {
             let previews = library.linkWindows.values.filter { $0.profile == (preview?.profile ?? profile) }
                 .map(\.tab).sorted { $0.lastActive > $1.lastActive }
             let mainTabs = preview == nil || preview?.profile == profile ? switcherTabs(prioritizePrevious: false) : []
-            // Keep browser and Little Ark ordering within their groups. When the cycle
-            // is full, discard the older tail, keeping the originating tab eligible.
-            var main = mainTabs[...]
-            var small = previews.filter { $0 !== preview?.tab }[...]
-            let limit = preview == nil ? 5 : 4
-            while main.count + small.count > limit {
-                if let oldestPreview = small.last,
-                   main.last.map({ $0 === currentTab || oldestPreview.lastActive <= $0.lastActive }) ?? true {
-                    small.removeLast()
-                } else {
-                    main.removeLast()
-                }
-            }
-            let tabs = preview.map { [$0.tab] + small + main } ?? Array(main + small)
+            let tabs = WorkspaceRecentCycle.items(main: mainTabs, previews: previews, origin: preview?.tab,
+                                                  selected: currentTab?.id) { $0.lastActive }
             let origin = preview?.tab.id ?? currentTab?.id
             guard !tabs.isEmpty, tabs.count > 1 || tabs.first?.id != origin else { return }
             let index = tabs.firstIndex { $0.id == origin } ?? (delta > 0 ? -1 : 0)
             cycle = .init(tabs: tabs, previewIDs: Set(previews.map(\.id)), originPreviewID: preview?.tab.id, index: index)
         }
-        cycle.index = (cycle.index + delta + cycle.tabs.count) % cycle.tabs.count
+        cycle.index = WorkspaceRecentCycle.next(cycle.index, delta: delta, count: cycle.tabs.count)
         recentTabCycle = cycle
         let holdModifiers: [NSEvent.ModifierFlags] = [.control, .command, .option, .shift]
         guard let hold = holdModifiers.first(where: { modifiers.contains($0) }) else {
@@ -1722,16 +1712,12 @@ final class Browser {
         }
         if recentTabCycleMonitor == nil {
             recentTabCycleMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
-                if event.type == .flagsChanged, !event.modifierFlags.contains(hold) {
-                    self?.finishRecentTabCycle()
-                } else if event.type == .keyDown, event.charactersIgnoringModifiers?.lowercased() == "w",
-                          event.modifierFlags.intersection([.control, .shift, .option, .command]) == .control,
-                          self?.recentTabCycle != nil {
-                    if !event.isARepeat { self?.closeHighlightedRecentTab() }
-                    return nil
-                } else if event.type == .keyDown, event.keyCode == 53 {
-                    self?.cancelRecentTabCycle()
-                    return nil
+                switch WorkspaceRecentCycle.action(for: event, held: hold, active: self?.recentTabCycle != nil) {
+                case .finish: self?.finishRecentTabCycle()
+                case .close: self?.closeHighlightedRecentTab(); return nil
+                case .cancel: self?.cancelRecentTabCycle(); return nil
+                case .consume: return nil
+                case .forward: break
                 }
                 return event
             }

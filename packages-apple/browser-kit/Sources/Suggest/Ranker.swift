@@ -1,17 +1,10 @@
+import VxCommands
 import Foundation
 
 /// Merges and orders results from all local providers.
 public enum Ranker {
-    /// 0 visits -> 1.0; grows slowly so a site visited 200 times doesn't bury everything.
-    public static func frecencyFactor(_ frecency: Double) -> Double {
-        1.0 + log1p(max(0, frecency))
-    }
-
-    /// Seeds are capped below a site with ~2 typed visits (factor ≈ 2.6), so real history
-    /// overtakes the bundled list quickly.
-    public static func seedFactor(_ popularity: Double) -> Double {
-        1.0 + min(max(popularity, 0), 1.3) * 1.2
-    }
+    public static func frecencyFactor(_ frecency: Double) -> Double { CommandRegistry.frecencyFactor(frecency) }
+    public static func seedFactor(_ popularity: Double) -> Double { CommandRegistry.seedFactor(popularity) }
 
     static func kindBoost(_ kind: SuggestionKind) -> Double {
         switch kind {

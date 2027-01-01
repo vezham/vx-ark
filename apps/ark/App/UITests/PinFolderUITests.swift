@@ -1,8 +1,13 @@
 import XCTest
+import UIKit
 
 @MainActor
 final class PinFolderUITests: XCTestCase {
     func testSidebarDragsPinnedSplitFromRootAndBetweenFolders() {
+        let device = XCUIDevice.shared
+        let previous = device.orientation
+        if UIDevice.current.userInterfaceIdiom == .pad { device.orientation = .landscapeLeft }
+        defer { if UIDevice.current.userInterfaceIdiom == .pad { device.orientation = previous } }
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "1", "--posture", "unfolded", "--pinned-split-fixture"]

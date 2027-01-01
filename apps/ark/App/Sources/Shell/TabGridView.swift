@@ -1,3 +1,4 @@
+import VxUI
 import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
@@ -9,7 +10,7 @@ import Suggest
 ///
 /// - It lives in the page's area. The Duo's vertical bar stays put and keeps working around it.
 /// - Opening it shrinks the current page into its card; picking a card grows that page back, like
-///   Safari. The flying picture is a UIKit view on top of the window (`ZoomFlight`), in window
+///   Safari. The flying picture is a UIKit view on top of the window (`VxZoomFlight`), in window
 ///   coordinates, so safe areas and the bars can't nudge it, and the page underneath only changes
 ///   once it has landed.
 /// - Pinned tabs sit in a row at the top, Today's tabs in a grid below: two columns folded,
@@ -35,7 +36,7 @@ struct TabGridOverlay: View {
     @State private var pageRect: CGRect = .zero
     /// The overlay's own size, for the cards' shape until the page has been measured.
     @State private var overlaySize = CGSize(width: 390, height: 844)
-    @State private var flight = ZoomFlight()
+    @State private var flight = VxZoomFlight()
     @State private var cardFrames = CardFrames()
     @State private var isScrolling = false
     /// A tap this soon after a scroll stops was meant for the scroll.
@@ -90,7 +91,7 @@ struct TabGridOverlay: View {
         }
         guard !shown else { return }
         guard let tab = browser.currentTab, let wv = liveWebView, let window = wv.window,
-              let picture = ZoomFlight.snapshot(of: wv) else {
+              let picture = VxZoomFlight.snapshot(of: wv) else {
             // Nothing to shrink (no tab yet): just fade the gallery in.
             instantly { shown = true }
             withAnimation(Motion.snappy) { cardsVisible = true; browser.tabGridCoversPage = true }
@@ -135,7 +136,7 @@ struct TabGridOverlay: View {
         guard let tab, let card = cardFrames.byTab[tab.id], pageRect != .zero,
               let window = liveWebView?.window ?? flight.window,
               let picture = tab.id == browser.currentTab?.id
-                ? (liveWebView.flatMap(ZoomFlight.snapshot(of:)) ?? browser.thumbnails[tab.id])
+                ? (liveWebView.flatMap(VxZoomFlight.snapshot(of:)) ?? browser.thumbnails[tab.id])
                 : browser.thumbnails[tab.id] else {
             if let tab { browser.select(tab) }
             withAnimation(Motion.snappy) {
@@ -147,7 +148,7 @@ struct TabGridOverlay: View {
         }
         // A tab that hasn't been open since launch doesn't know its page colour yet. Its picture
         // does, so the colour beside the page can blend to it during the zoom.
-        if tab.pageBackground == nil { tab.pageBackground = ZoomFlight.edgeColor(of: picture) }
+        if tab.pageBackground == nil { tab.pageBackground = VxZoomFlight.edgeColor(of: picture) }
         flight.start(picture, in: window, at: card, cornerRadius: TabGridCard.cornerRadius)
         let picked = flight.generation
         instantly { heroID = tab.id }

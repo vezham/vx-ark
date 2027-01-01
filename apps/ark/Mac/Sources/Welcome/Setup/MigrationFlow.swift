@@ -1,10 +1,11 @@
+import VxOnboarding
 import AppKit
 import SwiftUI
 
 /// One session per Welcome tab or sheet. Browsers and credentials are never selected globally.
 @MainActor @Observable final class SetupMigration {
     enum Phase { case browser, profiles, options, moving, extensions, permissions, summary }
-    enum Mode { case all, custom }
+    typealias Mode = ImportSelectionMode
     private(set) var phase = Phase.browser
     private(set) var sources = BrowserImport.detect()
     private(set) var source: ImportSource?
@@ -110,15 +111,9 @@ import SwiftUI
     }
     func toggle(_ item: MigrationItem) {
         guard mode == .custom, phase == .options, categories.contains(item) else { return }
-        if !fields.insert(item).inserted {
-            fields.remove(item)
-            if item == .spaces {
-                fields.subtract([.pinned, .tabs])
-                if source?.hasSpaceFavourites == true { fields.remove(.favourites) }
-            }
-        } else if item == .pinned || item == .tabs || (item == .favourites && source?.hasSpaceFavourites == true) {
-            fields.insert(.spaces)
-        }
+        var children: Set<MigrationItem> = [.pinned, .tabs]
+        if source?.hasSpaceFavourites == true { children.insert(.favourites) }
+        ImportCategories.toggle(item, in: &fields, parent: .spaces, children: children)
         error = nil
     }
 

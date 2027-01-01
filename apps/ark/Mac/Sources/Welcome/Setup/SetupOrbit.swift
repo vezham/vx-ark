@@ -1,3 +1,4 @@
+import VxOnboarding
 import SwiftUI
 
 /// One illustration persists through the import steps. Data tiles settle into

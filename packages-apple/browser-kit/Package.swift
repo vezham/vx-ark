@@ -12,12 +12,13 @@ let package = Package(
         .library(name: "Extensibility", targets: ["Extensibility"]),
     ],
     dependencies: [
-        .package(path: "../../../../repo-vx-26/vx-apple-pkgs"),
+        .package(url: "https://github.com/vezham/vx-apple-pkgs.git", exact: "27.5.0"),
     ],
     targets: [
         // Pure Swift + Foundation. No UIKit/WebKit so it can be unit-tested anywhere.
         .target(
             name: "Suggest",
+            dependencies: [.product(name: "VxCommands", package: "vx-apple-pkgs")],
             resources: [.copy("Resources/seed-sites.json")]
         ),
         .testTarget(name: "SuggestTests", dependencies: ["Suggest"]),
@@ -28,6 +29,9 @@ let package = Package(
             dependencies: [
                 "Suggest",
                 .product(name: "VxUI", package: "vx-apple-pkgs"),
+                .product(name: "VxCommands", package: "vx-apple-pkgs"),
+                .product(name: "VxSync", package: "vx-apple-pkgs"),
+                .product(name: "VxMarkup", package: "vx-apple-pkgs"),
                 .product(name: "VxShare", package: "vx-apple-pkgs"),
             ],
             resources: [

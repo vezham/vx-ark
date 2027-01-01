@@ -1,3 +1,4 @@
+import VxCommands
 import CryptoKit
 import Foundation
 import Suggest

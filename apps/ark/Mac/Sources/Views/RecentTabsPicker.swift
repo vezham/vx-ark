@@ -1,3 +1,4 @@
+import VxWorkspace
 import AppKit
 import BrowserCore
 import SwiftUI
@@ -10,47 +11,11 @@ struct RecentTabsPicker: View {
     let currentID: UUID?
     @State private var selected: UUID?
     @State private var previews: [UUID: NSImage] = [:]
-    @FocusState private var pickerFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Recent Tabs").font(.headline)
-
-            ScrollViewReader { scroll in
-                ScrollView {
-                    VStack(spacing: 4) {
-                        ForEach(tabs) { tab in
-                            row(tab)
-                        }
-                    }
-                }
-                .frame(height: min(360, max(0, CGFloat(tabs.count) * 70 - 4)))
-                .focusable()
-                .focused($pickerFocused)
-                .onMoveCommand { direction in
-                    if direction == .up { moveSelection(by: -1) }
-                    if direction == .down { moveSelection(by: 1) }
-                }
-                .onChange(of: selected) { _, id in
-                    if let id { scroll.scrollTo(id) }
-                }
-            }
-
-            HStack {
-                Spacer()
-                Button("Cancel") { browser.isRecentTabsPresented = false }
-                    .keyboardShortcut(.cancelAction)
-                Button("Switch") { if let selected { browser.chooseRecentTab(selected) } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(selected == nil)
-            }
-        }
-        .padding(20)
-        .frame(width: 480)
-        .onAppear {
-            selected = tabs.first(where: { $0.id != currentID })?.id ?? tabs.first?.id
-            pickerFocused = true
-        }
+        WorkspaceRecentPicker("Recent Tabs", items: tabs, currentID: currentID, selected: $selected,
+                              cancel: { browser.isRecentTabsPresented = false },
+                              choose: { browser.chooseRecentTab($0) }, row: row)
         .task(id: tabs.map(\.id)) { await loadPreviews() }
     }
 
@@ -95,12 +60,6 @@ struct RecentTabsPicker: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected == tab.id ? .isSelected : [])
         .id(tab.id)
-    }
-
-    private func moveSelection(by step: Int) {
-        guard !tabs.isEmpty else { return }
-        let position = tabs.firstIndex { $0.id == selected } ?? 0
-        selected = tabs[(position + step + tabs.count) % tabs.count].id
     }
 
     private func loadPreviews() async {

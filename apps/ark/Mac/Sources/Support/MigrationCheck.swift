@@ -2,6 +2,7 @@
 import AppKit
 import ScreenCaptureKit
 import SwiftUI
+import VxOnboarding
 import BrowserCore
 import WebKit
 import WebKitEngine

@@ -1,3 +1,4 @@
+import VxMarkup
 import AppKit
 import SwiftUI
 import BrowserCore

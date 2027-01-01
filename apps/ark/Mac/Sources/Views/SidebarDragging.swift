@@ -166,25 +166,7 @@ final class SidebarDragging {
 
     /// Moving a pin between a folder and the root can mount its new row before
     /// the old row disappears. Only the row that measured a frame can clear it.
-    struct RowFrames {
-        private var entries: [UUID: (owner: Namespace.ID, frame: CGRect)] = [:]
-        var count: Int { entries.count }
-        subscript(id: UUID) -> CGRect? { entries[id]?.frame }
-
-        func hits(at point: CGPoint) -> [UUID] {
-            entries.compactMap { id, entry in
-                entry.frame.insetBy(dx: 0, dy: -1).contains(point) ? id : nil
-            }
-        }
-
-        mutating func record(_ frame: CGRect, for id: UUID, owner: Namespace.ID) {
-            entries[id] = (owner, frame)
-        }
-
-        mutating func remove(_ id: UUID, owner: Namespace.ID) {
-            if entries[id]?.owner == owner { entries[id] = nil }
-        }
-    }
+    typealias RowFrames = WorkspaceRowFrames<UUID, Namespace.ID>
 
     @ObservationIgnored var folderFrames: [UUID: CGRect] = [:]
     @ObservationIgnored var listFrame: CGRect = .zero
@@ -357,11 +339,7 @@ final class SidebarDragging {
     /// How fast the tab list should scroll, in points per frame, with the pointer near its top or
     /// bottom edge during a drag: faster the closer it gets. Zero elsewhere.
     func autoscrollSpeed(in list: CGRect) -> CGFloat {
-        guard lift != nil, list.height > 0, list.minX - 20 ... list.maxX + 20 ~= location.x else { return 0 }
-        let band: CGFloat = 36
-        if location.y > list.minY, location.y < list.minY + band { return -8 * (1 - (location.y - list.minY) / band) - 1 }
-        if location.y < list.maxY, location.y > list.maxY - band { return 8 * (1 - (list.maxY - location.y) / band) + 1 }
-        return 0
+        lift == nil ? 0 : WorkspaceDrag.verticalSpeed(at: location, in: list)
     }
 
     // MARK: Favourites

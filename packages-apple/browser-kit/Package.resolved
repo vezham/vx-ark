@@ -1,5 +1,5 @@
 {
-  "originHash" : "6d52b4a4b7fd6e1e9d5335135cde08b2eb53c7b1135b0a64777eadcd8456ae40",
+  "originHash" : "d1ecc624f90a73182991d559bf232b17f3ec856f27e4215c1b334a898f150520",
   "pins" : [
     {
       "identity" : "sparkle",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "436ee087635f9632a2337e3f8ad0d91a6daeff65",
         "version" : "2.11.2"
+      }
+    },
+    {
+      "identity" : "vx-apple-pkgs",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/vezham/vx-apple-pkgs.git",
+      "state" : {
+        "revision" : "478cff4c7846f4ce54a89f42f49a117b7c64a4fa",
+        "version" : "27.5.0"
       }
     }
   ],

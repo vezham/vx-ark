@@ -1,3 +1,4 @@
+import VxWorkspace
 import VxUI
 import SwiftUI
 import BrowserCore
@@ -8,29 +9,11 @@ import Suggest
 /// An iPad has no vertical bar at all, so it goes by the shape of its window.
 struct UnfoldedLayout: View {
     @Environment(\.duoToolbarVerticalEdge) private var verticalBarEdge
-    @State private var isLandscape = false
-
-    private var isWide: Bool {
-        verticalBarEdge != nil || (UIDevice.current.userInterfaceIdiom == .pad && isLandscape)
-    }
-
     var body: some View {
-        Group {
-            if isWide { UnfoldedWideLayout() } else { UnfoldedPortraitLayout() }
-        }
-        // A keyboard can leave a portrait iPad wider than the remaining height.
-        // Measure the window behind the keyboard so typing never swaps the web
-        // view's host. Keep keyboard avoidance for the actual controls.
-        .background {
-            Color.clear
-                .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscape = $0 }
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-                .allowsHitTesting(false)
-        }
-        // Rotating swaps layouts outright, for the same reason PostureReader does.
-        .transaction(value: isWide) { t in
-            t.animation = nil
-            t.disablesAnimations = true
+        WorkspaceAdaptiveLayout(hasVerticalBar: verticalBarEdge != nil) {
+            UnfoldedWideLayout()
+        } portrait: {
+            UnfoldedPortraitLayout()
         }
     }
 }
@@ -53,7 +36,7 @@ struct UnfoldedWideLayout: View {
     var body: some View {
         let space = browser.currentSpace
         NavigationStack {
-            SidebarContainer(isDocked: space.isSidebarOpen, edge: sidebarEdge,
+            WorkspaceMobileSidebar(isDocked: space.isSidebarOpen, edge: sidebarEdge,
                              tint: SpacePalette.color(for: space), gradient: space.isPrivate ? nil : space.gradient) {
                 // Clears the status bar or an iPad window's controls.
                 SidebarView(showsAddress: verticalBarEdge != nil).padding(.top, verticalBarEdge == nil ? topInset : 0)
@@ -71,7 +54,7 @@ struct UnfoldedWideLayout: View {
                 if verticalBarEdge == nil {
                     // Across the page, beside the sidebar when it's docked.
                     NoGutterBar(bottomInset: bottomInset) { toggleSidebar() }
-                        .padding(.leading, space.isSidebarOpen ? SidebarContainer<EmptyView, EmptyView>.defaultWidth : 0)
+                        .padding(.leading, space.isSidebarOpen ? WorkspaceMobileSidebar<EmptyView, EmptyView>.defaultWidth : 0)
                 } else if !space.isSidebarOpen {
                     // The sidebar holds the address; with it hidden, the same capsule as the outer display.
                     BottomBar().frame(maxWidth: 480).hiddenWhileKeyboardIsUp().transition(.opacity)

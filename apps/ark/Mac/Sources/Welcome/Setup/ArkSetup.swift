@@ -1,15 +1,10 @@
+import VxOnboarding
 import AppKit
 import SwiftUI
 import VxVideoPlayer
 
-enum SetupStage: Hashable {
-    case launch, home, overview
-    case step(WelcomeStop)
-    var stop: WelcomeStop? {
-        if case .step(let s) = self { return s }
-        return nil
-    }
-}
+typealias SetupStage = OnboardingStage<WelcomeStop>
+
 extension WelcomeStop {
     var name: String {
         [
@@ -160,11 +155,11 @@ enum SetupCinemaPhase: Equatable {
             go(.home)
             return
         }
-        let k = s.index + delta
-        if k < 0 {
+        let progress = SetupProgress(steps: WelcomeStop.allCases, resume: s)
+        if s.index + delta < 0 {
             go(.overview)
-        } else if WelcomeStop.allCases.indices.contains(k) {
-            go(.step(WelcomeStop.allCases[k]))
+        } else if let step = progress.step(offset: delta) {
+            go(.step(step))
         }
     }
     func pickTab(_ t: SetupTabSample) {

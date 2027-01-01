@@ -66,19 +66,10 @@ enum SpacePalette {
     }
 
     static func hsl(_ hue: Double, _ saturation: Double, _ lightness: Double) -> NSColor {
-        let s = max(0, min(1, saturation)), l = max(0, min(1, lightness))
-        let a = s * min(l, 1 - l)
-        func f(_ n: Double) -> Double {
-            let k = (n + hue / 30).truncatingRemainder(dividingBy: 12)
-            return l - a * max(-1, min(k - 3, 9 - k, 1))
-        }
-        return NSColor(srgbRed: f(0), green: f(8), blue: f(4), alpha: 1)
+        VxThemeColor.hsl(hue, saturation, lightness)
     }
 
-    static func luminance(_ c: NSColor) -> Double {
-        guard let c = c.usingColorSpace(.sRGB) else { return 0.5 }
-        return 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent
-    }
+    static func luminance(_ c: NSColor) -> Double { VxThemeColor.luminance(c) }
 
     /// Symbols offered for a space.
     static let symbols = [

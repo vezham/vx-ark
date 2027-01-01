@@ -1,3 +1,5 @@
+import VxWorkspace
+import VxAgents
 import SwiftUI
 import VxUI
 import AppKit
@@ -47,30 +49,8 @@ struct RightPanel: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .trailing) {
-                GeometryReader { geometry in
-                    let available = tools
-                    let slots = max(1, Int((geometry.size.width + 6) / 32))
-                    let count = available.count <= slots ? available.count : max(1, slots - 1)
-                    let selected = available.firstIndex { $0.id == toolID } ?? 0
-                    let start = max(0, selected - count + 1)
-                    let visible = available.dropFirst(start).prefix(count)
-                    HStack(spacing: 6) {
-                        ForEach(visible) { toolButton($0) }
-                        if visible.count < available.count {
-                            Menu {
-                                ForEach(available.filter { candidate in !visible.contains { $0.id == candidate.id } }) { tool in
-                                    Button(tool.title, systemImage: tool.symbol) { browser.showPanel(tool.id) }
-                                }
-                            } label: { Image(systemName: "ellipsis").frame(width: 26, height: 24) }
-                            .menuStyle(.borderlessButton)
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                            .accessibilityLabel("More Tools").chromeIconHint("More Tools")
-                        }
-                    }
-                    .animation(Motion.snappy, value: toolID)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                }
+                WorkspaceToolRail(tools: tools, selected: toolID, title: \.title, symbol: \.symbol,
+                                  animation: Motion.snappy, show: { browser.showPanel($0) }, button: toolButton)
                 .padding(.horizontal, 38)
                 .frame(height: 24)
                 HStack(spacing: 6) {
@@ -146,52 +126,12 @@ struct RightPanel: View {
 
 /// What a panel shows when it has nothing yet: centred in the space it has, with an icon, a line
 /// on what will appear here, and at most one thing to do about it.
-struct PanelEmptyState<Actions: View>: View {
-    let title: String
-    let symbol: String
-    let message: String
-    @ViewBuilder var actions: () -> Actions
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 52, height: 52)
-                .background(.primary.opacity(0.06), in: .circle)
-            VStack(spacing: 4) {
-                Text(title).font(.headline)
-                Text(message)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            actions()
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .padding(.top, 4)
-        }
-        .frame(maxWidth: 260)
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-extension PanelEmptyState where Actions == EmptyView {
-    init(title: String, symbol: String, message: String) {
-        self.init(title: title, symbol: symbol, message: message) { EmptyView() }
-    }
-}
+typealias PanelEmptyState<Actions: View> = VxPanelEmptyState<Actions>
 
 /// Marks UI that's shown with sample data while it's being designed.
 struct PreviewBadge: View {
     var body: some View {
-        Text("Preview")
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(.quaternary, in: .capsule)
+        VxStatusBadge("Preview")
             .chromeHint("Sample data, for designing. Not wired up yet.")
     }
 }
@@ -320,8 +260,6 @@ private struct ConnectAgentCard: View {
     @Environment(Browser.self) private var browser
     let done: () -> Void
     @State private var kind = AgentClient.claude
-    @State private var revealed = false
-    @State private var copied = false
     @Namespace private var ns
     private var agents: AgentBridge { browser.library.agents }
 
@@ -383,30 +321,10 @@ private struct ConnectAgentCard: View {
         .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.08)))
         .shadow(color: .black.opacity(0.05), radius: 3, y: 1)
-        .onChange(of: kind) { copied = false; revealed = false }
-        .onChange(of: agents.token) { copied = false; revealed = false }
     }
 
     private var commandBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(revealed ? fullText : maskedText)
-                .font(.system(size: 11, design: .monospaced))
-                .textSelection(.enabled)
-                .lineLimit(revealed ? nil : 3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(.primary.opacity(0.05), in: .rect(cornerRadius: 7))
-            HStack(spacing: 8) {
-                Button(copied ? "Copied" : "Copy") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(fullText, forType: .string)
-                    withAnimation(Motion.snappy) { copied = true }
-                }
-                .controlSize(.small)
-                Button(revealed ? "Hide Token" : "Show Token") { withAnimation(Motion.snappy) { revealed.toggle() } }
-                    .controlSize(.small)
-            }
-        }
+        AgentSetup(configuration: agents.setupText(for: kind), token: agents.token)
     }
 
     @ViewBuilder private var waiting: some View {
@@ -421,10 +339,7 @@ private struct ConnectAgentCard: View {
         }
     }
 
-    private var fullText: String { agents.setupText(for: kind) }
-    private var maskedText: String {
-        fullText.replacingOccurrences(of: agents.token, with: String(repeating: "•", count: 12))
-    }
+
 }
 
 /// just waits until you answer (or press Stop).
@@ -434,14 +349,11 @@ private struct AgentRequestCard: View {
     private var agents: AgentBridge { browser.library.agents }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                AgentIcon(caller: request.caller, size: 16)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "hand.raised.circle.fill").font(.system(size: 9)).foregroundStyle(.white, .orange).offset(x: 3, y: 3)
-                    }
-                Text(headline).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-            }
+        AgentPermissionCard(headline: headline, detail: detail, answer: { allow in
+            withAnimation(Motion.snappy) { agents.answer(request.id, allow: allow) }
+        }) {
+            AgentIcon(caller: request.caller, size: 16)
+        } context: {
             if case .yourTab(let id, let host) = request.grant {
                 Button { showTab(id) } label: {
                     HStack(spacing: 6) {
@@ -453,18 +365,7 @@ private struct AgentRequestCard: View {
                 .buttonStyle(.plain)
                 .chromeHint("Show this tab")
             }
-            Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button("Don't Allow") { withAnimation(Motion.snappy) { agents.answer(request.id, allow: false) } }
-                Button("Allow") { withAnimation(Motion.snappy) { agents.answer(request.id, allow: true) } }
-                    .buttonStyle(.borderedProminent)
-            }
-            .controlSize(.small)
         }
-        .padding(10)
-        .background(.orange.opacity(0.08), in: .rect(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.orange.opacity(0.25)))
     }
 
     private var headline: String {
@@ -576,27 +477,8 @@ private struct ClaudeCodeAddRow: View {
 }
 
 /// An agent's calls, grouped into runs: one agent, close together in time.
-struct AgentRun: Identifiable {
-    let id: UUID
-    let caller: String
-    let entries: [AgentActivity]
-    var at: Date { entries.first?.at ?? .now }
-
-    /// Newest first, like `activity`. A run breaks when the agent changes or after a 2-minute gap.
-    static func runs(_ activity: [AgentActivity]) -> [AgentRun] {
-        var runs: [AgentRun] = []
-        var current: [AgentActivity] = []
-        for e in activity {
-            if let last = current.last, last.caller != e.caller || last.at.timeIntervalSince(e.at) > 120 {
-                runs.append(AgentRun(id: current[0].id, caller: current[0].caller, entries: current))
-                current = []
-            }
-            current.append(e)
-        }
-        if !current.isEmpty { runs.append(AgentRun(id: current[0].id, caller: current[0].caller, entries: current)) }
-        return runs
-    }
-}
+extension AgentActivity: @retroactive AgentEvent {}
+typealias AgentRun = AgentSession<AgentActivity>
 
 private struct AgentRunView: View {
     @Environment(Browser.self) private var browser

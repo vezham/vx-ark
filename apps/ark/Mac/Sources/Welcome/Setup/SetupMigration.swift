@@ -1,3 +1,4 @@
+import VxOnboarding
 import AppKit
 import Extensibility
 import SwiftUI
@@ -234,26 +235,10 @@ struct SetupMigrationPage: View {
                 Text(browser.name).font(.system(size: 19, weight: .medium)).lineLimit(1).minimumScaleFactor(0.76)
             })
     }
-    func choice<Contents: View>(
-        _ label: String, selected: Bool, action: @escaping () -> Void,
-        @ViewBuilder content: () -> Contents
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 13) {
-                content()
-                Spacer(minLength: 6)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 23, weight: .medium))
-                    .foregroundStyle(selected ? accent : Color.secondary.opacity(0.45))
-            }.padding(.leading, 17).padding(.trailing, 22)
-                .frame(height: flow.phase == .browser ? 79 : 72)
-                .contentShape(.rect(cornerRadius: 21)).paper(21, active: true)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 21).strokeBorder(
-                        accent.opacity(selected ? 0.8 : 0), lineWidth: 1.8
-                    ).allowsHitTesting(false))
-        }.buttonStyle(.plain).setupButtonPointer().accessibilityLabel(label).accessibilityAddTraits(
-            selected ? .isSelected : [])
+    func choice<Contents: View>(_ label: String, selected: Bool, action: @escaping () -> Void,
+                                @ViewBuilder content: () -> Contents) -> some View {
+        SetupChoice(label, selected: selected, accent: accent, height: flow.phase == .browser ? 79 : 72,
+                    action: action, content: content)
     }
 
     var profiles: some View {

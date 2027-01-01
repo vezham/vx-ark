@@ -3,31 +3,21 @@ import datetime
 import json
 import os
 from pathlib import Path
-import plistlib
-import re
 import shutil
 import subprocess
 import sys
 
 from run import machine
-from vxbenchmark import paired_measurement, summarize
+import vxbenchmark
+from vxbenchmark import paired_measurement, simulator_runtime
 
 DEVICES = {"iOS": "iPhone-17", "iPadOS": "iPad-A16"}
 DRIVER = Path(__file__).resolve().parent
 TEST = "ArkUITests/MobileLaunch/testRestoredTabs"
 
 
-def simulator_runtime(runtimes):
-    choices = [r for r in runtimes if r["isAvailable"] and ".iOS-" in r["identifier"]
-               and int(r["version"].split(".")[0]) >= 26]
-    return max(choices, key=lambda r: tuple(map(int, r["version"].split("."))))
-
-
 def samples(output):
-    values = [float(v) for v in re.findall(r"ARK_READY_MS=([\d.]+)", output)]
-    if len(values) != 3 or min(values) <= 0:
-        raise ValueError("Expected three successful web content launches after warm-up")
-    return dict(samples=values, summary={"launch_ms": summarize(values)})
+    return vxbenchmark.launch_samples(output, marker="ARK_READY_MS=")
 
 
 def run(command, timeout=900, cwd=None):
@@ -45,31 +35,14 @@ def build(source, version, derived):
     # Only mutate the two disposable checkouts, never a developer's Xcode project.
     shutil.copyfile(DRIVER / "MobileLaunch.swift.fixture", root / "App/UITests/MobileLaunch.swift")
     run(["xcodegen", "generate"], cwd=root)
-    command = ["xcodebuild", "-project", "Ark.xcodeproj", "-scheme", "Ark",
-               "-configuration", "Debug", "-derivedDataPath", str(derived),
-               "-only-testing:" + TEST, "-parallel-testing-enabled", "NO"]
-    sdk = run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"])
-    flags = "$(inherited) DEBUG"
-    if tuple(map(int, sdk.split("."))) < (27, 1):
-        flags += " NO_DUO_SDK"
-    run(command + ["-quiet", "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64",
-                   "CODE_SIGNING_ALLOWED=NO", "ARK_CLOUD_CONTAINER=",
-                   "SWIFT_ACTIVE_COMPILATION_CONDITIONS=" + flags, "build-for-testing"], cwd=root)
-    info = derived / "Build/Products/Debug-iphonesimulator/Ark.app/Info.plist"
-    if plistlib.loads(info.read_bytes())["CFBundleShortVersionString"] != version:
-        raise ValueError("Unexpected simulator build version")
 
-    # The generated manifest pins the exact products we just verified. Supplying
-    # the project again would resolve all Swift packages on every single launch.
-    manifest, = (derived / "Build/Products").glob("*.xctestrun")
+    def settings(sdk):
+        flags = "$(inherited) DEBUG" + (" NO_DUO_SDK" if sdk < (27, 1) else "")
+        return ["ARK_CLOUD_CONTAINER=", "SWIFT_ACTIVE_COMPILATION_CONDITIONS=" + flags]
 
-    def measure(device):
-        output = run(["xcodebuild", "-xctestrun", str(manifest),
-                      "-destination", "platform=iOS Simulator,id=" + device,
-                      "-only-testing:" + TEST, "-parallel-testing-enabled", "NO",
-                      "test-without-building"], timeout=600, cwd=derived)
-        return samples(output)
-    return measure
+    return vxbenchmark.simulator_measurement(
+        run, root=root, project="Ark.xcodeproj", scheme="Ark", product="Ark", test=TEST,
+        derived=derived, version=version, samples=samples, build_settings=settings)
 
 
 def main():

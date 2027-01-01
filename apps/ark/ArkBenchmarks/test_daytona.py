@@ -36,7 +36,7 @@ class ReservationTests(unittest.TestCase):
                                              "eof": False, "nextCursor": "c"},
                             {"frames": [{"data": data[8:] + "\n"}], "eof": True},
                             {"exitCode": 0}]
-        with patch("daytona.time.sleep"):
+        with patch("daytona.apple_suite.time.sleep"):
             self.assertEqual(daytona.execute(self.env), {"web": {"test": 1}})
         self.assertEqual([item.args[0] for item in call.call_args_list],
                          ["", "/test/logs?cursor=&encoding=text", "/test/logs?cursor=c&encoding=text", "/test"])

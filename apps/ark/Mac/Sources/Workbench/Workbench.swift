@@ -1,3 +1,4 @@
+import VxWorkspace
 import SwiftUI
 import Observation
 
@@ -57,7 +58,8 @@ struct ToolCommand: Identifiable {
 
 @MainActor @Observable
 final class Workbench {
-    private var registeredTools: [Tool] = []
+    private var registry: WorkspaceToolRegistry<Tool>
+    private var registeredTools: [Tool] { registry.items }
     var showsPinPanel = Preferences.usesHorizontalTabBar
     // The rail, tool picker and Command Palette all use the same layout filter.
     var tools: [Tool] {
@@ -66,20 +68,20 @@ final class Workbench {
 
     private(set) var extensionPanelPages: [String: URL] = [:]
     /// Tools whose sidebar section is showing, in order. Saved.
-    var sidebarToolIDs: [String] { didSet { UserDefaults.standard.set(sidebarToolIDs, forKey: "sidebarTools") } }
+    var sidebarToolIDs: [String] { registry.sidebar }
 
     init() {
-        // Radar shows by default while it is being designed.
-        sidebarToolIDs = UserDefaults.standard.stringArray(forKey: "sidebarTools") ?? ["radar"]
+        let defaults = UserDefaults.standard
+        registry = WorkspaceToolRegistry(
+            sidebar: defaults.stringArray(forKey: "sidebarTools") ?? ["radar"],
+            disabled: Set(defaults.stringArray(forKey: "disabledTools") ?? Self.offByDefault),
+            hiddenCommands: Set(defaults.stringArray(forKey: "hiddenToolCommands") ?? []))
     }
 
-    func register(_ tool: Tool) {
-        if let i = registeredTools.firstIndex(where: { $0.id == tool.id }) { registeredTools[i] = tool }
-        else { registeredTools.append(tool) }
-    }
+    func register(_ tool: Tool) { registry.register(tool) }
 
     func unregister(owner: Tool.Owner) {
-        registeredTools.removeAll { $0.owner == owner }
+        registry.unregister { $0.owner == owner }
         if case .plugin(let id) = owner { extensionPanelPages.removeValue(forKey: id) }
     }
 
@@ -95,25 +97,19 @@ final class Workbench {
     /// New installs start with the Agent Pack's plugins off: Ark is a calm browser until you add
     /// the pack (onboarding offers it; so does the Library).
     static let offByDefault = ["notes", "agents", "radar"]
-    private(set) var disabledIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "disabledTools") ?? Workbench.offByDefault) {
-        didSet { UserDefaults.standard.set(Array(disabledIDs), forKey: "disabledTools") }
-    }
-
-    func isEnabled(_ id: String) -> Bool { !disabledIDs.contains(id) }
+    func isEnabled(_ id: String) -> Bool { !registry.disabled.contains(id) }
 
     /// Tools whose ⌘K rows are hidden (their own page in the Library has the switch). Saved.
-    private(set) var hiddenCommandIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "hiddenToolCommands") ?? []) {
-        didSet { UserDefaults.standard.set(Array(hiddenCommandIDs), forKey: "hiddenToolCommands") }
-    }
-
-    func showsCommands(_ id: String) -> Bool { !hiddenCommandIDs.contains(id) }
+    func showsCommands(_ id: String) -> Bool { !registry.hiddenCommands.contains(id) }
 
     func setShowsCommands(_ id: String, _ on: Bool) {
-        if on { hiddenCommandIDs.remove(id) } else { hiddenCommandIDs.insert(id) }
+        registry.setShowsCommands(id, on)
+        UserDefaults.standard.set(Array(registry.hiddenCommands), forKey: "hiddenToolCommands")
     }
 
     func setEnabled(_ id: String, _ on: Bool) {
-        if on { disabledIDs.remove(id) } else { disabledIDs.insert(id) }
+        registry.setEnabled(id, on)
+        UserDefaults.standard.set(Array(registry.disabled), forKey: "disabledTools")
         onEnabledChange?(id, on)
     }
 
@@ -127,25 +123,26 @@ final class Workbench {
     var sidebarTools: [Tool] { sidebarToolIDs.compactMap { tool($0) }.filter { $0.sidebar != nil && isEnabled($0.id) } }
 
     func toggleSidebar(_ id: String) {
-        if let i = sidebarToolIDs.firstIndex(of: id) { sidebarToolIDs.remove(at: i) } else { sidebarToolIDs.append(id) }
+        registry.toggleSidebar(id)
+        UserDefaults.standard.set(sidebarToolIDs, forKey: "sidebarTools")
     }
 
     /// For the command bar. Each panel tool gets an "Open …" row for free.
     var commands: [(tool: Tool, command: ToolCommand)] {
-        activeTools.filter { showsCommands($0.id) }.flatMap { tool -> [(tool: Tool, command: ToolCommand)] in
-            var list = (tool.commands + (tool.liveCommands?() ?? [])).map { (tool: tool, command: $0) }
+        registry.commands(in: tools) { tool in
+            var list = tool.commands + (tool.liveCommands?() ?? [])
             if tool.panel != nil {
-                list.insert((tool: tool, command: ToolCommand(id: "open", title: "Open \(tool.title)", subtitle: tool.summary,
+                list.insert(ToolCommand(id: "open", title: "Open \(tool.title)", subtitle: tool.summary,
                                                              symbol: tool.symbol, keywords: ["panel", "tool"]) { browser in
                     browser.showPanel(tool.id)
-                }), at: 0)
+                }, at: 0)
             }
             if tool.sidebar != nil {
                 let shown = sidebarToolIDs.contains(tool.id)
-                list.append((tool: tool, command: ToolCommand(id: "sidebar", title: shown ? "Remove \(tool.title) from Sidebar" : "Add \(tool.title) to Sidebar",
+                list.append(ToolCommand(id: "sidebar", title: shown ? "Remove \(tool.title) from Sidebar" : "Add \(tool.title) to Sidebar",
                                                              symbol: "sidebar.left", keywords: ["sidebar", "section"]) { [weak self] _ in
                     self?.toggleSidebar(tool.id)
-                }))
+                })
             }
             return list
         }

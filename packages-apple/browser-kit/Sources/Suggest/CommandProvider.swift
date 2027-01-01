@@ -1,20 +1,7 @@
+import VxCommands
 import Foundation
 
-/// A command the command bar can run. The app decides what `id` does.
-public struct BrowserCommand: Sendable, Hashable {
-    public let id: String
-    public let title: String
-    public let subtitle: String?
-    /// Extra words that should match ("tab", "remove"...).
-    public let keywords: [String]
-
-    public init(id: String, title: String, subtitle: String? = nil, keywords: [String] = []) {
-        self.id = id
-        self.title = title
-        self.subtitle = subtitle
-        self.keywords = keywords
-    }
-}
+public typealias BrowserCommand = CommandItem
 
 /// Matches typed text against the commands available right now (they depend on the current tab
 /// and spaces, so they're fetched per query).
@@ -28,14 +15,11 @@ public struct CommandProvider: SuggestionProvider {
     public func suggestions(for query: String, limit: Int) async -> [Suggestion] {
         // Commands need at least two letters so "g" still means google.com, not "Go to Settings".
         guard query.trimmingCharacters(in: .whitespaces).count >= 2 else { return [] }
-        return await commands().compactMap { c in
-            let q = Matcher.titleQuality(query: query, title: c.title, keywords: c.keywords)
-            guard q != .none else { return nil }
+        return CommandRegistry(await commands()).suggestions(for: query, limit: limit).map { match in
+            let c = match.item
             return Suggestion(kind: .command, title: c.title, subtitle: c.subtitle,
-                              action: .command(id: c.id), score: q.rawValue * 0.9)
+                              action: .command(id: c.id), score: match.score)
         }
-        .sorted { $0.score > $1.score }
-        .prefix(limit).map { $0 }
     }
 }
 

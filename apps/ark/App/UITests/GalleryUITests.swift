@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// The outer display's tab gallery. Scrolling must win over swiping and opening.
 @MainActor
@@ -109,6 +110,10 @@ final class RecentTabsUITests: XCTestCase {
 @MainActor
 final class SidebarUITests: XCTestCase {
     func testPageReturnsToFullWidthAfterRapidToggles() {
+        let device = XCUIDevice.shared
+        let previous = device.orientation
+        if UIDevice.current.userInterfaceIdiom == .pad { device.orientation = .landscapeLeft }
+        defer { if UIDevice.current.userInterfaceIdiom == .pad { device.orientation = previous } }
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "2", "--posture", "unfolded"]
         app.launch()

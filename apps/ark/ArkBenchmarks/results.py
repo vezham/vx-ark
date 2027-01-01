@@ -54,6 +54,10 @@ def markdown(report):
         else:
             print(f'| {row["case"]} | {row["switch_ms"]} | {row["tour_ms"]} | {row["tab_ms"]} | {row["peak_app_mib"]} | {row["score"]} | {status} |')
     print()
+    # Standalone, offline report rendering still works without downloading tools.
+    suite = sys.modules.get("apple_suite")
+    if hasattr(suite, "print_comparison"):
+        return suite.print_comparison(report)
     if "comparisons" in report:
         print(f'Baseline {report["baseline_version"]} ({report["baseline_sha"]}) on this VM. Positive deltas mean slower or higher memory use.')
         print()

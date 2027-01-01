@@ -20,10 +20,14 @@ final class MembershipCardUITests: XCTestCase {
         flip.tap()
         XCTAssertEqual(flip.value as? String, "Front")
 
-        app.buttons["Edit name"].tap()
-        let alert = app.alerts.firstMatch
-        let field = alert.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let edit = app.buttons["Edit name"]
+        XCTAssertTrue(edit.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        edit.tap()
+        let field = app.textFields["Display name"].firstMatch
+        guard field.waitForExistence(timeout: 10) else {
+            add(XCTAttachment(screenshot: app.screenshot()))
+            return XCTFail("The card name editor did not open")
+        }
         field.tap()
         // The test may run repeatedly on the same simulator.
         if let text = field.value as? String, text != field.placeholderValue, !text.isEmpty {
@@ -31,7 +35,7 @@ final class MembershipCardUITests: XCTestCase {
         }
         let name = "Member " + UUID().uuidString.prefix(6)
         field.typeText(name)
-        alert.buttons["Save"].tap()
+        app.buttons["Save"].firstMatch.tap()
         let card = app.buttons["\(name)’s Ark membership card"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         let issued = try XCTUnwrap(card.value as? String)

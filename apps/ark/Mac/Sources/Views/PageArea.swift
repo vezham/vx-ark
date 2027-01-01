@@ -1,3 +1,4 @@
+import VxUI
 import VxWorkspace
 import SwiftUI
 import VxUpdates
@@ -919,82 +920,15 @@ struct HomeBackground: View {
     @AppStorage("ark.home.intensity") private var intensity = 1.0
     @AppStorage("ark.home.angle") private var angle = 135.0
     @AppStorage("ark.home.imageVersion") private var imageVersion = 0
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var image: NSImage?
-
-    private func color(_ hex: String, fallback hue: Double) -> Color {
-        let base = HomeWallpaper.color(hex: hex) ?? NSColor(calibratedHue: hue, saturation: 0.38, brightness: 0.92, alpha: 1)
-        guard let rgb = base.usingColorSpace(.sRGB) else { return Color(nsColor: base) }
-        let scale = colorScheme == .dark ? 0.42 : 1.0
-        return Color(red: rgb.redComponent * scale, green: rgb.greenComponent * scale, blue: rgb.blueComponent * scale)
-    }
 
     var body: some View {
-        ZStack {
-            if theme == "solid" { color(solidColorHex.isEmpty ? colorHex : solidColorHex, fallback: hue) }
-            else if theme == "gradient" {
-                let radians = angle * .pi / 180
-                let dx = cos(radians) / 2, dy = sin(radians) / 2
-                LinearGradient(colors: [color(colorHex, fallback: hue), color(secondColorHex, fallback: secondHue)],
-                               startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy), endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy))
-            }
-            else if theme == "image", let image { Image(nsImage: image).resizable().scaledToFill() }
-        }
-        .opacity(max(0, min(1, intensity)))
-        .background(Color(nsColor: .textBackgroundColor))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .task(id: "\(theme):\(imageVersion)") {
-            image = theme == "image" ? NSImage(contentsOf: HomeWallpaper.url) : nil
-        }
-    }
-}
-
-enum HomeGradientPreset: String, CaseIterable, Identifiable {
-    case dusk, sea, peach, mint, mono
-    var id: String { rawValue }
-    var colors: (String, String, Double) {
-        switch self {
-        case .dusk: ("E9B8A0", "8E86B8", 150)
-        case .sea: ("BFE0DC", "5E8FA8", 160)
-        case .peach: ("FBE0C8", "F0A58F", 135)
-        case .mint: ("DDF0DC", "8FC7AA", 140)
-        case .mono: ("F1EFEB", "B9B5AE", 90)
-        }
-    }
-}
-
-@MainActor enum HomeWallpaper {
-    static var url: URL { Library.defaultSnapshotURL().deletingLastPathComponent().appending(path: "home-wallpaper") }
-
-    static func color(hex: String) -> NSColor? {
-        guard hex.count == 6, let value = UInt32(hex, radix: 16) else { return nil }
-        return NSColor(srgbRed: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255,
-                       blue: CGFloat(value & 255) / 255, alpha: 1)
+        VxWallpaper(theme: .init(rawValue: theme) ?? .off, hue: hue, secondHue: secondHue, colorHex: colorHex,
+                    solidColorHex: solidColorHex, secondColorHex: secondColorHex, intensity: intensity,
+                    angle: angle, imageURL: theme == "image" ? Self.imageURL : nil, imageVersion: imageVersion)
     }
 
-    static func hex(_ color: Color) -> String? {
-        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return nil }
-        return String(format: "%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
-                      Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
-    }
-
-    @MainActor static func choose() -> Bool {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let source = panel.url else { return false }
-        let accessed = source.startAccessingSecurityScopedResource()
-        defer { if accessed { source.stopAccessingSecurityScopedResource() } }
-        guard let values = try? source.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              values.isRegularFile == true, let size = values.fileSize, size > 0, size <= 15 * 1_024 * 1_024,
-              let data = try? Data(contentsOf: source), NSImage(data: data) != nil else { return false }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
-            return true
-        } catch { return false }
+    static var imageURL: URL {
+        Library.defaultSnapshotURL().deletingLastPathComponent().appending(path: "home-wallpaper")
     }
 }
 

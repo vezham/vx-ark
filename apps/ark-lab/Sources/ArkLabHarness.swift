@@ -15,7 +15,7 @@ import VxLab
 enum ArkLabHarness {
     static let controlPort = UInt16((Bundle.main.object(forInfoDictionaryKey: "ArkLabControlPort") as? NSNumber)?.intValue ?? 47930)
 
-    private static var servers: [Int: LabHTTPServer] = [:]
+    private static let servers = LabMockServers()
     private static var control: LabHTTPServer?
     private weak static var delegate: AppDelegate?
     private static let defaults = UserDefaults.standard
@@ -23,8 +23,8 @@ enum ArkLabHarness {
     /// Before the library loads: honour a reset, swap in mock data, skip the intro.
     static func willMakeLibrary() {
         let env = ProcessInfo.processInfo.environment
-        if defaults.bool(forKey: "arkLabResetOnLaunch") || env["ARK_LAB_RESET"] == "1" {
-            if let id = Bundle.main.bundleIdentifier { defaults.removePersistentDomain(forName: id) }
+        guard let profile = LabProfile(identifier: "app.vezham.ark.lab") else { return }
+        profile.prepare(defaults: defaults, resetKey: "arkLabResetOnLaunch", reset: env["ARK_LAB_RESET"] == "1") {
             try? FileManager.default.removeItem(at: Library.defaultSnapshotURL().deletingLastPathComponent())
             try? FileManager.default.removeItem(at: HistoryStore.defaultFileURL())
         }
@@ -55,17 +55,14 @@ enum ArkLabHarness {
     }
 
     private static func startMock(_ port: Int) {
-        guard servers[port] == nil else { return }
-        let server = LabHTTPServer(port: UInt16(port)) { request in
+        servers.start(port) { request in
             if request.path == "/favicon.ico" { return .error("No icon", status: 404) }
             return .html(ArkLabMocks.page(port: port, path: request.path))
         }
-        server.start()
-        servers[port] = server
     }
 
     private static func stopMock(_ port: Int) {
-        servers.removeValue(forKey: port)?.stop()
+        servers.stop(port)
     }
 
     /// Restart takes a moment and then the server is back, as a dev script would be.
@@ -104,10 +101,8 @@ enum ArkLabHarness {
     static func runScenario(_ name: String, delay: Double) async -> [String: Any] {
         guard let library = delegate?.library else { return ["ok": false, "error": "Not ready"] }
         guard let (agent, steps) = ArkLabMocks.scenario(name) else { return ["ok": false, "error": "No scenario \(name)"] }
-        var results: [[String: Any]] = []
-        for step in steps {
-            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            results.append(await callTool(step.tool, args: step.args, agent: agent, library: library))
+        let results = await LabScenarios.run(steps, delay: delay) { step in
+            await callTool(step.tool, args: step.args, agent: agent, library: library)
         }
         return ["ok": true, "agent": agent, "results": results]
     }

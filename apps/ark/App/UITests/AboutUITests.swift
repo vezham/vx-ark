@@ -47,14 +47,12 @@ final class AboutUITests: XCTestCase {
         XCTAssertTrue(items.matching(NSPredicate(format: "label CONTAINS 'WebKit'")).firstMatch.exists)
         XCTAssertTrue(items.matching(NSPredicate(format: "label CONTAINS 'Vezham ©'")).firstMatch.exists)
         capture("About", in: app)
-        // The background test runner can cache changeCount until it queries the pasteboard.
-        let beforeCopy = UIPasteboard.general.changeCount
-        app.buttons["Copy Version Info"].tap()
-        let copied = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hasStrings == YES AND changeCount > %d", beforeCopy),
-            object: UIPasteboard.general
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [copied], timeout: 5), .completed)
+        // The foreground app checks the pasteboard change and type before acknowledging the copy.
+        let copy = app.buttons["Copy Version Info"].firstMatch
+        copy.tap()
+        let confirmed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "Version info copied"), object: copy)
+        XCTAssertEqual(XCTWaiter.wait(for: [confirmed], timeout: 6), .completed, copy.debugDescription)
 
         app.buttons["What’s New"].tap()
         XCTAssertTrue(app.staticTexts["What’s New in Ark"].waitForExistence(timeout: 8))

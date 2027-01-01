@@ -1,4 +1,5 @@
 #if os(iOS)
+import VxCommands
 import Foundation
 import UIKit
 import WebKit

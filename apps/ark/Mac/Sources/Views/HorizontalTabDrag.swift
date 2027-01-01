@@ -20,7 +20,7 @@ final class HorizontalTabDrag {
     @ObservationIgnored private var location = CGPoint.zero
     @ObservationIgnored private var spaceID: UUID?
     @ObservationIgnored private var revision: UInt64 = 0
-    @ObservationIgnored private var preview: NSPanel?
+    @ObservationIgnored private var preview: WorkspaceDragPreview?
     @ObservationIgnored private var desktopPoint: CGPoint?
     @ObservationIgnored private var cancelled = false
 
@@ -81,19 +81,9 @@ final class HorizontalTabDrag {
         spaceID = browser.currentSpace.id
         revision = browser.currentSpace.websiteProfileRevision
         grab = CGSize(width: start.x - frame.minX, height: start.y - frame.minY)
-        let panel = NSPanel(contentRect: CGRect(origin: .zero, size: frame.size),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.ignoresMouseEvents = true
-        panel.isExcludedFromWindowsMenu = true
-        panel.collectionBehavior = [.fullScreenAuxiliary, .transient, .ignoresCycle]
-        panel.hasShadow = true
-        panel.appearance = window.effectiveAppearance
-        panel.contentView = NSHostingView(rootView: HorizontalTabLift(row: row, drag: self)
-            .environment(\.sidebarDropColor, tint)
-            .frame(width: frame.width, height: frame.height))
-        preview = panel
+        preview = WorkspaceDragPreview(size: frame.size, window: window) {
+            HorizontalTabLift(row: row, drag: self).environment(\.sidebarDropColor, tint)
+        }
     }
 
     func update(at point: CGPoint, in browser: Browser) {
@@ -130,11 +120,7 @@ final class HorizontalTabDrag {
         // A child panel follows the mouse beyond the scroll view and window, without
         // taking focus away from the browser or forwarding a URL drag to the webpage.
         let top = inStrip ? screen.y + point.y - frame.minY : screen.y + grab.height
-        preview.setFrameTopLeftPoint(CGPoint(x: screen.x - grab.width, y: top))
-        if preview.parent == nil {
-            window.addChildWindow(preview, ordered: .above)
-            preview.orderFront(nil)
-        }
+        preview.show(at: CGPoint(x: screen.x - grab.width, y: top), in: window)
     }
 
     private var strip: WorkspaceTabStrip<UUID> {
@@ -155,12 +141,8 @@ final class HorizontalTabDrag {
             guard !Task.isCancelled, source != nil, !cancelled, !detaching, overBar(location),
                   let first = rows.first.flatMap({ frames[$0.id] }),
                   let last = rows.last.flatMap({ frames[$0.id] }) else { continue }
-            let speed = max(0, location.x - viewport.maxX + 24) - max(0, viewport.minX + 24 - location.x)
-            guard speed != 0 else { continue }
-            let current = viewport.minX - first.minX
-            let limit = max(0, last.maxX - first.minX - viewport.width)
-            let next = min(max(current + speed * 0.5, 0), limit)
-            guard abs(next - current) >= 0.5 else { continue }
+            guard let next = WorkspaceDrag.nextOffset(x: location.x, viewport: viewport,
+                                                      first: first, last: last) else { continue }
             scroll(next)
             await Task.yield()
             guard !Task.isCancelled else { return }
@@ -209,8 +191,7 @@ final class HorizontalTabDrag {
 
     private func removePreview(in browser: Browser) {
         pinPanel?.cancelPanelDrag(in: browser)
-        if let preview { preview.parent?.removeChildWindow(preview) }
-        preview?.orderOut(nil)
+        preview?.dismiss()
         preview = nil
         browser.sidebarPageDrop = nil
         desktopPoint = nil

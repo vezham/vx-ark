@@ -12,7 +12,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
   vx-apple-pkgs:
-    path: ../../../../repo-vx-26/vx-apple-pkgs
+    url: https://github.com/vezham/vx-apple-pkgs.git
+    exactVersion: 27.5.0
   BrowserKit:
     path: ../../packages-apple/browser-kit
 targets:
@@ -32,7 +33,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: vx-apple-pkgs
-        products: [VxAbout, VxMembership, VxUI]
+        products: [VxAbout, VxMembership, VxUI, VxWorkspace]
       - package: BrowserKit
         product: BrowserCore
       - package: BrowserKit
@@ -133,6 +134,11 @@ targets:
       - package: vx-apple-pkgs
         products:
           - VxUI
+          - VxCommands
+          - VxAgents
+          - VxOnboarding
+          - VxMarkup
+          - VxCanvas
           - VxSettings
           - VxWorkspace
           - VxShortcuts

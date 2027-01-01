@@ -72,9 +72,14 @@ extension XCTestCase {
             // The address capsule exposes its favicon, text, and reload control separately.
             let address = try XCTUnwrap(app.buttons.matching(identifier: "Tab 1").allElementsBoundByIndex
                 .first { $0.frame.width > 44 })
-            address.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            // Let XCTest target the address text once the pill is ready for a tap.
+            XCTAssertTrue(address.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            address.tap()
         }
-        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        guard more.wait(for: \.isHittable, toEqual: true, timeout: 10) else {
+            add(XCTAttachment(screenshot: app.screenshot()))
+            return XCTFail("The page actions did not become available")
+        }
         more.tap()
         let capture = app.descendants(matching: .any)[title].firstMatch
         let menu = app.collectionViews.firstMatch

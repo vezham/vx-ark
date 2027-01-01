@@ -1,3 +1,4 @@
+import VxOnboarding
 import AppKit
 import Extensibility
 import SwiftUI

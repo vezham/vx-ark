@@ -1,3 +1,4 @@
+import VxAgents
 import AppKit
 import SwiftUI
 import Observation
@@ -17,34 +18,16 @@ struct AgentRequest: Identifiable, Equatable {
 }
 
 /// The same setup instructions and credentials appear in Welcome, Settings and the Agents panel.
-enum AgentClient: String, CaseIterable, Identifiable {
-    case claude = "Claude Code", codex = "Codex", cursor = "Cursor"
-    var id: String { rawValue }
-    var configHint: String {
-        switch self {
-        case .claude: "Run the copied command in Terminal."
-        case .codex: "Add or update the Ark entry in ~/.codex/config.toml, then restart Codex."
-        case .cursor: "Merge the Ark entry into ~/.cursor/mcp.json, then restart Cursor."
-        }
-    }
+typealias AgentClient = VxAgents.AgentClient
+
+extension AgentClient {
+    var configHint: String { hint(for: "Ark") }
 }
 
 extension AgentBridge {
     /// The exact setup text for an agent, token included.
     func setupText(for agent: AgentClient) -> String {
-        switch agent {
-        case .claude: claudeCodeCommand
-        case .codex: """
-            [mcp_servers.\(AgentBridge.mcpName)]
-            url = "\(endpoint)"
-            http_headers = { Authorization = "Bearer \(token)" }
-            """
-        case .cursor: """
-            { "mcpServers": { "\(AgentBridge.mcpName)": {
-                "url": "\(endpoint)",
-                "headers": { "Authorization": "Bearer \(token)" } } } }
-            """
-        }
+        agent.setupText(name: Self.mcpName, endpoint: endpoint, token: token)
     }
 
     func isConnected(_ agent: AgentClient) -> Bool {
@@ -109,7 +92,7 @@ final class AgentBridge {
 
     var claudeCodeCommand: String {
         // User scope: Ark is there in every project, not just the folder it was added from.
-        "claude mcp add --scope user --transport http \(Self.mcpName) \(endpoint) --header \"Authorization: Bearer \(token)\""
+        setupText(for: .claude)
     }
 
     init(library: Library) {
@@ -136,7 +119,7 @@ final class AgentBridge {
     func start() {
         guard server == nil else { return }
         let toolbox = toolbox
-        let server = AgentServer(port: Self.port, token: token) { body, session in
+        let server = AgentServer(port: Self.port, token: token, name: "Ark", publicDemo: AgentDemoAssets.file) { body, session in
             await toolbox.handle(body, session: session)
         }
         server.start()

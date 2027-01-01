@@ -428,7 +428,7 @@ enum ShortcutTarget: Hashable {
         case .command(let action): return action.keys(in: preset)
         case .space(let id):
             guard let index = spaces.firstIndex(where: { $0.id == id }), index < 9 else { return [] }
-            return [KeyCombo(String(index + 1), UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .command : .control)]
+            return ShortcutBindings.numbered(index: index, modifiers: UserDefaults.standard.bool(forKey: Preferences.spacesOnCommandKey) ? .command : .control)
         }
     }
 }
@@ -451,14 +451,13 @@ final class Shortcuts {
 
     private static let presetKey = "shortcutPreset"
     private static let overridesKey = "shortcutOverrides"
+    private static let preferences = ShortcutPreferences(presetKey: presetKey, overridesKey: overridesKey)
     private static let conflictsKey = "shortcutConflictPreferences"
 
     private init() {
         let d = UserDefaults.standard
-        preset = d.string(forKey: Self.presetKey).flatMap(ShortcutPreset.init(rawValue:)) ?? .ark
-        var loaded = d.data(forKey: Self.overridesKey).flatMap {
-            try? JSONDecoder().decode([String: [KeyCombo]].self, from: $0)
-        } ?? [:]
+        preset = Self.preferences.preset.flatMap(ShortcutPreset.init(rawValue:)) ?? .ark
+        var loaded = Self.preferences.overrides
         var priorities = d.dictionary(forKey: Self.conflictsKey) as? [String: String] ?? [:]
         let migrationKey = "independentShortcutAlternates"
         if !d.bool(forKey: migrationKey) {
@@ -612,15 +611,7 @@ final class Shortcuts {
     }
 
     func applyKey(_ combo: KeyCombo?, to item: NSMenuItem) {
-        let key = combo.map { String($0.keyboardShortcut.key.character) } ?? ""
-        let flags = combo?.modifiers ?? []
-        var modifiers: NSEvent.ModifierFlags = []
-        if flags.contains(.command) { modifiers.insert(.command) }
-        if flags.contains(.control) { modifiers.insert(.control) }
-        if flags.contains(.shift) { modifiers.insert(.shift) }
-        if flags.contains(.option) { modifiers.insert(.option) }
-        if item.keyEquivalent != key { item.keyEquivalent = key }
-        if item.keyEquivalentModifierMask != modifiers { item.keyEquivalentModifierMask = modifiers }
+        ShortcutBindings.applyKey(combo, to: item)
     }
 
     /// The action this key press belongs to.
@@ -665,26 +656,20 @@ final class Shortcuts {
 
     @discardableResult
     func set(_ target: ShortcutTarget, to combo: KeyCombo?, in spaces: [Space]) -> ShortcutTarget? {
-        var taken: ShortcutTarget?
-        if let combo {
-            let targets = ShortcutAction.allCases.map(ShortcutTarget.command) + spaces.map { .space($0.id) }
-            let owners = targets.filter { $0 != target && keys(for: $0, in: spaces).contains(combo) }
-            for owner in owners {
-                overrides[owner.id] = keys(for: owner, in: spaces).filter { $0 != combo }
-                taken = owner
-            }
-            // An explicit binding can also belong to a Space hidden in this window.
-            for (id, keys) in overrides where id != target.id && keys.contains(combo) {
-                overrides[id] = keys.filter { $0 != combo }
-            }
-        }
-        let assigned = combo.map { [$0] } ?? []
-        // Explicit Space assignments follow their UUID when their position changes.
-        if case .command = target, assigned == target.defaults(in: spaces, preset: preset) {
-            overrides[target.id] = nil
-        } else {
-            overrides[target.id] = assigned
-        }
+        let commands = ShortcutAction.allCases.map(ShortcutTarget.command)
+        let targets = commands + spaces.map { ShortcutTarget.space($0.id) }
+        let lookup = Dictionary(targets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let followsDefaults: Bool
+        if case .command = target { followsDefaults = true } else { followsDefaults = false }
+        var updated = overrides
+        let owner: String? = ShortcutBindings.assign(
+            combo, to: target.id, among: targets.map(\.id), defaults: target.defaults(in: spaces, preset: preset),
+            followsDefaults: followsDefaults, keys: { id in
+                guard let item = lookup[id] else { return [] }
+                return self.keys(for: item, in: spaces)
+            }, overrides: &updated)
+        overrides = updated
+        let taken = owner.flatMap { lookup[$0] }
         save()
         return taken
     }
@@ -693,10 +678,7 @@ final class Shortcuts {
 
     func reset(_ target: ShortcutTarget, in spaces: [Space]) {
         let defaults = target.defaults(in: spaces, preset: preset)
-        for (id, keys) in overrides where id != target.id && !Set(keys).isDisjoint(with: defaults) {
-            overrides[id] = keys.filter { !defaults.contains($0) }
-        }
-        overrides[target.id] = nil
+        ShortcutBindings.reset(target.id, defaults: defaults, overrides: &overrides)
         save()
     }
 
@@ -707,9 +689,7 @@ final class Shortcuts {
 
     private func save() {
         shortcutSettingsGeneration &+= 1
-        let d = UserDefaults.standard
-        d.set(preset.rawValue, forKey: Self.presetKey)
-        d.set(try? JSONEncoder().encode(overrides), forKey: Self.overridesKey)
+        Self.preferences.save(preset: preset.rawValue, overrides: overrides)
         refreshWindowMenuKeys()
         NumberedShortcuts.refreshMenus()
     }

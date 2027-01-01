@@ -441,16 +441,9 @@ typealias SettingsLinks = SettingsLinkSection<SettingsView.Pane>
 
 private struct SoftwareUpdateSettings: View {
     var body: some View {
-        Form {
-            Section {
-                VxUpdateSettingsRow().id("Check for Updates…")
-            }
+        SettingsUpdates { VxUpdateSettingsRow() } automatic: {
             VxAutomaticUpdatesSection()
-            Section("Release Notes") {
-                ReleaseNoteSettings()
-            }
-        }
-        .formStyle(.grouped)
+        } notes: { ReleaseNoteSettings() }
     }
 }
 
@@ -502,8 +495,7 @@ private struct AppInfoSettings: View {
                         }
                     }
                 }
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown").id("Version")
-                LabeledContent("Build", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown").id("Build")
+                SettingsVersionRows()
                 if ArkUpdates.isEnabled {
                     VxUpdateStatusLink { navigate(ArkUpdates.settingsPane) }
                 }
@@ -548,26 +540,7 @@ private struct InterfaceSettings: View {
                 VStack(alignment: .leading, spacing: 9) {
                     heading("Appearance").id("Appearance")
                     VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 17) {
-                            VStack(alignment: .leading, spacing: 9) {
-                                Text("Color scheme").foregroundStyle(.secondary).id("Color scheme")
-                                HStack(spacing: 12) {
-                                    appearanceChoice("Auto", value: "")
-                                    appearanceChoice("Light", value: "light")
-                                    appearanceChoice("Dark", value: "dark")
-                                }
-                            }
-                            Divider()
-                            VStack(alignment: .leading, spacing: 9) {
-                                Text("Interface style").foregroundStyle(.secondary).id("Interface style")
-                                HStack(spacing: 12) {
-                                    styleChoice("Classic", translucent: false)
-                                    styleChoice("Glass", translucent: true)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 5)
-                        .padding(.top, 12).padding(.bottom, 8)
+                        SettingsAppearance(appearance: $appearance, glass: $glass) { ArkAppearance.apply($0) }
                         Divider()
                         switchRow("Tint with Space theme", isOn: $spaceTint).id("Tint with Space theme")
                         Divider()
@@ -581,7 +554,7 @@ private struct InterfaceSettings: View {
                     heading("Toolbar").id("Toolbar")
                     VStack(spacing: 0) {
                         settingRow("Tab layout") {
-                            segments("Tab layout", selection: $sidebarPosition, options: [
+                            SettingsSegments("Tab layout", selection: $sidebarPosition, options: [
                                 ("top", "Above", "rectangle.topthird.inset.filled"),
                                 ("left", "Left", "sidebar.left"), ("right", "Right", "sidebar.right"),
                                 ("bottom", "Below", "rectangle.bottomthird.inset.filled"),
@@ -616,7 +589,7 @@ private struct InterfaceSettings: View {
                     heading("Panes").id("Panes")
                     VStack(spacing: 0) {
                         settingRow("Pane style") {
-                            segments("Pane style", selection: $compact, options: [
+                            SettingsSegments("Pane style", selection: $compact, options: [
                                 (false, "Comfortable", "rectangle.grid.2x2"), (true, "Compact", "square.grid.2x2"),
                             ])
                         }.frame(minHeight: 44).id("Pane style")
@@ -668,38 +641,6 @@ private struct InterfaceSettings: View {
 
     private func heading(_ title: String) -> some View {
         Text(title).font(.headline).padding(.leading, 10)
-    }
-
-    /// Keep the symbol and label visible together, including at the smallest Settings width.
-    private func segments<Value: Hashable>(_ title: String, selection: Binding<Value>,
-                                            options: [(value: Value, title: String, symbol: String)]) -> some View {
-        HStack(spacing: 0) {
-            ForEach(options, id: \.value) { option in
-                Button {
-                    selection.wrappedValue = option.value
-                } label: {
-                    Label(option.title, systemImage: option.symbol)
-                        .labelStyle(.titleAndIcon)
-                        .padding(.horizontal, 10).frame(height: 24)
-                        .background {
-                            if selection.wrappedValue == option.value {
-                                Capsule().fill(Color(nsColor: .controlBackgroundColor))
-                                    .overlay { Capsule().strokeBorder(.primary.opacity(0.22), lineWidth: 0.5) }
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(2)
-        .background(.primary.opacity(0.07), in: Capsule())
-        .accessibilityRepresentation {
-            Picker(title, selection: selection) {
-                ForEach(options, id: \.value) { Text($0.title).tag($0.value) }
-            }
-            .pickerStyle(.segmented)
-        }
     }
 
     private struct InterfaceCard: ViewModifier {
@@ -821,16 +762,10 @@ private struct SyncSettings: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Folder", value: library.syncCoordinator.folderName ?? "Not configured").id("Folder")
-                LabeledContent("Status", value: status).id("Status")
-                if let date = library.syncCoordinator.lastSyncedAt {
-                    LabeledContent("Last synced", value: date.formatted(.relative(presentation: .named))).id("Last synced")
-                }
-                Button("Choose Shared Folder…", systemImage: "folder") { choosingFolder = true }.id("Choose Shared Folder…")
-                Button("Sync Now", systemImage: "arrow.triangle.2.circlepath") {
-                    Task { await library.syncNow() }
-                }.id("Sync Now")
-                .disabled(!library.syncCoordinator.isConfigured || isSyncing)
+                SettingsSyncRows(folder: library.syncCoordinator.folderName, status: status,
+                                 lastSynced: library.syncCoordinator.lastSyncedAt,
+                                 canSync: library.syncCoordinator.isConfigured && !isSyncing,
+                                 choose: { choosingFolder = true }, sync: { Task { await library.syncNow() } })
                 if BrowserCloudBridge.containerIdentifier != nil {
                     Button(library.syncCoordinator.usesCloud ? "Disconnect iCloud" : "Sync with private iCloud…") {
                         if library.syncCoordinator.usesCloud {
@@ -927,12 +862,6 @@ private struct SpacesSettings: View {
     @State private var spacePendingDeletion: Space?
     @State private var scrollPosition = ScrollPosition()
     @AppStorage(Preferences.spacesOnCommandKey) private var spacesOnCommand = false
-    /// The space being dragged by its handle, how far it has moved, and the slot it would drop into.
-    @State private var dragging: UUID?
-    @State private var dragOffset: CGFloat = 0
-    @State private var target: Int?
-    private static let rowHeight: CGFloat = 44
-
     var body: some View {
         // Reordering is by the handle only, so a click in the name field focuses it straight away (a List
         // makes the whole row draggable and holds every click while it decides). The dragged row lifts and
@@ -944,28 +873,11 @@ private struct SpacesSettings: View {
                     .onChange(of: spacesOnCommand) { _, _ in
                         DispatchQueue.main.async { NumberedShortcuts.refreshMenus() }
                     }
-                VStack(spacing: 0) {
-                    ForEach(Array(spaces.enumerated()), id: \.element.id) { i, space in
-                        let lifted = dragging == space.id
-                        SpaceEditor(space: space,
-                                    onDelete: { spacePendingDeletion = space },
-                                    onDrag: { drag(space.id, from: i, by: $0, count: spaces.count) },
-                                    onDrop: { drop(from: i) })
-                            .padding(.horizontal, 12)
-                            .frame(height: Self.rowHeight)
-                            .background {
-                                if lifted {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(.background)
-                                        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                                }
-                            }
-                            .offset(y: lifted ? dragOffset : shift(for: i))
-                            .zIndex(lifted ? 1 : 0)
-                    }
+                SettingsReorderList(spaces, animation: Motion.snappy, move: {
+                    browser.moveSpaces(fromOffsets: $0, toOffset: $1)
+                }) { space, drag, drop in
+                    SpaceEditor(space: space, onDelete: { spacePendingDeletion = space }, onDrag: drag, onDrop: drop)
                 }
-                .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 12, style: .continuous))
             }
             .padding(20)
         }
@@ -985,37 +897,7 @@ private struct SpacesSettings: View {
         .confirmSpaceDeletion($spacePendingDeletion, in: browser)
     }
 
-    /// How far a row slides to make room for the dragged one.
-    private func shift(for i: Int) -> CGFloat {
-        guard let id = dragging, let target, let from = browser.regularSpaces.firstIndex(where: { $0.id == id })
-        else { return 0 }
-        if from < target, i > from, i <= target { return -Self.rowHeight }
-        if target < from, i >= target, i < from { return Self.rowHeight }
-        return 0
-    }
 
-    private func drag(_ id: UUID, from: Int, by y: CGFloat, count: Int) {
-        if dragging == nil { dragging = id }
-        dragOffset = y
-        let next = max(0, min(count - 1, from + Int((y / Self.rowHeight).rounded())))
-        if next != target { withAnimation(Motion.snappy) { target = next } }
-    }
-
-    private func drop(from: Int) {
-        let to = target ?? from
-        // Settle the lifted row into its slot, then reorder without animation so nothing jumps.
-        withAnimation(Motion.snappy) { dragOffset = CGFloat(to - from) * Self.rowHeight }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            var quiet = Transaction()
-            quiet.disablesAnimations = true
-            withTransaction(quiet) {
-                if to != from { browser.moveSpaces(fromOffsets: [from], toOffset: to > from ? to + 1 : to) }
-                dragging = nil
-                dragOffset = 0
-                target = nil
-            }
-        }
-    }
 }
 
 @MainActor
@@ -1034,16 +916,7 @@ private struct SpaceEditor: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-                .frame(width: 16, height: 26)
-                .contentShape(.rect)
-                .help("Drag to reorder")
-                .accessibilityHidden(true)
-                .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                    .onChanged { onDrag($0.translation.height) }
-                    .onEnded { _ in onDrop() })
+            SettingsDragHandle(onDrag: onDrag, onDrop: onDrop)
             SpaceIconPicker(symbol: $space.symbol) { browser.scheduleSave() }
             TextField("Name", text: $space.name, prompt: Text("Name"))
                 .textFieldStyle(.roundedBorder)
@@ -1752,26 +1625,10 @@ private struct ShortcutSettings: View {
         // at the top, not boxed like a setting.
         Form {
             Section {
-                VStack(spacing: 8) {
-                    Picker("Preset", selection: Binding(get: { shortcuts.preset }, set: { p in
-                        notes = [:]
-                        shortcuts.usePreset(p)
-                    })) {
-                        ForEach(ShortcutPreset.allCases) { Text($0.title).tag($0) }
-                    }.id("Preset")
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    // Large is the macOS 26 capsule in Liquid Glass; regular is the older squared control.
-                    .controlSize(.large)
-                    .fixedSize()
-                    Text(shortcuts.preset.summary + " Changing the preset clears the keys you've changed.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 360)
-                }
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
+                ShortcutPresetPicker(Array(ShortcutPreset.allCases), selection: Binding(get: { shortcuts.preset }, set: {
+                    notes = [:]
+                    shortcuts.usePreset($0)
+                }), title: { $0.title }, summary: shortcuts.preset.summary + " Changing the preset clears the keys you've changed.")
             }
             ForEach(ShortcutAction.Group.allCases.filter { $0 != .profiles || hasMultipleAssignedProfiles }) { group in
                 Section(group.rawValue) {
