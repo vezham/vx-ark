@@ -2,6 +2,7 @@
 import VxShortcuts
 import AppKit
 import SwiftUI
+import VxWorkspace
 import BrowserCore
 import BrowserEngine
 import Extensibility
@@ -1343,10 +1344,10 @@ struct SnapshotTour {
         if ProcessInfo.processInfo.environment["ARK_PASTE_GO_CHECK_ONLY"] == "1" {
             let board = NSPasteboard.withUniqueName()
             defer { board.releaseGlobally() }
-            let field = CommandField.FocusingField(frame: NSRect(x: 20, y: 20, width: 200, height: 30))
+            let field = WorkspaceCommandField.FocusingField(frame: NSRect(x: 20, y: 20, width: 200, height: 30))
             field.pasteboard = board
             var opened: URL?
-            field.pasteAndGo = { opened = $0 }
+            field.pasteAction = .pasteAndGo { opened = $0 }
             window.contentView?.addSubview(field)
             window.makeFirstResponder(field)
             await pause(0.3)
@@ -1356,9 +1357,9 @@ struct SnapshotTour {
             let menu = event.flatMap { field.currentEditor()?.menu(for: $0) }
             let action = menu?.items.first { $0.title == "Paste and Go" }
             if let action, let selector = action.action { _ = NSApp.sendAction(selector, to: action.target, from: action) }
-            note("Paste and Go native editor and action: \(field.currentEditor() is CommandField.AddressEditor && action != nil && opened?.absoluteString == "https://example.com/path")")
+            note("Paste and Go native editor and action: \(field.currentEditor() is WorkspaceCommandField.Editor && action != nil && opened?.absoluteString == "https://example.com/path")")
             let before = browser.currentSpace.allTabs.count
-            field.pasteAndGo = { browser.perform(.open($0), mode: .newTab, rememberTypedAddress: true) }
+            field.pasteAction = .pasteAndGo { browser.perform(.open($0), mode: .newTab, rememberTypedAddress: true) }
             if let action, let selector = action.action { _ = NSApp.sendAction(selector, to: action.target, from: action) }
             await pause(2)
             note("Paste and Go opens expected URL in a new tab: \(browser.currentSpace.allTabs.count == before + 1 && browser.currentTab?.url?.absoluteString == "https://example.com/path") (tabs: \(before) -> \(browser.currentSpace.allTabs.count), URL: \(browser.currentTab?.url?.absoluteString ?? "nil"))")

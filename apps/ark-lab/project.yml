@@ -13,8 +13,7 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
   vx-apple-pkgs:
-    url: https://github.com/vezham/vx-apple-pkgs.git
-    exactVersion: 27.4.0
+    path: ../../../../repo-vx-26/vx-apple-pkgs
   BrowserKit:
     path: ../../packages-apple/browser-kit
 targets:

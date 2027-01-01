@@ -1,6 +1,7 @@
 import VxShortcuts
 import VxSettings
 import SwiftUI
+import VxUI
 import VxUpdates
 import VxAbout
 import CoreAudio
@@ -1163,12 +1164,9 @@ struct SpaceIconGrid: View {
     @Binding var symbol: String
     let onPick: () -> Void
     var body: some View {
-        let isEmoji = symbol.hasPrefix("emoji:") || (symbol.count == 1 &&
-            symbol.unicodeScalars.contains { $0.properties.isEmoji && !$0.isASCII })
-        let current = symbol == "circle.fill" ? nil : (isEmoji ? symbol : "symbol:" + symbol)
-        SidebarIconPicker(current: current, resetLabel: "Use Default Space Icon", symbols: SpacePalette.symbols) { selection in
-            if let selection, selection.hasPrefix("symbol:") { symbol = String(selection.dropFirst(7)) }
-            else { symbol = selection ?? "circle.fill" }
+        VxIconPicker(current: symbol == "circle.fill" ? nil : symbol,
+                     resetLabel: "Use Default Space Icon", symbols: SpacePalette.symbols) { selection in
+            symbol = selection.map { VxIcon($0).value } ?? "circle.fill"
             onPick()
         }
     }

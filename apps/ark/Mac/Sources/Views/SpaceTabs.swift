@@ -1274,7 +1274,7 @@ struct SidebarTabIconEditor: View {
 
     var body: some View {
         let current = targets.first?.customIcon
-        SidebarIconPicker(current: targets.allSatisfy { $0.customIcon == current } ? current : nil,
+        VxIconPicker(current: targets.allSatisfy { $0.customIcon == current } ? current : nil,
                           resetLabel: "Use Website Icon", canReset: targets.contains { $0.customIcon != nil }) { icon in
             let space = browser.currentSpace
             let changed = targets.filter { browser.space(containing: $0) === space && $0.customIcon != icon }

@@ -1,5 +1,6 @@
 import SwiftUI
 import VxUI
+import VxWorkspace
 import AppKit
 import SecurityInterface
 import WebKit
@@ -20,7 +21,7 @@ struct Sidebar: View {
     @AppStorage("ark.bookmarks.sidebar") private var bookmarksSidebar = false
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
     @State private var dragging = SidebarDragging()
-    @State private var swipe = SidebarSpaceSwipe()
+    @State private var swipe = WorkspaceSpaceSwipe<Browser>()
 
     /// Minimum width that keeps the window controls and four sidebar actions inside the top row.
     static let minimumWidth: CGFloat = 12 + WindowButtons.width + 14 + 4 * 28 + 4 * 2 + 12
@@ -69,7 +70,7 @@ struct Sidebar: View {
             } else {
             agentDrivingPill
             addressPill
-            SpaceSwipePages(swipe: swipe) {
+            WorkspaceSpacePages(window: browser, swipe: swipe) {
                 VStack(spacing: 10) {
                     favorites
                     if bookmarksBar && bookmarksSidebar && !browser.isStandaloneWindow && !browser.currentSpace.isPrivate && browser.currentTab?.isPrivate != true {
@@ -77,7 +78,7 @@ struct Sidebar: View {
                     }
                     tabs
                 }
-            }
+            } preview: { SpaceSwipePreview(space: $0) }
             backgroundAudio
             if !browser.isPrivateWindow { toolSections }
             bottomRowView
@@ -1067,7 +1068,7 @@ struct FavoriteTile: View {
                 }
             }
             .popover(isPresented: $editingIcon) {
-                SidebarIconPicker(current: favorite.customIcon, resetLabel: favorite.split == nil ? "Use Website Icon" : "Use Split Icon") { icon in
+                VxIconPicker(current: favorite.customIcon, resetLabel: favorite.split == nil ? "Use Website Icon" : "Use Split Icon") { icon in
                     browser.library.setFavoriteIcon(favorite.id, icon: icon, profileID: browser.currentSpace.websiteProfileID)
                     editingIcon = false
                 }

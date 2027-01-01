@@ -12,7 +12,7 @@ let package = Package(
         .library(name: "Extensibility", targets: ["Extensibility"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/vezham/vx-apple-pkgs.git", exact: "27.4.0"),
+        .package(path: "../../../../repo-vx-26/vx-apple-pkgs"),
     ],
     targets: [
         // Pure Swift + Foundation. No UIKit/WebKit so it can be unit-tested anywhere.
@@ -32,8 +32,6 @@ let package = Package(
             ],
             resources: [
                 .copy("Resources/blocklist.json"),
-                .copy("Resources/emoji.tsv"),
-                .copy("Resources/emoji-LICENSE.txt"),
                 .copy("Resources/css-overview.js"),
                 .copy("Resources/autoconsent.js"),
                 .copy("Resources/autoconsent-frames.js"),

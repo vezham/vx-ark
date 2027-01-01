@@ -410,11 +410,11 @@ struct CommandBar: View {
                 Image(systemName: icon)
                     .font(.system(size: 22))
                     .foregroundStyle(.primary.opacity(0.72))
-                CommandField(
+                WorkspaceCommandField(
                     initialText: mode == .editCurrent && browser.currentAddress?.scheme != "webkit-extension"
                         ? (browser.currentAddress?.absoluteString ?? "") : "",
                     placeholder: placeholder,
-                    inline: model?.inline,
+                    inline: model?.inline.map { WorkspaceCompletion(typed: $0.typed, completion: $0.completion) },
                     isSearchPanel: true,
                     focusRequest: fieldFocusRequest,
                     onMount: { browser.commandField = $0 },
@@ -427,7 +427,7 @@ struct CommandBar: View {
                     },
                     onMove: { model?.moveHighlight($0) ?? false },
                     onHorizontal: { model?.moveToolHighlight($0) ?? false },
-                    onTabToTiles: {
+                    onTab: {
                         guard mode == .newTab, !browser.currentSpace.isPrivate, newTabTilesEnabled, model?.isTyping != true,
                               !(browser.library.newTabTilesByProfile[FavoriteProfileKey.key(for: browser.currentSpace.websiteProfileID)] ?? []).isEmpty else { return false }
                         tileFocusRequest += 1
@@ -449,7 +449,7 @@ struct CommandBar: View {
                         browser.perform(.open(url), mode: mode)
                         return true
                     },
-                    onPasteAndGo: (mode == .commands || mode == .chatGPTMessage) ? nil : { url in
+                    pasteAction: (mode == .commands || mode == .chatGPTMessage) ? nil : .pasteAndGo { url in
                         browser.perform(.open(url), mode: mode, rememberTypedAddress: true)
                     },
                     onPreview: { text in preview(text) },
@@ -966,205 +966,10 @@ private struct FavouritesStrip: View {
 
 // MARK: - Field
 
-/// An NSTextField, for what SwiftUI's TextField can't do: inline completion with the tail selected,
-/// and arrow keys, Return and Escape handled before the field sees them.
-struct CommandField: NSViewRepresentable {
-    let initialText: String
-    let placeholder: String
-    let inline: InlineCompletion?
-    var isSearchPanel = false
-    var focusRequest = 0
-    var onMount: ((NSTextField) -> Void)?
-    let onChange: (String, Bool) -> Void
-    /// True when moving released an automatically selected completion.
-    let onMove: (Int) -> Bool
-    /// ← and →: true when handled (⌘K's tool row), false to leave them to the field.
-    var onHorizontal: (Int) -> Bool = { _ in false }
-    var onTabToTiles: () -> Bool = { false }
-    let onSubmit: (String) -> Void
-    let onShiftSubmit: (String) -> Bool
-    let onPasteAndGo: ((URL) -> Void)?
-    let onPreview: (String) -> Bool
-    let onCancel: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> FocusingField {
-        let field = FocusingField()
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        let font = NSFont.systemFont(ofSize: isSearchPanel ? 24 : 17)
-        field.font = font
-        if isSearchPanel {
-            field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-                .font: font, .foregroundColor: NSColor.labelColor.withAlphaComponent(0.64)
-            ])
-        } else {
-            field.placeholderString = placeholder
-        }
-        field.stringValue = initialText
-        field.lineBreakMode = .byTruncatingTail
-        field.cell?.usesSingleLineMode = true
-        field.onMount = onMount
-        field.delegate = context.coordinator
-        field.pasteAndGo = onPasteAndGo
-        context.coordinator.parent = self
-        context.coordinator.typed = initialText
-        return field
-    }
-
-    func updateNSView(_ field: FocusingField, context: Context) {
-        context.coordinator.parent = self
-        field.pasteAndGo = onPasteAndGo
-        context.coordinator.applyInline(inline, to: field)
-        if context.coordinator.lastFocusRequest != focusRequest {
-            context.coordinator.lastFocusRequest = focusRequest
-            DispatchQueue.main.async { [weak field] in
-                guard let field else { return }
-                field.window?.makeFirstResponder(field)
-            }
-        }
-    }
-
-    final class FocusingField: NSTextField {
-        override class var cellClass: AnyClass? {
-            get { AddressFieldCell.self }
-            set {}
-        }
-        var onMount: ((NSTextField) -> Void)?
-        var pasteAndGo: ((URL) -> Void)?
-        var pasteboard: NSPasteboard = .general
-        fileprivate lazy var addressEditor: AddressEditor = {
-            let editor = AddressEditor(frame: .zero)
-            editor.isFieldEditor = true
-            editor.field = self
-            return editor
-        }()
-
-        override func menu(for event: NSEvent) -> NSMenu? {
-            if pasteAndGo != nil, currentEditor() == nil { window?.makeFirstResponder(self) }
-            return (currentEditor() as? AddressEditor)?.menu(for: event) ?? super.menu(for: event)
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let window else { return }
-            onMount?(self)
-            window.makeFirstResponder(self)
-            // Editing the current address starts with it all selected, like Safari.
-            currentEditor()?.selectAll(nil)
-        }
-    }
-
-    final class AddressFieldCell: NSTextFieldCell {
-        override func fieldEditor(for controlView: NSView) -> NSTextView? {
-            (controlView as? FocusingField)?.addressEditor ?? super.fieldEditor(for: controlView)
-        }
-    }
-
-    final class AddressEditor: NSTextView {
-        weak var field: FocusingField?
-
-        private func clipboardURL() -> URL? {
-            field?.pasteboard.singleWebURL
-        }
-
-        override func menu(for event: NSEvent) -> NSMenu? {
-            guard let native = super.menu(for: event), let field, field.currentEditor() === self,
-                  field.pasteAndGo != nil, clipboardURL() != nil, let menu = native.copy() as? NSMenu else {
-                return super.menu(for: event)
-            }
-            let item = NSMenuItem(title: "Paste and Go", action: #selector(go(_:)), keyEquivalent: "")
-            item.target = self
-            if let index = menu.items.firstIndex(where: { $0.action == #selector(NSText.paste(_:)) }) {
-                menu.insertItem(item, at: index + 1)
-            } else { menu.addItem(item) }
-            return menu
-        }
-
-        @objc private func go(_ sender: NSMenuItem) {
-            guard let field, field.currentEditor() === self, let url = clipboardURL() else { return }
-            field.pasteAndGo?(url)
-        }
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        var parent: CommandField?
-        /// What the user typed, without the completion.
-        var typed = ""
-        private var lastInline: InlineCompletion?
-        var lastFocusRequest = 0
-
-        func controlTextDidChange(_ obj: Notification) {
-            guard let field = obj.object as? NSTextField else { return }
-            let text = field.stringValue
-            let inserted = text.count > typed.count && text.hasPrefix(typed)
-            typed = text
-            lastInline = nil
-            parent?.onChange(text, inserted)
-        }
-
-        /// Shows the completion after what was typed, selected so the next key replaces it.
-        func applyInline(_ inline: InlineCompletion?, to field: NSTextField) {
-            guard let inline, inline != lastInline, inline.typed == typed, !inline.completion.isEmpty,
-                  let editor = field.currentEditor() as? NSTextView,
-                  editor.selectedRange().location == (typed as NSString).length else { return }
-            lastInline = inline
-            field.stringValue = inline.fullText
-            editor.setSelectedRange(NSRange(location: (typed as NSString).length, length: (inline.completion as NSString).length))
-        }
-
-        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            if let event = NSApp.currentEvent, event.type == .keyDown, [36, 76].contains(event.keyCode),
-               event.modifierFlags.intersection([.shift, .command, .option, .control]) == .shift,
-               !textView.hasMarkedText() {
-                if parent?.onShiftSubmit(typed) != true { parent?.onSubmit(textView.string) }
-                return true
-            }
-            switch selector {
-            case #selector(NSResponder.moveDown(_:)): _ = parent?.onMove(1); return true
-            case #selector(NSResponder.moveUp(_:)):
-                if parent?.onMove(-1) == true, let inline = lastInline, textView.string == inline.fullText {
-                    textView.string = typed
-                    textView.setSelectedRange(NSRange(location: (typed as NSString).length, length: 0))
-                    lastInline = nil
-                }
-                return true
-            case #selector(NSResponder.moveLeft(_:)): return parent?.onHorizontal(-1) ?? false
-            case #selector(NSResponder.moveRight(_:)): return parent?.onHorizontal(1) ?? false
-            case #selector(NSResponder.insertNewline(_:)): parent?.onSubmit(textView.string); return true
-            case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): return parent?.onPreview(textView.string) ?? false
-            case #selector(NSResponder.cancelOperation(_:)): parent?.onCancel(); return true
-            case #selector(NSResponder.deleteWordBackward(_:)),
-                 #selector(NSResponder.deleteToBeginningOfLine(_:)):
-                // Remove only our selected completion before applying the user's delete
-                // command to the typed text. Ordinary selections keep AppKit's behavior.
-                let selection = textView.selectedRange()
-                guard let inline = lastInline, textView.string == inline.fullText,
-                      selection.location == (inline.typed as NSString).length,
-                      selection.length == (inline.completion as NSString).length,
-                      selection.length > 0 else { return false }
-                textView.delete(nil)
-                if selector == #selector(NSResponder.deleteWordBackward(_:)) {
-                    textView.deleteWordBackward(nil)
-                } else {
-                    textView.deleteToBeginningOfLine(nil)
-                }
-                return true
-            case #selector(NSResponder.insertTab(_:)):
-                // Tab accepts the inline completion.
-                if textView.selectedRange().length > 0 {
-                    textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
-                    typed = textView.string
-                    parent?.onChange(typed, true)
-                } else if parent?.onTabToTiles() == true {
-                    return true
-                }
-                return true
-            default: return false
-            }
+extension WorkspaceCommandField.PasteAction {
+    static func pasteAndGo(_ open: @escaping (URL) -> Void) -> Self {
+        Self(title: "Paste and Go", isAvailable: { $0.singleWebURL != nil }) { pasteboard in
+            if let url = pasteboard.singleWebURL { open(url) }
         }
     }
 }
