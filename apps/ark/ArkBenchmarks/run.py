@@ -6,6 +6,7 @@ import os
 import platform
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -275,7 +276,14 @@ def main():
         Path(temp.name).replace(args.output)
 
     save()
-    with ThreadingHTTPServer(("127.0.0.1", 0), Page) as server:
+    with tempfile.TemporaryDirectory(prefix="ArkPair-") as stage, ThreadingHTTPServer(("127.0.0.1", 0), Page) as server:
+        if args.baseline_app:
+            # Launching one app from the checkout and one from a cache can skew peak RSS.
+            # Stage both once, outside the timed launches. Keep framework symlinks.
+            previous = shutil.copytree(previous, Path(stage) / "a" / "Ark.app", symlinks=True)
+            app = shutil.copytree(app, Path(stage) / "b" / "Ark.app", symlinks=True)
+            verify(previous, args.baseline_version)
+            verify(app, version)
         server.movie = app / "Contents/Resources/ark-film.mp4"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:

@@ -3,6 +3,10 @@ title: What's New
 description: Ark beta candidate changes and features to try.
 ---
 
+## 1.1.80 · Window controls and full-screen tabs on Mac
+
+When you reveal the top or bottom tab bar, the window controls now line up with their docked position. In full screen, the top tab bar hides again when you move the pointer back onto the page.
+
 ## 1.1.79 · Fewer disk writes and better memory use on Mac
 
 Ark skips unchanged session saves and groups rapid tab and Space switches into fewer writes. Switching tabs also avoids rebuilding hidden sidebar controls. When memory runs low, Ark unloads idle pages sooner while keeping active tabs, drafts and playing media open. Certificate checks run off the main thread, and collapsing the sidebar keeps the page inset consistent.

@@ -2521,6 +2521,13 @@ final class Library {
         scheduleSave(after: .seconds(1))
     }
 
+#if DEBUG
+    /// Observe the debounced write without forcing a synchronous save.
+    func waitForAutosaveForDebugCheck() async {
+        await saveTask?.value
+    }
+#endif
+
     /// Moving between existing tabs only changes which page to reopen. Batch
     /// those updates without postponing an edit, or starving a continuous run
     /// of selections. Explicit saves and quit still flush immediately.

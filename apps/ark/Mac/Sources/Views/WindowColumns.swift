@@ -52,8 +52,10 @@ private struct PageColumn: View {
     private var barMenuOpen: Bool { browser.sidebarSiteMenu == .horizontalSiteControls || browser.isSpacePickerPresented }
 
     var body: some View {
-        WorkspaceCanvas(browser.workspaceLayout(at: WorkspaceEdge(preference: sidebarPosition)),
-                        revealing: $revealingTabs, gutter: PageCard.inset, glass: glass,
+        let layout = browser.workspaceLayout(at: WorkspaceEdge(preference: sidebarPosition))
+        // Inset the entire canvas so the floating glass and its controls line
+        // up with the docked strip. The canvas's own gutter only insets content.
+        WorkspaceCanvas(layout, revealing: $revealingTabs, gutter: 0, glass: glass,
                         fullScreen: browser.isFullScreen, popoverOpen: barMenuOpen || previewHoldingBar != nil,
                         dragging: browser.horizontalTabDrag.source != nil || browser.horizontalTabDrag.draggingFromPanel) { showsFloatingBar in
             page(showsFloatingBar: showsFloatingBar)
@@ -67,6 +69,18 @@ private struct PageColumn: View {
                 HorizontalBrowserTabs(above: above)
             }
         }
+        .background {
+            if layout.floatingBar && layout.edge == .top && browser.isFullScreen {
+                // The system title bar can cover the strip and take its mouse exit.
+                // Detect re-entry below it without intercepting clicks in the page.
+                MacHoverArea { inside in
+                    if inside { revealingTabs = false }
+                }
+                .padding(.top, HorizontalBrowserTabs.height)
+            }
+        }
+        .padding(.leading, layout.leadingInset ? PageCard.inset : 0)
+        .padding(.trailing, layout.trailingInset ? PageCard.inset : 0)
         .onChange(of: sidebarPosition) {
             previewHoldingBar = nil
             browser.isSpacePickerPresented = false

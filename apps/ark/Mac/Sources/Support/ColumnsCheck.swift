@@ -1245,15 +1245,15 @@ struct ColumnsCheck {
         var redundant = 0
         for _ in 0..<3 {
             library.scheduleSave()
-            await pause(1.7)
+            await library.waitForAutosaveForDebugCheck()
             guard let current = fileID() else { return false }
             if current != previous { redundant += 1 }
             previous = current
         }
         fixture.name = "Saved edit"
         library.scheduleSave()
-        for _ in 0..<50 where fileID() == previous { await pause(0.1) }
-        guard let bytes = try? Data(contentsOf: file),
+        await library.waitForAutosaveForDebugCheck()
+        guard fileID() != previous, let bytes = try? Data(contentsOf: file),
               let snap = try? JSONDecoder().decode(BrowserSnapshot.self, from: bytes),
               snap.spaces.contains(where: { $0.name == "Saved edit" && $0.pinned.count == pins })
         else { note("FAIL changed autosave"); return false }
@@ -2466,14 +2466,26 @@ struct ColumnsCheck {
             await pause(0.15)
         }
         func click(_ title: String, in owner: NSWindow = window, movePointer: Bool = false) async -> Bool {
-            guard let root = owner.contentView, let button = anchor(title, in: root) else {
-                note("Missing \(title)"); return false
+            guard let root = owner.contentView else { return false }
+            for _ in 0..<8 {
+                guard let button = anchor(title, in: root) else {
+                    note("Missing \(title)"); return false
+                }
+                let frame = button.convert(button.bounds, to: nil)
+                let point = CGPoint(x: frame.midX, y: frame.midY)
+                if movePointer {
+                    // The sidebar may still be sliding into view during the move.
+                    // Reacquire the target until settled, then send exactly one click.
+                    await move(point, in: owner)
+                    guard let current = anchor(title, in: root) else { continue }
+                    let updated = current.convert(current.bounds, to: nil)
+                    guard abs(updated.midX - point.x) < 1, abs(updated.midY - point.y) < 1 else { continue }
+                }
+                await Self.clickHoverAction(owner, point: point)
+                return true
             }
-            let frame = button.convert(button.bounds, to: nil)
-            let point = CGPoint(x: frame.midX, y: frame.midY)
-            if movePointer { await move(point, in: owner) }
-            await Self.clickHoverAction(owner, point: point)
-            return true
+            note("Unstable position for \(title)")
+            return false
         }
         func sidebarShortcut() async {
             for down in [true, false] {
@@ -3621,13 +3633,19 @@ struct ColumnsCheck {
             await pause(0.5)
         }
         var sidebarProbe: HorizontalSwipeArea.Probe?
+        var lastFrame: CGRect?
         for _ in 0..<30 {
-            if let content = window.contentView,
+            // Wait for WebKit's first URL and the initial window sizing pass
+            // before treating a change in either as a side effect of the swipe.
+            let frame = browser.sidebarDragging?.spaceFrames[origin.id]
+            if browser.currentTab === source, browser.currentAddress != nil,
+               frame != nil, frame == lastFrame, let content = window.contentView,
                let candidate = probe(in: content, sidebarOnly: true),
-               browser.sidebarDragging?.spaceFrames[origin.id] != nil {
+               candidate.window === window {
                 sidebarProbe = candidate
                 break
             }
+            lastFrame = frame
             await pause(0.1)
         }
         guard let area = sidebarProbe else {

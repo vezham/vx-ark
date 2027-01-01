@@ -287,9 +287,17 @@ class ComparisonTests(unittest.TestCase):
                 (bundle / "Contents").mkdir(parents=True)
                 (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps(
                     dict(CFBundleIdentifier="app.vezham.ark.layoutbench", CFBundleShortVersionString=version)))
+                (bundle / "Contents/InfoLink").symlink_to("Info.plist")
+            staged = {}
+
             def measure(app, *params):
                 self.assertEqual(params[-1], 9)
-                return dict(summary=dict(switch=summarize([100 if app == old.resolve() else 120]), today=summarize([80])))
+                self.assertNotIn(app, (old.resolve(), new.resolve()))
+                link = app / "Contents/InfoLink"
+                self.assertTrue(link.is_symlink())
+                version = plistlib.loads(link.read_bytes())["CFBundleShortVersionString"]
+                self.assertEqual(staged.setdefault(version, app), app)
+                return dict(summary=dict(switch=summarize([100 if version == "1.0.0" else 120]), today=summarize([80])))
             argv = ["run", "--suite", "smoke", "--case", "small-left-hover", "--app", str(new),
                     "--baseline-app", str(old), "--baseline-version", "1.0.0", "--output", str(output)]
             with patch.object(sys, "argv", argv), patch("run.run", side_effect=measure), self.assertRaisesRegex(SystemExit, "over tolerance"):
@@ -298,6 +306,9 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual(report["baseline_version"], "1.0.0")
             self.assertEqual(report["version"], "1.0.1")
             self.assertEqual(report["comparisons"]["small-left-hover"]["confirmed"], ["switch"])
+            self.assertEqual(staged["1.0.0"].parent.parent, staged["1.0.1"].parent.parent)
+            self.assertFalse(staged["1.0.0"].parent.parent.exists())
+            self.assertTrue(old.exists() and new.exists())
             markdown(report)
 
 
