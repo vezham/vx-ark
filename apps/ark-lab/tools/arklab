@@ -26,11 +26,15 @@ up() {
   return 1
 }
 recorder() {
-  local rec="$ROOT/DerivedData/arklab-record"
-  if [ ! -x "$rec" ] || [ "$ROOT/tools/arklab-record.swift" -nt "$rec" ]; then
-    mkdir -p "$ROOT/DerivedData" && swiftc -O -o "$rec" "$ROOT/tools/arklab-record.swift" >&2
-  fi
-  echo "$rec"
+  local checkout="$ROOT/../../dist/ark-lab/SourcePackages/checkouts/vx-apple-pkgs"
+  local localPath
+  localPath=$(awk '/^  vx-apple-pkgs:$/ {getline; if (sub(/^    path: +/, "")) print}' "$ROOT/project.yml")
+  case "$localPath" in
+    /*) checkout="$localPath" ;;
+    ?*) checkout="$ROOT/$localPath" ;;
+  esac
+  swift run --package-path "$checkout/packages-apple/vx-lab" \
+    --scratch-path "$ROOT/DerivedData/vx-lab" -c debug vx-lab-record "$@"
 }
 json_str() { python3 -c 'import json,sys;print(json.dumps(sys.argv[1]))' "$1"; }
 
@@ -68,9 +72,9 @@ case "$cmd" in
   shot)     # shot out.png  (window only, no shadow; 2x points)
     out="${1:-ark-lab.png}"; screencapture -x -o -l"$(wid)" "$out" && echo "$out" ;;
   menushot) # menushot out.png  (the window plus open menus and popovers; window must be on screen, may be covered)
-    "$(recorder)" shot "$(wid)" "${1:-ark-lab.png}" ;;
+    recorder shot "$(wid)" "${1:-ark-lab.png}" ;;
   record)   # record seconds out.mov [fps]  (just the window, even while covered)
-    "$(recorder)" "$(wid)" "${1:-5}" "${2:-ark-lab.mov}" "${3:-30}" ;;
+    recorder "$(wid)" "${1:-5}" "${2:-ark-lab.mov}" "${3:-30}" ;;
   *)
     echo "Usage: arklab <command> [arguments]"
     echo "build | launch | quit | relaunch | reset | state | window | tree [depth] | find <text>"

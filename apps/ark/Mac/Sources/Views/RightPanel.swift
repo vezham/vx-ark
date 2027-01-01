@@ -1,4 +1,5 @@
 import SwiftUI
+import VxUI
 import AppKit
 import BrowserCore
 import BrowserEngine

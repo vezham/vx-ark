@@ -1,3 +1,4 @@
+import VxWorkspace
 import SwiftUI
 import BrowserCore
 import Suggest
@@ -11,48 +12,20 @@ struct SplitPageView: View {
     @AppStorage("ark.panes.dividerGrip") private var dividerGrip = true
     private var dividerWidth: CGFloat { compact ? 4 : 8 }
 
-    @GestureState private var drag: DividerDrag?
     let split: TabSplit
     let tabs: [BrowserTab]
 
-    private struct DividerDrag {
-        let index: Int
-        let delta: CGFloat
-    }
-
     var body: some View {
-        GeometryReader { geometry in
-            let layout = drag.map { split.layout.resized(at: $0.index, by: $0.delta) } ?? split.layout
-            let placement = layout.placement(in: CGRect(origin: .zero, size: geometry.size), gutter: dividerWidth)
-            ZStack(alignment: .topLeading) {
-                ForEach(tabs) { tab in
-                    if let rect = placement.panes[tab.id] {
-                        pane(tab)
-                            .frame(width: rect.width, height: rect.height)
-                            #if DEBUG
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                                if ProcessInfo.processInfo.environment["ARK_PAGE_SPLIT_DRAG_CHECK_ONLY"] == "1" {
-                                    SnapshotTour.measuredSplitPanes[tab.id] = frame
-                                }
-                            }
-                            #endif
-                            .position(x: rect.midX, y: rect.midY)
+        WorkspacePanes(split.layout, items: tabs, gutter: dividerWidth, showGrips: dividerGrip,
+                       resize: { browser.resizeSplit(after: $0, by: $1) }) { tab in
+            pane(tab)
+                #if DEBUG
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    if ProcessInfo.processInfo.environment["ARK_PAGE_SPLIT_DRAG_CHECK_ONLY"] == "1" {
+                        SnapshotTour.measuredSplitPanes[tab.id] = frame
                     }
                 }
-                ForEach(placement.dividers) { item in
-                    divider(item)
-                        .frame(width: item.rect.width, height: item.rect.height)
-                        .position(x: item.rect.midX, y: item.rect.midY)
-                }
-                // At a resize limit the pointer can cross into a web page while still dragging.
-                if let drag, let active = placement.dividers.first(where: { $0.id == drag.index }) {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .pointerStyle(active.horizontal ? .columnResize : .rowResize)
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+                #endif
         }
     }
 
@@ -136,36 +109,6 @@ struct SplitPageView: View {
         }
     }
 
-    private func divider(_ item: SiteSplitLayout.DividerPlacement) -> some View {
-        let horizontal = item.horizontal
-        let index = item.id
-        return Rectangle()
-            .fill(.clear)
-            .contentShape(Rectangle())
-            .overlay {
-                Capsule().fill(.secondary.opacity(dividerGrip ? 0.45 : 0))
-                    .frame(width: horizontal ? 2 : 24, height: horizontal ? 24 : 2)
-            }
-            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .updating($drag) { value, state, _ in
-                    let distance = horizontal ? value.translation.width : value.translation.height
-                    state = DividerDrag(index: index, delta: distance / item.length)
-                }
-                .onEnded { value in
-                    let delta = horizontal ? value.translation.width : value.translation.height
-                    browser.resizeSplit(after: index, by: delta / item.length)
-                })
-            .pointerStyle(horizontal ? .columnResize : .rowResize)
-            .accessibilityLabel("Split Divider \(index + 1)")
-            .accessibilityValue("\(Int(item.ratio * 100)) percent")
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: browser.resizeSplit(after: index, by: 0.05)
-                case .decrement: browser.resizeSplit(after: index, by: -0.05)
-                @unknown default: break
-                }
-            }
-    }
 }
 
 /// Give ViewThatFits the ideal width of the domain *and* the controls.

@@ -5,6 +5,8 @@ options:
   bundleIdPrefix: app.vezham
   xcodeVersion: '27.2'
   createIntermediateGroups: true
+configs:
+  Debug: debug
 settings:
   base:
     SWIFT_VERSION: '6.0'
@@ -12,7 +14,7 @@ settings:
 packages:
   vx-apple-pkgs:
     url: https://github.com/vezham/vx-apple-pkgs.git
-    exactVersion: 27.3.0
+    exactVersion: 27.4.0
   BrowserKit:
     path: ../../packages-apple/browser-kit
 targets:
@@ -22,7 +24,6 @@ targets:
     platform: macOS
     configFiles:
       Debug: ../ark/Config/Generated/macos.xcconfig
-      Release: ../ark/Config/Generated/macos.xcconfig
     sources:
       - path: ../ark/Shared
         excludes:
@@ -49,12 +50,14 @@ targets:
         products:
           - VxUI
           - VxSettings
+          - VxWorkspace
           - VxShortcuts
           - VxVideoPlayer
           - VxAbout
           - VxMembership
           - VxUpdates
           - VxBenchmark
+          - VxLab
     entitlements:
       path: Mac/ArkLab.generated.entitlements
       properties:
@@ -86,4 +89,4 @@ targets:
         CURRENT_PROJECT_VERSION: '1'
         ENABLE_HARDENED_RUNTIME: true
         COMBINE_HIDPI_IMAGES: true
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) ARK_LAB
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) DEBUG ARK_LAB

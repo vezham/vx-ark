@@ -1,3 +1,4 @@
+import VxWorkspace
 import AppKit
 import BrowserCore
 import SwiftUI
@@ -23,10 +24,7 @@ final class HorizontalTabDrag {
     @ObservationIgnored private var desktopPoint: CGPoint?
     @ObservationIgnored private var cancelled = false
 
-    struct Insertion: Equatable {
-        let target: UUID
-        let after: Bool
-    }
+    typealias Insertion = WorkspaceInsertion<UUID>
 
     private(set) var source: UUID?
     private(set) var moving = Set<UUID>()
@@ -112,7 +110,7 @@ final class HorizontalTabDrag {
         if detaching != outside { detaching = outside }
         let target = inStrip ? destination(at: point, frame: frame, browser: browser) : nil
         if target != insertion {
-            let shifts = target.map { displacements(for: $0) } ?? [:]
+            let shifts = target.map { strip.offsets(for: $0) } ?? [:]
             withAnimation(Motion.reduced ? nil : .smooth(duration: 0.16)) {
                 insertion = target
                 offsets = shifts
@@ -139,51 +137,15 @@ final class HorizontalTabDrag {
         }
     }
 
-    private func destination(at point: CGPoint, frame: CGRect, browser: Browser) -> Insertion? {
-        // Include selected slots when measuring the ends. Otherwise even a slight
-        // nudge on the first or last tab can collapse a discontiguous selection.
-        guard let left = rows.first.flatMap({ frames[$0.id] }),
-              let right = rows.last.flatMap({ frames[$0.id] }) else { return nil }
-        let others = rows.filter { !moving.contains($0.id) }
-        guard let first = others.first, let last = others.last else { return nil }
-        // Compare the lifted centre to the near edge of the next slot. Releasing in
-        // the unused strip after the last tab also means "move to end".
-        let center = point.x - grab.width + frame.width / 2
-        let target: Insertion
-        if point.x >= right.maxX {
-            target = Insertion(target: last.id, after: true)
-        } else if point.x <= left.minX {
-            target = Insertion(target: first.id, after: false)
-        } else if center > frame.maxX,
-                  let next = others.last(where: { id in
-                      guard let rect = frames[id.id] else { return false }
-                      return rect.minX > frame.maxX && rect.minX <= center
-                  }) {
-            target = Insertion(target: next.id, after: true)
-        } else if center < frame.minX,
-                  let previous = others.first(where: { id in
-                      guard let rect = frames[id.id] else { return false }
-                      return rect.maxX < frame.minX && rect.maxX >= center
-                  }) {
-            target = Insertion(target: previous.id, after: false)
-        } else { return nil }
-        guard browser.horizontalTabPlacement(in: rows, moving: moving, relativeTo: target.target,
-                                             after: target.after) != nil else { return nil }
-        return target
+    private var strip: WorkspaceTabStrip<UUID> {
+        WorkspaceTabStrip(rows: rows.map(\.id), moving: moving, frames: frames, spacing: Self.spacing)
     }
 
-    private func displacements(for target: Insertion) -> [UUID: CGFloat] {
-        var result: [UUID: CGFloat] = [:]
-        guard let first = rows.first, var x = frames[first.id]?.minX else { return result }
-        let gap = moving.reduce(CGFloat.zero) { $0 + (frames[$1]?.width ?? 0) + Self.spacing }
-        for row in rows where !moving.contains(row.id) {
-            guard let frame = frames[row.id] else { return [:] }
-            if row.id == target.target && !target.after { x += gap }
-            result[row.id] = x - frame.minX
-            x += frame.width + Self.spacing
-            if row.id == target.target && target.after { x += gap }
-        }
-        return result
+    private func destination(at point: CGPoint, frame: CGRect, browser: Browser) -> Insertion? {
+        guard let target = strip.insertion(at: point, frame: frame, grabOffset: grab.width),
+              browser.horizontalTabPlacement(in: rows, moving: moving, relativeTo: target.target,
+                                             after: target.after) != nil else { return nil }
+        return target
     }
 
     /// Scroll while held at either edge, even if the mouse stops moving.

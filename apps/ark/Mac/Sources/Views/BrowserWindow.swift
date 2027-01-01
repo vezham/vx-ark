@@ -1,3 +1,4 @@
+import VxWorkspace
 import VxUI
 import SwiftUI
 import AppKit
@@ -26,15 +27,11 @@ struct BrowserWindow: View {
             spaceID: backgroundSpaceID, isIntroHoldingSidebar: isIntroHoldingSidebar,
             presentation: docked && !browser.isSidebarPeeking ? .docked : .plain
         )
-        return WindowColumns(browser: browser, sidebarDocked: docked && !horizontal, panelOpen: browser.panel != nil,
-                      sidebarOnRight: sidebarPosition == "right")
-        // Only the left/right column order requires a new split controller. Moving the tab bar
-        // above or below the page should not tear down the page's hosting view.
-        .id(sidebarPosition == "right")
+        return WindowColumns(browser: browser, edge: WorkspaceEdge(preference: sidebarPosition))
         .modifier(WebpageHandoff(tab: browser.currentTab, space: browser.currentSpace))
         .background(windowBackground.ignoresSafeArea())
         .containerBackground(.clear, for: .window)
-        .overlay(SidebarPeekOverlay(docked: docked && !horizontal, revealAtEdge: !horizontal, onRight: sidebarPosition == "right"),
+        .overlay(SidebarPeekOverlay(edge: WorkspaceEdge(preference: sidebarPosition)),
                  alignment: sidebarPosition == "right" ? .trailing : .leading)
         // Render the lift once across both AppKit columns so it can follow
         // the cursor from the pin panel to the page or horizontal tab strip.
@@ -270,146 +267,27 @@ struct BrowserWindow: View {
 private struct SidebarPeekOverlay: View {
     @Environment(Browser.self) private var browser
     @Environment(\.colorScheme) private var scheme
-    @State private var peekReveal: Task<Void, Never>?
     @State private var editingSpaceName = false
-    let docked: Bool
-    let revealAtEdge: Bool
-    var onRight = false
+    let edge: WorkspaceEdge
 
     var body: some View {
-        if !docked { peekingSidebar }
-    }
-
-    /// With the sidebar hidden, pointing at its window edge slides it over the page.
-    private var peekingSidebar: some View {
-        ZStack(alignment: onRight ? .trailing : .leading) {
-            // The overlay can swallow the old gutter's exit event. Create a fresh tracking
-            // area each time the sidebar closes, entirely outside the clickable page.
-            if revealAtEdge && !browser.isSidebarPeeking {
-                Color.clear
-                    .frame(width: PageCard.inset)
-                    .contentShape(.rect)
-                    .background {
-                        MacHoverArea { inside in
-                            peekReveal?.cancel()
-                            guard inside, !browser.isSidebarPeeking else { return }
-                            peekReveal = Task { @MainActor in
-                                try? await Task.sleep(for: .seconds(SidebarPeek.revealDwell))
-                                guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0,
-                                      pointerInside(width: PageCard.inset) else { return }
-                                withAnimation(Motion.peek) { browser.isSidebarPeeking = true }
-                            }
-                        }
-                        .id(browser.isFullScreen)
-                    }
-            }
-            if browser.isSidebarPeeking {
-                let space = browser.displayedThemeSpace
-                let surface = SpacePalette.surface(for: space, dark: scheme == .dark)
-                Sidebar(isFloating: true)
-                    .spaceContrast()
-                    .frame(width: browser.floatingSidebarWidth)
-                    .background(BrowserWindowBackground(
-                        gradient: space.isPrivate ? nil : space.gradient,
-                        color: Color(nsColor: surface.color), opacity: surface.opacity,
-                        spaceID: space.id, isIntroHoldingSidebar: browser.isIntroHoldingSidebar,
-                        presentation: .floating
-                    ))
-                    .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                    .shadow(color: .black.opacity(0.2), radius: 16, x: onRight ? -4 : 4)
-                    .overlay(alignment: onRight ? .leading : .trailing) {
-                        FloatingSidebarDivider(onDrag: { delta in
-                            browser.floatingSidebarResizeDelta = onRight ? -delta : delta
-                        }, onEnd: { delta in
-                            browser.floatingSidebarResizeDelta = onRight ? -delta : delta
-                            browser.sidebarWidth = browser.floatingSidebarWidth
-                            browser.floatingSidebarResizeDelta = 0
-                        }, onReset: { browser.sidebarWidth = Sidebar.defaultWidth })
-                            .frame(width: PageCard.inset)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(6)
-                    .contentShape(.rect)
-                    // Move the laid-out panel as a unit, including the lazy Favorites grid.
-                    .geometryGroup()
-                    .transition(.move(edge: onRight ? .trailing : .leading))
-            }
+        WorkspaceSidebar(browser, edge: edge, animation: Motion.peek, holdOpen: {
+            editingSpaceName || browser.sidebarMenuPresented || browser.newFolderSpaceID != nil
+                || browser.spacePendingDeletion != nil || browser.websiteProfileDraft != nil
+                || browser.draftSpace != nil || browser.isIntroHoldingSidebar || Date() < browser.sidebarRevealHoldUntil
+        }) {
+            let space = browser.displayedThemeSpace
+            let surface = SpacePalette.surface(for: space, dark: scheme == .dark)
+            Sidebar(isFloating: true)
+                .spaceContrast()
+                .background(BrowserWindowBackground(
+                    gradient: space.isPrivate ? nil : space.gradient,
+                    color: Color(nsColor: surface.color), opacity: surface.opacity,
+                    spaceID: space.id, isIntroHoldingSidebar: browser.isIntroHoldingSidebar,
+                    presentation: .floating
+                ))
         }
-        .frame(maxHeight: .infinity)
-        // The Rename menu item can leave the pointer beyond the sidebar's edge.
         .onPreferenceChange(SpaceNameEditingKey.self) { editingSpaceName = $0 }
-        .onDisappear {
-            peekReveal?.cancel()
-            browser.floatingSidebarResizeDelta = 0
-        }
-        .task(id: browser.isSidebarPeeking) {
-            guard browser.isSidebarPeeking else { return }
-            var away: TimeInterval = 0
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(SidebarPeek.checkEvery))
-                guard !Task.isCancelled, browser.isSidebarPeeking else { return }
-                let holds = SidebarPeek.Holds(pointerInside: pointerInside(width: browser.floatingSidebarWidth + 12),
-                    popoverOpen: sidebarPopoverOpen || browser.sidebarMenuPresented,
-                    tracking: RunLoop.main.currentMode == .eventTracking || NSEvent.pressedMouseButtons != 0,
-                    heldOpen: editingSpaceName || browser.newFolderSpaceID != nil || browser.spacePendingDeletion != nil || browser.websiteProfileDraft != nil
-                        || browser.draftSpace != nil
-                        || browser.isIntroHoldingSidebar || Date() < browser.sidebarRevealHoldUntil)
-                away = SidebarPeek.away(after: holds, previous: away, step: SidebarPeek.checkEvery)
-                if SidebarPeek.shouldHide(away: away) {
-                    withAnimation(Motion.peek) { browser.isSidebarPeeking = false }
-                    return
-                }
-            }
-        }
-    }
-
-    /// Where the pointer really is, rather than what the last hover event said.
-    private func pointerInside(width: CGFloat) -> Bool {
-        guard let window = browser.nsWindow, let content = window.contentView else { return false }
-        let p = window.mouseLocationOutsideOfEventStream
-        let inHorizontalRange = onRight ? p.x >= content.bounds.width - width && p.x <= content.bounds.width + 1
-                                        : p.x >= -1 && p.x <= width
-        return inHorizontalRange && p.y >= 0 && p.y <= content.bounds.height
-    }
-
-    private var sidebarPopoverOpen: Bool {
-        browser.nsWindow?.childWindows?.contains {
-            $0.isVisible && String(describing: type(of: $0)).contains("Popover")
-        } == true
-    }
-}
-
-private struct FloatingSidebarDivider: NSViewRepresentable {
-    var onDrag: (CGFloat) -> Void
-    var onEnd: (CGFloat) -> Void
-    var onReset: () -> Void
-
-    func makeNSView(context: Context) -> Handle { Handle() }
-    func updateNSView(_ view: Handle, context: Context) { view.divider = self }
-
-    final class Handle: NSView {
-        var divider: FloatingSidebarDivider?
-        private var startX: CGFloat?
-
-        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
-
-        override func mouseDown(with event: NSEvent) {
-            if event.clickCount == 2 {
-                startX = nil
-                divider?.onReset()
-            } else {
-                startX = event.locationInWindow.x
-            }
-        }
-
-        override func mouseDragged(with event: NSEvent) {
-            if let startX { divider?.onDrag(event.locationInWindow.x - startX) }
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            if let startX { divider?.onEnd(event.locationInWindow.x - startX) }
-            startX = nil
-        }
     }
 }
 

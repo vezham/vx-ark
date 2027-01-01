@@ -1,5 +1,6 @@
 #if DEBUG
 import VxUI
+import VxWorkspace
 import VxShortcuts
 import AppKit
 import BrowserCore
@@ -1712,6 +1713,12 @@ struct ColumnsCheck {
         let pin = saved("Beta"), today = tab("Gamma", in: space)
         browser.select(pin)
         await pause(0.8)
+        // A row can be mounted while AppKit is still sliding the sidebar in.
+        // Sample the content column only once the sidebar is inside the window.
+        if !horizontal && !floating {
+            for _ in 0..<40 where !visible(browser.sidebarDragging) { await pause(0.05) }
+            guard visible(browser.sidebarDragging) else { return fail("docked sidebar outside window") }
+        }
         guard let column = strip.column else { return fail("page column") }
         let bounds = column.convert(column.bounds, to: nil)
         let pointer = CheckPointer(window: window, screen: screen, bounds: bounds, browser: browser, check: self)
@@ -2512,11 +2519,21 @@ struct ColumnsCheck {
             // Start from a real hover. Opening the draft programmatically skips this path.
             for action in ["Hide Sidebar", "⌘S"] {
                 let passed = await checkEdgeHover(window, browser: browser, right: layout == "right") {
-                    guard anchor("Lock Sidebar", in: content) != nil, await click("New Space", movePointer: true),
-                          let draft = browser.draftSpace, draft.name.isEmpty,
+                    guard anchor("Lock Sidebar", in: content) != nil else {
+                        note("Missing Lock Sidebar on \(layout) reveal")
+                        save(window, "missing-lock")
+                        return false
+                    }
+                    guard await click("New Space", movePointer: true) else { return false }
+                    for _ in 0..<20 where anchor("Choose Space icon", in: content) == nil { await pause(0.05) }
+                    guard let draft = browser.draftSpace, draft.name.isEmpty,
                           anchor("Choose Space icon", in: content) != nil,
                           browser.availableCommands().contains(where: { $0.id == "sidebar" && $0.title == "Hide Sidebar" })
-                    else { note("Missing fresh hover editor or Hide Sidebar command"); return false }
+                    else {
+                        note("New Space on \(layout): draft=\(browser.draftSpace != nil), peeking=\(browser.isSidebarPeeking), icon=\(anchor("Choose Space icon", in: content) != nil)")
+                        save(window, "missing-editor")
+                        return false
+                    }
                     draft.name = "Unfinished"
                     if action == "⌘S" { await sidebarShortcut() }
                     else if !(await click(action, movePointer: true)) { return false }
@@ -4233,7 +4250,7 @@ struct ColumnsCheck {
 
     private func find(_ view: NSView?) -> NSSplitView? {
         guard let view else { return nil }
-        if let s = view as? ColumnsSplitView { return s }
+        if let s = view as? WorkspaceSplitView { return s }
         for sub in view.subviews { if let f = find(sub) { return f } }
         return nil
     }

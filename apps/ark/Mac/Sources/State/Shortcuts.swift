@@ -20,22 +20,6 @@ enum NumberedShortcuts {
     }
 }
 
-// MARK: - Keys
-
-extension KeyCombo {
-    /// Kept for macOS and editing everywhere, or fixed in Ark: never offered to an action.
-    static var reserved: [KeyCombo: String] {
-        var r: [KeyCombo: String] = [:]
-        for (k, name) in [("c", "Copy"),
-                          ("v", "Paste"), ("x", "Cut"), ("z", "Undo"), ("a", "Select All"), ("`", "Cycle Windows"),
-                          ("tab", "Switch Apps")] {
-            r[KeyCombo(k)] = name
-        }
-        r[KeyCombo("z", [.command, .shift])] = "Redo"
-        return r
-    }
-}
-
 // MARK: - Actions
 
 /// A preset is a whole set of keys: Arc's (Ark's own), Chrome's or Safari's.

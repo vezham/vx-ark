@@ -1,3 +1,4 @@
+import VxWorkspace
 import VxUI
 import VxShortcuts
 import SwiftUI
@@ -502,58 +503,51 @@ struct SpaceTabs: View {
         .clipped()
     }
 
-    @ViewBuilder private func spaceMenu(for space: Space) -> some View {
-        Button("Change Space Icon…", systemImage: "face.smiling") { editingSpaceIcon = space }
-        Button("Rename Space…", systemImage: "pencil") {
-            // Let the menu return keyboard focus before the field requests it.
-            DispatchQueue.main.async { renamingSpace = space }
-        }
-        Button("Edit Theme Color…", systemImage: "paintpalette") { editingSpaceTheme = space }
-        if space.id != Preferences.agentSpaceID {
-            Menu("Set Profile") {
-                SpaceProfileChoices(browser: browser, space: space)
+    private func spaceMenu(for space: Space) -> some View {
+        WorkspaceSpaceMenu(canDelete: browser.regularSpaces.count > 1,
+                           changeIcon: { editingSpaceIcon = space },
+                           rename: { renamingSpace = space },
+                           editTheme: { editingSpaceTheme = space },
+                           manage: { browser.library.openSettings(pane: "spaces") },
+                           delete: { browser.spacePendingDeletion = space }) {
+            if space.id != Preferences.agentSpaceID {
+                Menu("Set Profile") {
+                    SpaceProfileChoices(browser: browser, space: space)
+                }
             }
-        }
-        Divider()
-        Button("New Folder", systemImage: "folder.badge.plus") { browser.newFolderSpaceID = space.id }
-        Menu("Live Folders") {
-            Button("Add Feed…") {
-                showPinnedRows = true
-                space.pinsCollapsed = false
-                addingRootFeed = true
+            Divider()
+            Button("New Folder", systemImage: "folder.badge.plus") { browser.newFolderSpaceID = space.id }
+            Menu("Live Folders") {
+                Button("Add Feed…") {
+                    showPinnedRows = true
+                    space.pinsCollapsed = false
+                    addingRootFeed = true
+                }
+                Button("GitHub") {
+                    Task { await browser.refreshGitHubPullRequests(in: space) }
+                }
             }
-            Button("GitHub") {
-                Task { await browser.refreshGitHubPullRequests(in: space) }
-            }
-        }
-        Divider()
-        if space.id != Preferences.agentSpaceID,
-           let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.library.websiteProfileName(for: space)) {
-            CollectionShareMenu("Share Space", archive: archive) {
-                sharingCollection = CollectionSnapshot(id: space.id, archive: archive)
-            }
-            if browser.regularSpaces.count > 1 {
-                Menu("Export “\(space.name)” into Folder", systemImage: "folder.badge.plus") {
-                    ForEach(browser.regularSpaces) { destination in
-                        Button {
-                            if archive.copyIntoFolder(in: destination) { browser.library.scheduleSave() }
-                        } label: {
-                            SpaceSymbolView(destination.symbol).menuLabel(destination.name)
+            Divider()
+            if space.id != Preferences.agentSpaceID,
+               let archive = SpaceLinkArchive(space: space, websiteProfileName: browser.library.websiteProfileName(for: space)) {
+                CollectionShareMenu("Share Space", archive: archive) {
+                    sharingCollection = CollectionSnapshot(id: space.id, archive: archive)
+                }
+                if browser.regularSpaces.count > 1 {
+                    Menu("Export “\(space.name)” into Folder", systemImage: "folder.badge.plus") {
+                        ForEach(browser.regularSpaces) { destination in
+                            Button {
+                                if archive.copyIntoFolder(in: destination) { browser.library.scheduleSave() }
+                            } label: {
+                                SpaceSymbolView(destination.symbol).menuLabel(destination.name)
+                            }
+                            .labelStyle(.titleAndIcon)
+                            .disabled(destination.id == space.id)
                         }
-                        .labelStyle(.titleAndIcon)
-                        .disabled(destination.id == space.id)
                     }
                 }
             }
         }
-        Button("Manage Spaces…", systemImage: "slider.horizontal.3") {
-            browser.library.openSettings(pane: "spaces")
-        }
-        Divider()
-        Button("Delete Space", systemImage: "trash", role: .destructive) {
-            browser.spacePendingDeletion = space
-        }
-        .disabled(browser.regularSpaces.count <= 1)
     }
 
     private var shortcutHints: [UUID: Int] {

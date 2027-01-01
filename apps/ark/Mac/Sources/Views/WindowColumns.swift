@@ -3,249 +3,31 @@ import AppKit
 import WebKit
 import BrowserCore
 import VxUI
+import VxWorkspace
 
-/// The window's three columns, sidebar | page | panel, on AppKit's split view.
-///
-/// Resizing a column moves frames directly, at the display's frame rate, with no SwiftUI layout
-/// pass in between. While a divider drags, the web views are told a live resize is under way, the
-/// same signal a window resize gives them, so the page reflows the way it does then.
-/// Each column's content is still SwiftUI.
-struct WindowColumns: NSViewControllerRepresentable {
+extension Browser: WorkspaceSidebarWindow {
+    var sidebarRange: ClosedRange<CGFloat> { Sidebar.minimumWidth...Sidebar.maximumWidth }
+    var defaultSidebarWidth: CGFloat { Sidebar.defaultWidth }
+    var workspaceGutter: CGFloat { PageCard.inset }
+    var dockDuration: Double { Motion.dockDuration }
+    var workspacePanelOpen: Bool { panel != nil }
+    func closeWorkspacePanel() { panel = nil }
+    func didMountContent(_ view: NSView) { horizontalTabDrag.column = view }
+    func forwardsLiveResize(to view: NSView) -> Bool { view is WKWebView }
+}
+
+struct WindowColumns: View {
     let browser: Browser
-    /// Passed in, rather than read inside, so a change reaches `updateNSViewController`.
-    let sidebarDocked: Bool
-    let panelOpen: Bool
-    var sidebarOnRight = false
+    let edge: WorkspaceEdge
 
-    func makeNSViewController(context: Context) -> ColumnsController {
-        ColumnsController(browser: browser, sidebarDocked: sidebarDocked, panelOpen: panelOpen,
-                          sidebarOnRight: sidebarOnRight)
-    }
-
-    func updateNSViewController(_ controller: ColumnsController, context: Context) {
-        controller.setColumns(sidebarDocked: sidebarDocked, panelOpen: panelOpen)
-    }
-}
-
-final class ColumnsController: NSSplitViewController {
-    private let browser: Browser
-    private let sidebarItem: NSSplitViewItem
-    private let pageItem: NSSplitViewItem
-    private let panelItem: NSSplitViewItem
-    private var startsDocked: Bool
-    private var startsOpen: Bool
-    private var placed = false
-    private var updateScheduled = false
-    private let sidebarOnRight: Bool
-
-    init(browser: Browser, sidebarDocked: Bool, panelOpen: Bool, sidebarOnRight: Bool = false) {
-        self.browser = browser
-        self.sidebarOnRight = sidebarOnRight
-        startsDocked = sidebarDocked
-        startsOpen = panelOpen
-        sidebarItem = NSSplitViewItem(viewController: Self.host(Sidebar().spaceContrast(), browser))
-        pageItem = NSSplitViewItem(viewController: Self.host(PageColumn().modifier(SpaceDropTint()), browser))
-        panelItem = NSSplitViewItem(viewController: Self.host(PanelColumn(onLeft: sidebarOnRight).spaceContrast(), browser))
-        super.init(nibName: nil, bundle: nil)
-
-        sidebarItem.canCollapse = true
-        sidebarItem.minimumThickness = Sidebar.minimumWidth
-        sidebarItem.maximumThickness = Sidebar.maximumWidth
-        // The page takes up a window resize; the side columns keep their widths.
-        sidebarItem.holdingPriority = .init(sidebarOnRight ? 250 : 260)
-        pageItem.holdingPriority = .init(240)
-        pageItem.minimumThickness = 320
-        panelItem.canCollapse = true
-        panelItem.minimumThickness = 240
-        panelItem.maximumThickness = 560
-        // The trailing column needs lower holding priority than the leading column to follow
-        // its divider. The page has the lowest priority so it absorbs window resizes.
-        panelItem.holdingPriority = .init(sidebarOnRight ? 260 : 250)
-    }
-
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    private static func host<V: View>(_ view: V, _ browser: Browser) -> NSViewController {
-        let host = NSHostingController(rootView: view.environment(browser).environment(browser.library)
-            .ignoresSafeArea())
-        // The split view sets the frames; SwiftUI mustn't add size constraints of its own.
-        host.sizingOptions = []
-        // Each hosting view would otherwise inset its content by the transparent title bar, which
-        // pushes the columns down and leaves a gap above the traffic-light row.
-        host.safeAreaRegions = []
-        host.view.wantsLayer = true
-        host.view.layer?.backgroundColor = .clear
-        return host
-    }
-
-    override func loadView() {
-        let split = ColumnsSplitView()
-        split.isVertical = true
-        split.dividerStyle = .thin
-        split.pageView = { [weak self] in self?.pageItem.viewController.view }
-        split.onDragEnded = { [weak self] moved in if moved { self?.saveWidths() } }
-        split.resetSidebarAt = { [weak self] x in
-            guard let self, !sidebarItem.isCollapsed else { return false }
-            let sidebar = sidebarItem.viewController.view
-            let frame = sidebar.convert(sidebar.bounds, to: splitView)
-            let edge = sidebarOnRight ? frame.minX : frame.maxX
-            let intoDivider = sidebarOnRight ? edge - x : x - edge
-            guard (-3...(splitView.dividerThickness + 3)).contains(intoDivider) else { return false }
-            setWidth(Sidebar.defaultWidth, onRight: sidebarOnRight)
-            saveWidths()
-            return true
+    var body: some View {
+        WorkspaceColumns(browser, edge: edge) {
+            Sidebar().spaceContrast().environment(browser).environment(browser.library)
+        } content: {
+            PageColumn().modifier(SpaceDropTint()).environment(browser).environment(browser.library)
+        } panel: {
+            PanelColumn(onLeft: edge == .right).spaceContrast().environment(browser).environment(browser.library)
         }
-        splitView = split
-        super.loadView()
-    }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        addSplitViewItem(sidebarOnRight ? panelItem : sidebarItem)
-        addSplitViewItem(pageItem)
-        browser.horizontalTabDrag.column = pageItem.viewController.view
-        addSplitViewItem(sidebarOnRight ? sidebarItem : panelItem)
-    }
-
-    /// Sets the saved widths once there's a size to set them in, then collapses what starts closed.
-    /// Collapsed columns come back at the width they had, so both are placed open first.
-    override func viewDidLayout() {
-        super.viewDidLayout()
-        guard !placed, splitView.bounds.width > 0 else { return }
-        placed = true
-        setWidth(browser.sidebarWidth, onRight: sidebarOnRight)
-        setWidth(browser.panelWidth, onRight: !sidebarOnRight)
-        sidebarItem.isCollapsed = !startsDocked
-        panelItem.isCollapsed = !startsOpen
-    }
-
-    func setColumns(sidebarDocked: Bool, panelOpen: Bool) {
-        guard startsDocked != sidebarDocked || startsOpen != panelOpen else { return }
-        startsDocked = sidebarDocked
-        startsOpen = panelOpen
-        // Collapsing an NSSplitViewItem immediately lays out the hosted SwiftUI
-        // views. Let the representable finish rendering first, and coalesce
-        // changes to both columns into one resize using the latest state.
-        guard placed, !updateScheduled else { return }
-        updateScheduled = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.updateScheduled = false
-            self.animateColumns()
-        }
-    }
-
-    /// An interrupted animation (another toggle, a layout pass) can leave a column where it was: put
-    /// both on what the app now wants.
-    /// An open column also gets its saved width back, which an interrupted collapse can shrink.
-    private func settle() {
-        for item in [sidebarItem, panelItem] where item.isCollapsed != wantsCollapsed(item) {
-            item.isCollapsed = wantsCollapsed(item)
-        }
-        if !sidebarItem.isCollapsed, abs(sidebarItem.viewController.view.frame.width - browser.sidebarWidth) > 1 {
-            setWidth(browser.sidebarWidth, onRight: sidebarOnRight)
-        }
-        if !panelItem.isCollapsed, abs(panelItem.viewController.view.frame.width - browser.panelWidth) > 1 {
-            setWidth(browser.panelWidth, onRight: !sidebarOnRight)
-        }
-    }
-
-    private func setWidth(_ width: CGFloat, onRight: Bool) {
-        let position = onRight ? splitView.bounds.width - width - splitView.dividerThickness : width
-        splitView.setPosition(position, ofDividerAt: onRight ? 1 : 0)
-    }
-
-    /// Whether `item` should be collapsed, from the app's state (not from the split view, which can be
-    /// mid-animation).
-    private func wantsCollapsed(_ item: NSSplitViewItem) -> Bool {
-        item === sidebarItem ? !startsDocked : !startsOpen
-    }
-
-    private func animateColumns() {
-        let changes = [sidebarItem, panelItem].filter { $0.isCollapsed != wantsCollapsed($0) }
-        guard !changes.isEmpty else { return }
-        let webViews = (splitView as? ColumnsSplitView)?.beginLiveResize() ?? []
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Motion.dockDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            context.allowsImplicitAnimation = true
-            for item in changes { item.animator().isCollapsed = wantsCollapsed(item) }
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                ColumnsSplitView.endLiveResize(webViews)
-                self?.settle()
-            }
-        }
-    }
-
-    private func saveWidths() {
-        if !sidebarItem.isCollapsed { browser.sidebarWidth = sidebarItem.viewController.view.frame.width }
-        if !panelItem.isCollapsed { browser.panelWidth = panelItem.viewController.view.frame.width }
-        // Dragged shut past the minimum: the app's state follows.
-        if sidebarItem.isCollapsed == startsDocked { browser.toggleSidebar() }
-        if panelItem.isCollapsed, browser.panel != nil { browser.panel = nil }
-    }
-
-    // MARK: Split view delegate
-
-
-    // A divider outside a collapsed item conflicts with AppKit's safe-area
-    // constraints. PageColumn supplies the same inset at the exposed edge.
-    override func splitView(_ splitView: NSSplitView, shouldHideDividerAt dividerIndex: Int) -> Bool {
-        let neighbour = sidebarOnRight ? (dividerIndex == 0 ? panelItem : sidebarItem)
-                                       : (dividerIndex == 0 ? sidebarItem : panelItem)
-        return neighbour.isCollapsed
-    }
-
-    /// A collapsed column's divider can't be dragged open; the buttons and shortcuts open it.
-    override func splitView(_ splitView: NSSplitView, effectiveRect proposedEffectiveRect: NSRect,
-                            forDrawnRect drawnRect: NSRect, ofDividerAt dividerIndex: Int) -> NSRect {
-        let neighbour = sidebarOnRight ? (dividerIndex == 0 ? panelItem : sidebarItem)
-                                       : (dividerIndex == 0 ? sidebarItem : panelItem)
-        if neighbour.isCollapsed { return .zero }
-        // A little wider than drawn, so the edge is easy to catch.
-        return proposedEffectiveRect.insetBy(dx: -3, dy: 0)
-    }
-}
-
-/// The split view itself: clear dividers as wide as the gap around the page, and live-resize
-/// signalling to the web views while one drags.
-final class ColumnsSplitView: NSSplitView {
-    var pageView: () -> NSView? = { nil }
-    /// After a click on a divider: whether it actually moved anything.
-    var onDragEnded: (_ moved: Bool) -> Void = { _ in }
-    var resetSidebarAt: (CGFloat) -> Bool = { _ in false }
-
-    override var dividerThickness: CGFloat { PageCard.inset }
-    override var dividerColor: NSColor { .clear }
-    override func drawDivider(in rect: NSRect) {}
-
-    /// NSSplitView tracks a divider drag inside `mouseDown`, so this brackets the whole drag.
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2, resetSidebarAt(convert(event.locationInWindow, from: nil).x) { return }
-        let webViews = beginLiveResize()
-        let before = subviews.map(\.frame)
-        super.mouseDown(with: event)
-        Self.endLiveResize(webViews)
-        // A plain click on a divider (or the gap around the page) mustn't touch the app's state.
-        onDragEnded(subviews.map(\.frame) != before)
-    }
-
-    /// Tells every web view in the page column that a live resize has started, like a window resize.
-    func beginLiveResize() -> [NSView] {
-        guard let root = pageView() else { return [] }
-        let webViews = Self.webViews(in: root)
-        webViews.forEach { $0.viewWillStartLiveResize() }
-        return webViews
-    }
-
-    static func endLiveResize(_ webViews: [NSView]) {
-        webViews.forEach { $0.viewDidEndLiveResize() }
-    }
-
-    private static func webViews(in view: NSView) -> [NSView] {
-        if view is WKWebView { return [view] }
-        return view.subviews.flatMap(webViews)
     }
 }
 
@@ -263,127 +45,34 @@ private struct PageColumn: View {
     @AppStorage("ark.bookmarks.sidebar") private var bookmarksSidebar = false
     @AppStorage("ark.sidebar.position") private var sidebarPosition = "left"
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage(SpacePalette.sidebarGlassKey) private var glass = true
     @State private var revealingTabs = false
     @State private var previewHoldingBar: UUID?
-    @State private var tabBarAnchor = PopupAnchor()
     private var horizontal: Bool { sidebarPosition == "top" || sidebarPosition == "bottom" }
     private var barMenuOpen: Bool { browser.sidebarSiteMenu == .horizontalSiteControls || browser.isSpacePickerPresented }
-    private var showsFloatingBar: Bool {
-        horizontal && !browser.isSidebarDocked && (revealingTabs || previewHoldingBar != nil ||
-            browser.horizontalTabDrag.source != nil || browser.horizontalTabDrag.draggingFromPanel || barMenuOpen)
-    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if sidebarPosition == "top" && browser.isSidebarDocked { HorizontalBrowserTabs(above: true) }
-            if bookmarksBar, !bookmarksSidebar, !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true,
-               !bookmarksNewTabOnly || browser.currentTab?.url == nil {
-                BookmarkBar()
-            }
-            VStack(spacing: 0) {
-                if browser.activeSplit == nil, browser.showsPageToolbar, let tab = browser.currentTab {
-                    SitePaneHeader(tab: tab, split: nil, focused: true)
+        WorkspaceCanvas(browser.workspaceLayout(at: WorkspaceEdge(preference: sidebarPosition)),
+                        revealing: $revealingTabs, gutter: PageCard.inset, glass: glass,
+                        fullScreen: browser.isFullScreen, popoverOpen: barMenuOpen || previewHoldingBar != nil,
+                        dragging: browser.horizontalTabDrag.source != nil || browser.horizontalTabDrag.draggingFromPanel) { showsFloatingBar in
+            page(showsFloatingBar: showsFloatingBar)
+        } bar: { above, floating in
+            if floating {
+                HorizontalBrowserTabs(above: above) { id, visible in
+                    if visible { previewHoldingBar = id }
+                    else if previewHoldingBar == id { previewHoldingBar = nil }
                 }
-                PageArea(
-                    sidebarOnRight: sidebarPosition == "right",
-                    bottomBarOverlap: sidebarPosition == "bottom" && showsFloatingBar
-                        ? HorizontalBrowserTabs.height - PageCard.inset : 0
-                )
-                    .overlay {
-                        if hidePage, let mode = browser.commandBar, mode != .commands {
-                            Color(nsColor: .windowBackgroundColor)
-                                .onTapGesture { browser.dismissCommandBar() }
-                        }
-                    }
-                    .background(PageCardMarker(browser: browser))
-            }
-            // AppKit still tracks the split and developer controls beneath an overlay.
-            .environment(\.vxTooltipsEnabled, !browser.isSidebarPeeking && !showsFloatingBar)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.splitDropPageFrame = $0 }
-            .overlay(alignment: .topLeading) {
-                if let drop = browser.sidebarPageDrop {
-                    let rect = drop.preview
-                    RoundedRectangle(cornerRadius: PageCard.radius)
-                        .fill(dropColor.opacity(0.16))
-                        .overlay { RoundedRectangle(cornerRadius: PageCard.radius).strokeBorder(dropColor.opacity(0.7), lineWidth: 2) }
-                        .frame(width: max(0, rect.width), height: max(0, rect.height))
-                        .offset(x: rect.minX, y: rect.minY)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-            .allowsHitTesting(browser.draftSpace == nil)
-            .accessibilityHidden(browser.draftSpace != nil)
-            .overlay {
-                if let draft = browser.draftSpace {
-                    let surface = SpacePalette.surface(for: draft, dark: colorScheme == .dark)
-                    BrowserWindowBackground(gradient: draft.gradient, color: Color(nsColor: surface.color),
-                                            opacity: surface.opacity, spaceID: draft.id,
-                                            isIntroHoldingSidebar: false, presentation: .plain)
-                        .overlay { Color.primary.opacity(0.035) }
-                }
-            }
-            .clipShape(.rect(cornerRadius: browser.activeSplit == nil ? PageCard.radius : 0))
-            .background {
-                if browser.activeSplit == nil {
-                    RoundedRectangle(cornerRadius: PageCard.radius)
-                        .fill(Color(nsColor: .textBackgroundColor))
-                        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-                }
-            }
-            .padding(.vertical, PageCard.inset)
-            if sidebarPosition == "bottom" && browser.isSidebarDocked { HorizontalBrowserTabs(above: false) }
-        }
-        .padding(.leading, (sidebarPosition == "right" ? browser.panel == nil : horizontal || !browser.isSidebarDocked) ? PageCard.inset : 0)
-        .padding(.trailing, (sidebarPosition == "right" ? !browser.isSidebarDocked : browser.panel == nil) ? PageCard.inset : 0)
-        .overlay(alignment: sidebarPosition == "top" ? .top : .bottom) {
-            if horizontal && !browser.isSidebarDocked {
-                VStack(spacing: 0) {
-                    if showsFloatingBar {
-                        HorizontalBrowserTabs(above: sidebarPosition == "top") { id, visible in
-                            if visible { previewHoldingBar = id }
-                            else if previewHoldingBar == id { previewHoldingBar = nil }
-                        }
-                            .background {
-                                if glass && !reduceTransparency {
-                                    // Keep the page title and developer URL from showing through the strip.
-                                    let shape = RoundedRectangle(cornerRadius: 10)
-                                    shape.fill(Color(nsColor: .windowBackgroundColor))
-                                        .overlay { Color.clear.glassEffect(.regular, in: shape) }
-                                } else { Color(nsColor: .windowBackgroundColor) }
-                            }
-                    } else {
-                        Color.clear.frame(height: 6).contentShape(Rectangle())
-                    }
-                }
-                .background {
-                    MacHoverArea(updateAnchor: { tabBarAnchor.view = $0 }) { inside in
-                        revealingTabs = inside || pointerInsideTabBar
-                    }
-                    .id(barMenuOpen)
-                    .id(browser.isFullScreen)
-                }
-                .onChange(of: barMenuOpen || previewHoldingBar != nil) { _, open in
-                    // AppKit can send the pointer exit to the popover instead of the bar.
-                    if !open { revealingTabs = pointerInsideTabBar }
-                }
-                .onChange(of: browser.isFullScreen) { revealingTabs = false }
-                // Active-app tracking stops without an exit if focus leaves Ark over the strip.
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
-                    revealingTabs = false
-                }
+            } else {
+                HorizontalBrowserTabs(above: above)
             }
         }
         .onChange(of: sidebarPosition) {
-            revealingTabs = false
             previewHoldingBar = nil
             browser.isSpacePickerPresented = false
             browser.clearSidebarPinSelection()
         }
         .onChange(of: browser.isSidebarDocked) {
-            revealingTabs = false
             previewHoldingBar = nil
             browser.isSpacePickerPresented = false
             if browser.sidebarSiteMenu == .horizontalSiteControls { browser.sidebarSiteMenu = nil }
@@ -393,9 +82,64 @@ private struct PageColumn: View {
         }
     }
 
-    private var pointerInsideTabBar: Bool {
-        guard let bar = tabBarAnchor.view, let window = bar.window else { return false }
-        return bar.bounds.contains(bar.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    @ViewBuilder
+    private func page(showsFloatingBar: Bool) -> some View {
+        if bookmarksBar, !bookmarksSidebar, !browser.currentSpace.isPrivate, browser.currentTab?.isPrivate != true,
+           !bookmarksNewTabOnly || browser.currentTab?.url == nil {
+            BookmarkBar()
+        }
+        VStack(spacing: 0) {
+            if browser.activeSplit == nil, browser.showsPageToolbar, let tab = browser.currentTab {
+                SitePaneHeader(tab: tab, split: nil, focused: true)
+            }
+            PageArea(
+                sidebarOnRight: sidebarPosition == "right",
+                bottomBarOverlap: sidebarPosition == "bottom" && showsFloatingBar
+                    ? HorizontalBrowserTabs.height - PageCard.inset : 0
+            )
+                .overlay {
+                    if hidePage, let mode = browser.commandBar, mode != .commands {
+                        Color(nsColor: .windowBackgroundColor)
+                            .onTapGesture { browser.dismissCommandBar() }
+                    }
+                }
+                .background(PageCardMarker(browser: browser))
+        }
+        // AppKit still tracks the split and developer controls beneath an overlay.
+        .environment(\.vxTooltipsEnabled, !browser.isSidebarPeeking && !showsFloatingBar)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.splitDropPageFrame = $0 }
+        .overlay(alignment: .topLeading) {
+            if let drop = browser.sidebarPageDrop {
+                let rect = drop.preview
+                RoundedRectangle(cornerRadius: PageCard.radius)
+                    .fill(dropColor.opacity(0.16))
+                    .overlay { RoundedRectangle(cornerRadius: PageCard.radius).strokeBorder(dropColor.opacity(0.7), lineWidth: 2) }
+                    .frame(width: max(0, rect.width), height: max(0, rect.height))
+                    .offset(x: rect.minX, y: rect.minY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .allowsHitTesting(browser.draftSpace == nil)
+        .accessibilityHidden(browser.draftSpace != nil)
+        .overlay {
+            if let draft = browser.draftSpace {
+                let surface = SpacePalette.surface(for: draft, dark: colorScheme == .dark)
+                BrowserWindowBackground(gradient: draft.gradient, color: Color(nsColor: surface.color),
+                                        opacity: surface.opacity, spaceID: draft.id,
+                                        isIntroHoldingSidebar: false, presentation: .plain)
+                    .overlay { Color.primary.opacity(0.035) }
+            }
+        }
+        .clipShape(.rect(cornerRadius: browser.activeSplit == nil ? PageCard.radius : 0))
+        .background {
+            if browser.activeSplit == nil {
+                RoundedRectangle(cornerRadius: PageCard.radius)
+                    .fill(Color(nsColor: .textBackgroundColor))
+                    .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+            }
+        }
+        .padding(.vertical, PageCard.inset)
     }
 }
 
@@ -732,13 +476,9 @@ private struct HorizontalBrowserTabs: View {
 private struct PanelColumn: View {
     let onLeft: Bool
     @Environment(Browser.self) private var browser
-    @State private var lastTool = Preferences.lastPanelTool
 
     var body: some View {
-        RightPanel(toolID: browser.panel ?? lastTool)
-            .frame(minWidth: 0, maxWidth: .infinity)
-            .padding(.vertical, PageCard.inset)
-            .padding(onLeft ? .leading : .trailing, PageCard.inset)
-            .onChange(of: browser.panel) { _, new in if let new { lastTool = new } }
+        WorkspaceToolsPanel(selection: browser.panel, fallback: Preferences.lastPanelTool,
+                            onLeft: onLeft, gutter: PageCard.inset) { RightPanel(toolID: $0) }
     }
 }

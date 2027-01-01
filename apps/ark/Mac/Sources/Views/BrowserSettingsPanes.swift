@@ -37,7 +37,7 @@ struct GeneralSettings: View {
                     }
                 }.id("Default browser")
             }
-            if !links.pages.isEmpty { links }
+            links
             Section("Startup and quitting") {
                 Toggle(isOn: $startsFresh) {
                     Text("Start with a fresh window")

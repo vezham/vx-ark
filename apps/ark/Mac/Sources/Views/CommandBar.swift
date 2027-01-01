@@ -1,3 +1,4 @@
+import VxWorkspace
 import SwiftUI
 import AppKit
 import Observation
@@ -323,33 +324,15 @@ struct CommandBar: View {
     }
 
     private var overlay: some View {
-        ZStack(alignment: .top) {
-            Color.black.opacity(0.18)
-                .contentShape(.rect)
-                .onTapGesture { close() }
+        WorkspaceCommandPalette(anchor: paneAnchor, compact: compactPanes, fieldHeight: Self.searchHeight,
+                                dismiss: close) { panel(resultsHeight: $0) }
+    }
 
-            if mode == .editCurrent, let split = browser.activeSplit, let id = browser.currentTab?.id {
-                GeometryReader { proxy in
-                    // SplitPageView lives inside a separate AppKit column. Use its
-                    // window coordinates, including any toolbar and docked sidebar.
-                    let window = CGRect(origin: .zero, size: proxy.size)
-                    let page = browser.pageCardFrame() ?? window
-                    let pane = split.layout.placement(in: page, gutter: compactPanes ? 4 : 8).panes[id] ?? page
-                    // Leave room for the address and a suggestion even in a tiny pane.
-                    let width = max(0, min(640, window.width - 24, max(272, pane.width - 24)))
-                    let left = max(12, min(pane.midX - width / 2, window.maxX - width - 12))
-                    let inset = max(compactPanes ? 32.0 : 40.0, min(90, pane.height * 0.1))
-                    let top = max(12, min(pane.minY + inset, window.maxY - 160))
-                    let available = max(84, min(pane.maxY, window.maxY) - top - Self.searchHeight - 16)
-                    panel(resultsHeight: min(420, available))
-                        .frame(width: width)
-                        .offset(x: left, y: top)
-                }
-            } else {
-                panel()
-                    .padding(.top, 96)
-                    .padding(.horizontal, 40)
-            }
+    private var paneAnchor: ((CGRect) -> CGRect)? {
+        guard mode == .editCurrent, let split = browser.activeSplit, let id = browser.currentTab?.id else { return nil }
+        return { window in
+            let page = browser.pageCardFrame() ?? window
+            return split.layout.placement(in: page, gutter: compactPanes ? 4 : 8).panes[id] ?? page
         }
     }
 

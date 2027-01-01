@@ -213,9 +213,7 @@ final class Browser {
     var sidebarWidth: CGFloat { didSet { Preferences.sidebarWidth = sidebarWidth } }
     /// Shared by the floating sidebar and page overlays. Only the final width is saved.
     var floatingSidebarResizeDelta: CGFloat = 0
-    var floatingSidebarWidth: CGFloat {
-        min(Sidebar.maximumWidth, max(Sidebar.minimumWidth, sidebarWidth + floatingSidebarResizeDelta))
-    }
+
     /// Find on page, when the find bar is open.
     var find: FindState?
     /// The page find last searched, so its marks can be cleared after a tab switch.

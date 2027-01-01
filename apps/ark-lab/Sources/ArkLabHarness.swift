@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import BrowserCore
 import Extensibility
+import VxLab
 
 /// The ArkLab target compiles Ark’s Mac UI with the `ARK_LAB` flag, sample data
 /// and a local control channel.
@@ -14,8 +15,8 @@ import Extensibility
 enum ArkLabHarness {
     static let controlPort = UInt16((Bundle.main.object(forInfoDictionaryKey: "ArkLabControlPort") as? NSNumber)?.intValue ?? 47930)
 
-    private static var servers: [Int: ArkLabHTTPServer] = [:]
-    private static var control: ArkLabHTTPServer?
+    private static var servers: [Int: LabHTTPServer] = [:]
+    private static var control: LabHTTPServer?
     private weak static var delegate: AppDelegate?
     private static let defaults = UserDefaults.standard
 
@@ -35,22 +36,7 @@ enum ArkLabHarness {
     static func start(delegate: AppDelegate) {
         self.delegate = delegate
         for s in ArkLabMocks.servers where s.isUp { startMock(s.port) }
-        ArkLabInput.watchMenus()
-        let control = ArkLabHTTPServer(port: controlPort) { request in
-            // Driving the app must never take the screen from whatever you are using. If a click or
-            // a focused field makes Ark Lab active, hand activation straight back.
-            let before = NSWorkspace.shared.frontmostApplication
-            let wasActive = NSApp.isActive
-            let response = await route(request)
-            let wantsFront = request.path == "/do" && request.json["action"] as? String == "front"
-            if !wasActive, !wantsFront {
-                try? await Task.sleep(for: .milliseconds(120))
-                if NSApp.isActive, let before, before.processIdentifier != ProcessInfo.processInfo.processIdentifier {
-                    before.activate()
-                }
-            }
-            return response
-        }
+        let control = LabHTTPServer.control(port: controlPort, appName: "Ark Lab", routes: routes, handle: route)
         control.start()
         self.control = control
         NSLog("Ark Lab: control channel on http://127.0.0.1:\(controlPort)")
@@ -70,8 +56,8 @@ enum ArkLabHarness {
 
     private static func startMock(_ port: Int) {
         guard servers[port] == nil else { return }
-        let server = ArkLabHTTPServer(port: UInt16(port)) { request in
-            if request.path == "/favicon.ico" { return HTTPResponse(status: 404, body: "") }
+        let server = LabHTTPServer(port: UInt16(port)) { request in
+            if request.path == "/favicon.ico" { return .error("No icon", status: 404) }
             return .html(ArkLabMocks.page(port: port, path: request.path))
         }
         server.start()
@@ -147,68 +133,15 @@ enum ArkLabHarness {
 
     // MARK: Control channel
 
-    private static func route(_ r: ArkLabHTTPServer.Request) async -> HTTPResponse {
-        // Pages can reach localhost, but always send an Origin; the CLI doesn't.
-        if let origin = r.headers["origin"], !origin.hasPrefix("http://127.0.0.1"), !origin.hasPrefix("http://localhost:\(controlPort)") {
-            return .error("Forbidden", status: 403)
-        }
+    private static func route(_ r: LabHTTPServer.Request) async -> LabResponse {
         guard let delegate, let library = Optional(delegate.library) else { return .error("Not ready", status: 503) }
         let j = r.json
         func num(_ k: String) -> Double? { (j[k] as? NSNumber)?.doubleValue ?? r.query[k].flatMap(Double.init) }
         func str(_ k: String) -> String? { j[k] as? String ?? r.query[k] }
-        let mods = ArkLabInput.flags(j["mods"] as? [String] ?? (str("mods")?.split(separator: ",").map(String.init) ?? []))
 
         switch (r.method, r.path) {
-        case ("GET", "/"), ("GET", "/health"):
-            return .json(["ok": true, "app": "Ark Lab", "routes": routes])
         case ("GET", "/state"):
             return .json(state(library))
-        case ("GET", "/window"):
-            return .json(windowInfo() ?? ["error": "No window"])
-        case ("GET", "/tree"):
-            ArkLabInput.debugAttributes = r.query["debug"] == "1"
-            return .json(ArkLabInput.tree(maxDepth: Int(num("depth") ?? 40)))
-        case ("GET", "/find"), ("POST", "/find"):
-            let found = ArkLabInput.find(str("text") ?? "", role: str("role"))
-            return .json(found.prefix(30).map { f in
-                ["label": ArkLabInput.label(f.element) ?? "",
-                 "role": ArkLabInput.role(f.element) ?? "",
-                 "frame": [Int(f.frame.minX), Int(f.frame.minY), Int(f.frame.width), Int(f.frame.height)]] as [String: Any]
-            })
-        case ("POST", "/click"):
-            guard let x = num("x"), let y = num("y") else { return .error("Give x and y in window points") }
-            await ArkLabInput.click(x: x, y: y, count: Int(num("count") ?? 1), right: j["right"] as? Bool ?? false, flags: mods)
-            return .ok
-        case ("POST", "/press"):
-            guard let text = str("text") else { return .error("Give text: a label, title or identifier") }
-            let found = ArkLabInput.find(text, role: str("role"))
-            let index = Int(num("index") ?? 0)
-            guard found.indices.contains(index) else { return .error("Nothing matches \"\(text)\" (\(found.count) found)", status: 404) }
-            let how = await ArkLabInput.press(found[index])
-            let f = found[index].frame
-            return .json(["ok": true, "how": how, "matches": found.count, "frame": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]])
-        case ("POST", "/hover"):
-            guard let x = num("x"), let y = num("y") else { return .error("Give x and y") }
-            ArkLabInput.hover(x: x, y: y)
-            return .ok
-        case ("POST", "/drag"):
-            guard let from = j["from"] as? [Double], let to = j["to"] as? [Double], from.count == 2, to.count == 2 else {
-                return .error("Give from: [x, y] and to: [x, y]")
-            }
-            await ArkLabInput.drag(from: (from[0], from[1]), to: (to[0], to[1]), steps: Int(num("steps") ?? 12), flags: mods)
-            return .ok
-        case ("POST", "/scroll"):
-            guard let x = num("x"), let y = num("y") else { return .error("Give x and y") }
-            ArkLabInput.scroll(x: x, y: y, dx: num("dx") ?? 0, dy: num("dy") ?? 0)
-            return .ok
-        case ("POST", "/type"):
-            guard let text = str("text") else { return .error("Give text") }
-            await ArkLabInput.type(text)
-            return .ok
-        case ("POST", "/key"):
-            guard let key = str("key") else { return .error("Give key, like \"k\", \"return\", \"escape\", \"left\"") }
-            ArkLabInput.key(key, flags: mods)
-            return .ok
         case ("POST", "/do"):
             return await perform(str("action") ?? "", j, library: library)
         case ("POST", "/agent/run"):
@@ -233,14 +166,12 @@ enum ArkLabHarness {
     }
 
     private static let routes = [
-        "GET /state", "GET /window", "GET /tree?depth=", "GET /find?text=&role=",
-        "POST /click {x,y,count?,right?,mods?}", "POST /press {text,role?,index?}", "POST /hover {x,y}",
-        "POST /drag {from,to,steps?}", "POST /scroll {x,y,dy,dx?}", "POST /type {text}", "POST /key {key,mods?}",
+        "GET /state",
         "POST /do {action,…}", "POST /agent/run {scenario,delay?,wait?}", "POST /agent/call {tool,args,agent?}", "POST /reset",
     ]
 
     /// App-level actions that would be fiddly to click: layout, appearance, window size.
-    private static func perform(_ action: String, _ j: [String: Any], library: Library) async -> HTTPResponse {
+    private static func perform(_ action: String, _ j: [String: Any], library: Library) async -> LabResponse {
         guard let browser = library.activeWindow else { return .error("No window", status: 503) }
         switch action {
         case "welcomeFocus":
@@ -305,7 +236,7 @@ enum ArkLabHarness {
             default: NSApp.appearance = nil
             }
         case "resize":
-            guard let window = ArkLabInput.window, let w = j["width"] as? Double, let h = j["height"] as? Double else { return .error("Give width and height") }
+            guard let window = LabInput.window, let w = j["width"] as? Double, let h = j["height"] as? Double else { return .error("Give width and height") }
             var f = window.frame
             f.origin.y += f.height - h
             f.size = CGSize(width: w, height: h)
@@ -313,7 +244,7 @@ enum ArkLabHarness {
         case "front":
             // The one action that's meant to bring Ark Lab forward.
             NSApp.activate()
-            ArkLabInput.window?.makeKeyAndOrderFront(nil)
+            LabInput.window?.makeKeyAndOrderFront(nil)
         case "radarStop", "radarStart":
             guard let port = j["port"] as? Int, RadarStore.shared.servers.contains(where: { $0.port == port }) else {
                 return .error("Give port, one of \(RadarStore.shared.servers.map(\.port))")
@@ -353,7 +284,7 @@ enum ArkLabHarness {
             // Mouse events straight into the page's DOM at a window point. WebKit ignores posted clicks
             // while Ark Lab is in the background, so the comment tool is driven this way.
             guard let x = j["x"] as? Double, let y = j["y"] as? Double, let tab = browser.currentTab,
-                  let window = ArkLabInput.window else { return .error("Give x and y in window points") }
+                  let window = LabInput.window else { return .error("Give x and y in window points") }
             let view = library.controller(for: tab).page.view
             var p = view.convert(NSPoint(x: x, y: window.frame.height - y), from: nil)
             if !view.isFlipped { p.y = view.bounds.height - p.y }
@@ -389,7 +320,7 @@ enum ArkLabHarness {
             // Which Settings pane shows (general, spaces, privacy, extensions, agents, engine).
             defaults.set(j["tab"] as? String ?? "general", forKey: "settingsTab")
         case "closeMenus":
-            ArkLabInput.closeMenus()
+            LabInput.closeMenus()
         case "pauseAgents":
             (j["paused"] as? Bool ?? true) ? library.agents.stopAll() : library.agents.resume()
         case "clearActivity":
@@ -398,17 +329,6 @@ enum ArkLabHarness {
             return .error("Actions: radarStop/radarStart {port}, radarAdd, radarRemove {port}, radarClear, radarRestore, newTab {url}, selectSpace {name}, selectTab {index}, panel {tool|null}, toggleSidebar, toast {text}, appearance {mode}, resize {width,height}, front, pauseAgents {paused}, clearActivity")
         }
         return .ok
-    }
-
-    private static func windowInfo() -> [String: Any]? {
-        guard let window = ArkLabInput.window else { return nil }
-        let primary = NSScreen.screens.first?.frame.height ?? 0
-        let f = window.frame
-        return ["id": window.windowNumber, "isKey": window.isKeyWindow,
-                "points": [Int(f.width), Int(f.height)],
-                "scale": window.backingScaleFactor,
-                // For `screencapture -R`: global, top-left origin.
-                "screenRect": [Int(f.minX), Int(primary - f.maxY), Int(f.width), Int(f.height)]]
     }
 
     private static func state(_ library: Library) -> [String: Any] {
@@ -422,12 +342,12 @@ enum ArkLabHarness {
         }
         let agents = library.agents!
         return [
-            "window": windowInfo() ?? NSNull(),
+            "window": LabInput.windowInfo() ?? NSNull(),
             "spaces": spaces,
             "panel": b?.panel ?? NSNull(),
             "sidebarDocked": b?.isSidebarDocked ?? false,
             "commandBarOpen": b?.commandBar != nil,
-            "menusOpen": ArkLabInput.openMenus.map { $0.items.map(\.title) },
+            "menusOpen": LabInput.openMenus.map { $0.items.map(\.title) },
             "toast": b?.toast ?? NSNull(),
             "prompt": b?.activePrompt.map { String(describing: $0) } ?? NSNull(),
             "notes": ["open": library.margin.notes.filter { $0.status == .open }.count, "total": library.margin.notes.count],

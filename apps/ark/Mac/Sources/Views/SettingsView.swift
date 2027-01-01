@@ -35,7 +35,19 @@ struct SettingsView: View {
         let results = Self.searchIndex.matches(page.query)
         let scoped = results.filter { page.scope == nil || page.scope == $0.category }
         NavigationSplitView {
-            sidebar(matches: results, firstResult: scoped.first)
+            SettingsSidebar(navigation: $navigation, searchFocus: $searchFocused, groups: Self.groups,
+                            selectedCategory: selectedCategory, matches: results) { pane, selected in
+                    if pane.id == "app" {
+                        VxAppIcon().frame(width: 32, height: 32)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(pane.title).fontWeight(.semibold)
+                            Text(AppInfoSettings.appName).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        pane.icon
+                        Text(pane.title).fontWeight(selected ? .semibold : .regular)
+                    }
+                }
                 .background(settingsTint)
                 .frame(width: 215)
                 .navigationSplitViewColumnWidth(215)
@@ -68,8 +80,7 @@ struct SettingsView: View {
                 SettingsHistoryControls(navigation: $navigation)
             }
         }
-        .frame(minWidth: 880, idealWidth: 900,
-               minHeight: min(680, (NSScreen.main?.visibleFrame.height ?? 732) - 52), idealHeight: 710)
+        .settingsWindowSize()
         .background(WindowAccessor { window in
             if window.toolbarStyle != .unified { window.toolbarStyle = .unified }
         })
@@ -84,98 +95,6 @@ struct SettingsView: View {
     private func open(_ pane: String) {
         searchFocused = false
         navigation.open(pane)
-    }
-
-    private func sidebar(matches: [SettingsSearchIndex.Hit], firstResult: SettingsSearchIndex.Hit?) -> some View {
-        let matching = Set(matches.map(\.category))
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 7) {
-                Button { searchFocused = true } label: { Image(systemName: "magnifyingglass") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
-                    .keyboardShortcut("f", modifiers: .command)
-                    .accessibilityLabel("Search Settings")
-                TextField("Search Settings", text: Binding(get: { page.query }, set: { navigation.search($0) }))
-                    .textFieldStyle(.plain)
-                    .focused($searchFocused)
-                    .onExitCommand { navigation.clearSearch() }
-                    .onSubmit {
-                        if let hit = firstResult {
-                            navigation.showResult(in: hit.pane, target: hit.title)
-                        }
-                    }
-                if page.searching {
-                    Button {
-                        navigation.clearSearch()
-                        searchFocused = true
-                    } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.secondary)
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityLabel("Clear text")
-                }
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(.primary.opacity(0.07), in: Capsule())
-            .padding(.horizontal, 10)
-            .padding(.top, 12)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 12) {
-                        if page.searching {
-                            Button { navigation.filter(nil) } label: {
-                                Label("All Settings", systemImage: "magnifyingglass")
-                                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                                    .background(selectedCategory == nil ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 9))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(selectedCategory == nil ? .isSelected : [])
-                        }
-                        ForEach(Self.groups.indices, id: \.self) { index in
-                            let panes = Self.groups[index].filter { !page.searching || matching.contains($0.id) }
-                            if !panes.isEmpty {
-                                VStack(spacing: 0) {
-                                    ForEach(panes) { pane in
-                                        sidebarRow(pane).id(pane.id)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 10)
-                }
-                .onChange(of: selectedCategory, initial: true) { _, category in
-                    if let category { proxy.scrollTo(category) }
-                }
-            }
-        }
-    }
-
-    private func sidebarRow(_ pane: Pane) -> some View {
-        let selected = selectedCategory == pane.id
-        return Button {
-            if page.searching { navigation.filter(pane.id) } else { open(pane.id) }
-        } label: {
-            HStack(spacing: 9) {
-                if pane.id == "app" {
-                    VxAppIcon().frame(width: 32, height: 32)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(pane.title).fontWeight(.semibold)
-                        Text(AppInfoSettings.appName).font(.caption).foregroundStyle(.secondary)
-                    }
-                } else {
-                    pane.icon
-                    Text(pane.title).fontWeight(selected ? .semibold : .regular)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-            .background(selected ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 9))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private static let searchIndex = SettingsSearchIndex(
@@ -233,21 +152,13 @@ struct SettingsView: View {
         #endif
     }
 
-    struct Pane: Identifiable {
+    struct Pane: SettingsDestination {
         let id: String
         let title: String
         let symbol: String
         let color: Color
         let items: [String]
         var children: [Pane] = []
-
-        var icon: some View {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 20, height: 20)
-                .background(color.gradient, in: RoundedRectangle(cornerRadius: 5))
-        }
     }
 
     private static let releaseNoteItems = ["Show what’s new after updates", "What’s New…"]
@@ -525,29 +436,7 @@ struct SettingsView: View {
     }
 }
 
-struct SettingsLinks: View {
-    let pages: [SettingsView.Pane]
-    let open: (String) -> Void
-
-    var body: some View {
-        Section {
-            ForEach(pages) { page in
-                Button { open(page.id) } label: {
-                    HStack(spacing: 9) {
-                        page.icon.accessibilityHidden(true)
-                        Text(page.title)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .foregroundStyle(.tertiary).accessibilityHidden(true)
-                    }
-                    .frame(minHeight: 30)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
+typealias SettingsLinks = SettingsLinkSection<SettingsView.Pane>
 
 private struct SoftwareUpdateSettings: View {
     var body: some View {
@@ -1928,9 +1817,11 @@ private struct ShortcutSettings: View {
     private func row(_ action: ShortcutTarget) -> some View {
         LabeledContent {
             HStack(spacing: 6) {
-                ShortcutRecorder(action: action, spaces: shortcutSpaces) { message in
+                ShortcutRecorder(action.title(in: shortcutSpaces), keys: shortcuts.keys(for: action, in: shortcutSpaces),
+                                 standalone: [KeyCombo("f12", [])], onReserved: { notes = [action: $0] }) { combo in
+                    let taken = shortcuts.set(action, to: combo, in: shortcutSpaces)
                     notes = [:]
-                    if let message { notes[action] = message }
+                    if let taken { notes[action] = "Taken from \(taken.title(in: shortcutSpaces))" }
                 }
                 Picker("Website priority", selection: Binding(
                     get: { shortcuts.conflictPreference(for: action) },
@@ -1959,91 +1850,5 @@ private struct ShortcutSettings: View {
             }
         }
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// The key field: shows the action's keys, and records new ones while it's on.
-private struct ShortcutRecorder: View {
-    let action: ShortcutTarget
-    let spaces: [Space]
-    /// Called after recording, with a line to show under the row, if any.
-    let recorded: (String?) -> Void
-    @State private var recording = false
-    @State private var monitor: Any?
-
-    private var shortcuts: Shortcuts { Shortcuts.shared }
-
-    var body: some View {
-        Button { recording ? stop() : start() } label: {
-            Text(label)
-                .foregroundStyle(recording || shortcuts.keys(for: action, in: spaces).isEmpty ? .secondary : .primary)
-                .frame(minWidth: 96)
-        }
-        .buttonStyle(.bordered)
-        .tint(recording ? .accentColor : nil)
-        .accessibilityLabel("\(action.title(in: spaces)) shortcut")
-        .accessibilityValue(label)
-        .onDisappear(perform: stop)
-    }
-
-    private var label: String {
-        if recording { return "Type Shortcut" }
-        let keys = shortcuts.keys(for: action, in: spaces)
-        return keys.isEmpty ? "None" : keys.map(\.display).joined(separator: "  ")
-    }
-
-    private func start() {
-        guard monitor == nil else { return }
-        recording = true
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            handle(event)
-            return nil
-        }
-    }
-
-    private func stop() {
-        recording = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-    }
-
-    private func handle(_ event: NSEvent) {
-        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if flags.isEmpty, event.keyCode == 53 { stop(); return }                         // Esc
-        if flags.isEmpty, event.keyCode == 51 || event.keyCode == 117 {                  // Delete
-            shortcuts.set(action, to: nil, in: spaces)
-            recorded(nil)
-            stop()
-            return
-        }
-        // Printable keys require a command modifier. F12 is also a standalone inspector key.
-        guard let combo = KeyCombo(event: event),
-              !combo.modifiers.isDisjoint(with: [.command, .control]) || (combo.key == "f12" && combo.modifiers.isEmpty) else { NSSound.beep(); return }
-        if let owner = KeyCombo.reserved[combo] {
-            recorded("\(combo.display) is kept for \(owner)")
-            stop()
-            return
-        }
-        let taken = shortcuts.set(action, to: combo, in: spaces)
-        recorded(taken.map { "Taken from \($0.title(in: spaces))" })
-        stop()
-    }
-}
-
-/// Sizes a pane's scrolling form to its content, so the Settings window grows and shrinks with
-/// each tab like Safari's does, and only scrolls once a pane is taller than most screens allow.
-private struct FitsContent: ViewModifier {
-    var maxHeight: CGFloat = 640
-    @State private var height: CGFloat?
-
-    func body(content: Content) -> some View {
-        content
-            // Content height only: the insets change as the window resizes, and counting them
-            // fed each resize back into the next until AppKit gave up and crashed.
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height.rounded(.up) } action: { _, h in
-                let next = min(max(h, 120), maxHeight)
-                if abs(next - (height ?? 0)) > 1 { height = next }
-            }
-            .frame(height: height ?? 420)
     }
 }

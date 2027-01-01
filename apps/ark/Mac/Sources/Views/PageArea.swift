@@ -1,3 +1,4 @@
+import VxWorkspace
 import SwiftUI
 import VxUpdates
 import AppKit

@@ -1,15 +1,10 @@
+import VxWorkspace
 import SwiftUI
 import BrowserCore
 import BrowserEngine
 import Suggest
 
-/// An insertion into a visible page, with the preview expressed in page-area coordinates.
-struct SidebarPageDrop: Equatable {
-    let paneID: UUID
-    let axis: TabSplit.Axis
-    let before: Bool
-    let preview: CGRect
-}
+typealias SidebarPageDrop = WorkspaceDrop
 
 extension Browser {
     /// Both tab bars use the same proposed layout for the highlight and the final drop.
@@ -19,25 +14,12 @@ extension Browser {
         let frame = splitDropPageFrame
         guard frame.contains(windowPoint), splitCandidates.contains(where: { $0 === tab }),
               let current = currentTab else { return nil }
-        let bounds = CGRect(origin: .zero, size: frame.size)
-        let point = CGPoint(x: windowPoint.x - frame.minX, y: windowPoint.y - frame.minY)
         let gutter: CGFloat = UserDefaults.standard.bool(forKey: "ark.panes.compact") ? 4 : 8
-        let panes = activeSplit?.layout.placement(in: bounds, gutter: gutter).panes ?? [current.id: bounds]
-        guard let (id, rect) = panes.first(where: { $0.value.contains(point) }),
-              let pane = currentSpace.allTabs.first(where: { $0.id == id }) else { return nil }
-        let x = (point.x - rect.minX) / rect.width
-        let y = (point.y - rect.minY) / rect.height
-        // Reserve the top and bottom quarters for stacked splits. The rest of the page
-        // accepts a left/right split, including a drop directly over its content.
-        let stacked = min(y, 1 - y) < min(0.25, min(x, 1 - x))
-        let preferred: TabSplit.Axis = stacked ? .stacked : .sideBySide
-        guard let axis = [preferred, stacked ? .sideBySide : .stacked].first(where: { canSplitPane(pane, on: $0) }) else { return nil }
-        let horizontal = axis == .sideBySide
-        let before = (horizontal ? x : y) < 0.5
-        let layout = activeSplit?.layout ?? .pane(id)
-        guard let proposed = layout.splitting(id, with: tab.id, on: axis, before: before),
-              let preview = proposed.placement(in: bounds, gutter: gutter).panes[tab.id] else { return nil }
-        return SidebarPageDrop(paneID: id, axis: axis, before: before, preview: preview)
+        let layout = activeSplit?.layout ?? .pane(current.id)
+        return layout.drop(tab.id, at: windowPoint, in: frame, gutter: gutter) { id, axis in
+            guard let pane = currentSpace.allTabs.first(where: { $0.id == id }) else { return false }
+            return canSplitPane(pane, on: axis)
+        }
     }
 
     func applyPageDrop(_ drop: SidebarPageDrop, for tab: BrowserTab) {

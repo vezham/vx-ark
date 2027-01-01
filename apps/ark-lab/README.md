@@ -1,7 +1,7 @@
 # Ark Lab
 
 Ark Lab is the macOS app for testing Ark’s interface with sample data. Its `ArkLab` target
-compiles Ark’s Mac UI and shared views with the `ARK_LAB` flag. The local `arklab` command
+compiles Ark’s Mac UI and shared views with the `ARK_LAB` flag. Only the Debug lab target links `VxLab`. The local `arklab` command
 can drive the window, run agent scenarios and capture screenshots or recordings.
 
 ## Running alongside Ark
@@ -15,6 +15,10 @@ can drive the window, run agent scenarios and capture screenshots or recordings.
 
 Both apps can run at once. Debug builds of Ark use `app.vezham.ark.dev`. Ark Lab registers
 with MCP as `ark-lab` and has automatic updates disabled.
+
+## Package boundary
+
+`VxLab` provides the control listener, input, window inspection and screenshot and recording tools. Ark Lab supplies the browser data, mock websites, agent scenarios and app-specific commands. Keep `VxLab` and `ARK_LAB` confined to this Debug project. The Ark project has no dependency on the Lab product.
 
 ## Mocks
 
@@ -55,7 +59,7 @@ if the build uses a different `ArkLabControlPort`. To show onboarding, set
 The CLI posts input to the app’s event queue without moving the pointer or requiring
 Accessibility permission. The window can stay in the background. Screenshots and
 recordings use the terminal's Screen Recording permission (`screencapture -l` and
-`tools/arklab-record.swift`, a ScreenCaptureKit window recorder built on first use).
+the `vx-lab-record` SwiftPM executable from the same shared package checkout).
 
 ### Limits
 
